@@ -1,7 +1,6 @@
 import KoaRouter from '@koa/router'
 import { logger } from '@onecore/utilities'
 import {
-  CsvError,
   enrichBalanceCorrections,
   enrichOtherInvoices,
   enrichRentInvoices,
@@ -13,12 +12,6 @@ export const routes = (router: KoaRouter) => {
       const response = await enrichRentInvoices(ctx.request.body['csv'])
       if (!response.ok) {
         logger.error(response.error)
-        if (response.error instanceof CsvError) {
-          ctx.status = 400
-          ctx.body = { message: response.error.message }
-          return
-        }
-
         throw response.error
       }
 
@@ -39,12 +32,6 @@ export const routes = (router: KoaRouter) => {
       const response = await enrichOtherInvoices(ctx.request.body['csv'])
       if (!response.ok) {
         logger.error(response.error)
-        if (response.error instanceof CsvError) {
-          ctx.status = 400
-          ctx.body = { message: response.error.message }
-          return
-        }
-
         throw response.error
       }
 
@@ -65,12 +52,6 @@ export const routes = (router: KoaRouter) => {
       const response = await enrichBalanceCorrections(ctx.request.body['csv'])
       if (!response.ok) {
         logger.error(response.error)
-        if (response.error instanceof CsvError) {
-          ctx.status = 400
-          ctx.body = { message: response.error.message }
-          return
-        }
-
         throw response.error
       }
 

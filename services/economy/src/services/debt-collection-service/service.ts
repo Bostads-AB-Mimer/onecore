@@ -9,10 +9,6 @@ import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
   OtherInvoice,
-  XledgerBalanceCorrection,
-  XledgerBalanceCorrectionColumnIndexes,
-  XledgerRentCase,
-  XledgerRentCaseColumnIndexes,
   RentInvoice,
   EnrichedXledgerBalanceCorrection,
 } from '../common/types'
@@ -32,66 +28,11 @@ import {
   getLease,
   getRentalProperty,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
-
-export const importInvoicesFromCsv = (
-  csv: string,
-  separator = ','
-): XledgerRentCase[] => {
-  const lines = csv.trim().split('\n')
-  const header = lines[0]
-  const numColumns = header.split(separator).length
-
-  return lines.slice(1).map((row) => {
-    const columns = row.split(separator)
-    if (columns.length !== numColumns) {
-      throw new CsvError(`Invalid number of columns in row: ${row}`)
-    }
-
-    return {
-      contactCode: columns[XledgerRentCaseColumnIndexes.contactCode],
-      invoiceNumber: columns[XledgerRentCaseColumnIndexes.invoiceNumber],
-      invoiceDate: new Date(columns[XledgerRentCaseColumnIndexes.invoiceDate]),
-      expiryDate: new Date(columns[XledgerRentCaseColumnIndexes.expiryDate]),
-      totalAmount: parseFloat(
-        columns[XledgerRentCaseColumnIndexes.totalAmount]
-      ),
-      remainingAmount: parseFloat(
-        columns[XledgerRentCaseColumnIndexes.remainingAmount]
-      ),
-      comment: columns[XledgerRentCaseColumnIndexes.comment] || undefined,
-    }
-  })
-}
-
-export const importBalanceCorrectionsFromCsv = (
-  csv: string,
-  separator = ','
-): XledgerBalanceCorrection[] => {
-  const lines = csv.trim().split('\n')
-  const header = lines[0]
-  const numColumns = header.split(separator).length
-
-  return lines.slice(1).map((row) => {
-    const columns = row.split(separator)
-    if (columns.length !== numColumns) {
-      throw new CsvError(`Invalid number of columns in row: ${row}`)
-    }
-
-    return {
-      contactCode: columns[XledgerBalanceCorrectionColumnIndexes.contactCode],
-      type: columns[XledgerBalanceCorrectionColumnIndexes.type],
-      invoiceNumber:
-        columns[XledgerBalanceCorrectionColumnIndexes.invoiceNumber],
-      date: new Date(columns[XledgerBalanceCorrectionColumnIndexes.date]),
-      paidAmount: parseFloat(
-        columns[XledgerBalanceCorrectionColumnIndexes.paidAmount]
-      ),
-      remainingAmount: parseFloat(
-        columns[XledgerBalanceCorrectionColumnIndexes.remainingAmount]
-      ),
-    }
-  })
-}
+import {
+  importBalanceCorrectionsFromCsv,
+  importOtherInvoicesFromCsv,
+  importRentInvoicesFromCsv,
+} from './import-csv'
 
 const transformXledgerCustomerToXpandContact = (
   xledgerCustomer: XledgerCustomer
@@ -205,7 +146,7 @@ export const enrichRentInvoices = async (
   csv: string
 ): Promise<EnrichResponse> => {
   try {
-    const rows = importInvoicesFromCsv(csv, ';')
+    const rows = importRentInvoicesFromCsv(csv, ';')
 
     const [contacts, invoices] = await Promise.all([
       getTenfastContacts(rows.map((row) => row.contactCode)),
@@ -282,7 +223,7 @@ export const enrichOtherInvoices = async (
   csv: string
 ): Promise<EnrichResponse> => {
   try {
-    const rows = importInvoicesFromCsv(csv, ';')
+    const rows = importOtherInvoicesFromCsv(csv, ';')
     const contactCodes = rows.map((row) => row.contactCode)
 
     const [tenfastContacts, xledgerCustomers] = await Promise.all([
@@ -294,6 +235,12 @@ export const enrichOtherInvoices = async (
     )
 
     const enrichedInvoices = rows.map((row): EnrichedXledgerRentCase => {
+      if (!row.ocrNumber) {
+        throw new Error(
+          `OCR number missing for contact code '${row.contactCode}'`
+        )
+      }
+
       const contact = allContacts.find((c) => c.contactCode === row.contactCode)
       if (!contact) {
         // TODO how to handle this?
@@ -303,6 +250,7 @@ export const enrichOtherInvoices = async (
       }
       const invoice: OtherInvoice = {
         invoiceNumber: row.invoiceNumber,
+        ocrNumber: row.ocrNumber,
         invoiceDate: row.invoiceDate,
         expiryDate: row.expiryDate,
         totalAmount: row.totalAmount,
@@ -476,6 +424,7 @@ const createInvoiceFromOtherInvoice = (
   return {
     invoiceNumber: invoice.invoiceNumber,
     invoiceDate: invoice.invoiceDate,
+    ocrNumber: invoice.ocrNumber,
     expiryDate: invoice.expiryDate,
     amount: invoice.remainingAmount,
     comment: invoice.comment ? `       -        Avser: ${invoice.comment}` : '',
@@ -605,10 +554,4 @@ const createRentInvoiceComment = (
       ? 'Vid ev avhysning, måste förråd tömmas!'
       : '',
   ])
-}
-
-export class CsvError extends Error {
-  constructor(message: string) {
-    super(message)
-  }
 }

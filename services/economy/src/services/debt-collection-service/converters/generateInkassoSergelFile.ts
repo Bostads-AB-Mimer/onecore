@@ -67,7 +67,8 @@ const createInvoiceSumRow = (invoice: DebtCollectionInvoice): string => {
     ' ', // Över gällande diskonto
     leftPad(formatNumber(invoice.amount), 12, '0'),
     rightPad(invoice.invoiceNumber, 20, ' '),
-    invoice.comment,
+    rightPad(invoice.comment, 200, ' '),
+    invoice.ocrNumber ? rightPad(invoice.ocrNumber, 25, ' ') : '',
   ])
 }
 
