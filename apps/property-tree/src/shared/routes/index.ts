@@ -32,6 +32,7 @@ export const routes = {
   rentRows: '/avtalsrader',
   inspections: '/besiktningar',
   imd: '/imd',
+  lists: '/listor',
   economy: '/economy',
   miscellaneousInvoices: '/strofakturor',
   components: '/komponenter',
