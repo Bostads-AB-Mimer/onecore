@@ -443,6 +443,24 @@ describe('lease selection', () => {
       expect(ids(result)).toEqual(['ended-active', 'archived-tomorrow'])
     })
 
+    it('excludes archived leases without an end date, with and without statuses', () => {
+      // Arrange
+      const noEnd = [lease('archived-no-end', LeaseStatus.Ended, null)]
+
+      // Act
+      const without = selectLeasesForRentRows([], noEnd, null, TODAY)
+      const withEnded = selectLeasesForRentRows(
+        [],
+        noEnd,
+        [LeaseStatus.Ended],
+        TODAY
+      )
+
+      // Assert
+      expect(without).toEqual([])
+      expect(withEnded).toEqual([])
+    })
+
     it('with statuses narrows to those statuses', () => {
       // Act
       const result = selectLeasesForRentRows(

@@ -61,13 +61,17 @@ export const selectLeasesForRentRows = (
   statuses: LeaseStatus[] | null,
   today: string
 ): CachedLease[] => {
-  if (!statuses)
-    return [...active, ...archived].filter((l) => isInForce(l, today))
-
-  const wanted = new Set(statuses)
+  // An archived lease is only in force until its end date, so it needs one
   const archivedNotEnded = archived.filter(
     (l) => l.endDate && todayInStockholm(l.endDate) >= today
   )
+  if (!statuses)
+    return [
+      ...active.filter((l) => isInForce(l, today)),
+      ...archivedNotEnded.filter((l) => isInForce(l, today)),
+    ]
+
+  const wanted = new Set(statuses)
   return [...active, ...archivedNotEnded].filter((l) => wanted.has(l.status))
 }
 
