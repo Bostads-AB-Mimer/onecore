@@ -3,6 +3,7 @@ import { logger } from '@onecore/utilities'
 import { TenfastLease } from '../adapters/tenfast/schemas'
 import * as tenfastAdapter from '../adapters/tenfast/tenfast-adapter'
 import { AdapterResult } from '../adapters/types'
+import { resolveHomeInsuranceArticleId } from './home-insurance-article'
 
 export type HomeInsuranceCacheRead =
   | { ok: true; leases: TenfastLease[] }
@@ -176,5 +177,8 @@ export type HomeInsuranceCache = ReturnType<typeof createHomeInsuranceCache>
 
 // Calls through the adapter module at call time, so tests can spy on it.
 export const homeInsuranceCache: HomeInsuranceCache = createHomeInsuranceCache({
-  load: () => tenfastAdapter.getLeasesWithHomeInsurance(),
+  load: async () =>
+    tenfastAdapter.getLeasesWithHomeInsurance(
+      await resolveHomeInsuranceArticleId()
+    ),
 })

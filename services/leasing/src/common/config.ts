@@ -108,6 +108,11 @@ const config = configPackage({
       leaseTemplates: {
         parkingSpace: '123456',
       },
+      leaseRentRows: {
+        homeInsurance: {
+          articleId: '',
+        },
+      },
     },
     health: {
       leasingDatabase: {

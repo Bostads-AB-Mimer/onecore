@@ -1773,11 +1773,15 @@ export const HOME_INSURANCE_LEASE_STAGES = [
   'terminationScheduled',
 ] as const
 
-export const getLeasesWithHomeInsurance = async (): Promise<
-  AdapterResult<TenfastLease[], 'unknown'>
-> => {
+// articleId is the resolved home insurance article (see
+// resolveHomeInsuranceArticleId); null means there is none, so no lease has
+// home insurance.
+export const getLeasesWithHomeInsurance = async (
+  articleId: string | null = config.tenfast.leaseRentRows.homeInsurance
+    .articleId
+): Promise<AdapterResult<TenfastLease[], 'unknown'>> => {
+  if (!articleId) return { ok: true, data: [] }
   try {
-    const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
     logger.info(
       { articleId },
       'Fetching leases with home insurance from Tenfast'

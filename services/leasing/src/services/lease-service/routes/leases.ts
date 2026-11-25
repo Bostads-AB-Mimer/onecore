@@ -24,7 +24,7 @@ import { boundTenfastCalls } from '../adapters/tenfast/tenfast-api'
 import * as tenfastHelpers from '../helpers/tenfast'
 import * as endedLeaseAdapter from '../adapters/xpand/ended-lease-adapter'
 import { mergeTenfastFirst } from '../helpers/merge-tenfast-first'
-import config from '../../../common/config'
+import { resolveHomeInsuranceArticleId } from '../services/home-insurance-article'
 import {
   TenfastInvoiceRow,
   TenfastLease,
@@ -213,6 +213,7 @@ const readHomeInsuranceListLeases = async (
  */
 const readBackHomeInsuranceWrite = async (params: {
   leaseId: string
+  articleId: string
   rowsBefore: TenfastInvoiceRow[]
   removedRowIds: string[]
   written: HomeInsuranceReplacementRow | null
@@ -231,7 +232,7 @@ const readBackHomeInsuranceWrite = async (params: {
     check: checkHomeInsuranceWrite({
       rowsBefore: params.rowsBefore,
       rowsAfter: leaseAfter.data.hyror,
-      articleId: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      articleId: params.articleId,
       removedRowIds: params.removedRowIds,
       written: params.written,
     }),
@@ -1223,7 +1224,8 @@ export const routes = (router: KoaRouter) => {
   router.get('(.*)/leases/lf-export', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const result = await tenfastAdapter.getLeasesWithHomeInsurance()
+    const articleId = await resolveHomeInsuranceArticleId()
+    const result = await tenfastAdapter.getLeasesWithHomeInsurance(articleId)
 
     if (!result.ok) {
       ctx.status = 500
@@ -1231,8 +1233,9 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
-    const rows = mapLeasesToLfExportRows(result.data, articleId)
+    const rows = articleId
+      ? mapLeasesToLfExportRows(result.data, articleId)
+      : []
 
     ctx.status = 200
     ctx.body = makeSuccessResponseBody(rows, metadata)
@@ -1420,11 +1423,10 @@ export const routes = (router: KoaRouter) => {
     if (!leases) return
 
     const params = query.data
-    const { content, totalRecords } = listHomeInsuranceItems(
-      leases,
-      config.tenfast.leaseRentRows.homeInsurance.articleId,
-      params
-    )
+    const articleId = await resolveHomeInsuranceArticleId()
+    const { content, totalRecords } = articleId
+      ? listHomeInsuranceItems(leases, articleId, params)
+      : { content: [], totalRecords: 0 }
     const body: PaginatedResponse<leasing.HomeInsuranceListItem> = {
       content,
       _meta: {
@@ -1531,13 +1533,10 @@ export const routes = (router: KoaRouter) => {
     const leases = await readHomeInsuranceListLeases(ctx, metadata)
     if (!leases) return
 
+    const articleId = await resolveHomeInsuranceArticleId()
     ctx.status = 200
     ctx.body = makeSuccessResponseBody<leasing.HomeInsuranceListItem[]>(
-      listAllHomeInsuranceItems(
-        leases,
-        config.tenfast.leaseRentRows.homeInsurance.articleId,
-        query.data
-      ),
+      articleId ? listAllHomeInsuranceItems(leases, articleId, query.data) : [],
       metadata
     )
   })
@@ -1697,11 +1696,12 @@ export const routes = (router: KoaRouter) => {
       return []
     })
 
+    const homeInsuranceArticleId = await resolveHomeInsuranceArticleId()
     const items = rentRowsService.filterRentRowListItems(
       rentRowsService.toRentRowListItems(
         leases,
         articles,
-        config.tenfast.leaseRentRows.homeInsurance.articleId
+        homeInsuranceArticleId
       ),
       params
     )
@@ -1767,8 +1767,7 @@ export const routes = (router: KoaRouter) => {
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const leaseId = ctx.params.leaseId
-      const homeInsuranceArticleId =
-        config.tenfast.leaseRentRows.homeInsurance.articleId
+      const homeInsuranceArticleId = await resolveHomeInsuranceArticleId()
 
       const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
       if (!lease.ok) {
@@ -2245,7 +2244,16 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
+      const articleId = await resolveHomeInsuranceArticleId()
+      if (!articleId) {
+        // No article to write the row with
+        sendHomeInsuranceError(
+          ctx,
+          { status: 503, error: 'upstream-failed' },
+          metadata
+        )
+        return
+      }
 
       // Any open-ended row, or a row still to start, already insures the
       // lease, even when the row in force today has an end date.
@@ -2293,6 +2301,7 @@ export const routes = (router: KoaRouter) => {
       logMinaSidorHomeInsuranceReadBack(
         await readBackHomeInsuranceWrite({
           leaseId: ctx.params.leaseId,
+          articleId,
           rowsBefore: getCurrentLease.data.hyror,
           removedRowIds,
           written,
@@ -2365,10 +2374,10 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const homeInsuranceRow = selectCurrentHomeInsuranceRow(
-      getCurrentLease.data.hyror,
-      config.tenfast.leaseRentRows.homeInsurance.articleId
-    )
+    const articleId = await resolveHomeInsuranceArticleId()
+    const homeInsuranceRow = articleId
+      ? selectCurrentHomeInsuranceRow(getCurrentLease.data.hyror, articleId)
+      : undefined
 
     if (!homeInsuranceRow) {
       sendHomeInsuranceError(
@@ -2455,13 +2464,16 @@ export const routes = (router: KoaRouter) => {
       // day, and rows that would start after it are removed. One row is
       // always kept: Mina sidor shows a lease to come without a home
       // insurance row as insured. Days are compared as yyyy-mm-dd strings.
-      const plan = planHomeInsuranceCancel(
-        lease.data.hyror,
-        config.tenfast.leaseRentRows.homeInsurance.articleId,
-        toYearMonthDayString(ctx.request.body.endDate)
-      )
+      const articleId = await resolveHomeInsuranceArticleId()
+      const plan = articleId
+        ? planHomeInsuranceCancel(
+            lease.data.hyror,
+            articleId,
+            toYearMonthDayString(ctx.request.body.endDate)
+          )
+        : null
 
-      if (!plan) {
+      if (!plan || !articleId) {
         sendHomeInsuranceError(
           ctx,
           { status: 404, error: 'home-insurance-row-not-found' },
@@ -2488,6 +2500,7 @@ export const routes = (router: KoaRouter) => {
       logMinaSidorHomeInsuranceReadBack(
         await readBackHomeInsuranceWrite({
           leaseId: ctx.params.leaseId,
+          articleId,
           rowsBefore: lease.data.hyror,
           removedRowIds: plan.rowsToDelete,
           written: plan.written,
@@ -2602,7 +2615,7 @@ export const routes = (router: KoaRouter) => {
       // Only brands the day: parseRequestBody has already checked that
       // endDate is a yyyy-mm-dd date, so this parse cannot throw.
       const endDate = YearMonthDayStringSchema.parse(ctx.request.body.endDate)
-      const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
+      const articleId = await resolveHomeInsuranceArticleId()
 
       const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
       if (!lease.ok) {
@@ -2614,10 +2627,10 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const homeInsuranceRows = lease.data.hyror.filter(
-        (row) => row.article === articleId
-      )
-      if (homeInsuranceRows.length === 0) {
+      const homeInsuranceRows = articleId
+        ? lease.data.hyror.filter((row) => row.article === articleId)
+        : []
+      if (!articleId || homeInsuranceRows.length === 0) {
         sendHomeInsuranceError(
           ctx,
           { status: 404, error: 'home-insurance-row-not-found' },
@@ -2665,6 +2678,7 @@ export const routes = (router: KoaRouter) => {
       // make sure the rows are what this write meant to leave.
       const readBack = await readBackHomeInsuranceWrite({
         leaseId,
+        articleId,
         rowsBefore: lease.data.hyror,
         removedRowIds: [row._id],
         written,

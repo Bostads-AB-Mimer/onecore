@@ -33,7 +33,7 @@ const STATUS_TO_LEASE_STATUS: Record<GetLeasesStatus, LeaseStatus> = {
 export const toRentRowListItems = (
   leases: CachedLease[],
   articles: TenfastArticle[],
-  homeInsuranceArticleId: string
+  homeInsuranceArticleId: string | null
 ): ListItem[] => {
   const articleById = new Map(articles.map((a) => [a._id, a]))
 
@@ -110,13 +110,17 @@ export type HomeInsuranceEndDatePlan = {
 export const planHomeInsuranceEndDate = (
   lease: TenfastLease,
   request: leasing.v1.SetHomeInsuranceEndDateRequest,
-  homeInsuranceArticleId: string
+  homeInsuranceArticleId: string | null
 ):
   | { ok: true; plan: HomeInsuranceEndDatePlan }
   | { ok: false; err: leasing.v1.SetHomeInsuranceEndDateError } => {
   const row = lease.hyror.find((r) => r._id === request.rowId)
   if (!row) return { ok: false, err: 'row-not-found' }
-  if (!row.article || row.article !== homeInsuranceArticleId)
+  if (
+    !homeInsuranceArticleId ||
+    !row.article ||
+    row.article !== homeInsuranceArticleId
+  )
     return { ok: false, err: 'not-home-insurance' }
   // yyyy-mm-dd strings compare correctly as text
   if (row.from && request.endDate < row.from)
