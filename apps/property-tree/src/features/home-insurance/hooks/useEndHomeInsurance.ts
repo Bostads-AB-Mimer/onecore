@@ -21,7 +21,6 @@ export function useEndHomeInsurance() {
   const { toast } = useToast()
 
   const refetchRows = (leaseId: string) => {
-    queryClient.invalidateQueries({ queryKey: ['homeInsurances'] })
     queryClient.invalidateQueries({ queryKey: ['leaseHomeInsurance', leaseId] })
     // Every lease query starts with 'leases'; their rentRows hold the row.
     queryClient.invalidateQueries({ queryKey: ['leases'] })

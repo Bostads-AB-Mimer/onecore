@@ -1,4 +1,8 @@
-import { createBrowserRouter, type RouterProviderProps } from 'react-router-dom'
+import {
+  createBrowserRouter,
+  Navigate,
+  type RouterProviderProps,
+} from 'react-router-dom'
 
 import BuildingView from '@/pages/BuildingPage'
 import { CompanyPage } from '@/pages/CompanyPage'
@@ -11,7 +15,6 @@ import { GuideCategoryPage } from '@/pages/GuideCategoryPage'
 import { GuideEditorPage } from '@/pages/GuideEditorPage'
 import { GuidePage } from '@/pages/GuidePage'
 import { GuidesPage } from '@/pages/GuidesPage'
-import { HomeInsurancePage } from '@/pages/HomeInsurancePage'
 import { ImdPage } from '@/pages/ImdPage'
 import InspectionsView from '@/pages/InspectionsPage'
 import LeaseRentRowsPage from '@/pages/LeaseRentRowsPage'
@@ -147,9 +150,9 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             handle: { title: 'Hyreskontrakt' },
           },
           {
+            // The home insurance list is gone; Avtalsrader covers it
             path: routes.homeInsurances,
-            element: <HomeInsurancePage />,
-            handle: { title: 'Hemförsäkringar' },
+            element: <Navigate to={routes.homeInsuranceRentRows} replace />,
           },
           {
             path: routes.dispatchCentre,

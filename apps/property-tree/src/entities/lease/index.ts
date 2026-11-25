@@ -33,7 +33,6 @@ export { LEASE_TYPE_FILTER_OPTIONS } from './lib/leaseType'
 export { sortLeasesByStatus } from './lib/sorting'
 
 // Hooks
-export { useHomeInsurances } from './hooks/useHomeInsurances'
 export { useLeaseFilters } from './hooks/useLeaseFilters'
 export { useLeaseHomeInsurance } from './hooks/useLeaseHomeInsurance'
 export { useLeasesByContactCode } from './hooks/useLeasesByContactCode'

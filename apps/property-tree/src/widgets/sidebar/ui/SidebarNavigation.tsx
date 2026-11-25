@@ -20,7 +20,6 @@ import {
   Rows3,
   Send,
   Settings,
-  ShieldCheck,
   ShieldX,
   Wallet,
 } from 'lucide-react'
@@ -79,17 +78,6 @@ function SidebarNavigationContent() {
   React.useEffect(() => {
     if (isOnUtskickPage) setIsUtskickExpanded(true)
   }, [isOnUtskickPage])
-
-  // Avtalsrader group (Hemförsäkringar nested): open while on either page, collapsible otherwise.
-  const isOnHomeInsurancePage =
-    location.pathname === routes.homeInsurances ||
-    location.pathname === routes.homeInsuranceRentRows
-  const [isHomeInsuranceExpanded, setIsHomeInsuranceExpanded] = React.useState(
-    isOnHomeInsurancePage
-  )
-  React.useEffect(() => {
-    if (isOnHomeInsurancePage) setIsHomeInsuranceExpanded(true)
-  }, [isOnHomeInsurancePage])
 
   // Auto-expand logic
   const shouldAutoExpandFastighetsdata =
@@ -190,56 +178,12 @@ function SidebarNavigationContent() {
           icon={FileText}
           label="Hyreskontrakt"
         />
-        {/* AVTALSRADER - collapsible with Hemförsäkringar nested under it */}
         <RequireRole roles={[HOME_INSURANCE_READ_ROLE]}>
-          <Collapsible
-            open={isHomeInsuranceExpanded}
-            onOpenChange={setIsHomeInsuranceExpanded}
-            className="group/home-insurance-collapsible"
-          >
-            <SidebarGroup>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <CollapsibleTrigger asChild>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={
-                        location.pathname === routes.homeInsuranceRentRows
-                      }
-                      tooltip="Avtalsrader"
-                    >
-                      <Link to={routes.homeInsuranceRentRows}>
-                        <Rows3 />
-                        <span>Avtalsrader</span>
-                        <ChevronRight className="ml-auto transition-transform group-data-[state=open]/home-insurance-collapsible:rotate-90" />
-                      </Link>
-                    </SidebarMenuButton>
-                  </CollapsibleTrigger>
-
-                  <CollapsibleContent>
-                    <SidebarGroupContent className="ml-4">
-                      <SidebarMenu>
-                        <SidebarMenuItem>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={
-                              location.pathname === routes.homeInsurances
-                            }
-                            tooltip="Hemförsäkringar"
-                          >
-                            <Link to={routes.homeInsurances}>
-                              <ShieldCheck />
-                              <span>Hemförsäkringar</span>
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      </SidebarMenu>
-                    </SidebarGroupContent>
-                  </CollapsibleContent>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroup>
-          </Collapsible>
+          <SidebarNavLink
+            to={routes.homeInsuranceRentRows}
+            icon={Rows3}
+            label="Avtalsrader"
+          />
         </RequireRole>
         {/* UTSKICK - collapsible with Mallar nested under it */}
         <Collapsible
