@@ -1,11 +1,14 @@
 import { leasing, LeaseRentRow } from '@onecore/types'
 import { logger } from '@onecore/utilities'
 
+import { archivedLeaseCache } from './archived-lease-cache'
+
 type CacheStatus = 'uninitialized' | 'syncing' | 'ready' | 'error'
 
 const DELTA_BUFFER_MS = 30_000
 const FULL_RESYNC_INTERVAL_MS = 24 * 60 * 60 * 1000
 const INITIAL_SYNC_RETRY_COOLDOWN_MS = 30_000
+export const REFRESH_COOLDOWN_MS = 300_000
 
 /**
  * A lease as kept in the cache: the search result plus its rent rows, so the
@@ -21,7 +24,10 @@ export type CachedLease = leasing.v1.LeaseSearchResult & {
   tenantNationalIds: string[]
 }
 
-type FetchFn = () => Promise<CachedLease[]>
+export type FetchProgress = { done: number; total: number }
+type FetchFn = (
+  onProgress?: (done: number, total: number) => void
+) => Promise<CachedLease[]>
 export type DeltaSyncResult = {
   changed: CachedLease[]
   removedLeaseIds: string[]
@@ -36,6 +42,9 @@ const state: {
   deltaFetchFn: DeltaFetchFn | null
   ongoingSync: Promise<void> | null
   lastInitialSyncAttemptAt: Date | null
+  lastRefreshStartedAt: Date | null
+  refreshing: boolean
+  progress: FetchProgress | null
 } = {
   leases: [],
   lastSyncedAt: null,
@@ -44,6 +53,9 @@ const state: {
   deltaFetchFn: null,
   ongoingSync: null,
   lastInitialSyncAttemptAt: null,
+  lastRefreshStartedAt: null,
+  refreshing: false,
+  progress: null,
 }
 
 export function isReady(): boolean {
@@ -71,7 +83,52 @@ export function getCacheInfo() {
     status: state.status,
     count: state.leases.length,
     lastSyncedAt: state.lastSyncedAt,
+    refreshing: state.refreshing,
+    progress: state.progress,
   }
+}
+
+/**
+ * Starts a full refetch of the lease cache and the archived lease cache in the
+ * background. Refused while a sync is running, or when the previous refresh was
+ * started less than REFRESH_COOLDOWN_MS ago (measured from its start).
+ */
+export function requestFullRefresh(now: Date = new Date()): {
+  started: boolean
+} {
+  const { fullFetchFn, deltaFetchFn } = state
+  if (!fullFetchFn || !deltaFetchFn) return { started: false }
+  if (state.ongoingSync || state.refreshing) return { started: false }
+  if (
+    state.lastRefreshStartedAt &&
+    now.getTime() - state.lastRefreshStartedAt.getTime() < REFRESH_COOLDOWN_MS
+  ) {
+    return { started: false }
+  }
+
+  state.lastRefreshStartedAt = now
+  state.refreshing = true
+  logger.info('lease-cache: full refresh requested')
+
+  const leaseSync = doSync(fullFetchFn, deltaFetchFn, true).finally(() => {
+    state.ongoingSync = null
+  })
+  state.ongoingSync = leaseSync
+
+  Promise.all([
+    leaseSync,
+    archivedLeaseCache.refresh().catch((err: unknown) => {
+      logger.warn({ err }, 'lease-cache: archived lease refresh failed')
+    }),
+  ])
+    .catch((err: unknown) => {
+      logger.error({ err }, 'lease-cache: full refresh failed')
+    })
+    .finally(() => {
+      state.refreshing = false
+    })
+
+  return { started: true }
 }
 
 /**
@@ -206,7 +263,9 @@ async function doSync(
       )
     } else {
       const syncStartedAt = new Date()
-      const leases = await fullFetchFn()
+      const leases = await fullFetchFn((done, total) => {
+        state.progress = { done, total }
+      })
       state.leases = leases
       state.lastSyncedAt = syncStartedAt
       state.status = 'ready'
@@ -220,6 +279,8 @@ async function doSync(
       state.status = 'error'
       logger.error({ err }, 'lease-cache: sync failed, no data available')
     }
+  } finally {
+    state.progress = null
   }
 }
 

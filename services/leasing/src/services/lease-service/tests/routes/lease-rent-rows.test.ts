@@ -13,6 +13,7 @@ import type { YearMonthDayString } from '../../adapters/tenfast/schemas'
 import * as factory from '../factories'
 import { archivedLeaseCache } from '../../../../common/archived-lease-cache'
 import config from '../../../../common/config'
+import * as leaseCache from '../../../../common/lease-cache'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -175,6 +176,30 @@ describe('GET /leases/rent-rows', () => {
     expect(
       res.body.content.map((r: leasing.v1.LeaseRentRowListItem) => r.rowId)
     ).toEqual(['fee-a', 'ins-b', 'fee-b', 'fee-c'])
+  })
+})
+
+describe('POST /leases/rent-rows/refresh', () => {
+  it('starts a refresh and answers 202 with the state', async () => {
+    // Arrange
+    const refreshSpy = jest
+      .spyOn(leaseCache, 'requestFullRefresh')
+      .mockReturnValue({ started: true })
+    jest.spyOn(leaseCache, 'getCacheInfo').mockReturnValue({
+      status: 'syncing',
+      count: 0,
+      lastSyncedAt: null,
+      refreshing: true,
+      progress: { done: 1, total: 2 },
+    })
+
+    // Act
+    const res = await request(app.callback()).post('/leases/rent-rows/refresh')
+
+    // Assert
+    expect(res.status).toBe(202)
+    expect(refreshSpy).toHaveBeenCalled()
+    expect(res.body).toMatchObject({ started: true, refreshing: true })
   })
 })
 

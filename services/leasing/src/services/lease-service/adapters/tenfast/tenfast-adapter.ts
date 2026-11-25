@@ -78,7 +78,8 @@ const fetchAllPages = async <
   }>,
 >(
   buildUrl: (paginate: string | null) => string,
-  schema: S
+  schema: S,
+  onProgress?: (done: number, total: number) => void
 ): Promise<z.output<S>['records']> => {
   const MAX_PAGES = 1000
 
@@ -109,6 +110,7 @@ const fetchAllPages = async <
     records.push(...parsed.data.records)
     next = parsed.data.next
     totalCount = parsed.data.totalCount
+    onProgress?.(records.length, totalCount)
     page++
   }
 
@@ -454,9 +456,9 @@ export const uploadLeaseFile = async (
 }
 
 // Uses search endpoint (not list) — only search supports filter[isArchived], needed to include preTermination leases.
-export async function getAllLeases(): Promise<
-  AdapterResult<TenfastLease[], 'unknown'>
-> {
+export async function getAllLeases(
+  onProgress?: (done: number, total: number) => void
+): Promise<AdapterResult<TenfastLease[], 'unknown'>> {
   try {
     const qs = decodeTenfastQueryString(
       new URLSearchParams({
@@ -467,7 +469,8 @@ export async function getAllLeases(): Promise<
     const baseUrl = `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&${qs}`
     const records = await fetchAllPages(
       (cursor) => (cursor ? `${baseUrl}&paginate=${cursor}` : baseUrl),
-      TenfastPaginatedLeaseResponseSchema
+      TenfastPaginatedLeaseResponseSchema,
+      onProgress
     )
     return { ok: true, data: records }
   } catch (err: unknown) {

@@ -1720,6 +1720,7 @@ export const routes = (router: KoaRouter) => {
       params
     )
 
+    const cacheInfo = leaseCache.getCacheInfo()
     const limit = params.limit ?? 100
     const content = params.page
       ? items.slice((params.page - 1) * limit, params.page * limit)
@@ -1731,14 +1732,39 @@ export const routes = (router: KoaRouter) => {
         page: params.page ?? 1,
         limit: params.page ? limit : items.length,
         count: content.length,
-        syncedAt: leaseCache.getCacheInfo().lastSyncedAt?.toISOString() ?? null,
-        // Filled by the refresh task
-        refreshing: false,
-        progress: null,
+        syncedAt: cacheInfo.lastSyncedAt?.toISOString() ?? null,
+        refreshing: cacheInfo.refreshing,
+        progress: cacheInfo.progress,
       },
     }
 
     ctx.status = 200
+    ctx.body = { ...body, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /leases/rent-rows/refresh:
+   *   post:
+   *     summary: Refetch all leases from Tenfast in the background
+   *     description: |
+   *       Starts a full refetch of the lease cache and the archived lease
+   *       cache. Progress is reported in _meta of GET /leases/rent-rows.
+   *       Nothing is started (started false) while a sync is running or
+   *       when the previous refresh was started less than five minutes ago.
+   *     tags: [Leases]
+   *     responses:
+   *       202:
+   *         description: Whether a refresh was started, and whether one is running.
+   */
+  router.post('(.*)/leases/rent-rows/refresh', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { started } = leaseCache.requestFullRefresh()
+    const body: leasing.v1.LeaseRentRowsRefreshResponse = {
+      started,
+      refreshing: leaseCache.getCacheInfo().refreshing,
+    }
+    ctx.status = 202
     ctx.body = { ...body, ...metadata }
   })
 

@@ -442,8 +442,10 @@ export async function fetchContactsForLeaseSearch(
  * Fetches all leases for the in-memory cache using full cursor pagination.
  * Uses getAllLeases() which follows the `next` cursor across all pages.
  */
-export async function fetchAllLeasesForCache(): Promise<CachedLease[]> {
-  const result = await tenfastAdapter.getAllLeases()
+export async function fetchAllLeasesForCache(
+  onProgress?: (done: number, total: number) => void
+): Promise<CachedLease[]> {
+  const result = await tenfastAdapter.getAllLeases(onProgress)
   if (!result.ok) {
     throw new Error(
       `fetchAllLeasesForCache: failed to fetch leases — ${result.err}`
