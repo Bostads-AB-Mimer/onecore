@@ -80,7 +80,7 @@ function SidebarNavigationContent() {
     if (isOnUtskickPage) setIsUtskickExpanded(true)
   }, [isOnUtskickPage])
 
-  // Hemförsäkringar group: open while on either of its pages, collapsible otherwise.
+  // Avtalsrader group (Hemförsäkringar nested): open while on either page, collapsible otherwise.
   const isOnHomeInsurancePage =
     location.pathname === routes.homeInsurances ||
     location.pathname === routes.homeInsuranceRentRows
@@ -190,7 +190,7 @@ function SidebarNavigationContent() {
           icon={FileText}
           label="Hyreskontrakt"
         />
-        {/* HEMFÖRSÄKRINGAR - collapsible with Avtalsrader nested under it */}
+        {/* AVTALSRADER - collapsible with Hemförsäkringar nested under it */}
         <RequireRole roles={[HOME_INSURANCE_READ_ROLE]}>
           <Collapsible
             open={isHomeInsuranceExpanded}
@@ -203,12 +203,14 @@ function SidebarNavigationContent() {
                   <CollapsibleTrigger asChild>
                     <SidebarMenuButton
                       asChild
-                      isActive={location.pathname === routes.homeInsurances}
-                      tooltip="Hemförsäkringar"
+                      isActive={
+                        location.pathname === routes.homeInsuranceRentRows
+                      }
+                      tooltip="Avtalsrader"
                     >
-                      <Link to={routes.homeInsurances}>
-                        <ShieldCheck />
-                        <span>Hemförsäkringar</span>
+                      <Link to={routes.homeInsuranceRentRows}>
+                        <Rows3 />
+                        <span>Avtalsrader</span>
                         <ChevronRight className="ml-auto transition-transform group-data-[state=open]/home-insurance-collapsible:rotate-90" />
                       </Link>
                     </SidebarMenuButton>
@@ -221,13 +223,13 @@ function SidebarNavigationContent() {
                           <SidebarMenuButton
                             asChild
                             isActive={
-                              location.pathname === routes.homeInsuranceRentRows
+                              location.pathname === routes.homeInsurances
                             }
-                            tooltip="Avtalsrader"
+                            tooltip="Hemförsäkringar"
                           >
-                            <Link to={routes.homeInsuranceRentRows}>
-                              <Rows3 />
-                              <span>Avtalsrader</span>
+                            <Link to={routes.homeInsurances}>
+                              <ShieldCheck />
+                              <span>Hemförsäkringar</span>
                             </Link>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
