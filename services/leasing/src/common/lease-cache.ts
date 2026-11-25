@@ -31,6 +31,8 @@ type FetchFn = (
 export type DeltaSyncResult = {
   changed: CachedLease[]
   removedLeaseIds: string[]
+  /** Leases that got archived since the last sync, for the archived cache */
+  archived: CachedLease[]
 }
 type DeltaFetchFn = (since: Date) => Promise<DeltaSyncResult>
 
@@ -245,7 +247,7 @@ async function doSync(
     if (!forceFull && hasData && lastSync) {
       const syncStartedAt = new Date()
       const since = new Date(lastSync.getTime() - DELTA_BUFFER_MS)
-      const { changed, removedLeaseIds } = await deltaFetchFn(since)
+      const { changed, removedLeaseIds, archived } = await deltaFetchFn(since)
       const idMap = new Map(state.leases.map((l) => [l.leaseId, l]))
       for (const lease of changed) {
         idMap.set(lease.leaseId, lease)
@@ -254,6 +256,7 @@ async function doSync(
         idMap.delete(leaseId)
       }
       state.leases = Array.from(idMap.values())
+      archivedLeaseCache.upsert(archived)
       state.lastSyncedAt = syncStartedAt
       state.status = 'ready'
       logger.info(
@@ -293,6 +296,9 @@ async function scheduledFullSync(
 ): Promise<void> {
   if (state.ongoingSync) await state.ongoingSync.catch(() => {})
   logger.info('lease-cache: starting scheduled nightly full resync')
+  archivedLeaseCache.refresh().catch((err: unknown) => {
+    logger.warn({ err }, 'lease-cache: nightly archived lease refresh failed')
+  })
   state.ongoingSync = doSync(fullFetchFn, deltaFetchFn, true).finally(() => {
     state.ongoingSync = null
   })

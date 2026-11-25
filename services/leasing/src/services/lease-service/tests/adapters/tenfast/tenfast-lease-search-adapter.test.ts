@@ -1712,6 +1712,7 @@ describe('tenfast-lease-search-adapter', () => {
 
       expect(result.changed.map((l) => l.leaseId)).toEqual(['lease-active'])
       expect(result.removedLeaseIds).toEqual(['lease-archived'])
+      expect(result.archived.map((l) => l.leaseId)).toEqual(['lease-archived'])
     })
 
     it('uses the preliminary end date while a notice awaits signing', async () => {

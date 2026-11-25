@@ -1,10 +1,12 @@
 import type { CachedLease } from '../lease-cache'
 
 const mockArchivedRefresh = jest.fn()
+const mockArchivedUpsert = jest.fn()
 jest.mock('../archived-lease-cache', () => ({
   archivedLeaseCache: {
     refresh: (...args: unknown[]) => mockArchivedRefresh(...args),
     read: jest.fn(),
+    upsert: (...args: unknown[]) => mockArchivedUpsert(...args),
   },
 }))
 
@@ -27,6 +29,7 @@ describe('lease-cache refresh', () => {
     jest.resetModules()
     jest.useFakeTimers()
     mockArchivedRefresh.mockReset().mockResolvedValue(undefined)
+    mockArchivedUpsert.mockReset()
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     cache = require('../lease-cache')
   })
@@ -106,6 +109,34 @@ describe('lease-cache refresh', () => {
 
     expect(settled).toBe(true)
     expect(deltaFetchFn).not.toHaveBeenCalled()
+  })
+
+  it('a delta sync hands newly archived leases to the archived cache', async () => {
+    // Only the id matters here
+    const archived = [{ leaseId: 'a-1' } as CachedLease]
+    const deltaFetchFn = jest
+      .fn()
+      .mockResolvedValue({ changed: [], removedLeaseIds: ['a-1'], archived })
+    // A delta sync needs data in the cache, otherwise it syncs in full
+    const active = [{ leaseId: 'x-1' } as CachedLease]
+    cache.startLeaseCache(jest.fn().mockResolvedValue(active), deltaFetchFn)
+    await flushPromises()
+
+    await cache.refreshIfStale(0, 10_000)
+
+    expect(deltaFetchFn).toHaveBeenCalledTimes(1)
+    expect(mockArchivedUpsert).toHaveBeenCalledWith(archived)
+  })
+
+  it('the nightly full sync refetches the archived cache too', async () => {
+    cache.startLeaseCache(jest.fn().mockResolvedValue(leases), jest.fn())
+    await flushPromises()
+    expect(mockArchivedRefresh).not.toHaveBeenCalled()
+
+    jest.advanceTimersByTime(24 * 60 * MINUTE)
+    await flushPromises()
+
+    expect(mockArchivedRefresh).toHaveBeenCalledTimes(1)
   })
 
   it('progress is reported while fetching and cleared after', async () => {

@@ -471,13 +471,15 @@ export async function fetchLeasesUpdatedSinceForCache(
 
   // The list endpoint (unlike search) can't filter isArchived, so a lease
   // that got archived since the last sync comes back here rather than
-  // being excluded like it would be from a full sync — remove it instead.
+  // being excluded like it would be from a full sync — remove it instead,
+  // and hand it to the archived lease cache.
   const archived = result.data.filter((l) => l.stage === 'archived')
   const rest = result.data.filter((l) => l.stage !== 'archived')
 
   return {
     changed: rest.map(mapTenfastLeaseToCachedLease),
     removedLeaseIds: archived.map((l) => l.externalId),
+    archived: archived.map(mapTenfastLeaseToCachedLease),
   }
 }
 
