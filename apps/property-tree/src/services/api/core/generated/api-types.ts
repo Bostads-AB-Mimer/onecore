@@ -13953,6 +13953,9 @@ export interface components {
       /** @enum {number} */
       leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
       contactCodes: string[]
+      /** @enum {string} */
+      rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+      address: string | null
       rowId: string
       articleId: string | null
       articleCode: string | null
@@ -13975,6 +13978,9 @@ export interface components {
         /** @enum {number} */
         leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
         contactCodes: string[]
+        /** @enum {string} */
+        rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+        address: string | null
         rowId: string
         articleId: string | null
         articleCode: string | null
@@ -14015,6 +14021,9 @@ export interface components {
         /** @enum {number} */
         leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
         contactCodes: string[]
+        /** @enum {string} */
+        rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+        address: string | null
         rowId: string
         articleId: string | null
         articleCode: string | null
@@ -14051,6 +14060,10 @@ export interface components {
             /** @enum {number} */
             leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
             contactCodes: string[]
+            /** @enum {string} */
+            rentalObjectCategory:
+              'residence' | 'parking' | 'commercial' | 'other'
+            address: string | null
             rowId: string
             articleId: string | null
             articleCode: string | null

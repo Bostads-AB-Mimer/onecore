@@ -210,6 +210,21 @@ describe('contacts on the rows', () => {
     expect(item).not.toHaveProperty('nationalIds')
   })
 
+  it('carries the rental object category and address of the lease', () => {
+    // Act
+    const category = (objectTypeCode: string) =>
+      itemsFor(lease({ objectTypeCode }))[0].rentalObjectCategory
+    const [item] = itemsFor(lease({ address: 'Storgatan 4' }))
+
+    // Assert
+    expect(category('Bostad')).toBe('residence')
+    expect(category('Parkering')).toBe('parking')
+    expect(category('Lokal')).toBe('commercial')
+    expect(category('Övrigt')).toBe('other')
+    expect(category('')).toBe('other')
+    expect(item.address).toBe('Storgatan 4')
+  })
+
   it('q does not match a national id from the leasing system', () => {
     // Arrange
     const items = itemsFor(lease({}))

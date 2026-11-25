@@ -53,6 +53,17 @@ export const isInForce = (lease: CachedLease, today: string): boolean => {
   return !lease.endDate || todayInStockholm(lease.endDate) >= today
 }
 
+// The cache's objectTypeCode labels (Bostad, Parkering, Lokal; förråd is
+// labelled Lokal, as in Xpand). Anything else counts as other.
+const CATEGORY_BY_OBJECT_TYPE: Record<
+  string,
+  leasing.v1.RentalObjectCategory
+> = {
+  Bostad: 'residence',
+  Parkering: 'parking',
+  Lokal: 'commercial',
+}
+
 /**
  * Picks the leases whose rent rows to list. Without a status filter: signed
  * leases that have not ended, archived ones included. With a status filter:
@@ -105,6 +116,9 @@ export const toRentRowListItems = (
           leaseId: lease.leaseId,
           leaseStatus: lease.status,
           contactCodes: lease.contacts.map((c) => c.contactCode),
+          rentalObjectCategory:
+            CATEGORY_BY_OBJECT_TYPE[lease.objectTypeCode] ?? 'other',
+          address: lease.address ?? null,
           rowId: row.id,
           articleId,
           articleCode: article?.code ?? null,

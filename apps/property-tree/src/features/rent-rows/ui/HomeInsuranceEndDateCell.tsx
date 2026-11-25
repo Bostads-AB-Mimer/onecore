@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 
 import { useSetHomeInsuranceEndDate } from '@/entities/lease/hooks/useLeaseRentRows'
+import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
 import { HOME_INSURANCE_WRITE_ROLE, useHasRole } from '@/entities/user'
 
 import {
@@ -36,6 +37,24 @@ const ERROR_TEXT: Record<SetHomeInsuranceEndDateError, string> = {
   unknown: 'Något gick fel. Försök igen.',
 }
 
+/** T.o.m. as text: "Tillsvidare" when open-ended, tagged when it equals Fr.o.m. */
+const EndDateValue = ({ row }: { row: LeaseRentRow }) =>
+  row.to === null ? (
+    <span className="text-muted-foreground">Tillsvidare</span>
+  ) : (
+    <span className="inline-flex items-center gap-2">
+      <span>{row.to}</span>
+      {isSameDateRentRow(row) && (
+        <span
+          className="rounded bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-black"
+          title="Fr.o.m. och T.o.m. är samma dag"
+        >
+          Samma datum
+        </span>
+      )}
+    </span>
+  )
+
 interface HomeInsuranceEndDateCellProps {
   row: LeaseRentRow
 }
@@ -55,12 +74,12 @@ export function HomeInsuranceEndDateCell({
   const [confirmOpen, setConfirmOpen] = useState(false)
   const canWrite = useHasRole(HOME_INSURANCE_WRITE_ROLE)
 
-  if (!row.isHomeInsurance || !canWrite) return <span>{row.to ?? '-'}</span>
+  if (!row.isHomeInsurance || !canWrite) return <EndDateValue row={row} />
 
   if (!isEditing) {
     return (
       <span className="inline-flex items-center gap-2">
-        <span>{row.to ?? '-'}</span>
+        <EndDateValue row={row} />
         <Button
           variant="ghost"
           size="sm"

@@ -12,6 +12,16 @@ export const LeaseRentRowFilterSchema = z.enum(['homeInsurance', 'sameDate'])
 
 export type LeaseRentRowFilter = z.infer<typeof LeaseRentRowFilterSchema>
 
+/** What kind of rental object a lease is for. */
+export const RentalObjectCategorySchema = z.enum([
+  'residence',
+  'parking',
+  'commercial',
+  'other',
+])
+
+export type RentalObjectCategory = z.infer<typeof RentalObjectCategorySchema>
+
 const toArray = <T>(val: T | T[]): T[] => (Array.isArray(val) ? val : [val])
 
 export const LeaseRentRowsQueryParamsSchema = z.object({
@@ -43,6 +53,9 @@ export const LeaseRentRowListItemSchema = z.object({
   // Names and personal identity numbers are not here: core adds them from
   // the contacts service, so a protected identity stays protected.
   contactCodes: z.array(z.string()),
+  rentalObjectCategory: RentalObjectCategorySchema,
+  // The rental object's street address, not the tenant's
+  address: z.string().nullable(),
   rowId: z.string(),
   articleId: z.string().nullable(),
   articleCode: z.string().nullable(),

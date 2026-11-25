@@ -70,6 +70,8 @@ const row: leasing.v1.LeaseRentRowListItem = {
   leaseId: '000-000-00-0102/01',
   leaseStatus: LeaseStatus.Current,
   contactCodes: ['P0182914'],
+  rentalObjectCategory: 'residence',
+  address: 'Storgatan 4',
   rowId: 'row-1',
   articleId: 'article-1',
   articleCode: 'HEMFÖR',
