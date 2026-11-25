@@ -1,4 +1,10 @@
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
 import { HomeInsuranceEndDateCell } from '@/features/rent-rows'
@@ -9,6 +15,10 @@ import {
   useLeaseRentRowLookup,
   useRefreshLeaseRentRows,
 } from '@/entities/lease/hooks/useLeaseRentRows'
+import {
+  groupRentRowsByLease,
+  type RentRowLeaseGroup,
+} from '@/entities/lease/lib/groupRentRowsByLease'
 
 import { ApiError } from '@/services/api/core/baseApi'
 import {
@@ -79,6 +89,62 @@ const formatSyncedAt = (iso: string | null | undefined) =>
         timeStyle: 'short',
       })
     : null
+
+// Shown once in each lease heading of a contact's view, not on every row
+const LEASE_HEADING_KEYS = new Set([
+  'leaseId',
+  'contactCodes',
+  'contactNames',
+  'nationalIds',
+  'leaseStatus',
+])
+
+type ContactLeaseGroupsProps = {
+  groups: RentRowLeaseGroup[]
+  columns: ComponentProps<typeof ResponsiveTable>['columns']
+  rowClassName: (row: LeaseRentRow) => string
+  onOpenLease: (leaseId: string) => void
+}
+
+/** A contact's rent rows, one box per lease. */
+const ContactLeaseGroups = ({
+  groups,
+  columns,
+  rowClassName,
+  onOpenLease,
+}: ContactLeaseGroupsProps) => (
+  <div className="space-y-6">
+    {groups.map((group) => (
+      <section key={group.leaseId} className="rounded-lg border">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b bg-muted/40 px-4 py-2">
+          <button
+            type="button"
+            className="font-semibold text-primary hover:underline"
+            onClick={() => onOpenLease(group.leaseId)}
+            title="Visa bara det här kontraktet"
+          >
+            {group.leaseId}
+          </button>
+          <span className="text-sm text-muted-foreground">
+            {statusLabel(group.leaseStatus)}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {group.rows.length} avtalsrader
+          </span>
+          <span className="ml-auto text-sm font-medium">
+            {amountFormat.format(group.monthlyTotal)} / mån
+          </span>
+        </header>
+        <ResponsiveTable
+          data={group.rows}
+          columns={columns}
+          keyExtractor={(row: LeaseRentRow) => row.rowId}
+          rowClassName={rowClassName}
+        />
+      </section>
+    ))}
+  </div>
+)
 
 type LookupResultProps = {
   query: string
@@ -198,6 +264,14 @@ const LeaseRentRowsPage = () => {
   }, [rows])
   const startsLease = (row: LeaseRentRow) => firstRowIds.has(row.rowId)
 
+  // Lease ids and contact codes from the list are never personnummer, so the
+  // lookup always accepts them.
+  const openLookup = (value: string) => {
+    setLookupInput(value)
+    setLookupRefused(false)
+    filters.setLookupQuery(value)
+  }
+
   const columns = [
     {
       key: 'leaseId',
@@ -208,11 +282,7 @@ const LeaseRentRowsPage = () => {
           <button
             type="button"
             className="text-left font-medium text-primary hover:underline"
-            onClick={() => {
-              setLookupInput(row.leaseId)
-              setLookupRefused(false)
-              filters.setLookupQuery(row.leaseId)
-            }}
+            onClick={() => openLookup(row.leaseId)}
             title="Visa bara det här kontraktet"
           >
             {row.leaseId}
@@ -225,7 +295,21 @@ const LeaseRentRowsPage = () => {
       label: 'Kontakt',
       render: (row: LeaseRentRow) =>
         startsLease(row) ? (
-          <span className="font-medium">{row.contactCodes.join(', ')}</span>
+          <span className="font-medium">
+            {row.contactCodes.map((code, index) => (
+              <span key={code}>
+                {index > 0 && ', '}
+                <button
+                  type="button"
+                  className="text-primary hover:underline"
+                  onClick={() => openLookup(code)}
+                  title="Visa alla kontaktens avtalsrader"
+                >
+                  {code}
+                </button>
+              </span>
+            ))}
+          </span>
         ) : null,
     },
     {
@@ -307,6 +391,11 @@ const LeaseRentRowsPage = () => {
 
   // Home insurance rows: light blue with a blue left edge.
   // A thicker line above the first row of each lease separates the leases.
+  // In a contact's view each lease gets its own heading with these fields
+  const leaseGroupColumns = columns.filter(
+    (column) => !LEASE_HEADING_KEYS.has(column.key)
+  )
+
   const rowClassName = (row: LeaseRentRow) =>
     cn(
       row.isHomeInsurance &&
@@ -436,14 +525,23 @@ const LeaseRentRowsPage = () => {
                 setLookupInput('')
                 filters.setLookupQuery(null)
               }}
-              renderTable={() => (
-                <ResponsiveTable
-                  data={rows}
-                  columns={columns}
-                  keyExtractor={(row: LeaseRentRow) => row.rowId}
-                  rowClassName={rowClassName}
-                />
-              )}
+              renderTable={() =>
+                lookup.data?.kind === 'contact' ? (
+                  <ContactLeaseGroups
+                    groups={groupRentRowsByLease(rows)}
+                    columns={leaseGroupColumns}
+                    rowClassName={rowClassName}
+                    onOpenLease={openLookup}
+                  />
+                ) : (
+                  <ResponsiveTable
+                    data={rows}
+                    columns={columns}
+                    keyExtractor={(row: LeaseRentRow) => row.rowId}
+                    rowClassName={rowClassName}
+                  />
+                )
+              }
             />
           ) : (
             <>
