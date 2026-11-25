@@ -139,13 +139,17 @@ const LeaseRentRowsPage = () => {
   const [isExporting, setIsExporting] = useState(false)
   const [exportFailed, setExportFailed] = useState(false)
   const filters = useLeaseRentRowFilters()
-  const [lookupInput, setLookupInput] = useState('')
+  // Seeded from ?uppslag so a reloaded lookup shows what was looked up
+  const [lookupInput, setLookupInput] = useState(filters.lookupQuery ?? '')
   const [lookupRefused, setLookupRefused] = useState(false)
   const lookup = useLeaseRentRowLookup(filters.lookupQuery)
   const refresh = useRefreshLeaseRentRows()
   const isRefreshing = filters.meta?.refreshing === true
   const progress = filters.meta?.progress
   const isLookup = filters.lookupQuery !== null
+  // The service started nothing: a refresh ran less than five minutes ago
+  const refreshedRecently =
+    refresh.data?.started === false && refresh.data.refreshing === false
   const rows = useMemo(
     () => (isLookup ? (lookup.data?.content ?? []) : filters.rows),
     [isLookup, lookup.data, filters.rows]
@@ -204,7 +208,11 @@ const LeaseRentRowsPage = () => {
           <button
             type="button"
             className="text-left font-medium text-primary hover:underline"
-            onClick={() => filters.setLookupQuery(row.leaseId)}
+            onClick={() => {
+              setLookupInput(row.leaseId)
+              setLookupRefused(false)
+              filters.setLookupQuery(row.leaseId)
+            }}
             title="Visa bara det här kontraktet"
           >
             {row.leaseId}
@@ -314,7 +322,7 @@ const LeaseRentRowsPage = () => {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>Avtalsrader</CardTitle>
-            {filters.selectedStatuses.length === 0 && (
+            {!isLookup && filters.selectedStatuses.length === 0 && (
               <p className="text-sm text-muted-foreground mt-1">
                 Signerade kontrakt som inte har upphört
               </p>
@@ -354,24 +362,27 @@ const LeaseRentRowsPage = () => {
               />
               Uppdatera
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExport}
-              disabled={isExporting || totalRecords === 0}
-            >
-              {isExporting ? (
-                <>
-                  <div className="h-4 w-4 mr-2 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  Exporterar...
-                </>
-              ) : (
-                <>
-                  <Download className="h-4 w-4 mr-2" />
-                  Exportera Excel
-                </>
-              )}
-            </Button>
+            {/* Export covers the filtered list, not a lookup, so it is hidden there */}
+            {!isLookup && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExport}
+                disabled={isExporting || totalRecords === 0}
+              >
+                {isExporting ? (
+                  <>
+                    <div className="h-4 w-4 mr-2 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    Exporterar...
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4 mr-2" />
+                    Exportera Excel
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -383,6 +394,11 @@ const LeaseRentRowsPage = () => {
           {refresh.isError && (
             <div className="mb-4 text-sm text-destructive">
               Uppdateringen misslyckades. Försök igen.
+            </div>
+          )}
+          {refreshedRecently && (
+            <div className="mb-4 text-sm text-muted-foreground">
+              Listan uppdaterades nyss – försök igen om en stund
             </div>
           )}
           <form
