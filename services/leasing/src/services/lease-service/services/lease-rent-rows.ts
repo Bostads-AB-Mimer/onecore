@@ -31,10 +31,14 @@ export const toLeaseStatuses = (
 ): LeaseStatus[] | null =>
   status?.length ? status.map((s) => STATUS_TO_LEASE_STATUS[s]) : null
 
+// sv-SE formats dates as yyyy-mm-dd. Built once: it is used per lease.
+const stockholmDateFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Stockholm',
+})
+
 /** Today's date in Stockholm as yyyy-mm-dd. */
 export const todayInStockholm = (now: Date = new Date()): string =>
-  // sv-SE formats dates as yyyy-mm-dd
-  now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })
+  stockholmDateFormat.format(now)
 
 /**
  * A signed lease whose end date has not passed (an end date of today still
@@ -65,14 +69,17 @@ export const selectLeasesForRentRows = (
   const archivedNotEnded = archived.filter(
     (l) => l.endDate && todayInStockholm(l.endDate) >= today
   )
-  if (!statuses)
-    return [
-      ...active.filter((l) => isInForce(l, today)),
-      ...archivedNotEnded.filter((l) => isInForce(l, today)),
-    ]
+  // A lease can be in both lists for a moment (archived or unarchived
+  // between two syncs); the active copy wins.
+  const activeIds = new Set(active.map((l) => l.leaseId))
+  const leases = [
+    ...active,
+    ...archivedNotEnded.filter((l) => !activeIds.has(l.leaseId)),
+  ]
+  if (!statuses) return leases.filter((l) => isInForce(l, today))
 
   const wanted = new Set(statuses)
-  return [...active, ...archivedNotEnded].filter((l) => wanted.has(l.status))
+  return leases.filter((l) => wanted.has(l.status))
 }
 
 /**

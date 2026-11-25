@@ -4232,7 +4232,7 @@ describe(tenfastAdapter.getLeasesWithHomeInsurance, () => {
       data: { records: [lease], prev: null, next: null, totalCount: 1 },
     })
 
-    const result = await tenfastAdapter.getLeasesWithHomeInsurance()
+    const result = await tenfastAdapter.getLeasesWithHomeInsurance('article-1')
 
     assert(result.ok)
     expect(result.data.map((l) => l.externalId)).toEqual([lease.externalId])
@@ -4249,7 +4249,7 @@ describe(tenfastAdapter.getLeasesWithHomeInsurance, () => {
       data: { error: 'Kunde inte hitta artikeln' },
     })
 
-    const result = await tenfastAdapter.getLeasesWithHomeInsurance()
+    const result = await tenfastAdapter.getLeasesWithHomeInsurance('article-1')
 
     expect(result).toEqual({ ok: false, err: 'unknown' })
     expect(errorSpy).toHaveBeenCalledWith(

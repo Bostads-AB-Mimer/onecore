@@ -473,5 +473,29 @@ describe('lease selection', () => {
       // Assert
       expect(ids(result)).toEqual(['current'])
     })
+
+    it('takes a lease in both lists once, the active copy', () => {
+      // Arrange
+      const activeCopy = lease('both', LeaseStatus.Current, null)
+      const archivedCopy = lease('both', LeaseStatus.Ended, '2026-11-26')
+
+      // Act
+      const without = selectLeasesForRentRows(
+        [activeCopy],
+        [archivedCopy],
+        null,
+        TODAY
+      )
+      const withEnded = selectLeasesForRentRows(
+        [activeCopy],
+        [archivedCopy],
+        [LeaseStatus.Ended],
+        TODAY
+      )
+
+      // Assert
+      expect(without).toEqual([activeCopy])
+      expect(withEnded).toEqual([])
+    })
   })
 })

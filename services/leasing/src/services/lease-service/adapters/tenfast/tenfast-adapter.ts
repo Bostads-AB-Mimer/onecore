@@ -496,7 +496,6 @@ export async function getArchivedLeases(): Promise<
     )
     return { ok: true, data: records }
   } catch (err: unknown) {
-    logger.error({ err }, 'tenfast-adapter.getArchivedLeases')
     return handleTenfastError(err, 'unknown')
   }
 }
@@ -1803,8 +1802,7 @@ export const HOME_INSURANCE_LEASE_STAGES = [
 // resolveHomeInsuranceArticleId); null means there is none, so no lease has
 // home insurance.
 export const getLeasesWithHomeInsurance = async (
-  articleId: string | null = config.tenfast.leaseRentRows.homeInsurance
-    .articleId
+  articleId: string | null
 ): Promise<AdapterResult<TenfastLease[], 'unknown'>> => {
   if (!articleId) return { ok: true, data: [] }
   try {
