@@ -2393,6 +2393,75 @@ export interface paths {
       }
     }
   }
+  '/leases/rent-rows/lookup': {
+    /**
+     * Look up the rent rows of one lease or one contact
+     * @description Direct lookup outside the cached list, so archived leases are found
+     * too. q is a lease id or a contact code.
+     */
+    get: {
+      parameters: {
+        query: {
+          q: string
+        }
+      }
+      responses: {
+        /** @description The rent rows found */
+        200: {
+          content: {
+            'application/json': components['schemas']['LeaseRentRowLookupResponse']
+          }
+        }
+        /** @description Empty or missing q */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description No lease or contact found */
+        404: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description An upstream system failed */
+        502: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/leases/rent-rows/refresh': {
+    /**
+     * Refresh the lease list behind the rent rows
+     * @description Asks leasing to reload its lease cache. Leasing ignores the request
+     * when a refresh is running or was started recently.
+     */
+    post: {
+      responses: {
+        /** @description Whether a refresh was started, and whether one is running */
+        202: {
+          content: {
+            'application/json': components['schemas']['LeaseRentRowsRefreshResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
   '/leases/rent-rows/export': {
     /**
      * Export rent rows (avtalsrader) to Excel
@@ -14037,6 +14106,125 @@ export interface components {
       error: 'invalid-query' | 'cache-warming' | 'upstream-failed' | 'unknown'
       details?: unknown[]
     }
+    LeaseRentRowListItem: {
+      leaseId: string
+      /** @enum {number} */
+      leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+      contactCodes: string[]
+      contactNames: string[]
+      nationalIds: string[]
+      rowId: string
+      articleId: string | null
+      articleCode: string | null
+      label: string
+      amount: number
+      from: string | null
+      to: string | null
+      isHomeInsurance: boolean
+      articleCreatedAt: string | null
+      articleUpdatedAt: string | null
+      articleFields: {
+        [key: string]: string | number | boolean | ('null' | null)
+      }
+    }
+    LeaseRentRowsResponse: {
+      content: {
+        leaseId: string
+        /** @enum {number} */
+        leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+        contactCodes: string[]
+        contactNames: string[]
+        nationalIds: string[]
+        rowId: string
+        articleId: string | null
+        articleCode: string | null
+        label: string
+        amount: number
+        from: string | null
+        to: string | null
+        isHomeInsurance: boolean
+        articleCreatedAt: string | null
+        articleUpdatedAt: string | null
+        articleFields: {
+          [key: string]: string | number | boolean | ('null' | null)
+        }
+      }[]
+      _meta: {
+        totalRecords: number
+        page: number
+        limit: number
+        count: number
+        syncedAt: string | null
+        refreshing: boolean
+        progress: {
+          done: number
+          total: number
+        } | null
+      }
+    }
+    LeaseRentRowLookupResponse: {
+      /** @enum {string} */
+      kind: 'lease' | 'contact'
+      query: string
+      contactName: string | null
+      leaseCount: number
+      content: {
+        leaseId: string
+        /** @enum {number} */
+        leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+        contactCodes: string[]
+        contactNames: string[]
+        nationalIds: string[]
+        rowId: string
+        articleId: string | null
+        articleCode: string | null
+        label: string
+        amount: number
+        from: string | null
+        to: string | null
+        isHomeInsurance: boolean
+        articleCreatedAt: string | null
+        articleUpdatedAt: string | null
+        articleFields: {
+          [key: string]: string | number | boolean | ('null' | null)
+        }
+      }[]
+    }
+    LeaseRentRowsRefreshResponse: {
+      started: boolean
+      refreshing: boolean
+    }
+    SetHomeInsuranceEndDateRequest: {
+      rowId: string
+      endDate: string
+    }
+    SetHomeInsuranceEndDateResponse: {
+      /** @enum {boolean} */
+      changed: true
+      rentRows:
+        | {
+            leaseId: string
+            /** @enum {number} */
+            leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+            contactCodes: string[]
+            contactNames: string[]
+            nationalIds: string[]
+            rowId: string
+            articleId: string | null
+            articleCode: string | null
+            label: string
+            amount: number
+            from: string | null
+            to: string | null
+            isHomeInsurance: boolean
+            articleCreatedAt: string | null
+            articleUpdatedAt: string | null
+            articleFields: {
+              [key: string]: string | number | boolean | ('null' | null)
+            }
+          }[]
+        | null
+    }
     OpenInvoiceReportRow: {
       invoiceNumber: string
       ocr: string | null
@@ -14066,73 +14254,6 @@ export interface components {
       /** @enum {string} */
       error: 'cache-warming' | 'upstream-failed' | 'unknown'
       reason: string
-    }
-    LeaseRentRowListItem: {
-      leaseId: string
-      /** @enum {number} */
-      leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
-      contactCodes: string[]
-      rowId: string
-      articleId: string | null
-      articleCode: string | null
-      label: string
-      amount: number
-      from: string | null
-      to: string | null
-      isHomeInsurance: boolean
-      articleCreatedAt: string | null
-      articleUpdatedAt: string | null
-    }
-    LeaseRentRowsResponse: {
-      content: {
-        leaseId: string
-        /** @enum {number} */
-        leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
-        contactCodes: string[]
-        rowId: string
-        articleId: string | null
-        articleCode: string | null
-        label: string
-        amount: number
-        from: string | null
-        to: string | null
-        isHomeInsurance: boolean
-        articleCreatedAt: string | null
-        articleUpdatedAt: string | null
-      }[]
-      _meta: {
-        totalRecords: number
-        page: number
-        limit: number
-        count: number
-        syncedAt: string | null
-      }
-    }
-    SetHomeInsuranceEndDateRequest: {
-      rowId: string
-      endDate: string
-    }
-    SetHomeInsuranceEndDateResponse: {
-      /** @enum {boolean} */
-      changed: true
-      rentRows:
-        | {
-            leaseId: string
-            /** @enum {number} */
-            leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
-            contactCodes: string[]
-            rowId: string
-            articleId: string | null
-            articleCode: string | null
-            label: string
-            amount: number
-            from: string | null
-            to: string | null
-            isHomeInsurance: boolean
-            articleCreatedAt: string | null
-            articleUpdatedAt: string | null
-          }[]
-        | null
     }
     Lease: {
       leaseId: string

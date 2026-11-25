@@ -14,7 +14,7 @@ import {
 
 const PAGE_SIZE = 100
 
-const FILTER_KEYS = ['status', 'filter'] as const
+const FILTER_KEYS = ['status', 'filter', 'uppslag'] as const
 
 const STATUS_VALUES: readonly LeaseRentRowStatusFilter[] = [
   'current',
@@ -47,6 +47,8 @@ export function useLeaseRentRowFilters() {
     () => urlSearchParams.getAll('status').filter(isStatus),
     [urlSearchParams]
   )
+  // Set when the user looks up one lease or contact instead of the list
+  const lookupQuery = urlSearchParams.get('uppslag')
   const rawKind = urlSearchParams.get('filter') ?? ''
   const selectedKind = isKind(rawKind) ? rawKind : undefined
 
@@ -83,6 +85,9 @@ export function useLeaseRentRowFilters() {
       filters.setFilterValues('status', values),
     selectedKind,
     setKind: (value: string | null) => filters.setFilterValue('filter', value),
+    lookupQuery,
+    setLookupQuery: (value: string | null) =>
+      filters.setFilterValue('uppslag', value),
     hasActiveFilters: filters.hasActiveFilters,
     clearFilters: filters.clearFilters,
   }

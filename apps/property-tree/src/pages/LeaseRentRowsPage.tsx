@@ -1,9 +1,14 @@
-import { useMemo, useRef, useState } from 'react'
-import { Download } from 'lucide-react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { Download, RefreshCw } from 'lucide-react'
 
 import { HomeInsuranceEndDateCell } from '@/features/rent-rows'
 
+import { LeaseStatus } from '@/entities/lease'
 import { useLeaseRentRowFilters } from '@/entities/lease/hooks/useLeaseRentRowFilters'
+import {
+  useLeaseRentRowLookup,
+  useRefreshLeaseRentRows,
+} from '@/entities/lease/hooks/useLeaseRentRows'
 
 import { ApiError } from '@/services/api/core/baseApi'
 import {
@@ -19,19 +24,37 @@ import {
   FilterDropdown,
   MultiSelectFilterDropdown,
 } from '@/shared/ui/filters'
+import { Input } from '@/shared/ui/Input'
 import { ViewLayout } from '@/shared/ui/layout'
 import { Pagination } from '@/shared/ui/Pagination'
 import { ResponsiveTable } from '@/shared/ui/ResponsiveTable'
 
-const statusOptions = [
-  { label: 'Gällande', value: 'current' },
-  { label: 'Kommande', value: 'upcoming' },
-  { label: 'Uppsagd', value: 'about-to-end' },
-  { label: 'Upphört', value: 'ended' },
-  { label: 'Prel. uppsagt', value: 'preliminary-terminated' },
-  { label: 'Inväntar signering', value: 'pending-signature' },
-  { label: 'Ej skickat', value: 'not-sent' },
-]
+// One mapping for both the status filter and the Kontraktsstatus column
+const leaseStatuses = [
+  { code: LeaseStatus.Current, label: 'Gällande', value: 'current' },
+  { code: LeaseStatus.Upcoming, label: 'Kommande', value: 'upcoming' },
+  { code: LeaseStatus.AboutToEnd, label: 'Uppsagd', value: 'about-to-end' },
+  { code: LeaseStatus.Ended, label: 'Upphört', value: 'ended' },
+  {
+    code: LeaseStatus.PreliminaryTerminated,
+    label: 'Prel. uppsagt',
+    value: 'preliminary-terminated',
+  },
+  {
+    code: LeaseStatus.PendingSignature,
+    label: 'Inväntar signering',
+    value: 'pending-signature',
+  },
+  { code: LeaseStatus.NotSent, label: 'Ej skickat', value: 'not-sent' },
+] as const
+
+const statusOptions = leaseStatuses.map(({ label, value }) => ({
+  label,
+  value,
+}))
+
+const statusLabel = (code: number) =>
+  leaseStatuses.find((s) => s.code === code)?.label ?? '-'
 
 const kindOptions = [
   { label: 'Hemförsäkring', value: 'homeInsurance' },
@@ -57,11 +80,75 @@ const formatSyncedAt = (iso: string | null | undefined) =>
       })
     : null
 
+type LookupResultProps = {
+  query: string
+  lookup: ReturnType<typeof useLeaseRentRowLookup>
+  onBack: () => void
+  renderTable: () => ReactNode
+}
+
+const LookupResult = ({
+  query,
+  lookup,
+  onBack,
+  renderTable,
+}: LookupResultProps) => {
+  const data = lookup.data
+  const title = data
+    ? [
+        data.query,
+        data.contactName,
+        `${data.leaseCount} kontrakt`,
+        `${data.content.length} avtalsrader`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
+
+  return (
+    <div>
+      <button
+        type="button"
+        className="mb-4 text-sm font-medium text-primary hover:underline"
+        onClick={onBack}
+      >
+        Tillbaka till alla avtalsrader
+      </button>
+      {lookup.isLoading ? (
+        <div className="text-center py-8 text-muted-foreground">
+          Slår upp...
+        </div>
+      ) : lookup.error ? (
+        <div className="text-center py-8 text-destructive">
+          {lookup.error instanceof ApiError && lookup.error.status === 404
+            ? `Hittade inget kontrakt eller någon kontakt med numret ${query}`
+            : 'Uppslaget misslyckades – försök igen'}
+        </div>
+      ) : data ? (
+        <>
+          <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+          {renderTable()}
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 const LeaseRentRowsPage = () => {
   const cardRef = useRef<HTMLDivElement>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [exportFailed, setExportFailed] = useState(false)
   const filters = useLeaseRentRowFilters()
+  const [lookupInput, setLookupInput] = useState('')
+  const lookup = useLeaseRentRowLookup(filters.lookupQuery)
+  const refresh = useRefreshLeaseRentRows()
+  const isRefreshing = filters.meta?.refreshing === true
+  const progress = filters.meta?.progress
+  const isLookup = filters.lookupQuery !== null
+  const rows = useMemo(
+    () => (isLookup ? (lookup.data?.content ?? []) : filters.rows),
+    [isLookup, lookup.data, filters.rows]
+  )
   const totalRecords = filters.meta?.totalRecords ?? 0
   const syncedAt = formatSyncedAt(filters.meta?.syncedAt)
 
@@ -98,12 +185,12 @@ const LeaseRentRowsPage = () => {
   const firstRowIds = useMemo(() => {
     const seen = new Set<string>()
     const ids = new Set<string>()
-    for (const row of filters.rows) {
+    for (const row of rows) {
       if (!seen.has(row.leaseId)) ids.add(row.rowId)
       seen.add(row.leaseId)
     }
     return ids
-  }, [filters.rows])
+  }, [rows])
   const startsLease = (row: LeaseRentRow) => firstRowIds.has(row.rowId)
 
   const columns = [
@@ -116,7 +203,7 @@ const LeaseRentRowsPage = () => {
           <button
             type="button"
             className="text-left font-medium text-primary hover:underline"
-            onClick={() => filters.setSearchInput(row.leaseId)}
+            onClick={() => filters.setLookupQuery(row.leaseId)}
             title="Visa bara det här kontraktet"
           >
             {row.leaseId}
@@ -131,6 +218,30 @@ const LeaseRentRowsPage = () => {
         startsLease(row) ? (
           <span className="font-medium">{row.contactCodes.join(', ')}</span>
         ) : null,
+    },
+    {
+      key: 'contactNames',
+      label: 'Namn',
+      render: (row: LeaseRentRow) =>
+        startsLease(row) ? row.contactNames.join(', ') : null,
+    },
+    {
+      key: 'nationalIds',
+      className: 'whitespace-nowrap',
+      label: 'Personnummer',
+      render: (row: LeaseRentRow) =>
+        startsLease(row)
+          ? row.nationalIds.length > 0
+            ? row.nationalIds.join(', ')
+            : '–'
+          : null,
+    },
+    {
+      key: 'leaseStatus',
+      className: 'whitespace-nowrap',
+      label: 'Kontraktsstatus',
+      render: (row: LeaseRentRow) =>
+        startsLease(row) ? statusLabel(row.leaseStatus) : null,
     },
     {
       key: 'articleCode',
@@ -202,16 +313,46 @@ const LeaseRentRowsPage = () => {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>Avtalsrader</CardTitle>
+            {filters.selectedStatuses.length === 0 && (
+              <p className="text-sm text-muted-foreground mt-1">
+                Signerade kontrakt som inte har upphört
+              </p>
+            )}
             {syncedAt && (
               <p className="text-sm text-muted-foreground mt-1">
                 Hämtad {syncedAt}
               </p>
             )}
+            {isRefreshing && progress && (
+              <p className="text-sm text-muted-foreground mt-1">
+                Uppdaterar från Tenfast: hämtat {progress.done} av{' '}
+                {progress.total} kontrakt (
+                {progress.total > 0
+                  ? Math.round((progress.done / progress.total) * 100)
+                  : 0}{' '}
+                %)
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-4">
             <span className="text-sm text-muted-foreground">
-              {filters.rows.length} av {totalRecords} rader
+              {isLookup ? rows.length : filters.rows.length} av{' '}
+              {isLookup ? rows.length : totalRecords} rader
             </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refresh.mutate()}
+              disabled={isRefreshing || refresh.isPending}
+            >
+              <RefreshCw
+                className={cn(
+                  'h-4 w-4 mr-2',
+                  (isRefreshing || refresh.isPending) && 'animate-spin'
+                )}
+              />
+              Uppdatera
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -238,77 +379,123 @@ const LeaseRentRowsPage = () => {
               Exporten misslyckades. Försök igen.
             </div>
           )}
-          <div className="mb-6">
-            <FilterBar
-              searchValue={filters.searchInput}
-              onSearchChange={filters.setSearchInput}
-              searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, artikel, avitext..."
-              hasActiveFilters={filters.hasActiveFilters}
-              onClearFilters={filters.clearFilters}
-            >
-              <MultiSelectFilterDropdown
-                options={statusOptions}
-                selectedValues={filters.selectedStatuses}
-                onSelectionChange={filters.setStatuses}
-                placeholder="Status"
-              />
-              <FilterDropdown
-                options={kindOptions}
-                selectedValue={filters.selectedKind ?? null}
-                onSelectionChange={filters.setKind}
-                placeholder="Visa"
-              />
-            </FilterBar>
-          </div>
-
-          {filters.failureCount > 0 &&
-          filters.failureReason instanceof ApiError &&
-          filters.failureReason.status === 503 &&
-          !filters.error ? (
-            <div className="text-center py-8 text-muted-foreground">
-              Avtalsraderna laddas in, försöker igen automatiskt...
-            </div>
-          ) : filters.isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">
-              Laddar avtalsrader...
-            </div>
-          ) : filters.error ? (
-            <div className="text-center py-8 text-destructive">
-              {filters.error instanceof ApiError && filters.error.status === 503
-                ? 'Avtalsraderna tar längre tid än väntat att ladda — försök igen om en stund'
-                : 'Ett fel uppstod vid hämtning av avtalsrader'}
-            </div>
-          ) : filters.rows.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              Inga avtalsrader hittades
-            </div>
-          ) : (
-            <div className="relative">
-              {filters.isFetching && (
-                <div className="absolute inset-0 bg-background/60 flex items-center justify-center z-10 rounded-md">
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    <span>Söker...</span>
-                  </div>
-                </div>
-              )}
-              <ResponsiveTable
-                data={filters.rows}
-                columns={columns}
-                keyExtractor={(row: LeaseRentRow) => row.rowId}
-                rowClassName={rowClassName}
-              />
+          {refresh.isError && (
+            <div className="mb-4 text-sm text-destructive">
+              Uppdateringen misslyckades. Försök igen.
             </div>
           )}
+          <form
+            className="mb-4 flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const q = lookupInput.trim()
+              if (q) filters.setLookupQuery(q)
+            }}
+          >
+            <Input
+              value={lookupInput}
+              onChange={(e) => setLookupInput(e.target.value)}
+              placeholder="Slå upp kontrakt eller kontakt"
+              aria-label="Slå upp kontrakt eller kontakt"
+              className="max-w-sm"
+            />
+            <Button type="submit" variant="outline" size="sm">
+              Slå upp
+            </Button>
+          </form>
+          {isLookup ? (
+            <LookupResult
+              query={filters.lookupQuery ?? ''}
+              lookup={lookup}
+              onBack={() => {
+                setLookupInput('')
+                filters.setLookupQuery(null)
+              }}
+              renderTable={() => (
+                <ResponsiveTable
+                  data={rows}
+                  columns={columns}
+                  keyExtractor={(row: LeaseRentRow) => row.rowId}
+                  rowClassName={rowClassName}
+                />
+              )}
+            />
+          ) : (
+            <>
+              <div className="mb-6">
+                <FilterBar
+                  searchValue={filters.searchInput}
+                  onSearchChange={filters.setSearchInput}
+                  searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, artikel, avitext..."
+                  hasActiveFilters={filters.hasActiveFilters}
+                  onClearFilters={filters.clearFilters}
+                >
+                  <MultiSelectFilterDropdown
+                    options={statusOptions}
+                    selectedValues={filters.selectedStatuses}
+                    onSelectionChange={filters.setStatuses}
+                    placeholder="Status"
+                  />
+                  <FilterDropdown
+                    options={kindOptions}
+                    selectedValue={filters.selectedKind ?? null}
+                    onSelectionChange={filters.setKind}
+                    placeholder="Visa"
+                  />
+                </FilterBar>
+              </div>
 
-          <Pagination
-            currentPage={filters.page}
-            totalPages={filters.totalPages}
-            totalRecords={totalRecords}
-            pageSize={filters.pageSize}
-            onPageChange={handlePageChange}
-            isFetching={filters.isFetching}
-          />
+              {filters.failureCount > 0 &&
+              filters.failureReason instanceof ApiError &&
+              filters.failureReason.status === 503 &&
+              !filters.error ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  Avtalsraderna laddas in, försöker igen automatiskt...
+                </div>
+              ) : filters.isLoading ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  Laddar avtalsrader...
+                </div>
+              ) : filters.error ? (
+                <div className="text-center py-8 text-destructive">
+                  {filters.error instanceof ApiError &&
+                  filters.error.status === 503
+                    ? 'Avtalsraderna tar längre tid än väntat att ladda — försök igen om en stund'
+                    : 'Ett fel uppstod vid hämtning av avtalsrader'}
+                </div>
+              ) : filters.rows.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  Inga avtalsrader hittades
+                </div>
+              ) : (
+                <div className="relative">
+                  {filters.isFetching && (
+                    <div className="absolute inset-0 bg-background/60 flex items-center justify-center z-10 rounded-md">
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        <span>Söker...</span>
+                      </div>
+                    </div>
+                  )}
+                  <ResponsiveTable
+                    data={filters.rows}
+                    columns={columns}
+                    keyExtractor={(row: LeaseRentRow) => row.rowId}
+                    rowClassName={rowClassName}
+                  />
+                </div>
+              )}
+
+              <Pagination
+                currentPage={filters.page}
+                totalPages={filters.totalPages}
+                totalRecords={totalRecords}
+                pageSize={filters.pageSize}
+                onPageChange={handlePageChange}
+                isFetching={filters.isFetching}
+              />
+            </>
+          )}
         </CardContent>
       </Card>
     </ViewLayout>
