@@ -2,6 +2,7 @@ import KoaRouter from '@koa/router'
 import { Lease, leasing } from '@onecore/types'
 import { mapLeasesToLfExportRows } from '../services/lf-export'
 import * as rentRowsService from '../services/lease-rent-rows'
+import { lookupRentRows } from '../services/lease-rent-row-lookup'
 import * as leaseCache from '../../../common/lease-cache'
 import { archivedLeaseCache } from '../../../common/archived-lease-cache'
 import { z } from 'zod'
@@ -1740,6 +1741,63 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 200
     ctx.body = { ...body, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /leases/rent-rows/lookup:
+   *   get:
+   *     summary: Look up rent rows in Tenfast by lease id or contact code
+   *     description: |
+   *       Fetched straight from Tenfast, not the cache. A lease id returns
+   *       that lease's rent rows; otherwise q is taken as a contact code and
+   *       the rent rows of all the contact's leases are returned, in every
+   *       status including archived. q is trimmed and upper-cased.
+   *     tags: [Leases]
+   *     parameters:
+   *       - in: query
+   *         name: q
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: Rent rows, with kind (lease or contact) and lease count.
+   *       400:
+   *         description: q is missing or empty.
+   *       404:
+   *         description: Neither a lease nor a contact was found (error not-found).
+   *       502:
+   *         description: Tenfast failed (error upstream-failed).
+   */
+  router.get('(.*)/leases/rent-rows/lookup', async (ctx) => {
+    // q is not echoed in metadata or logs: it may be a contact code
+    const metadata = generateRouteMetadata(ctx)
+
+    const queryParams = leasing.v1.LeaseRentRowLookupQuerySchema.safeParse(
+      ctx.query
+    )
+    if (!queryParams.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid query parameters',
+        details: queryParams.error.issues,
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await lookupRentRows(queryParams.data.q)
+    if (!result.ok) {
+      if (result.err === 'not-found') {
+        logger.warn({ outcome: 'not-found' }, 'rent-row lookup: nothing found')
+      }
+      ctx.status = result.err === 'not-found' ? 404 : 502
+      ctx.body = { error: result.err, ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { ...result.data, ...metadata }
   })
 
   /**

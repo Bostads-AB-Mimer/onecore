@@ -11,6 +11,7 @@ import * as tenfastLeaseSearchAdapter from '../../adapters/tenfast/tenfast-lease
 import type { CachedLease } from '../../../../common/lease-cache'
 import type { YearMonthDayString } from '../../adapters/tenfast/schemas'
 import * as factory from '../factories'
+import * as lookupService from '../../services/lease-rent-row-lookup'
 import { archivedLeaseCache } from '../../../../common/archived-lease-cache'
 import config from '../../../../common/config'
 import * as leaseCache from '../../../../common/lease-cache'
@@ -315,5 +316,74 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
 
     // Assert
     expect(res.status).toBe(500)
+  })
+})
+
+describe('GET /leases/rent-rows/lookup', () => {
+  const data: leasing.v1.LeaseRentRowLookupResponse = {
+    kind: 'contact',
+    query: 'P123456',
+    contactName: 'Anna Svensson',
+    leaseCount: 0,
+    content: [],
+  }
+
+  it('returns the lookup result', async () => {
+    // Arrange
+    const spy = jest
+      .spyOn(lookupService, 'lookupRentRows')
+      .mockResolvedValue({ ok: true, data })
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows/lookup?q=p123456'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject(data)
+    expect(spy).toHaveBeenCalledWith('p123456')
+  })
+
+  it('returns 400 for an empty q', async () => {
+    // Act
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows/lookup?q=%20'
+    )
+
+    // Assert
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 404 not-found', async () => {
+    // Arrange
+    jest
+      .spyOn(lookupService, 'lookupRentRows')
+      .mockResolvedValue({ ok: false, err: 'not-found' })
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows/lookup?q=X1'
+    )
+
+    // Assert
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe('not-found')
+  })
+
+  it('returns 502 upstream-failed', async () => {
+    // Arrange
+    jest
+      .spyOn(lookupService, 'lookupRentRows')
+      .mockResolvedValue({ ok: false, err: 'upstream-failed' })
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows/lookup?q=X1'
+    )
+
+    // Assert
+    expect(res.status).toBe(502)
+    expect(res.body.error).toBe('upstream-failed')
   })
 })
