@@ -86,6 +86,14 @@ const CSC_LOOKUP_CONCURRENCY = 20
 registerSchema('LeaseRentRowListItem', leasing.v1.LeaseRentRowListItemSchema)
 registerSchema('LeaseRentRowsResponse', leasing.v1.LeaseRentRowsResponseSchema)
 registerSchema(
+  'LeaseRentRowLookupResponse',
+  leasing.v1.LeaseRentRowLookupResponseSchema
+)
+registerSchema(
+  'LeaseRentRowsRefreshResponse',
+  leasing.v1.LeaseRentRowsRefreshResponseSchema
+)
+registerSchema(
   'SetHomeInsuranceEndDateRequest',
   leasing.v1.SetHomeInsuranceEndDateRequestSchema
 )
@@ -1774,6 +1782,124 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
+   * /leases/rent-rows/lookup:
+   *   get:
+   *     summary: Look up the rent rows of one lease or one contact
+   *     description: |
+   *       Direct lookup outside the cached list, so archived leases are found
+   *       too. q is a lease id or a contact code.
+   *     tags:
+   *       - Lease service
+   *     parameters:
+   *       - in: query
+   *         name: q
+   *         required: true
+   *         schema:
+   *           type: string
+   *           minLength: 1
+   *     responses:
+   *       '200':
+   *         description: The rent rows found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/LeaseRentRowLookupResponse'
+   *       '400':
+   *         description: Empty or missing q
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
+   *       '404':
+   *         description: No lease or contact found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
+   *       '502':
+   *         description: An upstream system failed
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
+   *       '500':
+   *         description: Internal server error
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/leases/rent-rows/lookup', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    const parsed = leasing.v1.LeaseRentRowLookupQuerySchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid query parameters',
+        details: parsed.error.issues,
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await leasingAdapter.lookupLeaseRentRows(parsed.data.q)
+    if (!result.ok) {
+      if (result.err === 'not-found') ctx.status = 404
+      else if (result.err === 'upstream-failed') ctx.status = 502
+      else ctx.status = 500
+      ctx.body = { error: result.err, ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { ...result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /leases/rent-rows/refresh:
+   *   post:
+   *     summary: Refresh the lease list behind the rent rows
+   *     description: |
+   *       Asks leasing to reload its lease cache. Leasing ignores the request
+   *       when a refresh is running or was started recently.
+   *     tags:
+   *       - Lease service
+   *     responses:
+   *       '202':
+   *         description: Whether a refresh was started, and whether one is running
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/LeaseRentRowsRefreshResponse'
+   *       '500':
+   *         description: Internal server error
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/leases/rent-rows/refresh', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    const result = await leasingAdapter.refreshLeaseRentRows()
+    if (!result.ok) {
+      ctx.status = 500
+      ctx.body = { error: result.err, ...metadata }
+      return
+    }
+
+    ctx.status = 202
+    ctx.body = { ...result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
    * /leases/rent-rows/export:
    *   get:
    *     summary: Export rent rows (avtalsrader) to Excel
@@ -1853,25 +1979,48 @@ export const routes = (router: KoaRouter) => {
     }
 
     try {
+      // One column per article field, in the order the keys first appear
+      const articleFieldKeys = [
+        ...new Set(
+          result.data.content.flatMap((row) => Object.keys(row.articleFields))
+        ),
+      ]
+      const articleFieldColumnKey = (index: number) => `articleField${index}`
+
       const buffer = await createExcelExport<leasing.v1.LeaseRentRowListItem>({
         sheetName: 'Avtalsrader',
         columns: [
           { header: 'Kontraktsnummer', key: 'leaseId', width: 20 },
           { header: 'Kontaktnummer', key: 'contactCodes', width: 18 },
-          { header: 'Status', key: 'leaseStatus', width: 15 },
+          { header: 'Namn', key: 'contactNames', width: 30 },
+          { header: 'Personnummer', key: 'nationalIds', width: 18 },
+          { header: 'Kontraktsstatus', key: 'leaseStatus', width: 15 },
           { header: 'Artikel', key: 'articleCode', width: 14 },
           { header: 'Avitext', key: 'label', width: 35 },
           { header: 'Belopp', key: 'amount', width: 12 },
           { header: 'Fr.o.m.', key: 'from', width: 12 },
           { header: 'T.o.m.', key: 'to', width: 12 },
-          { header: 'Artikel skapad', key: 'articleCreatedAt', width: 26 },
-          { header: 'Artikel uppdaterad', key: 'articleUpdatedAt', width: 26 },
+          { header: 'Skapad', key: 'articleCreatedAt', width: 26 },
+          { header: 'Uppdaterad', key: 'articleUpdatedAt', width: 26 },
           { header: 'Hyresrad-id', key: 'rowId', width: 28 },
+          ...articleFieldKeys.map((key, index) => ({
+            header: `artikel.${key}`,
+            key: articleFieldColumnKey(index),
+            width: 18,
+          })),
         ],
         data: result.data.content,
         rowMapper: (row: leasing.v1.LeaseRentRowListItem) => ({
           leaseId: row.leaseId,
           contactCodes: row.contactCodes.join(', '),
+          contactNames: row.contactNames.join(', '),
+          nationalIds: row.nationalIds.join(', '),
+          ...Object.fromEntries(
+            articleFieldKeys.map((key, index) => [
+              articleFieldColumnKey(index),
+              row.articleFields[key] ?? '',
+            ])
+          ),
           leaseStatus:
             LeaseStatusLabel[row.leaseStatus] ?? String(row.leaseStatus),
           articleCode: row.articleCode ?? '',

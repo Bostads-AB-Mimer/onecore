@@ -658,6 +658,89 @@ export const getLeaseRentRows = async (
   }
 }
 
+export type LookupLeaseRentRowsError =
+  leasing.v1.LeaseRentRowLookupError | 'unknown'
+
+/**
+ * Direct lookup of one lease or one contact outside leasing's cached list.
+ * The query can be a national id, so it is never logged.
+ */
+export const lookupLeaseRentRows = async (
+  q: string
+): Promise<
+  AdapterResult<leasing.v1.LeaseRentRowLookupResponse, LookupLeaseRentRowsError>
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/leases/rent-rows/lookup`,
+      {
+        params: { q },
+        // Set explicitly: the legacy defaults treat every status < 500 as OK
+        validateStatus: () => true,
+      }
+    )
+
+    if (response.status === 200) {
+      return {
+        ok: true,
+        data: leasing.v1.LeaseRentRowLookupResponseSchema.parse(response.data),
+      }
+    }
+
+    const reason = leasing.v1.LeaseRentRowLookupErrorSchema.safeParse(
+      response.data?.error
+    )
+    if (reason.success) {
+      if (reason.data === 'upstream-failed') {
+        logger.error(
+          { status: response.status },
+          'leases/rent-rows/lookup upstream failed'
+        )
+      }
+      return { ok: false, err: reason.data }
+    }
+
+    logger.error(
+      { status: response.status },
+      'leases/rent-rows/lookup returned unexpected status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    logger.error({ err }, 'leasingAdapter.lookupLeaseRentRows')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+/** Asks leasing to refresh its lease cache; it answers 202. */
+export const refreshLeaseRentRows = async (): Promise<
+  AdapterResult<leasing.v1.LeaseRentRowsRefreshResponse, 'unknown'>
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/leases/rent-rows/refresh`,
+      undefined,
+      // Set explicitly: the legacy defaults treat every status < 500 as OK
+      { validateStatus: () => true }
+    )
+
+    if (response.status !== 202) {
+      logger.error(
+        { status: response.status },
+        'leases/rent-rows/refresh returned unexpected status'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+
+    return {
+      ok: true,
+      data: leasing.v1.LeaseRentRowsRefreshResponseSchema.parse(response.data),
+    }
+  } catch (err: unknown) {
+    logger.error({ err }, 'leasingAdapter.refreshLeaseRentRows')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 /**
  * Changes T.o.m. (end date) of one home insurance rent row. Leasing refuses
  * every other article; its error code is passed through as is.
