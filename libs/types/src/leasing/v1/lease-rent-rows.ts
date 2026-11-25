@@ -40,6 +40,10 @@ export const LeaseRentRowListItemSchema = z.object({
   leaseId: z.string(),
   leaseStatus: z.nativeEnum(LeaseStatus),
   contactCodes: z.array(z.string()),
+  // Display names of the contacts on the lease
+  contactNames: z.array(z.string()),
+  // National identity numbers of the contacts on the lease
+  nationalIds: z.array(z.string()),
   rowId: z.string(),
   articleId: z.string().nullable(),
   articleCode: z.string().nullable(),
@@ -51,6 +55,10 @@ export const LeaseRentRowListItemSchema = z.object({
   isHomeInsurance: z.boolean(),
   articleCreatedAt: z.string().nullable(),
   articleUpdatedAt: z.string().nullable(),
+  // Extra article fields keyed by field name
+  articleFields: z.record(
+    z.union([z.string(), z.number(), z.boolean(), z.null()])
+  ),
 })
 
 export type LeaseRentRowListItem = z.infer<typeof LeaseRentRowListItemSchema>
@@ -90,6 +98,10 @@ export const LeaseRentRowsResponseSchema = z.object({
     count: z.number(),
     // When the lease cache last synced with the leasing system (ISO), null if never
     syncedAt: z.string().nullable(),
+    // True while a background refresh of the lease cache is running
+    refreshing: z.boolean(),
+    // Refresh progress, null when no refresh is running
+    progress: z.object({ done: z.number(), total: z.number() }).nullable(),
   }),
 })
 
@@ -104,4 +116,43 @@ export const SetHomeInsuranceEndDateResponseSchema = z.object({
 
 export type SetHomeInsuranceEndDateResponse = z.infer<
   typeof SetHomeInsuranceEndDateResponseSchema
+>
+
+/** Direct lookup of one lease or one contact, outside the cached list. */
+export const LeaseRentRowLookupQuerySchema = z.object({
+  q: z.string().trim().min(1),
+})
+
+export type LeaseRentRowLookupQuery = z.infer<
+  typeof LeaseRentRowLookupQuerySchema
+>
+
+export const LeaseRentRowLookupResponseSchema = z.object({
+  kind: z.enum(['lease', 'contact']),
+  query: z.string(),
+  contactName: z.string().nullable(),
+  leaseCount: z.number(),
+  content: z.array(LeaseRentRowListItemSchema),
+})
+
+export type LeaseRentRowLookupResponse = z.infer<
+  typeof LeaseRentRowLookupResponseSchema
+>
+
+export const LeaseRentRowLookupErrorSchema = z.enum([
+  'not-found',
+  'upstream-failed',
+])
+
+export type LeaseRentRowLookupError = z.infer<
+  typeof LeaseRentRowLookupErrorSchema
+>
+
+export const LeaseRentRowsRefreshResponseSchema = z.object({
+  started: z.boolean(),
+  refreshing: z.boolean(),
+})
+
+export type LeaseRentRowsRefreshResponse = z.infer<
+  typeof LeaseRentRowsRefreshResponseSchema
 >
