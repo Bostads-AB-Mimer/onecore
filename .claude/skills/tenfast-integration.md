@@ -248,7 +248,10 @@ Rules and examples: `core/src/processes/invoicedistribution/DOCS_Co_Invoicing.md
 ## Home insurance rows: pick the current one, and verify every write
 
 Home insurance is a rent row in the lease's `hyror` with the article
-`config.tenfast.leaseRentRows.homeInsurance.articleId`. A lease can hold
+from `resolveHomeInsuranceArticleId` (`services/home-insurance-article.ts`):
+`config.tenfast.leaseRentRows.homeInsurance.articleId` when set, otherwise
+the article with code `HEMFÖR`; null when there is none, and then no row is
+home insurance. A lease can hold
 several such rows (an ended one and a new one, or a row that ends before it
 starts, left behind by cancels before AVTAL-526). Leases imported from Xpand
 can also hold a second row of the article with a negative amount, which Xpand
