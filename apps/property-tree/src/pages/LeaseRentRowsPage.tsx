@@ -34,7 +34,6 @@ import {
   FilterDropdown,
   MultiSelectFilterDropdown,
 } from '@/shared/ui/filters'
-import { Input } from '@/shared/ui/Input'
 import { ViewLayout } from '@/shared/ui/layout'
 import { Pagination } from '@/shared/ui/Pagination'
 import { ResponsiveTable } from '@/shared/ui/ResponsiveTable'
@@ -205,8 +204,6 @@ const LeaseRentRowsPage = () => {
   const [isExporting, setIsExporting] = useState(false)
   const [exportFailed, setExportFailed] = useState(false)
   const filters = useLeaseRentRowFilters()
-  // Seeded from ?uppslag so a reloaded lookup shows what was looked up
-  const [lookupInput, setLookupInput] = useState(filters.lookupQuery ?? '')
   const [lookupRefused, setLookupRefused] = useState(false)
   const lookup = useLeaseRentRowLookup(filters.lookupQuery)
   const refresh = useRefreshLeaseRentRows()
@@ -264,12 +261,24 @@ const LeaseRentRowsPage = () => {
   }, [rows])
   const startsLease = (row: LeaseRentRow) => firstRowIds.has(row.rowId)
 
-  // Lease ids and contact codes from the list are never personnummer, so the
-  // lookup always accepts them.
+  // The one search box filters the list as you type and looks up the lease
+  // or contact on Enter. The looked-up value stays in the box, so the URL
+  // (?search and ?uppslag) restores both on reload. Lease ids and contact
+  // codes from the list are never personnummer, so clicks are never refused.
   const openLookup = (value: string) => {
-    setLookupInput(value)
+    setLookupRefused(!filters.openLookup(value))
+  }
+
+  const handleSearchChange = (value: string) => {
     setLookupRefused(false)
-    filters.setLookupQuery(value)
+    // Editing the box after a lookup goes back to filtering the list
+    if (isLookup) filters.closeLookup(value)
+    else filters.setSearchInput(value)
+  }
+
+  const handleSearchSubmit = (value: string) => {
+    const q = value.trim()
+    if (q) openLookup(q)
   }
 
   const columns = [
@@ -490,41 +499,49 @@ const LeaseRentRowsPage = () => {
               Listan uppdaterades nyss – försök igen om en stund
             </div>
           )}
-          <form
-            className="mb-4 flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const q = lookupInput.trim()
-              if (q) setLookupRefused(!filters.setLookupQuery(q))
-            }}
-          >
-            <Input
-              value={lookupInput}
-              onChange={(e) => {
-                setLookupInput(e.target.value)
-                setLookupRefused(false)
-              }}
-              placeholder="Slå upp kontrakt eller kontakt"
-              aria-label="Slå upp kontrakt eller kontakt"
-              className="max-w-sm"
-            />
-            <Button type="submit" variant="outline" size="sm">
-              Slå upp
-            </Button>
-          </form>
-          {lookupRefused && (
-            <div className="-mt-2 mb-4 text-sm text-destructive">
-              Ange ett kontraktsnummer eller kontaktnummer
-            </div>
-          )}
+          <div className="mb-6">
+            <FilterBar
+              searchValue={filters.searchInput}
+              onSearchChange={handleSearchChange}
+              onSearchSubmit={handleSearchSubmit}
+              searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, artikel, avitext..."
+              hint={
+                !isLookup && filters.searchInput.trim().length >= 3
+                  ? 'Tryck Enter för att visa hela kontraktet eller kontakten, även avslutade kontrakt'
+                  : undefined
+              }
+              hasActiveFilters={!isLookup && filters.hasActiveFilters}
+              onClearFilters={filters.clearFilters}
+            >
+              {/* Status and Visa filter the list; a lookup shows everything */}
+              {!isLookup && (
+                <>
+                  <MultiSelectFilterDropdown
+                    options={statusOptions}
+                    selectedValues={filters.selectedStatuses}
+                    onSelectionChange={filters.setStatuses}
+                    placeholder="Status"
+                  />
+                  <FilterDropdown
+                    options={kindOptions}
+                    selectedValue={filters.selectedKind ?? null}
+                    onSelectionChange={filters.setKind}
+                    placeholder="Visa"
+                  />
+                </>
+              )}
+            </FilterBar>
+            {lookupRefused && (
+              <div className="mt-1 text-sm text-destructive">
+                Ange ett kontraktsnummer eller kontaktnummer
+              </div>
+            )}
+          </div>
           {isLookup ? (
             <LookupResult
               query={filters.lookupQuery ?? ''}
               lookup={lookup}
-              onBack={() => {
-                setLookupInput('')
-                filters.setLookupQuery(null)
-              }}
+              onBack={() => filters.closeLookup('')}
               renderTable={() =>
                 lookup.data?.kind === 'contact' ? (
                   <ContactLeaseGroups
@@ -545,29 +562,6 @@ const LeaseRentRowsPage = () => {
             />
           ) : (
             <>
-              <div className="mb-6">
-                <FilterBar
-                  searchValue={filters.searchInput}
-                  onSearchChange={filters.setSearchInput}
-                  searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, artikel, avitext..."
-                  hasActiveFilters={filters.hasActiveFilters}
-                  onClearFilters={filters.clearFilters}
-                >
-                  <MultiSelectFilterDropdown
-                    options={statusOptions}
-                    selectedValues={filters.selectedStatuses}
-                    onSelectionChange={filters.setStatuses}
-                    placeholder="Status"
-                  />
-                  <FilterDropdown
-                    options={kindOptions}
-                    selectedValue={filters.selectedKind ?? null}
-                    onSelectionChange={filters.setKind}
-                    placeholder="Visa"
-                  />
-                </FilterBar>
-              </div>
-
               {filters.failureCount > 0 &&
               filters.failureReason instanceof ApiError &&
               filters.failureReason.status === 503 &&

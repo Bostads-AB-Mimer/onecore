@@ -92,11 +92,28 @@ export function useLeaseRentRowFilters() {
     selectedKind,
     setKind: (value: string | null) => filters.setFilterValue('filter', value),
     lookupQuery,
+    // The search box shows the looked-up value, so ?uppslag and ?search are
+    // written in one URL update: two updates would each start from the same
+    // old URL, and the URL → input sync would put the old search back.
     /** Returns false, without touching the URL, for a personnummer. */
-    setLookupQuery: (value: string | null): boolean => {
-      if (value !== null && isPersonnummerShaped(value)) return false
-      filters.setFilterValue('uppslag', value)
+    openLookup: (value: string): boolean => {
+      if (isPersonnummerShaped(value)) return false
+      filters.setSearchInput(value)
+      filters.updateUrlParams({
+        uppslag: value,
+        search: value,
+        page: undefined,
+      })
       return true
+    },
+    /** Back to the list, filtered on search. */
+    closeLookup: (search: string) => {
+      filters.setSearchInput(search)
+      filters.updateUrlParams({
+        uppslag: undefined,
+        search: search || undefined,
+        page: undefined,
+      })
     },
     hasActiveFilters: filters.hasActiveFilters,
     clearFilters: filters.clearFilters,
