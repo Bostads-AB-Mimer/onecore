@@ -11,6 +11,7 @@ import * as tenfastLeaseSearchAdapter from '../../adapters/tenfast/tenfast-lease
 import type { CachedLease } from '../../../../common/lease-cache'
 import type { YearMonthDayString } from '../../adapters/tenfast/schemas'
 import * as factory from '../factories'
+import { archivedLeaseCache } from '../../../../common/archived-lease-cache'
 import config from '../../../../common/config'
 
 const app = new Koa()
@@ -63,6 +64,7 @@ describe('GET /leases/rent-rows', () => {
         cachedLease('B-1', LeaseStatus.Current, ['ins-b', 'fee-b']),
         cachedLease('A-1', LeaseStatus.Ended, ['fee-a']),
       ])
+    jest.spyOn(archivedLeaseCache, 'read').mockResolvedValue([])
   })
 
   it('returns all rows with article codes when no page is given', async () => {
@@ -136,6 +138,43 @@ describe('GET /leases/rent-rows', () => {
     // Assert
     expect(res.status).toBe(503)
     expect(res.headers['retry-after']).toBe('30')
+  })
+
+  it('returns 503 while the archived leases have not been fetched', async () => {
+    // Arrange
+    jest.spyOn(archivedLeaseCache, 'read').mockResolvedValue(undefined)
+
+    // Act
+    const res = await request(app.callback()).get('/leases/rent-rows')
+
+    // Assert
+    expect(res.status).toBe(503)
+    expect(res.headers['retry-after']).toBe('30')
+  })
+
+  it('includes archived leases that have not ended and drops ended ones', async () => {
+    // Arrange
+    const tomorrow = new Date(Date.now() + 36 * 3600_000)
+    const lastWeek = new Date(Date.now() - 7 * 24 * 3600_000)
+    jest.spyOn(archivedLeaseCache, 'read').mockResolvedValue([
+      {
+        ...cachedLease('C-1', LeaseStatus.Ended, ['fee-c']),
+        endDate: tomorrow,
+      },
+      {
+        ...cachedLease('D-1', LeaseStatus.Ended, ['fee-d']),
+        endDate: lastWeek,
+      },
+    ])
+
+    // Act
+    const res = await request(app.callback()).get('/leases/rent-rows')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(
+      res.body.content.map((r: leasing.v1.LeaseRentRowListItem) => r.rowId)
+    ).toEqual(['fee-a', 'ins-b', 'fee-b', 'fee-c'])
   })
 })
 

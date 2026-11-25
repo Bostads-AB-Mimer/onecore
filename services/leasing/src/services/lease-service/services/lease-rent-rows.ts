@@ -25,6 +25,52 @@ const STATUS_TO_LEASE_STATUS: Record<GetLeasesStatus, LeaseStatus> = {
   'not-sent': LeaseStatus.NotSent,
 }
 
+/** Maps the status filter values to lease statuses; null when no filter is set. */
+export const toLeaseStatuses = (
+  status: GetLeasesStatus[] | undefined
+): LeaseStatus[] | null =>
+  status?.length ? status.map((s) => STATUS_TO_LEASE_STATUS[s]) : null
+
+/** Today's date in Stockholm as yyyy-mm-dd. */
+export const todayInStockholm = (now: Date = new Date()): string =>
+  // sv-SE formats dates as yyyy-mm-dd
+  now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })
+
+/**
+ * A signed lease whose end date has not passed (an end date of today still
+ * counts). Leases not yet signed are not in force.
+ */
+export const isInForce = (lease: CachedLease, today: string): boolean => {
+  if (
+    lease.status === LeaseStatus.NotSent ||
+    lease.status === LeaseStatus.PendingSignature
+  )
+    return false
+  return !lease.endDate || todayInStockholm(lease.endDate) >= today
+}
+
+/**
+ * Picks the leases whose rent rows to list. Without a status filter: signed
+ * leases that have not ended, archived ones included. With a status filter:
+ * the non-archived leases, plus archived ones that have not ended yet (status
+ * Ended), narrowed to the statuses.
+ */
+export const selectLeasesForRentRows = (
+  active: CachedLease[],
+  archived: CachedLease[],
+  statuses: LeaseStatus[] | null,
+  today: string
+): CachedLease[] => {
+  if (!statuses)
+    return [...active, ...archived].filter((l) => isInForce(l, today))
+
+  const wanted = new Set(statuses)
+  const archivedNotEnded = archived.filter(
+    (l) => l.endDate && todayInStockholm(l.endDate) >= today
+  )
+  return [...active, ...archivedNotEnded].filter((l) => wanted.has(l.status))
+}
+
 /**
  * Flattens cached leases into one list item per rent row, with the article
  * code and timestamps looked up from the article catalog. Rows keep the
@@ -97,14 +143,9 @@ const matchesQuery = (item: ListItem, q: string): boolean => {
 
 export const filterRentRowListItems = (
   items: ListItem[],
-  params: Pick<leasing.v1.LeaseRentRowsQueryParams, 'q' | 'status' | 'filter'>
+  params: Pick<leasing.v1.LeaseRentRowsQueryParams, 'q' | 'filter'>
 ): ListItem[] => {
-  const statuses = params.status?.length
-    ? new Set(params.status.map((s) => STATUS_TO_LEASE_STATUS[s]))
-    : null
-
   return items.filter((item) => {
-    if (statuses && !statuses.has(item.leaseStatus)) return false
     if (params.filter === 'homeInsurance' && !item.isHomeInsurance) return false
     if (
       params.filter === 'sameDate' &&

@@ -475,6 +475,29 @@ export async function getAllLeases(): Promise<
   }
 }
 
+// Archived leases (not in the lease cache). One archived before its end date is still in force until then.
+export async function getArchivedLeases(): Promise<
+  AdapterResult<TenfastLease[], 'unknown'>
+> {
+  try {
+    const qs = decodeTenfastQueryString(
+      new URLSearchParams({
+        populate: 'hyresgaster',
+        'filter[stage]': 'archived',
+      })
+    )
+    const baseUrl = `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&${qs}`
+    const records = await fetchAllPages(
+      (cursor) => (cursor ? `${baseUrl}&paginate=${cursor}` : baseUrl),
+      TenfastPaginatedLeaseResponseSchema
+    )
+    return { ok: true, data: records }
+  } catch (err: unknown) {
+    logger.error({ err }, 'tenfast-adapter.getArchivedLeases')
+    return handleTenfastError(err, 'unknown')
+  }
+}
+
 // Uses list endpoint — only list supports updatedAtSince. Pass since - 30s to guard against clock skew.
 export async function getLeasesUpdatedSince(
   since: Date

@@ -8,7 +8,10 @@ import type {
 } from '../adapters/tenfast/schemas'
 import {
   filterRentRowListItems,
+  isInForce,
   planHomeInsuranceEndDate,
+  selectLeasesForRentRows,
+  todayInStockholm,
   toRentRowListItems,
 } from '../services/lease-rent-rows'
 
@@ -157,12 +160,6 @@ describe(filterRentRowListItems, () => {
   it('returns everything without params', () => {
     // Assert
     expect(ids({})).toHaveLength(3)
-  })
-
-  it('filters on lease status', () => {
-    // Assert
-    expect(ids({ status: ['current'] })).toEqual(['row-ins', 'row-fee'])
-    expect(ids({ status: ['ended'] })).toEqual(['row-unknown'])
   })
 
   it('searches lease id, contact code, article code, label and row id, ignoring case', () => {
@@ -360,5 +357,103 @@ describe(planHomeInsuranceEndDate, () => {
         HOME_INSURANCE_ID
       )
     ).toEqual({ ok: false, err: 'unchanged' })
+  })
+})
+
+describe(todayInStockholm, () => {
+  it('uses the Stockholm date, not the UTC date', () => {
+    // Act
+    const today = todayInStockholm(new Date('2026-11-24T23:30:00Z'))
+
+    // Assert
+    expect(today).toBe('2026-11-25')
+  })
+})
+
+describe('lease selection', () => {
+  const TODAY = '2026-11-25'
+  const lease = (
+    leaseId: string,
+    status: LeaseStatus,
+    endDate: string | null
+  ) =>
+    makeCachedLease({
+      leaseId,
+      status,
+      endDate: endDate ? new Date(`${endDate}T00:00:00Z`) : null,
+    })
+  const ids = (leases: CachedLease[]) => leases.map((l) => l.leaseId)
+
+  describe(isInForce, () => {
+    it('counts an end date of today but not yesterday', () => {
+      // Assert
+      expect(
+        isInForce(lease('a', LeaseStatus.Current, '2026-11-25'), TODAY)
+      ).toBe(true)
+      expect(
+        isInForce(lease('a', LeaseStatus.Ended, '2026-11-24'), TODAY)
+      ).toBe(false)
+    })
+
+    it('counts a missing end date', () => {
+      // Assert
+      expect(isInForce(lease('a', LeaseStatus.Current, null), TODAY)).toBe(true)
+    })
+
+    it('does not count leases that are not signed', () => {
+      // Assert
+      expect(isInForce(lease('a', LeaseStatus.NotSent, null), TODAY)).toBe(
+        false
+      )
+      expect(
+        isInForce(lease('a', LeaseStatus.PendingSignature, null), TODAY)
+      ).toBe(false)
+    })
+  })
+
+  describe(selectLeasesForRentRows, () => {
+    const active = [
+      lease('current', LeaseStatus.Current, null),
+      lease('draft', LeaseStatus.NotSent, null),
+      lease('ended-active', LeaseStatus.Ended, '2026-11-01'),
+    ]
+    const archived = [
+      lease('archived-tomorrow', LeaseStatus.Ended, '2026-11-26'),
+      lease('archived-yesterday', LeaseStatus.Ended, '2026-11-24'),
+    ]
+
+    it('without statuses takes signed leases not yet ended, archived included', () => {
+      // Act
+      const result = selectLeasesForRentRows(active, archived, null, TODAY)
+
+      // Assert
+      expect(ids(result)).toEqual(['current', 'archived-tomorrow'])
+    })
+
+    it('with statuses keeps ended non-archived leases with a passed end date', () => {
+      // Act
+      const result = selectLeasesForRentRows(
+        active,
+        archived,
+        [LeaseStatus.Ended],
+        TODAY
+      )
+
+      // Assert
+      expect(ids(result)).toEqual(['ended-active', 'archived-tomorrow'])
+    })
+
+    it('with statuses narrows to those statuses', () => {
+      // Act
+      const result = selectLeasesForRentRows(
+        active,
+        archived,
+        [LeaseStatus.Current],
+        TODAY
+      )
+
+      // Assert
+      expect(ids(result)).toEqual(['current'])
+    })
   })
 })

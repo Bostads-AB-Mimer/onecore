@@ -3,6 +3,7 @@ import { Lease, leasing } from '@onecore/types'
 import { mapLeasesToLfExportRows } from '../services/lf-export'
 import * as rentRowsService from '../services/lease-rent-rows'
 import * as leaseCache from '../../../common/lease-cache'
+import { archivedLeaseCache } from '../../../common/archived-lease-cache'
 import { z } from 'zod'
 import {
   getContacts,
@@ -1627,9 +1628,13 @@ export const routes = (router: KoaRouter) => {
    *   get:
    *     summary: List rent rows (avtalsrader) of all leases
    *     description: |
-   *       One item per rent row, served from the lease cache. Filter on lease
-   *       status, free text (lease id, contact code, article code, label, row
-   *       id) or kind of row. Leave out page to get every matching row.
+   *       One item per rent row, served from the lease cache. Without a
+   *       status filter, rows of signed leases that have not ended are
+   *       listed, including archived leases whose end date is today or later.
+   *       With a status filter, rows of leases with those statuses are
+   *       listed (archived leases that have not ended count as ended). Also
+   *       filter on free text (lease id, contact code, article code, label,
+   *       row id) or kind of row. Leave out page to get every matching row.
    *     tags: [Leases]
    *     parameters:
    *       - in: query
@@ -1653,7 +1658,7 @@ export const routes = (router: KoaRouter) => {
    *       400:
    *         description: Invalid query parameters.
    *       503:
-   *         description: Lease cache is warming up.
+   *         description: Lease cache or archived lease cache is warming up.
    */
   router.get('(.*)/leases/rent-rows', async (ctx) => {
     const metadata = generateRouteMetadata(ctx, [
@@ -1678,8 +1683,11 @@ export const routes = (router: KoaRouter) => {
     }
     const params = queryParams.data
 
-    const leases = await tenfastLeaseSearchAdapter.readFreshLeaseCache()
-    if (!leases) {
+    const [activeLeases, archivedLeases] = await Promise.all([
+      tenfastLeaseSearchAdapter.readFreshLeaseCache(),
+      archivedLeaseCache.read(),
+    ])
+    if (!activeLeases || !archivedLeases) {
       ctx.set('Retry-After', '30')
       ctx.status = 503
       ctx.body = {
@@ -1688,6 +1696,12 @@ export const routes = (router: KoaRouter) => {
       }
       return
     }
+    const leases = rentRowsService.selectLeasesForRentRows(
+      activeLeases,
+      archivedLeases,
+      rentRowsService.toLeaseStatuses(params.status),
+      rentRowsService.todayInStockholm()
+    )
 
     // Articles only add code and timestamps for display, so a failed
     // lookup still returns the rows, with those fields empty.
