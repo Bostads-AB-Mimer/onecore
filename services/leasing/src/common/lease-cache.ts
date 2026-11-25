@@ -134,13 +134,16 @@ export function requestFullRefresh(now: Date = new Date()): {
 /**
  * If the cache is stale (older than thresholdMs), awaits a sync before returning.
  * Concurrent callers share the same sync promise — only one sync runs at a time.
- * Falls back to existing data if the sync exceeds timeoutMs.
+ * Falls back to existing data if the sync exceeds timeoutMs. While a
+ * user-requested full refresh runs, returns at once and serves the existing
+ * data, so readers don't wait for a fetch that takes minutes.
  */
 export async function refreshIfStale(
   thresholdMs: number,
   timeoutMs: number
 ): Promise<void> {
   if (!state.lastSyncedAt || !state.fullFetchFn || !state.deltaFetchFn) return
+  if (state.refreshing) return
 
   const ageMs = Date.now() - state.lastSyncedAt.getTime()
   if (ageMs < thresholdMs) return

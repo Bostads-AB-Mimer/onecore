@@ -86,6 +86,28 @@ describe('lease-cache refresh', () => {
     expect(cache.getCacheInfo().refreshing).toBe(false)
   })
 
+  it('refreshIfStale does not wait for a running full refresh', async () => {
+    const fullFetchFn = jest
+      .fn()
+      .mockResolvedValueOnce(leases)
+      .mockReturnValueOnce(new Promise<CachedLease[]>(() => {}))
+    const deltaFetchFn = jest.fn()
+    cache.startLeaseCache(fullFetchFn, deltaFetchFn)
+    await flushPromises()
+
+    expect(cache.requestFullRefresh(T0)).toEqual({ started: true })
+    await flushPromises()
+
+    let settled = false
+    void cache.refreshIfStale(0, 10_000).then(() => {
+      settled = true
+    })
+    await flushPromises()
+
+    expect(settled).toBe(true)
+    expect(deltaFetchFn).not.toHaveBeenCalled()
+  })
+
   it('progress is reported while fetching and cleared after', async () => {
     let finish: (l: CachedLease[]) => void = () => {}
     const fullFetchFn = jest
