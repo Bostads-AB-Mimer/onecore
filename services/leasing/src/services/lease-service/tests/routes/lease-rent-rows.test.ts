@@ -362,7 +362,6 @@ describe('GET /leases/rent-rows/lookup', () => {
   const data: leasing.v1.LeaseRentRowLookupResponse = {
     kind: 'contact',
     query: 'P123456',
-    contactName: 'Anna Svensson',
     leaseCount: 0,
     content: [],
   }

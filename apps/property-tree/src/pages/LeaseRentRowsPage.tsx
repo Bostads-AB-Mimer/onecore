@@ -499,12 +499,21 @@ const LeaseRentRowsPage = () => {
               Listan uppdaterades nyss – försök igen om en stund
             </div>
           )}
+          {/* Names and personnummer come only from the contacts service */}
+          {(isLookup
+            ? lookup.data?.contactsUnavailable
+            : filters.meta?.contactsUnavailable) && (
+            <div className="mb-4 text-sm text-destructive">
+              Kontaktuppgifterna kunde inte hämtas, så namn och personnummer
+              visas inte. Försök igen om en stund.
+            </div>
+          )}
           <div className="mb-6">
             <FilterBar
               searchValue={filters.searchInput}
               onSearchChange={handleSearchChange}
               onSearchSubmit={handleSearchSubmit}
-              searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, artikel, avitext..."
+              searchPlaceholder="Sök på kontraktsnummer, kontaktnummer, personnummer, artikel, avitext..."
               hint={
                 !isLookup && filters.searchInput.trim().length >= 3
                   ? 'Tryck Enter för att visa hela kontraktet eller kontakten, även avslutade kontrakt'
@@ -578,7 +587,11 @@ const LeaseRentRowsPage = () => {
                   {filters.error instanceof ApiError &&
                   filters.error.status === 503
                     ? 'Avtalsraderna tar längre tid än väntat att ladda — försök igen om en stund'
-                    : 'Ett fel uppstod vid hämtning av avtalsrader'}
+                    : filters.error instanceof ApiError &&
+                        filters.error.status === 502
+                      ? // A personnummer search, and the contacts service failed
+                        'Personnumret kunde inte slås upp just nu — försök igen om en stund'
+                      : 'Ett fel uppstod vid hämtning av avtalsrader'}
                 </div>
               ) : filters.rows.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">

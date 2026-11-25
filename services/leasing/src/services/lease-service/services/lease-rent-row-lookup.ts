@@ -45,7 +45,6 @@ const ALL_STATUSES: GetLeasesFilters = {
 const toLookupResponse = async (
   kind: 'lease' | 'contact',
   query: string,
-  contactName: string | null,
   leases: TenfastLease[],
   deps: LookupDeps
 ): Promise<leasing.v1.LeaseRentRowLookupResponse> => {
@@ -65,7 +64,6 @@ const toLookupResponse = async (
   return {
     kind,
     query,
-    contactName,
     leaseCount: leases.length,
     content: toRentRowListItems(
       leases.map(mapTenfastLeaseToCachedLease),
@@ -94,7 +92,7 @@ export const lookupRentRows = async (
   if (lease.ok) {
     return {
       ok: true,
-      data: await toLookupResponse('lease', query, null, [lease.data], deps),
+      data: await toLookupResponse('lease', query, [lease.data], deps),
     }
   }
   if (lease.err !== 'not-found') {
@@ -115,20 +113,9 @@ export const lookupRentRows = async (
     return { ok: false, err: 'upstream-failed' }
   }
 
-  const { name, isCompany, displayName } = tenant.data
-  const fullName = [name.first, name.last].filter(Boolean).join(' ')
-  // Companies are known by their display name when Tenfast has one
-  const contactName =
-    (isCompany && displayName ? displayName : fullName) || null
-
+  // The contact's name is added by core, from the contacts service
   return {
     ok: true,
-    data: await toLookupResponse(
-      'contact',
-      query,
-      contactName,
-      leases.data,
-      deps
-    ),
+    data: await toLookupResponse('contact', query, leases.data, deps),
   }
 }

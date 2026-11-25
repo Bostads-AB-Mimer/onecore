@@ -1,5 +1,3 @@
-import { LeaseStatus } from '@onecore/types'
-
 import * as factory from './factories'
 import { lookupRentRows } from '../services/lease-rent-row-lookup'
 import type {
@@ -48,7 +46,6 @@ describe(lookupRentRows, () => {
     if (!res.ok) return
     expect(res.data.kind).toBe('lease')
     expect(res.data.leaseCount).toBe(1)
-    expect(res.data.contactName).toBeNull()
     expect(res.data.content.map((r) => r.leaseId)).toEqual([
       '101-001-08-0201/05',
       '101-001-08-0201/05',
@@ -85,7 +82,6 @@ describe(lookupRentRows, () => {
     expect(res.ok).toBe(true)
     if (!res.ok) return
     expect(res.data.kind).toBe('contact')
-    expect(res.data.contactName).toBe('Anna Svensson')
     expect(res.data.leaseCount).toBe(2)
     expect(res.data.content.map((r) => r.leaseId)).toEqual(['A-1', 'B-1'])
     // Archived leases must be included, so every status is asked for
@@ -151,27 +147,6 @@ describe(lookupRentRows, () => {
     expect(leaseFails).toEqual({ ok: false, err: 'upstream-failed' })
     expect(tenantFails).toEqual({ ok: false, err: 'upstream-failed' })
     expect(leasesFail).toEqual({ ok: false, err: 'upstream-failed' })
-  })
-
-  it('national ids are empty on a pending-signature lease in the result', async () => {
-    const lease = factory.tenfastLease.build({
-      externalId: 'P-1',
-      stage: 'signingInProgress',
-      hyror: [row('r1')],
-      hyresgaster: [
-        factory.tenfastTenant.build({ idbeteckning: '198001011234' }),
-      ],
-    })
-    const deps = makeDeps({
-      getLeaseByLeaseId: jest.fn().mockResolvedValue({ ok: true, data: lease }),
-    })
-
-    const res = await lookupRentRows('P-1', deps)
-
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    expect(res.data.content[0].leaseStatus).toBe(LeaseStatus.PendingSignature)
-    expect(res.data.content[0].nationalIds).toEqual([])
   })
 
   it.each([

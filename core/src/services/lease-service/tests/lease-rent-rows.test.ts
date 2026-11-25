@@ -36,6 +36,8 @@ import * as utilities from '@onecore/utilities'
 
 import { routes } from '../index'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
+import { contactsAdapter } from '../../../adapters/contacts-adapter'
+import * as factory from '../../../../test/factories'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -43,14 +45,31 @@ routes(router)
 app.use(bodyParser())
 app.use(router.routes())
 
-beforeEach(jest.resetAllMocks)
+beforeEach(() => {
+  jest.resetAllMocks()
+  jest.restoreAllMocks()
+})
+
+const anna = factory.domainContact.build({
+  contactCode: 'P0182914',
+  personal: {
+    nationalId: '199001011234',
+    birthDate: '1990-01-01',
+    firstName: 'Anna',
+    lastName: 'Andersson',
+    fullName: 'Andersson, Anna',
+  },
+})
+
+const mockContacts = (contacts = [anna]) =>
+  jest
+    .spyOn(contactsAdapter, 'getByContactCodeBatch')
+    .mockResolvedValue({ ok: true, data: contacts })
 
 const row: leasing.v1.LeaseRentRowListItem = {
   leaseId: '000-000-00-0102/01',
   leaseStatus: LeaseStatus.Current,
   contactCodes: ['P0182914'],
-  contactNames: ['Anna Andersson'],
-  nationalIds: ['199001011234'],
   rowId: 'row-1',
   articleId: 'article-1',
   articleCode: 'HEMFÖR',
@@ -82,13 +101,22 @@ describe('GET /leases/rent-rows', () => {
     const spy = jest
       .spyOn(leasingAdapter, 'getLeaseRentRows')
       .mockResolvedValue({ ok: true, data: rentRowsResponse })
+    const contactsSpy = mockContacts()
 
     const res = await request(app.callback()).get(
       '/leases/rent-rows?q=P0182914&status=current&status=upcoming&page=1&limit=100'
     )
 
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([row])
+    expect(res.body.content).toEqual([
+      {
+        ...row,
+        contactNames: ['Andersson, Anna'],
+        nationalIds: ['199001011234'],
+      },
+    ])
+    expect(contactsSpy).toHaveBeenCalledWith(['P0182914'], undefined)
+    expect(res.body._meta.contactsUnavailable).toBe(false)
     expect(res.body._meta.syncedAt).toBe('2026-11-09T07:22:00.000Z')
     expect(res.body._meta.refreshing).toBe(true)
     expect(res.body._meta.progress).toEqual({ done: 3, total: 10 })
@@ -98,6 +126,101 @@ describe('GET /leases/rent-rows', () => {
       page: 1,
       limit: 100,
     })
+  })
+
+  it('leaves out a protected identity and hides personnummer on unsigned leases', async () => {
+    const unsigned = {
+      ...row,
+      rowId: 'row-2',
+      leaseStatus: LeaseStatus.PendingSignature,
+    }
+    const hidden = { ...row, rowId: 'row-3', contactCodes: ['P999999'] }
+    jest.spyOn(leasingAdapter, 'getLeaseRentRows').mockResolvedValue({
+      ok: true,
+      data: { ...rentRowsResponse, content: [unsigned, hidden] },
+    })
+    mockContacts([
+      anna,
+      factory.domainContact.build({
+        contactCode: 'P999999',
+        protectedIdentity: true,
+      }),
+    ])
+
+    const res = await request(app.callback()).get('/leases/rent-rows')
+
+    expect(res.body.content[0].contactNames).toEqual(['Andersson, Anna'])
+    expect(res.body.content[0].nationalIds).toEqual([])
+    expect(res.body.content[1].contactNames).toEqual([])
+    expect(res.body.content[1].nationalIds).toEqual([])
+  })
+
+  it('answers with blank contacts and contactsUnavailable when contacts fails', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockResolvedValue({ ok: true, data: rentRowsResponse })
+    jest
+      .spyOn(contactsAdapter, 'getByContactCodeBatch')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await request(app.callback()).get('/leases/rent-rows')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content[0].contactNames).toEqual([])
+    expect(res.body.content[0].nationalIds).toEqual([])
+    expect(res.body._meta.contactsUnavailable).toBe(true)
+  })
+
+  it('searches a personnummer as the contact code it belongs to', async () => {
+    jest
+      .spyOn(contactsAdapter, 'getByNationalId')
+      .mockResolvedValue({ ok: true, data: anna })
+    mockContacts()
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockResolvedValue({ ok: true, data: rentRowsResponse })
+
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?q=19900101-1234'
+    )
+
+    expect(res.status).toBe(200)
+    expect(spy).toHaveBeenCalledWith({ q: 'P0182914' })
+  })
+
+  it('answers no rows for a personnummer no contact has', async () => {
+    jest
+      .spyOn(contactsAdapter, 'getByNationalId')
+      .mockResolvedValue({ ok: false, err: 'not-found' })
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockResolvedValue({ ok: true, data: rentRowsResponse })
+
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?q=199001011234'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([])
+    expect(res.body._meta.totalRecords).toBe(0)
+    expect(res.body._meta.syncedAt).toBe('2026-11-09T07:22:00.000Z')
+    // The personnummer never reaches leasing
+    expect(spy).toHaveBeenCalledWith({ page: 1, limit: 1 })
+  })
+
+  it('answers 502 without listing rows when the personnummer lookup fails', async () => {
+    jest
+      .spyOn(contactsAdapter, 'getByNationalId')
+      .mockResolvedValue({ ok: false, err: 'unknown', statusCode: 500 })
+    const spy = jest.spyOn(leasingAdapter, 'getLeaseRentRows')
+
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?q=199001011234'
+    )
+
+    expect(res.status).toBe(502)
+    expect(res.body.error).toBe('contacts-unavailable')
+    expect(spy).not.toHaveBeenCalled()
   })
 
   it('returns 400 for an unknown status without calling leasing', async () => {
@@ -137,6 +260,7 @@ describe('GET /leases/rent-rows/export', () => {
     const spy = jest
       .spyOn(leasingAdapter, 'getLeaseRentRows')
       .mockResolvedValue({ ok: true, data: rentRowsResponse })
+    mockContacts()
     jest
       .mocked(utilities.createExcelExport)
       .mockResolvedValue(Buffer.from('xlsx'))
@@ -148,14 +272,23 @@ describe('GET /leases/rent-rows/export', () => {
     expect(res.status).toBe(200)
     expect(spy).toHaveBeenCalledWith({ filter: 'homeInsurance' })
     expect(utilities.createExcelExport).toHaveBeenCalledWith(
-      expect.objectContaining({ sheetName: 'Avtalsrader', data: [row] })
+      expect.objectContaining({
+        sheetName: 'Avtalsrader',
+        data: [
+          {
+            ...row,
+            contactNames: ['Andersson, Anna'],
+            nationalIds: ['199001011234'],
+          },
+        ],
+      })
     )
   })
 })
 
 describe('GET /leases/rent-rows/export columns', () => {
   it('builds the agreed columns and one column per article field', async () => {
-    const second: leasing.v1.LeaseRentRowListItem = {
+    const second = {
       ...row,
       rowId: 'row-2',
       contactCodes: ['P1', 'P2'],
@@ -163,10 +296,14 @@ describe('GET /leases/rent-rows/export columns', () => {
       nationalIds: ['1', '2'],
       articleFields: { code: 'X', size: 5 },
     }
-    const third: leasing.v1.LeaseRentRowListItem = {
+    const third = {
       ...row,
+      contactNames: [],
+      nationalIds: [],
       articleFields: { color: 'red', code: 'Y' },
     }
+    const first = { ...row, contactNames: [], nationalIds: [] }
+    mockContacts([])
     jest.spyOn(leasingAdapter, 'getLeaseRentRows').mockResolvedValue({
       ok: true,
       data: { ...rentRowsResponse, content: [row, second, third] },
@@ -206,9 +343,9 @@ describe('GET /leases/rent-rows/export columns', () => {
     const keys = args.columns.map((c) => c.key)
     expect(keys.map((k) => mapped[k as string])).toContain('X')
     // A row lacking the key gets an empty cell
-    expect(args.rowMapper(row)['article.color' as string]).toBeUndefined()
+    expect(args.rowMapper(first)['article.color' as string]).toBeUndefined()
     const colorKey = args.columns[args.columns.length - 1].key as string
-    expect(args.rowMapper(row)[colorKey]).toBe('')
+    expect(args.rowMapper(first)[colorKey]).toBe('')
     expect(args.rowMapper(third)[colorKey]).toBe('red')
   })
 })
@@ -217,15 +354,15 @@ describe('GET /leases/rent-rows/lookup', () => {
   const lookupResponse: leasing.v1.LeaseRentRowLookupResponse = {
     kind: 'contact',
     query: 'P0182914',
-    contactName: 'Anna Andersson',
     leaseCount: 1,
     content: [row],
   }
 
-  it('passes the trimmed query on and returns leasing answer', async () => {
+  it('passes the trimmed query on and adds the names from contacts', async () => {
     const spy = jest
       .spyOn(leasingAdapter, 'lookupLeaseRentRows')
       .mockResolvedValue({ ok: true, data: lookupResponse })
+    mockContacts()
 
     const res = await request(app.callback()).get(
       '/leases/rent-rows/lookup?q=%20P0182914%20'
@@ -234,7 +371,9 @@ describe('GET /leases/rent-rows/lookup', () => {
     expect(res.status).toBe(200)
     expect(spy).toHaveBeenCalledWith('P0182914')
     expect(res.body.kind).toBe('contact')
-    expect(res.body.content).toEqual([row])
+    expect(res.body.contactName).toBe('Andersson, Anna')
+    expect(res.body.contactsUnavailable).toBe(false)
+    expect(res.body.content[0].contactNames).toEqual(['Andersson, Anna'])
   })
 
   it('returns 400 for an empty query without calling leasing', async () => {

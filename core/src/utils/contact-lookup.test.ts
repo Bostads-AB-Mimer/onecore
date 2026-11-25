@@ -25,6 +25,7 @@ describe(lookUpContactsFailClosed, () => {
     })
     expect(contactFor(' p100001')).toBe(contact)
     expect(contactFor(null)).toBeUndefined()
+    expect(contactFor.lookupFailed).toBe(false)
   })
 
   it('never gives a contact with a protected identity', async () => {
@@ -46,6 +47,8 @@ describe(lookUpContactsFailClosed, () => {
     )
 
     expect(contactFor('P100001')).toBeUndefined()
+    // A protected identity is not a failure
+    expect(contactFor.lookupFailed).toBe(false)
   })
 
   it('gives no contact at all when the lookup fails or throws, and logs it', async () => {
@@ -63,6 +66,7 @@ describe(lookUpContactsFailClosed, () => {
         { contacts: { getByContactCodeBatch: failing } }
       )
       expect(contactFor('P100001')).toBeUndefined()
+      expect(contactFor.lookupFailed).toBe(true)
     }
     expect(errorSpy).toHaveBeenCalledTimes(2)
   })

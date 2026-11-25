@@ -97,20 +97,14 @@ export const toRentRowListItems = (
 
   return [...leases]
     .sort((a, b) => a.leaseId.localeCompare(b.leaseId, 'sv'))
-    .flatMap((lease) => {
-      // Not-yet-signed tenants' personnummer are not shown or searchable
-      const hideNationalIds =
-        lease.status === LeaseStatus.NotSent ||
-        lease.status === LeaseStatus.PendingSignature
-      return lease.rentRows.map((row): ListItem => {
+    .flatMap((lease) =>
+      lease.rentRows.map((row): ListItem => {
         const articleId = row.articleId || null
         const article = articleId ? articleById.get(articleId) : undefined
         return {
           leaseId: lease.leaseId,
           leaseStatus: lease.status,
           contactCodes: lease.contacts.map((c) => c.contactCode),
-          contactNames: lease.contacts.map((c) => c.name),
-          nationalIds: hideNationalIds ? [] : lease.tenantNationalIds,
           rowId: row.id,
           articleId,
           articleCode: article?.code ?? null,
@@ -125,31 +119,18 @@ export const toRentRowListItems = (
           articleFields: article ? flattenRecord(article) : {},
         }
       })
-    })
+    )
 }
-
-/** Keeps only the digits, so 19800101-1234 and 198001011234 compare equal. */
-export const normalizeNationalId = (value: string): string =>
-  value.replace(/\D/g, '')
-
-const MIN_NATIONAL_ID_DIGITS = 6
 
 const matchesQuery = (item: ListItem, q: string): boolean => {
   const needle = q.toLowerCase()
-  const textMatch = [
+  return [
     item.leaseId,
     item.rowId,
     item.label,
     item.articleCode ?? '',
     ...item.contactCodes,
   ].some((value) => value.toLowerCase().includes(needle))
-  if (textMatch) return true
-
-  const digits = normalizeNationalId(q)
-  return (
-    digits.length >= MIN_NATIONAL_ID_DIGITS &&
-    item.nationalIds.some((id) => normalizeNationalId(id).includes(digits))
-  )
 }
 
 export const filterRentRowListItems = (

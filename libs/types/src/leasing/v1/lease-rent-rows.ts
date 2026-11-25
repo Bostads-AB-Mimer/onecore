@@ -15,7 +15,8 @@ export type LeaseRentRowFilter = z.infer<typeof LeaseRentRowFilterSchema>
 const toArray = <T>(val: T | T[]): T[] => (Array.isArray(val) ? val : [val])
 
 export const LeaseRentRowsQueryParamsSchema = z.object({
-  // Free-text search on lease id, contact code, article code, label and row id
+  // Free-text search on lease id, contact code, article code, label and row id.
+  // Core turns a personnummer into its contact code before it gets here.
   q: z.string().trim().optional(),
   // Lease statuses to include. Leaving it out includes every status.
   status: z
@@ -39,11 +40,9 @@ export type LeaseRentRowsQueryParamsInput = z.input<
 export const LeaseRentRowListItemSchema = z.object({
   leaseId: z.string(),
   leaseStatus: z.nativeEnum(LeaseStatus),
+  // Names and personal identity numbers are not here: core adds them from
+  // the contacts service, so a protected identity stays protected.
   contactCodes: z.array(z.string()),
-  // Display names of the contacts on the lease
-  contactNames: z.array(z.string()),
-  // National identity numbers of the contacts on the lease
-  nationalIds: z.array(z.string()),
   rowId: z.string(),
   articleId: z.string().nullable(),
   articleCode: z.string().nullable(),
@@ -130,7 +129,6 @@ export type LeaseRentRowLookupQuery = z.infer<
 export const LeaseRentRowLookupResponseSchema = z.object({
   kind: z.enum(['lease', 'contact']),
   query: z.string(),
-  contactName: z.string().nullable(),
   leaseCount: z.number(),
   content: z.array(LeaseRentRowListItemSchema),
 })

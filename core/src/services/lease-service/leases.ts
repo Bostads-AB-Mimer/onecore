@@ -34,9 +34,21 @@ import { getHomeInsuranceOfferMonthlyAmount } from './helpers/lease'
 import { mapLeasesWithTenants } from './helpers/lease-tenants'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
+  resolvePersonnummer,
   resolvePersonnummerInQuery,
   enrichLeaseContacts,
 } from '../../adapters/contacts-adapter/lease-query'
+import {
+  lookedUpContactName,
+  lookUpRentRowContacts,
+  toRentRowWithContacts,
+} from './helpers/lease-rent-row-contacts'
+import {
+  LeaseRentRowLookupWithContactsResponseSchema,
+  LeaseRentRowsWithContactsResponseSchema,
+  LeaseRentRowWithContacts,
+  LeaseRentRowWithContactsSchema,
+} from './schemas/lease-rent-rows'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import { registerSchema } from '../../utils/openapi'
 import { sendHomeInsuranceFailure } from './helpers/home-insurance'
@@ -61,11 +73,11 @@ const CSC_MAX_PAGE_SIZE = 500
 // Leases looked up at once, so a full page doesn't send all its lookups to
 // leasing and property-management in one burst.
 const CSC_LOOKUP_CONCURRENCY = 20
-registerSchema('LeaseRentRowListItem', leasing.v1.LeaseRentRowListItemSchema)
-registerSchema('LeaseRentRowsResponse', leasing.v1.LeaseRentRowsResponseSchema)
+registerSchema('LeaseRentRowListItem', LeaseRentRowWithContactsSchema)
+registerSchema('LeaseRentRowsResponse', LeaseRentRowsWithContactsResponseSchema)
 registerSchema(
   'LeaseRentRowLookupResponse',
-  leasing.v1.LeaseRentRowLookupResponseSchema
+  LeaseRentRowLookupWithContactsResponseSchema
 )
 registerSchema(
   'LeaseRentRowsRefreshResponse',
@@ -79,6 +91,38 @@ registerSchema(
   'SetHomeInsuranceEndDateResponse',
   leasing.v1.SetHomeInsuranceEndDateResponseSchema
 )
+
+/**
+ * Leasing has no personal identity numbers, so a personnummer in q is
+ * looked up in the contacts service and searched for as the contact's code.
+ * no-match: no contact has it. failed: the contacts service could not say.
+ */
+const resolveRentRowQuery = async <T extends { q?: string }>(
+  params: T
+): Promise<
+  { ok: true; params: T } | { ok: false; err: 'no-match' | 'failed' }
+> => {
+  if (!params.q) return { ok: true, params }
+  const resolution = await resolvePersonnummer(params.q)
+  if (resolution.kind === 'not-personnummer') return { ok: true, params }
+  if (resolution.kind === 'found') {
+    return { ok: true, params: { ...params, q: resolution.contactCode } }
+  }
+  return {
+    ok: false,
+    err: resolution.kind === 'failed' ? 'failed' : 'no-match',
+  }
+}
+
+// The contacts service failed while turning a personnummer into a contact.
+// Answering with every row instead would show rows that are not the person's.
+const setContactsUnavailableResponse = (
+  ctx: Context,
+  metadata: ReturnType<typeof generateRouteMetadata>
+) => {
+  ctx.status = 502
+  ctx.body = { error: 'contacts-unavailable', ...metadata }
+}
 
 const setRentRowsErrorResponse = (
   ctx: Context,
@@ -1353,7 +1397,10 @@ export const routes = (router: KoaRouter) => {
    *     summary: List rent rows (avtalsrader) of all leases
    *     description: |
    *       One item per rent row. Search on lease id, contact code, article
-   *       code, label or row id, and filter on lease status or kind of row.
+   *       code, label or row id, or a whole personnummer (looked up in the
+   *       contacts service), and filter on lease status or kind of row.
+   *       Names and personal identity numbers come from the contacts
+   *       service only; _meta.contactsUnavailable is true when it failed.
    *     tags:
    *       - Lease service
    *     parameters:
@@ -1430,14 +1477,53 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const result = await leasingAdapter.getLeaseRentRows(parsed.data)
+    const query = await resolveRentRowQuery(parsed.data)
+    if (!query.ok && query.err === 'failed') {
+      setContactsUnavailableResponse(ctx, metadata)
+      return
+    }
+
+    // No contact has the personnummer: no rows, but leasing still gives the
+    // sync status the page shows.
+    const result = await leasingAdapter.getLeaseRentRows(
+      query.ok
+        ? query.params
+        : { ...parsed.data, q: undefined, page: 1, limit: 1 }
+    )
     if (!result.ok) {
       setRentRowsErrorResponse(ctx, result.err, metadata)
       return
     }
 
+    if (!query.ok) {
+      ctx.status = 200
+      ctx.body = {
+        content: [],
+        _meta: {
+          ...result.data._meta,
+          totalRecords: 0,
+          count: 0,
+          page: parsed.data.page ?? 1,
+          limit: parsed.data.limit ?? result.data._meta.limit,
+          contactsUnavailable: false,
+        },
+        ...metadata,
+      }
+      return
+    }
+
+    const contactFor = await lookUpRentRowContacts(result.data.content)
     ctx.status = 200
-    ctx.body = { ...result.data, ...metadata }
+    ctx.body = {
+      content: result.data.content.map((row) =>
+        toRentRowWithContacts(row, contactFor)
+      ),
+      _meta: {
+        ...result.data._meta,
+        contactsUnavailable: contactFor.lookupFailed,
+      },
+      ...metadata,
+    }
   })
 
   /**
@@ -1514,8 +1600,23 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
+    const isContact = result.data.kind === 'contact'
+    const contactFor = await lookUpRentRowContacts(
+      result.data.content,
+      isContact ? [result.data.query] : []
+    )
     ctx.status = 200
-    ctx.body = { ...result.data, ...metadata }
+    ctx.body = {
+      ...result.data,
+      contactName: isContact
+        ? lookedUpContactName(result.data.query, contactFor)
+        : null,
+      contactsUnavailable: contactFor.lookupFailed,
+      content: result.data.content.map((row) =>
+        toRentRowWithContacts(row, contactFor)
+      ),
+      ...metadata,
+    }
   })
 
   /**
@@ -1631,23 +1732,35 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    // No page: leasing returns every matching row
-    const result = await leasingAdapter.getLeaseRentRows(parsed.data)
-    if (!result.ok) {
-      setRentRowsErrorResponse(ctx, result.err, metadata)
+    const query = await resolveRentRowQuery(parsed.data)
+    if (!query.ok && query.err === 'failed') {
+      setContactsUnavailableResponse(ctx, metadata)
       return
+    }
+
+    let rows: LeaseRentRowWithContacts[] = []
+    // No contact has the personnummer: an empty export
+    if (query.ok) {
+      // No page: leasing returns every matching row
+      const result = await leasingAdapter.getLeaseRentRows(query.params)
+      if (!result.ok) {
+        setRentRowsErrorResponse(ctx, result.err, metadata)
+        return
+      }
+      const contactFor = await lookUpRentRowContacts(result.data.content)
+      rows = result.data.content.map((row) =>
+        toRentRowWithContacts(row, contactFor)
+      )
     }
 
     try {
       // One column per article field, in the order the keys first appear
       const articleFieldKeys = [
-        ...new Set(
-          result.data.content.flatMap((row) => Object.keys(row.articleFields))
-        ),
+        ...new Set(rows.flatMap((row) => Object.keys(row.articleFields))),
       ]
       const articleFieldColumnKey = (index: number) => `articleField${index}`
 
-      const buffer = await createExcelExport<leasing.v1.LeaseRentRowListItem>({
+      const buffer = await createExcelExport<LeaseRentRowWithContacts>({
         sheetName: 'Avtalsrader',
         columns: [
           { header: 'Kontraktsnummer', key: 'leaseId', width: 20 },
@@ -1669,8 +1782,8 @@ export const routes = (router: KoaRouter) => {
             width: 18,
           })),
         ],
-        data: result.data.content,
-        rowMapper: (row: leasing.v1.LeaseRentRowListItem) => ({
+        data: rows,
+        rowMapper: (row: LeaseRentRowWithContacts) => ({
           leaseId: row.leaseId,
           contactCodes: row.contactCodes.join(', '),
           contactNames: row.contactNames.join(', '),
