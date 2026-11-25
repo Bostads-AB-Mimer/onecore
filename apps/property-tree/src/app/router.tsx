@@ -1,8 +1,4 @@
-import {
-  createBrowserRouter,
-  Navigate,
-  type RouterProviderProps,
-} from 'react-router-dom'
+import { createBrowserRouter, type RouterProviderProps } from 'react-router-dom'
 
 import BuildingView from '@/pages/BuildingPage'
 import { CompanyPage } from '@/pages/CompanyPage'
@@ -42,6 +38,7 @@ import { routes } from '@/shared/routes'
 import { AppLayout } from './layouts/AppLayout'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { ProtectedRoute } from './ProtectedRoute'
+import { RedirectToRentRows } from './RedirectToRentRows'
 
 export const router: RouterProviderProps['router'] = createBrowserRouter([
   {
@@ -149,10 +146,12 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             element: <LeasesPage />,
             handle: { title: 'Hyreskontrakt' },
           },
+          // Old addresses: Avtalsrader was once a subpage of the home
+          // insurance list, which is gone. Kept so bookmarks still work.
+          { path: '/hemforsakringar', element: <RedirectToRentRows /> },
           {
-            // The home insurance list is gone; Avtalsrader covers it
-            path: routes.homeInsurances,
-            element: <Navigate to={routes.homeInsuranceRentRows} replace />,
+            path: '/hemforsakringar/avtalsrader',
+            element: <RedirectToRentRows />,
           },
           {
             path: routes.dispatchCentre,
@@ -165,7 +164,7 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             handle: { title: 'Mallar' },
           },
           {
-            path: routes.homeInsuranceRentRows,
+            path: routes.rentRows,
             element: <LeaseRentRowsPage />,
             handle: { title: 'Avtalsrader' },
           },

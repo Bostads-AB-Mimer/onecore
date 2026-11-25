@@ -180,7 +180,7 @@ function SidebarNavigationContent() {
         />
         <RequireRole roles={[HOME_INSURANCE_READ_ROLE]}>
           <SidebarNavLink
-            to={routes.homeInsuranceRentRows}
+            to={routes.rentRows}
             icon={Rows3}
             label="Avtalsrader"
           />

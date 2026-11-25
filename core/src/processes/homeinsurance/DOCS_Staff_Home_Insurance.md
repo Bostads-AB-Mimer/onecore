@@ -13,7 +13,7 @@ Personal ser hemförsäkringsraderna under Avtalsrader och kan avsluta eller än
 | `POST /leases/rent-rows/refresh`                           | `home-insurance:read`  | Avtalsrader: läser om kontrakten från Tenfast           |
 | `POST /leases/{leaseId}/rent-rows/home-insurance-end-date` | `home-insurance:write` | Avtalsrader: ändrar T.o.m. på en hemförsäkringsrad      |
 
-I property-tree är Avtalsrader en egen huvudmeny (sidan ligger på `/hemforsakringar/avtalsrader`, och `/hemforsakringar` skickar dit). Den tidigare hemförsäkringslistan (`GET /leases/home-insurances` och dess Excel-export) är borttagen; Avtalsrader ersätter den. Leasing läser raderna ur samma lease-cache som kontraktssökningen, plus ett eget minne för arkiverade kontrakt. Kontraktssökningens svar tar bort `rentRows` och `tenantNationalIds` innan de skickas. Se [Avtalsrader](#avtalsrader).
+I property-tree är Avtalsrader en egen huvudmeny (sidan ligger på `/avtalsrader`; de gamla adresserna `/hemforsakringar` och `/hemforsakringar/avtalsrader` skickar dit). Den tidigare hemförsäkringslistan (`GET /leases/home-insurances` och dess Excel-export) är borttagen; Avtalsrader ersätter den. Leasing läser raderna ur samma lease-cache som kontraktssökningen, plus ett eget minne för arkiverade kontrakt. Kontraktssökningens svar tar bort `rentRows` och `tenantNationalIds` innan de skickas. Se [Avtalsrader](#avtalsrader).
 
 Rollerna ges inte via `api-access` (`core/src/middlewares/route-roles.ts`). Annars skulle alla med en api-access-token kunna läsa hyresgästernas personnummer och avsluta försäkringar. Rollerna måste finnas i Keycloak i dev, test och prod och tilldelas personal före release. Den som ska avsluta rader behöver båda rollerna, eftersom Avtalsrader kräver `home-insurance:read`.
 
