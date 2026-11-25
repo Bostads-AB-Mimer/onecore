@@ -237,6 +237,14 @@ describe('national ids and contact names', () => {
     expect(find('800101-9999')).toBe(0)
   })
 
+  it('q does not match contact names', () => {
+    // Arrange
+    const items = itemsFor(lease({}))
+
+    // Assert
+    expect(filterRentRowListItems(items, { q: 'Ett' })).toEqual([])
+  })
+
   it('q never matches national ids on pending-signature leases', () => {
     // Arrange
     const items = itemsFor(lease({ status: LeaseStatus.PendingSignature }))

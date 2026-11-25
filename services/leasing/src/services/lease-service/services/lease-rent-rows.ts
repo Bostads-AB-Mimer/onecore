@@ -85,7 +85,6 @@ const matchesQuery = (item: ListItem, q: string): boolean => {
     item.label,
     item.articleCode ?? '',
     ...item.contactCodes,
-    ...item.contactNames,
   ].some((value) => value.toLowerCase().includes(needle))
   if (textMatch) return true
 
