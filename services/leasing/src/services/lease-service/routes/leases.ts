@@ -1718,6 +1718,9 @@ export const routes = (router: KoaRouter) => {
         limit: params.page ? limit : items.length,
         count: content.length,
         syncedAt: leaseCache.getCacheInfo().lastSyncedAt?.toISOString() ?? null,
+        // Filled by the refresh task
+        refreshing: false,
+        progress: null,
       },
     }
 

@@ -64,6 +64,7 @@ const makeResult = (
   overrides: Partial<leasing.v1.LeaseSearchResult> = {}
 ): CachedLease => ({
   rentRows: [],
+  tenantNationalIds: [],
   leaseId: id,
   objectTypeCode: 'Bostad',
   leaseType: LeaseType.HousingContract,

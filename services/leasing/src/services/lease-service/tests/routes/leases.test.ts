@@ -1668,6 +1668,7 @@ describe('GET /leases/home-insurances/all', () => {
 describe('POST /leases/statuses', () => {
   const cachedLease = (leaseId: string, status: LeaseStatus): CachedLease => ({
     rentRows: [],
+    tenantNationalIds: [],
     leaseId,
     objectTypeCode: 'Bostad',
     leaseType: LeaseType.HousingContract,

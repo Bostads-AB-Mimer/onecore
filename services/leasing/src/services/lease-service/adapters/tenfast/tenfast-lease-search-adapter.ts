@@ -100,6 +100,9 @@ export function mapTenfastLeaseToCachedLease(lease: TenfastLease): CachedLease {
   return {
     ...mapTenfastLeaseToSearchResult(lease),
     rentRows: lease.hyror.map(mapToOnecoreRentRow),
+    tenantNationalIds: lease.hyresgaster.flatMap((t) =>
+      t.idbeteckning ? [t.idbeteckning] : []
+    ),
   }
 }
 
@@ -110,13 +113,16 @@ export function updateCachedLease(lease: TenfastLease): CachedLease {
   return cached
 }
 
-// Search and export return only the search result, not the rent rows the
-// cache keeps on Tenfast leases. Xpand rows have none, hence optional.
+// Search and export return only the search result, not the rent rows and
+// national ids the cache keeps on Tenfast leases (personnummer must never
+// leave through search). Xpand rows have neither, hence optional.
 const toSearchResult = ({
   rentRows: _rentRows,
+  tenantNationalIds: _tenantNationalIds,
   ...searchResult
 }: leasing.v1.LeaseSearchResult & {
   rentRows?: CachedLease['rentRows']
+  tenantNationalIds?: CachedLease['tenantNationalIds']
 }): leasing.v1.LeaseSearchResult => searchResult
 
 // objectTypeCode label → UI objectType param; any other label counts as 'ovrigt'.

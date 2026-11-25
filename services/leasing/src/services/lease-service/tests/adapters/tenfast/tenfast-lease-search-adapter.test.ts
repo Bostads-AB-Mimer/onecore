@@ -75,6 +75,7 @@ const makeLeaseResult = (
 ): leaseCache.CachedLease => ({
   leaseId: id,
   rentRows: [],
+  tenantNationalIds: [],
   objectTypeCode: 'Bostad',
   leaseType: LeaseType.HousingContract,
   contacts: [
@@ -148,6 +149,20 @@ describe('tenfast-lease-search-adapter', () => {
   describe('searchLeases', () => {
     beforeEach(() => {
       mockedGetAll.mockReturnValue([makeLeaseResult('default-lease')])
+    })
+
+    it('search results do not include tenantNationalIds or rentRows', async () => {
+      mockedGetAll.mockReturnValue([
+        makeLeaseResult('lease-1', { tenantNationalIds: ['19800101-1234'] }),
+      ])
+
+      const result = await tenfastLeaseSearchAdapter.searchLeases(
+        { page: 1, limit: 20 },
+        mockCtx
+      )
+
+      expect(result.content[0]).not.toHaveProperty('tenantNationalIds')
+      expect(result.content[0]).not.toHaveProperty('rentRows')
     })
 
     // Basic

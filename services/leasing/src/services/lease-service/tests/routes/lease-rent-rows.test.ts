@@ -36,6 +36,7 @@ const cachedLease = (
     contacts: [
       { name: 'Test', contactCode: 'P000001', email: null, phone: null },
     ],
+    tenantNationalIds: [],
     rentRows: rowIds.map((id) => ({
       id,
       articleId: id.startsWith('ins') ? HOME_INSURANCE_ID : 'other',
@@ -45,7 +46,7 @@ const cachedLease = (
       from: ymd('2026-01-01'),
     })),
     // Only the fields the rent row code reads; the rest of the search result is irrelevant here
-  }) as CachedLease
+  }) as unknown as CachedLease
 
 beforeEach(() => {
   jest.restoreAllMocks()

@@ -10,10 +10,15 @@ const INITIAL_SYNC_RETRY_COOLDOWN_MS = 30_000
 /**
  * A lease as kept in the cache: the search result plus its rent rows, so the
  * rent row list can be served from the cache too. Search responses strip
- * rentRows again (see tenfast-lease-search-adapter).
+ * rentRows and tenantNationalIds again (see tenfast-lease-search-adapter).
  */
 export type CachedLease = leasing.v1.LeaseSearchResult & {
   rentRows: LeaseRentRow[]
+  /**
+   * National ids (Tenfast idbeteckning) of the tenants that have one. Not
+   * aligned by index with contacts. Stripped from search responses.
+   */
+  tenantNationalIds: string[]
 }
 
 type FetchFn = () => Promise<CachedLease[]>

@@ -42,6 +42,7 @@ const makeCachedLease = (overrides: Partial<CachedLease>): CachedLease =>
       },
     ],
     rentRows: [],
+    tenantNationalIds: [],
     ...overrides,
     // Only the fields the rent row code reads; the rest of the search result is irrelevant here
   }) as CachedLease
@@ -177,6 +178,87 @@ describe(filterRentRowListItems, () => {
     // Assert
     expect(ids({ filter: 'homeInsurance' })).toEqual(['row-ins'])
     expect(ids({ filter: 'sameDate' })).toEqual(['row-ins'])
+  })
+})
+
+describe('national ids and contact names', () => {
+  const row = {
+    id: 'r1',
+    articleId: FEE_ID,
+    label: 'Avgift',
+    amount: 1,
+    vat: 0,
+  }
+  const lease = (overrides: Partial<CachedLease>) =>
+    makeCachedLease({
+      leaseId: 'L1',
+      contacts: [
+        { name: 'Ett', contactCode: 'P1', email: null, phone: null },
+        { name: 'Tva', contactCode: 'P2', email: null, phone: null },
+      ],
+      tenantNationalIds: ['19800101-1234'],
+      rentRows: [row],
+      ...overrides,
+    })
+  const itemsFor = (l: CachedLease) =>
+    toRentRowListItems([l], articles, HOME_INSURANCE_ID)
+
+  it('nationalIds are empty for not-sent and pending-signature leases', () => {
+    // Act
+    const notSent = itemsFor(lease({ status: LeaseStatus.NotSent }))
+    const pending = itemsFor(lease({ status: LeaseStatus.PendingSignature }))
+    const current = itemsFor(lease({}))
+
+    // Assert
+    expect(notSent[0].nationalIds).toEqual([])
+    expect(pending[0].nationalIds).toEqual([])
+    expect(current[0].nationalIds).toEqual(['19800101-1234'])
+  })
+
+  it('contactNames and nationalIds keep their own order', () => {
+    // Act
+    const [item] = itemsFor(lease({}))
+
+    // Assert
+    expect(item.contactNames).toEqual(['Ett', 'Tva'])
+    expect(item.contactCodes).toEqual(['P1', 'P2'])
+    expect(item.nationalIds).toHaveLength(1)
+  })
+
+  it('q matches a national id with or without dash', () => {
+    // Arrange
+    const items = itemsFor(lease({}))
+
+    // Assert
+    const find = (q: string) => filterRentRowListItems(items, { q }).length
+    expect(find('19800101-1234')).toBe(1)
+    expect(find('198001011234')).toBe(1)
+    expect(find('800101-1234')).toBe(1)
+    expect(find('800101-9999')).toBe(0)
+  })
+
+  it('q never matches national ids on pending-signature leases', () => {
+    // Arrange
+    const items = itemsFor(lease({ status: LeaseStatus.PendingSignature }))
+
+    // Assert
+    expect(filterRentRowListItems(items, { q: '198001011234' })).toEqual([])
+  })
+
+  it('puts flattened article fields on the row', () => {
+    // Arrange
+    const withExtra = [
+      { ...articles[1], extra: { nested: 1 } },
+    ] as TenfastArticle[]
+
+    // Act
+    const [item] = toRentRowListItems([lease({})], withExtra, null)
+
+    // Assert
+    expect(item.articleFields).toMatchObject({
+      code: 'FAKT AVG',
+      'extra.nested': 1,
+    })
   })
 })
 
