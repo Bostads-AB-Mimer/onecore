@@ -12,8 +12,6 @@ Ett kontrakt kan ha flera hemförsäkringsrader, till exempel en avslutad rad oc
 
 **Ändring i AVTAL-526:** tidigare tog exporten den första raden med artikeln, vilket kunde vara en gammal avslutad rad. Kontrakt där en avslutad rad låg före den gällande raden fick då status `*` och fel datum i filen. Nu får de den gällande radens status och datum, så filen till Länsförsäkringar kan skilja sig från tidigare dagars filer för just de kontrakten. Samma gäller kontrakt där en rad slutar och en tillsvidarerad tar över: de fick tidigare `*`, nu `G` med den nya radens datum och belopp.
 
-Personalens lista över hemförsäkringar (leasings `GET /leases/home-insurances?rows=lf`) väljer kontrakt och rad på samma sätt som exporten (`selectLfRows` i `lf-export.ts`), men utan personuppgifter. Den som ändrar urvalet för filen ändrar alltså listan också. Exporten läser alltid direkt från Tenfast, aldrig från listans cache.
-
 ## Flödesdiagram
 
 Processens beslutslogik: vilka steg som körs, och vilka rader som filtreras bort vid mappning. System- och integrationsdetaljer är medvetet utelämnade här — se sekvensdiagrammet nedan för det.

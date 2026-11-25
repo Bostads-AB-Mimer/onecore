@@ -15,8 +15,6 @@ import {
   logger,
   generateRouteMetadata,
   makeSuccessResponseBody,
-  buildPaginationLinks,
-  PaginatedResponse,
 } from '@onecore/utilities'
 
 import * as tenfastLeaseSearchAdapter from '../adapters/tenfast/tenfast-lease-search-adapter'
@@ -44,17 +42,10 @@ import {
   selectCurrentHomeInsuranceRow,
   toHomeInsuranceRow,
 } from '../services/home-insurance'
-import { homeInsuranceCache } from '../services/home-insurance-cache'
-import {
-  homeInsuranceListLinkParams,
-  listAllHomeInsuranceItems,
-  listHomeInsuranceItems,
-} from '../services/home-insurance-list'
 import { getLeaseStatuses } from '../services/lease-statuses'
 
-// Seconds a client waits before asking again while the home insurance list
-// or the lease cache loads for the first time.
-const HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS = '30'
+// Seconds a client waits before asking again while the lease cache loads
+// for the first time.
 const LEASE_CACHE_RETRY_AFTER_SECONDS = '30'
 
 /**
@@ -159,7 +150,6 @@ const writeHomeInsuranceRows = async (params: {
 
     const rowIds = new Set(lease.data.hyror.map((row) => row._id))
     if (rowsToDelete.some((rowId) => !rowIds.has(rowId))) {
-      homeInsuranceCache.replaceLease(lease.data)
       logger.warn(
         { leaseId, rowsToDelete },
         'home-insurance: a row to replace was changed by someone else'
@@ -182,36 +172,9 @@ const sendHomeInsuranceError = (
 }
 
 /**
- * The leases with home insurance from the list cache. Answers 503 itself
- * (cache-warming with Retry-After, or upstream-failed) and returns undefined
- * when they cannot be read.
- */
-const readHomeInsuranceListLeases = async (
-  ctx: {
-    status: number
-    body: unknown
-    set: (field: string, value: string) => void
-  },
-  metadata: object
-): Promise<TenfastLease[] | undefined> => {
-  const cached = await homeInsuranceCache.getLeases()
-  if (cached.ok) return cached.leases
-
-  const error: leasing.HomeInsuranceListErrorCode = cached.err
-  if (error === 'cache-warming') {
-    ctx.set('Retry-After', HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS)
-  }
-  ctx.status = 503
-  ctx.body = { error, ...metadata }
-  return undefined
-}
-
-/**
- * Reads the lease again after a write to its home insurance rows, puts it in
- * the list cache, and checks that the rows are what the write meant to leave.
- * Tenfast has no conditional write, so this is how a write made at the same
- * time is found. When the lease cannot be read again, the list cache reloads
- * on its next read.
+ * Reads the lease again after a write to its home insurance rows and checks
+ * that the rows are what the write meant to leave. Tenfast has no conditional
+ * write, so this is how a write made at the same time is found.
  */
 const readBackHomeInsuranceWrite = async (params: {
   leaseId: string
@@ -223,12 +186,8 @@ const readBackHomeInsuranceWrite = async (params: {
   { ok: true; check: HomeInsuranceWriteCheck } | { ok: false; err: unknown }
 > => {
   const leaseAfter = await tenfastAdapter.getLeaseByExternalId(params.leaseId)
-  if (!leaseAfter.ok) {
-    homeInsuranceCache.invalidate()
-    return { ok: false, err: leaseAfter.err }
-  }
+  if (!leaseAfter.ok) return { ok: false, err: leaseAfter.err }
 
-  homeInsuranceCache.replaceLease(leaseAfter.data)
   return {
     ok: true,
     check: checkHomeInsuranceWrite({
@@ -1241,306 +1200,6 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 200
     ctx.body = makeSuccessResponseBody(rows, metadata)
-  })
-
-  /**
-   * @swagger
-   * /leases/home-insurances:
-   *   get:
-   *     summary: List home insurance rows for staff
-   *     description: >
-   *       Lists home insurance rent rows on leases in states active, upcoming,
-   *       preTermination and terminationScheduled, filtered, sorted and paged.
-   *       rows=lf lists the rows of the Länsförsäkringar file, one per lease.
-   *       rows=all lists every home insurance row, including company tenants,
-   *       negative amounts and rows without a first day, for quality checks.
-   *       Items carry the tenant's contactCode only, never a name or personal
-   *       identity number. The leases are held in memory per pod for up to
-   *       five minutes; writes through this service show at once on the pod
-   *       that made them.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: Matches leaseId, rentalObjectCode, contactCode and the rental object's address, ignoring case.
-   *       - in: query
-   *         name: contactCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         style: form
-   *         explode: false
-   *         description: Only rows whose contactCode is one of these, comma-separated or repeated. Given but empty, it matches nothing.
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['G', 'K', '*']
-   *         style: form
-   *         explode: false
-   *         description: Only rows with one of these Länsförsäkringar statuses (G in force, K lease to come, * the row has an end date).
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *         description: Only rows whose first and last day are the same day. Meant for rows=all.
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseId, leaseStatus, leaseFromDate, leaseToDate, rentalObjectCode, address, rowFromDate, rowToDate, monthlyAmount, contactCode]
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *       - in: query
-   *         name: page
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           default: 1
-   *       - in: query
-   *         name: limit
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           maximum: 500
-   *           default: 50
-   *     responses:
-   *       200:
-   *         description: One page of the list. No match gives an empty content array. Empty values sort last; ties are ordered by leaseId and rowId.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *                     properties:
-   *                       leaseId:
-   *                         type: string
-   *                       leaseStatus:
-   *                         type: string
-   *                         enum: ['G', 'K', '*']
-   *                       leaseStage:
-   *                         type: integer
-   *                         description: The lease's LeaseStatus.
-   *                       leaseFromDate:
-   *                         type: string
-   *                         format: date
-   *                       leaseToDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       rentalObjectCode:
-   *                         type: string
-   *                         nullable: true
-   *                       numberOfRooms:
-   *                         type: number
-   *                         nullable: true
-   *                       squareMeters:
-   *                         type: number
-   *                         nullable: true
-   *                       address:
-   *                         type: string
-   *                         nullable: true
-   *                       postalCode:
-   *                         type: string
-   *                         nullable: true
-   *                       city:
-   *                         type: string
-   *                         nullable: true
-   *                       rowId:
-   *                         type: string
-   *                       rowFromDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       rowToDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       monthlyAmount:
-   *                         type: number
-   *                       articleText:
-   *                         type: string
-   *                       contactCode:
-   *                         type: string
-   *                         nullable: true
-   *                       isCompany:
-   *                         type: boolean
-   *                 _meta:
-   *                   type: object
-   *                   properties:
-   *                     totalRecords:
-   *                       type: integer
-   *                     page:
-   *                       type: integer
-   *                     limit:
-   *                       type: integer
-   *                     count:
-   *                       type: integer
-   *                 _links:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *       400:
-   *         description: Invalid query parameters (error invalid-query).
-   *       503:
-   *         description: >
-   *           The leases are loading from Tenfast for the first time (error
-   *           cache-warming, retry after the Retry-After header), or Tenfast
-   *           could not be read (error upstream-failed).
-   */
-  router.get('(.*)/leases/home-insurances', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const query = leasing.HomeInsuranceListQueryParamsSchema.safeParse(
-      ctx.query
-    )
-    if (!query.success) {
-      const error: leasing.HomeInsuranceListErrorCode = 'invalid-query'
-      ctx.status = 400
-      ctx.body = { error, details: query.error.issues, ...metadata }
-      return
-    }
-
-    const leases = await readHomeInsuranceListLeases(ctx, metadata)
-    if (!leases) return
-
-    const params = query.data
-    const articleId = await resolveHomeInsuranceArticleId()
-    const { content, totalRecords } = articleId
-      ? listHomeInsuranceItems(leases, articleId, params)
-      : { content: [], totalRecords: 0 }
-    const body: PaginatedResponse<leasing.HomeInsuranceListItem> = {
-      content,
-      _meta: {
-        totalRecords,
-        page: params.page,
-        limit: params.limit,
-        count: content.length,
-      },
-      _links: buildPaginationLinks(
-        ctx,
-        params.page,
-        params.limit,
-        Math.ceil(totalRecords / params.limit),
-        homeInsuranceListLinkParams(params)
-      ),
-    }
-
-    ctx.status = 200
-    ctx.body = body
-  })
-
-  /**
-   * @swagger
-   * /leases/home-insurances/all:
-   *   get:
-   *     summary: List every matching home insurance row for staff, unpaged
-   *     description: >
-   *       The items of GET /leases/home-insurances that match the query, all
-   *       of them and in the same order, from one read of the cache, for an
-   *       export. Takes the same query parameters except page and limit.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *       - in: query
-   *         name: contactCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['G', 'K', '*']
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *     responses:
-   *       200:
-   *         description: Every matching item, as in GET /leases/home-insurances. No match gives an empty content array.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *       400:
-   *         description: Invalid query parameters (error invalid-query).
-   *       503:
-   *         description: >
-   *           The leases are loading from Tenfast for the first time (error
-   *           cache-warming, retry after the Retry-After header), or Tenfast
-   *           could not be read (error upstream-failed).
-   */
-  router.get('(.*)/leases/home-insurances/all', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const query = leasing.HomeInsuranceListAllQueryParamsSchema.safeParse(
-      ctx.query
-    )
-    if (!query.success) {
-      const error: leasing.HomeInsuranceListErrorCode = 'invalid-query'
-      ctx.status = 400
-      ctx.body = { error, details: query.error.issues, ...metadata }
-      return
-    }
-
-    const leases = await readHomeInsuranceListLeases(ctx, metadata)
-    if (!leases) return
-
-    const articleId = await resolveHomeInsuranceArticleId()
-    ctx.status = 200
-    ctx.body = makeSuccessResponseBody<leasing.HomeInsuranceListItem[]>(
-      articleId ? listAllHomeInsuranceItems(leases, articleId, query.data) : [],
-      metadata
-    )
   })
 
   /**

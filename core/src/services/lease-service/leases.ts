@@ -9,8 +9,6 @@ import {
   joinField,
   formatDateForExcel,
   setExcelDownloadHeaders,
-  buildPaginationLinks,
-  PaginatedResponse,
 } from '@onecore/utilities'
 import {
   leasing,
@@ -41,24 +39,9 @@ import {
 } from '../../adapters/contacts-adapter/lease-query'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import { registerSchema } from '../../utils/openapi'
-import { errorLogFields } from '../../utils/error-log'
-import { HOME_INSURANCE_LF_COLUMNS } from '../../processes/reports/converters/home-insurance-columns'
-import {
-  HOME_INSURANCE_LIST_ERROR_STATUS,
-  HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS,
-  homeInsuranceListLinkParams,
-  sendHomeInsuranceFailure,
-  toHomeInsuranceLfColumnValues,
-  toLeasingHomeInsuranceQuery,
-  withHomeInsuranceContacts,
-} from './helpers/home-insurance'
+import { sendHomeInsuranceFailure } from './helpers/home-insurance'
 import {
   HomeInsuranceErrorResponseSchema,
-  HomeInsuranceListErrorResponseSchema,
-  HomeInsuranceListItemWithContact,
-  HomeInsuranceListItemWithContactSchema,
-  HomeInsuranceListQuerySchema,
-  HomeInsuranceListRouteErrorCode,
   InvalidRequestBodyResponseSchema,
 } from './schemas/home-insurance'
 import { runWithConcurrency } from '../../utils/concurrency'
@@ -71,11 +54,6 @@ registerSchema(
 )
 registerSchema('HomeInsuranceErrorResponse', HomeInsuranceErrorResponseSchema)
 registerSchema('InvalidRequestBodyResponse', InvalidRequestBodyResponseSchema)
-registerSchema('HomeInsuranceListItem', HomeInsuranceListItemWithContactSchema)
-registerSchema(
-  'HomeInsuranceListErrorResponse',
-  HomeInsuranceListErrorResponseSchema
-)
 
 // Same cap as the lease search in leasing. Each lease on a page gets a contact
 // and a rental object lookup, so a full page makes about 1000 calls.
@@ -1230,323 +1208,6 @@ export const routes = (router: KoaRouter) => {
   })
 
   /**
-   * Answers a failed home insurance list or export with its status and code.
-   * cache-warming keeps leasing's Retry-After.
-   */
-  const sendHomeInsuranceListFailure = (
-    ctx: KoaRouter.RouterContext,
-    failure: { err: HomeInsuranceListRouteErrorCode; retryAfter?: string },
-    metadata: object
-  ) => {
-    if (failure.err === 'cache-warming') {
-      ctx.set(
-        'Retry-After',
-        failure.retryAfter ?? HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS
-      )
-    }
-    ctx.status = HOME_INSURANCE_LIST_ERROR_STATUS[failure.err]
-    ctx.body = { error: failure.err, ...metadata }
-  }
-
-  /**
-   * @swagger
-   * /leases/home-insurances:
-   *   get:
-   *     summary: List home insurance rows (staff)
-   *     description: >
-   *       The home insurance rows of all leases, with the tenant's name,
-   *       personal identity number, phone and email from the contacts
-   *       service. Those four fields are null when the contacts service
-   *       fails, when the tenant has a protected identity, or when the
-   *       contacts service has no record of the tenant. A personnummer in q
-   *       is looked up in the contacts service; one with no contact gives an
-   *       empty list. Requires the home-insurance:read role.
-   *     tags:
-   *       - Lease service
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: A personnummer, or text matched against the lease ID, rental object code, contact code and address of the rental object, ignoring case.
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: [G, K, '*']
-   *         style: form
-   *         explode: false
-   *         description: Status as in the Länsförsäkringar file. G in force, K on a lease to come, * the row has an end date.
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *         description: lf gives the rows of the Länsförsäkringar file, one per lease. all gives every home insurance row, for quality checks.
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *         description: Only rows whose first and last day are the same day.
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseId, leaseStatus, leaseFromDate, leaseToDate, rentalObjectCode, address, rowFromDate, rowToDate, monthlyAmount, contactCode]
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *       - in: query
-   *         name: page
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           default: 1
-   *       - in: query
-   *         name: limit
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           maximum: 500
-   *           default: 50
-   *     responses:
-   *       '200':
-   *         description: One page of home insurance rows. A search without matches gives an empty list.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               required: [content, _meta, _links]
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/HomeInsuranceListItem'
-   *                 _meta:
-   *                   $ref: '#/components/schemas/PaginationMeta'
-   *                 _links:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/PaginationLinks'
-   *       '400':
-   *         description: Invalid query parameters (error invalid-query).
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *       '403':
-   *         description: The caller lacks the home-insurance:read role.
-   *       '500':
-   *         description: Unexpected answer from the leasing service (error unknown).
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *       '503':
-   *         description: >
-   *           The list is loading from the leasing system for the first time (error
-   *           cache-warming, retry after the Retry-After header), or the leasing system or
-   *           the contacts service could not be read (error upstream-failed).
-   *         headers:
-   *           Retry-After:
-   *             schema:
-   *               type: integer
-   *             description: Seconds to wait, sent with cache-warming.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/home-insurances', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const parsed = HomeInsuranceListQuerySchema.safeParse(ctx.query)
-    if (!parsed.success) {
-      ctx.status = 400
-      ctx.body = {
-        error: 'invalid-query',
-        details: parsed.error.issues,
-        ...metadata,
-      }
-      return
-    }
-    const query = parsed.data
-
-    const leasingQuery = await toLeasingHomeInsuranceQuery(query)
-    if (!leasingQuery.ok) {
-      sendHomeInsuranceListFailure(ctx, leasingQuery, metadata)
-      return
-    }
-
-    const result = await leasingAdapter.listHomeInsurances(leasingQuery.query)
-    if (!result.ok) {
-      sendHomeInsuranceListFailure(ctx, result, metadata)
-      return
-    }
-
-    const { content, _meta } = result.data
-    const body: PaginatedResponse<HomeInsuranceListItemWithContact> = {
-      content: await withHomeInsuranceContacts(content),
-      _meta,
-      _links: buildPaginationLinks(
-        ctx,
-        _meta.page,
-        _meta.limit,
-        Math.ceil(_meta.totalRecords / _meta.limit),
-        homeInsuranceListLinkParams(query)
-      ),
-    }
-
-    ctx.status = 200
-    ctx.body = body
-  })
-
-  /**
-   * @swagger
-   * /leases/home-insurances/export:
-   *   get:
-   *     summary: Export home insurance rows to Excel (staff)
-   *     description: >
-   *       Every row of GET /leases/home-insurances that matches the filters,
-   *       in the 18 columns of the Länsförsäkringar file. The person fields
-   *       follow the same rules as the list: from the contacts service only,
-   *       and empty for a protected identity or when the contacts service
-   *       fails. Takes the same query parameters as the list, without page
-   *       and limit. Requires the home-insurance:read role.
-   *     tags:
-   *       - Lease service
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: [G, K, '*']
-   *         style: form
-   *         explode: false
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseId, leaseStatus, leaseFromDate, leaseToDate, rentalObjectCode, address, rowFromDate, rowToDate, monthlyAmount, contactCode]
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *     responses:
-   *       '200':
-   *         description: Excel file download.
-   *         content:
-   *           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
-   *             schema:
-   *               type: string
-   *               format: binary
-   *       '400':
-   *         description: Invalid query parameters (error invalid-query).
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *       '403':
-   *         description: The caller lacks the home-insurance:read role.
-   *       '500':
-   *         description: Unexpected answer from the leasing service (error unknown), or the file could not be built.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *       '503':
-   *         description: The list is loading from the leasing system for the first time (error cache-warming, with Retry-After), or the leasing system or the contacts service could not be read (error upstream-failed).
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/HomeInsuranceListErrorResponse'
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/home-insurances/export', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const parsed = HomeInsuranceListQuerySchema.safeParse(ctx.query)
-    if (!parsed.success) {
-      ctx.status = 400
-      ctx.body = {
-        error: 'invalid-query',
-        details: parsed.error.issues,
-        ...metadata,
-      }
-      return
-    }
-
-    const leasingQuery = await toLeasingHomeInsuranceQuery(parsed.data)
-    if (!leasingQuery.ok) {
-      sendHomeInsuranceListFailure(ctx, leasingQuery, metadata)
-      return
-    }
-
-    const result = await leasingAdapter.listAllHomeInsurances(
-      leasingQuery.query
-    )
-    if (!result.ok) {
-      sendHomeInsuranceListFailure(ctx, result, metadata)
-      return
-    }
-
-    try {
-      const rows = await withHomeInsuranceContacts(result.data)
-      const buffer = await createExcelExport<HomeInsuranceListItemWithContact>({
-        sheetName: 'Hemförsäkring',
-        columns: HOME_INSURANCE_LF_COLUMNS.map((column) => ({
-          header: column.header,
-          key: column.key,
-          width: 20,
-        })),
-        data: rows,
-        rowMapper: toHomeInsuranceLfColumnValues,
-      })
-
-      setExcelDownloadHeaders(ctx, 'hemforsakringar')
-      ctx.body = buffer
-    } catch (err: unknown) {
-      // Named fields only: metadata holds the request URL, whose q can be
-      // a personal identity number.
-      logger.error(
-        { ...errorLogFields(err), rows: result.data.length },
-        'Error building the home insurance Excel export'
-      )
-      ctx.status = 500
-      ctx.body = { error: 'unknown', ...metadata }
-    }
-  })
-
-  /**
    * @swagger
    * /leases/{leaseId}/home-insurance/rows/{rowId}:
    *   patch:
@@ -1556,8 +1217,7 @@ export const routes = (router: KoaRouter) => {
    *       row when endDate is on or before its first day, and otherwise ends
    *       it on endDate. action set-end ends it on endDate, which may not be
    *       before its first day. Ending a row gives it a new rowId. rowId is
-   *       the row as last read from GET /leases/{leaseId}/home-insurance or
-   *       the list; if someone else changed the rows, the answer is 409 and
+   *       the row as last read from GET /leases/{leaseId}/home-insurance; if someone else changed the rows, the answer is 409 and
    *       the row must be read again. Leasing's errors are passed on as they
    *       are. Requires the home-insurance:write role.
    *     tags:

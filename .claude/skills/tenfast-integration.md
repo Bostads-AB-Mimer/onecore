@@ -293,40 +293,11 @@ PATCH, Mina sidor cancel and add alike), with nothing written; otherwise the
 adapter logs a 400 as a warning only, so a race is not logged as an error.
 
 After a successful write the routes still read the lease again
-(`checkHomeInsuranceWrite`): it puts the lease in the list cache, gives the
-new `rowId`, and catches rows someone else added at the same time. The staff
-PATCH answers 409 on a mismatch (503 when the read fails), never 200; Mina
+(`checkHomeInsuranceWrite`): it gives the new `rowId`, and catches rows
+someone else added at the same time. The staff PATCH answers 409 on a mismatch (503 when the read fails), never 200; Mina
 sidor cancel and add log it with `addedRowIds` and still answer 200/201. The
 one race Tenfast cannot refuse is two adds on a lease with no home insurance
 row (nothing in `rowsToDelete`); the log names the rows to remove.
-
-### The staff list holds the leases in memory
-
-`GET /leases/home-insurances` (leasing) lists home insurance rows for staff.
-Tenfast's articles endpoint (`getLeasesWithHomeInsurance`) can neither
-search, sort nor page, so `services/home-insurance-cache.ts` holds every
-lease it returns in memory, and leasing filters, sorts and pages:
-
-- The first read loads (one load shared by everyone asking) and waits up to
-  10 s, then answers 503 `cache-warming` with `Retry-After: 30`. A failed
-  load answers 503 `upstream-failed` and is not retried for 30 s.
-- After five minutes a read is answered from memory while a load refreshes
-  it in the background. A failed refresh keeps the old data.
-- Writes go through: the staff PATCH, add and cancel put the lease they read
-  after the write (for the check above) in place. A lease written during a
-  load is put in place again on top of it. When the lease can't be read
-  after a write, the next read reloads.
-- Each pod has its own copy: a write shows at once on the pod that made it,
-  and on the others at their next load, at most five minutes later.
-- The LF export (`GET /leases/lf-export`) never uses the cache.
-- Core's Excel export reads `GET /leases/home-insurances/all`: every matching
-  item from one read of the cache, unpaged. Paging through
-  `/leases/home-insurances` could mix pods or loads.
-
-`rows=lf` uses the LF file's selection (`mapLeasesToLfListItems`), `rows=all`
-lists every home insurance row (`mapHomeInsuranceRows`). Items carry the
-tenant's `contactCode` only; names and personal identity numbers come from
-contacts, in core.
 
 ## `cancellation.requested` vs `cancellation.cancelled` — easy to get backwards
 

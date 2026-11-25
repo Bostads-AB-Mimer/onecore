@@ -63,15 +63,6 @@ describe('requiredRolesFor', () => {
     ])
   })
 
-  it('gates the home insurance list and export on home-insurance:read alone', () => {
-    expect(requiredRolesFor('/leases/home-insurances', 'GET')).toEqual([
-      'home-insurance:read',
-    ])
-    expect(requiredRolesFor('/Leases/Home-Insurances/Export', 'GET')).toEqual([
-      'home-insurance:read',
-    ])
-  })
-
   it('gates changing a home insurance row on home-insurance:write alone', () => {
     // A lease ID with an encoded slash, and one sent unencoded.
     expect(
