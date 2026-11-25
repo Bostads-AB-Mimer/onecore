@@ -140,6 +140,7 @@ const LeaseRentRowsPage = () => {
   const [exportFailed, setExportFailed] = useState(false)
   const filters = useLeaseRentRowFilters()
   const [lookupInput, setLookupInput] = useState('')
+  const [lookupRefused, setLookupRefused] = useState(false)
   const lookup = useLeaseRentRowLookup(filters.lookupQuery)
   const refresh = useRefreshLeaseRentRows()
   const isRefreshing = filters.meta?.refreshing === true
@@ -389,12 +390,15 @@ const LeaseRentRowsPage = () => {
             onSubmit={(e) => {
               e.preventDefault()
               const q = lookupInput.trim()
-              if (q) filters.setLookupQuery(q)
+              if (q) setLookupRefused(!filters.setLookupQuery(q))
             }}
           >
             <Input
               value={lookupInput}
-              onChange={(e) => setLookupInput(e.target.value)}
+              onChange={(e) => {
+                setLookupInput(e.target.value)
+                setLookupRefused(false)
+              }}
               placeholder="Slå upp kontrakt eller kontakt"
               aria-label="Slå upp kontrakt eller kontakt"
               className="max-w-sm"
@@ -403,6 +407,11 @@ const LeaseRentRowsPage = () => {
               Slå upp
             </Button>
           </form>
+          {lookupRefused && (
+            <div className="-mt-2 mb-4 text-sm text-destructive">
+              Ange ett kontraktsnummer eller kontaktnummer
+            </div>
+          )}
           {isLookup ? (
             <LookupResult
               query={filters.lookupQuery ?? ''}

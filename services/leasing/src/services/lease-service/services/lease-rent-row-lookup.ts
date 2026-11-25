@@ -7,6 +7,7 @@ import type { GetLeasesFilters } from '../adapters/tenfast/filters'
 import type { TenfastLease } from '../adapters/tenfast/schemas'
 import { resolveHomeInsuranceArticleId } from './home-insurance-article'
 import { toRentRowListItems } from './lease-rent-rows'
+import { isPersonnummerShaped } from '../../../helpers/personnummer'
 
 type LookupResult =
   | { ok: true; data: leasing.v1.LeaseRentRowLookupResponse }
@@ -77,12 +78,16 @@ const toLookupResponse = async (
 /**
  * Looks up rent rows straight from Tenfast by lease id or, failing that,
  * contact code. A contact returns the rows of all its leases in every status.
- * Never logs the query: it may be a contact code tied to a person.
+ * Never logs the query: it may be a contact code tied to a person. A query
+ * shaped like a personnummer is answered not-found without calling Tenfast,
+ * whose request logging would otherwise write it to the logs.
  */
 export const lookupRentRows = async (
   q: string,
   deps: LookupDeps = defaultDeps
 ): Promise<LookupResult> => {
+  if (isPersonnummerShaped(q)) return { ok: false, err: 'not-found' }
+
   const query = q.trim().toUpperCase()
 
   const lease = await deps.getLeaseByLeaseId(query)

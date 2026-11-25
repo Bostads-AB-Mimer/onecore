@@ -173,4 +173,37 @@ describe(lookupRentRows, () => {
     expect(res.data.content[0].leaseStatus).toBe(LeaseStatus.PendingSignature)
     expect(res.data.content[0].nationalIds).toEqual([])
   })
+
+  it.each([
+    '198001011234',
+    '19800101-1234',
+    '8001011234',
+    '800101-1234',
+    '800101+1234',
+    ' 19800101-1234 ',
+  ])(
+    'answers not-found for personnummer-shaped %p without calling Tenfast',
+    async (q) => {
+      const deps = makeDeps({})
+
+      const res = await lookupRentRows(q, deps)
+
+      expect(res).toEqual({ ok: false, err: 'not-found' })
+      expect(deps.getLeaseByLeaseId).not.toHaveBeenCalled()
+      expect(deps.getTenantByContactCode).not.toHaveBeenCalled()
+      expect(deps.getLeasesByTenantId).not.toHaveBeenCalled()
+      expect(deps.getArticles).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['P123456', '101-001-08-0201/05', '12345678901', '800101-12345'])(
+    'still looks up %p in Tenfast',
+    async (q) => {
+      const deps = makeDeps({})
+
+      await lookupRentRows(q, deps)
+
+      expect(deps.getLeaseByLeaseId).toHaveBeenCalled()
+    }
+  )
 })

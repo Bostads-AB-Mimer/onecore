@@ -6,6 +6,7 @@ import type {
 } from '@/services/api/core/leaseRentRowService'
 
 import { useUrlFilters } from '@/shared/hooks/useUrlFilters'
+import { isPersonnummerShaped } from '@/shared/lib/isPersonnummerShaped'
 
 import {
   type LeaseRentRowsFilterParams,
@@ -47,8 +48,13 @@ export function useLeaseRentRowFilters() {
     () => urlSearchParams.getAll('status').filter(isStatus),
     [urlSearchParams]
   )
-  // Set when the user looks up one lease or contact instead of the list
-  const lookupQuery = urlSearchParams.get('uppslag')
+  // Set when the user looks up one lease or contact instead of the list.
+  // A personnummer is never looked up: the query string reaches request logs.
+  const rawLookupQuery = urlSearchParams.get('uppslag')
+  const lookupQuery =
+    rawLookupQuery && !isPersonnummerShaped(rawLookupQuery)
+      ? rawLookupQuery
+      : null
   const rawKind = urlSearchParams.get('filter') ?? ''
   const selectedKind = isKind(rawKind) ? rawKind : undefined
 
@@ -86,8 +92,12 @@ export function useLeaseRentRowFilters() {
     selectedKind,
     setKind: (value: string | null) => filters.setFilterValue('filter', value),
     lookupQuery,
-    setLookupQuery: (value: string | null) =>
-      filters.setFilterValue('uppslag', value),
+    /** Returns false, without touching the URL, for a personnummer. */
+    setLookupQuery: (value: string | null): boolean => {
+      if (value !== null && isPersonnummerShaped(value)) return false
+      filters.setFilterValue('uppslag', value)
+      return true
+    },
     hasActiveFilters: filters.hasActiveFilters,
     clearFilters: filters.clearFilters,
   }
