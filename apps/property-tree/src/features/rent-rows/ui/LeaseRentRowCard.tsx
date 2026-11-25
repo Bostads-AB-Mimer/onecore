@@ -24,13 +24,6 @@ const amountFormat = new Intl.NumberFormat('sv-SE', {
   maximumFractionDigits: 2,
 })
 
-/** The HF tag that marks a home insurance row. */
-export const HomeInsuranceTag = () => (
-  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs font-semibold text-blue-800">
-    HF
-  </span>
-)
-
 // Same Fr.o.m. and T.o.m.: amber, also on home insurance. Other home
 // insurance rows: light blue.
 const rowClassName = (row: LeaseRentRow) =>
@@ -137,12 +130,7 @@ export function LeaseRentRowCard({
                   <TableCell className="whitespace-nowrap">
                     {row.articleCode ?? '-'}
                   </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-2">
-                      {row.isHomeInsurance && <HomeInsuranceTag />}
-                      {row.label}
-                    </span>
-                  </TableCell>
+                  <TableCell>{row.label}</TableCell>
                   <TableCell className="whitespace-nowrap text-right tabular-nums">
                     {amountFormat.format(row.amount)}
                   </TableCell>

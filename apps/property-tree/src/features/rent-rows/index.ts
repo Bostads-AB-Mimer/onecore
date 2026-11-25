@@ -1,6 +1,6 @@
 // UI
 export { HomeInsuranceEndDateCell } from './ui/HomeInsuranceEndDateCell'
-export { HomeInsuranceTag, LeaseRentRowCard } from './ui/LeaseRentRowCard'
+export { LeaseRentRowCard } from './ui/LeaseRentRowCard'
 export { RentalObjectCategoryIcon } from './ui/RentalObjectCategoryIcon'
 export { RentRowsTabContent } from './ui/RentRowsTabContent'
 

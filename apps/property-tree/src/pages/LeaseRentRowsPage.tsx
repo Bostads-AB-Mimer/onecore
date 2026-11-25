@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Clock, Download, RefreshCw } from 'lucide-react'
 
-import { HomeInsuranceTag, LeaseRentRowCard } from '@/features/rent-rows'
+import { LeaseRentRowCard } from '@/features/rent-rows'
 
 import { LeaseStatus } from '@/entities/lease'
 import { useLeaseRentRowFilters } from '@/entities/lease/hooks/useLeaseRentRowFilters'
@@ -396,9 +396,6 @@ const LeaseRentRowsPage = () => {
                   Rensa alla filter
                 </Button>
               )}
-              <span className="ml-auto inline-flex items-center gap-2 text-sm text-muted-foreground">
-                <HomeInsuranceTag /> = hemförsäkring
-              </span>
             </div>
             {filters.selectedStatuses.length === 0 && (
               <p className="-mt-2 text-xs text-muted-foreground">
