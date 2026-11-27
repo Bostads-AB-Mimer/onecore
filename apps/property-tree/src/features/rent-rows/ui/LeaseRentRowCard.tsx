@@ -72,8 +72,10 @@ export function LeaseRentRowCard({
   const hasSameDate = group.rows.some(isSameDateRentRow)
 
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+    // A clear border, and a dark one with a light tone under the pointer, so
+    // each card stands out from the page and from its neighbours
+    <section className="group overflow-hidden rounded-xl border border-stone-300 bg-card transition-colors hover:border-stone-600 hover:ring-1 hover:ring-stone-600">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors group-hover:bg-stone-50">
         <button
           type="button"
           onClick={onToggle}
