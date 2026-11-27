@@ -1,11 +1,13 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, MapPin, TriangleAlert, User } from 'lucide-react'
 
 import type { RentRowLeaseGroup } from '@/entities/lease/lib/groupRentRowsByLease'
 import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
+import { LeaseStatus } from '@/entities/lease/lib/status'
 
 import type { LeaseRentRow } from '@/services/api/core/leaseRentRowService'
 
 import { cn } from '@/shared/lib/utils'
+import { Badge } from '@/shared/ui/Badge'
 import {
   Table,
   TableBody,
@@ -33,6 +35,19 @@ const rowClassName = (row: LeaseRentRow) =>
       ? 'bg-blue-50 hover:bg-blue-100'
       : undefined
 
+// The same colours as the lease status badges elsewhere in the app
+const STATUS_BADGE_CLASS: Record<number, string> = {
+  [LeaseStatus.Current]: 'bg-green-50 text-green-700 border-green-200',
+  [LeaseStatus.Upcoming]: 'bg-blue-50 text-blue-700 border-blue-200',
+  [LeaseStatus.AboutToEnd]: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+  [LeaseStatus.Ended]: 'bg-red-50 text-red-700 border-red-200',
+  [LeaseStatus.PreliminaryTerminated]:
+    'bg-orange-50 text-orange-700 border-orange-200',
+  [LeaseStatus.PendingSignature]:
+    'bg-purple-50 text-purple-700 border-purple-200',
+  [LeaseStatus.NotSent]: 'bg-gray-50 text-gray-700 border-gray-200',
+}
+
 type LeaseRentRowCardProps = {
   group: RentRowLeaseGroup
   statusLabel: string
@@ -53,6 +68,8 @@ export function LeaseRentRowCard({
   // Every row of a lease carries the same lease and contact fields
   const [first] = group.rows
   const tableId = `rows-${group.leaseId}`
+  const hasHomeInsurance = group.rows.some((row) => row.isHomeInsurance)
+  const hasSameDate = group.rows.some(isSameDateRentRow)
 
   return (
     <section className="overflow-hidden rounded-xl border bg-card">
@@ -74,40 +91,83 @@ export function LeaseRentRowCard({
           />
         </button>
         <RentalObjectCategoryIcon category={first.rentalObjectCategory} />
-        <button
-          type="button"
-          className="text-base font-semibold text-primary hover:underline"
-          onClick={() => onOpen(group.leaseId)}
-          title="Visa bara det här kontraktet"
-        >
-          {group.leaseId}
-        </button>
-        <span className="text-sm text-muted-foreground">{statusLabel}</span>
-        <span className="text-sm text-muted-foreground">
-          {first.contactNames.length > 0 && (
-            <>{first.contactNames.join(', ')} · </>
-          )}
-          {first.contactCodes.map((code, index) => (
-            <span key={code}>
-              {index > 0 && ', '}
-              <button
-                type="button"
-                className="text-primary hover:underline"
-                onClick={() => onOpen(code)}
-                title="Visa alla kontaktens avtalsrader"
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              className="text-base font-bold tabular-nums hover:underline"
+              onClick={() => onOpen(group.leaseId)}
+              title="Visa bara det här kontraktet"
+            >
+              {group.leaseId}
+            </button>
+            <Badge
+              variant="outline"
+              className={cn(
+                'whitespace-nowrap',
+                STATUS_BADGE_CLASS[group.leaseStatus]
+              )}
+            >
+              {statusLabel}
+            </Badge>
+            {hasHomeInsurance && (
+              <Badge
+                variant="outline"
+                className="whitespace-nowrap border-blue-200 bg-blue-50 font-medium text-blue-800"
               >
-                {code}
-              </button>
+                Hemförsäkring
+              </Badge>
+            )}
+            {hasSameDate && (
+              <Badge
+                variant="outline"
+                className="gap-1 whitespace-nowrap border-amber-200 bg-amber-50 font-medium text-amber-800"
+              >
+                <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+                Samma datum
+              </Badge>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground/80">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <User
+                className="h-4 w-4 flex-none text-muted-foreground"
+                aria-hidden="true"
+              />
+              {first.contactNames.length > 0 && (
+                <span>{first.contactNames.join(', ')}</span>
+              )}
+              {first.contactCodes.map((code, index) => (
+                <span key={code}>
+                  {index > 0 && ', '}
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => onOpen(code)}
+                    title="Visa alla kontaktens avtalsrader"
+                  >
+                    {code}
+                  </button>
+                </span>
+              ))}
+              {first.nationalIds.length > 0 && (
+                <span className="rounded-md border px-2 py-0.5 font-mono text-xs">
+                  {first.nationalIds.join(', ')}
+                </span>
+              )}
             </span>
-          ))}
-          {first.address && <> · {first.address}</>}
-        </span>
-        {first.nationalIds.length > 0 && (
-          <span className="rounded-md border px-2 py-0.5 font-mono text-xs">
-            {first.nationalIds.join(', ')}
-          </span>
-        )}
-        <span className="ml-auto text-base font-bold tabular-nums">
+            {first.address && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin
+                  className="h-4 w-4 flex-none text-muted-foreground"
+                  aria-hidden="true"
+                />
+                {first.address}
+              </span>
+            )}
+          </div>
+        </div>
+        <span className="ml-auto whitespace-nowrap text-base font-bold tabular-nums">
           {amountFormat.format(group.monthlyTotal)}/mån
         </span>
       </header>
