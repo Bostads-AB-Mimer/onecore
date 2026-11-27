@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 
 import type {
+  LeaseRentRowCategoryFilter,
   LeaseRentRowKindFilter,
   LeaseRentRowStatusFilter,
 } from '@/services/api/core/leaseRentRowService'
@@ -15,7 +16,7 @@ import {
 
 const PAGE_SIZE = 100
 
-const FILTER_KEYS = ['status', 'filter', 'uppslag'] as const
+const FILTER_KEYS = ['status', 'category', 'filter', 'uppslag'] as const
 
 const STATUS_VALUES: readonly LeaseRentRowStatusFilter[] = [
   'current',
@@ -28,6 +29,15 @@ const STATUS_VALUES: readonly LeaseRentRowStatusFilter[] = [
 ]
 const isStatus = (v: string): v is LeaseRentRowStatusFilter =>
   STATUS_VALUES.some((s) => s === v)
+
+const CATEGORY_VALUES: readonly LeaseRentRowCategoryFilter[] = [
+  'residence',
+  'parking',
+  'commercial',
+  'other',
+]
+const isCategory = (v: string): v is LeaseRentRowCategoryFilter =>
+  CATEGORY_VALUES.some((c) => c === v)
 
 const KIND_VALUES: readonly LeaseRentRowKindFilter[] = [
   'homeInsurance',
@@ -48,6 +58,10 @@ export function useLeaseRentRowFilters() {
     () => urlSearchParams.getAll('status').filter(isStatus),
     [urlSearchParams]
   )
+  const selectedCategories = useMemo(
+    () => urlSearchParams.getAll('category').filter(isCategory),
+    [urlSearchParams]
+  )
   // Set when the user looks up one lease or contact instead of the list.
   // A personnummer is never looked up: the query string reaches request logs.
   const rawLookupQuery = urlSearchParams.get('uppslag')
@@ -66,9 +80,15 @@ export function useLeaseRentRowFilters() {
           ? filters.debouncedSearch
           : undefined,
       status: selectedStatuses.length > 0 ? selectedStatuses : undefined,
+      category: selectedCategories.length > 0 ? selectedCategories : undefined,
       filter: selectedKind,
     }),
-    [filters.debouncedSearch, selectedStatuses, selectedKind]
+    [
+      filters.debouncedSearch,
+      selectedStatuses,
+      selectedCategories,
+      selectedKind,
+    ]
   )
 
   const result = useLeaseRentRows(params, filters.page, PAGE_SIZE)
@@ -89,6 +109,9 @@ export function useLeaseRentRowFilters() {
     selectedStatuses,
     setStatuses: (values: string[]) =>
       filters.setFilterValues('status', values),
+    selectedCategories,
+    setCategories: (values: string[]) =>
+      filters.setFilterValues('category', values),
     selectedKind,
     setKind: (value: string | null) => filters.setFilterValue('filter', value),
     lookupQuery,

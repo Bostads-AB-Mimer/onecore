@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Clock, Download, RefreshCw } from 'lucide-react'
 
-import { LeaseRentRowCard, LeaseStatusMenu } from '@/features/rent-rows'
+import { FilterMenu, LeaseRentRowCard } from '@/features/rent-rows'
 
 import { LeaseStatus } from '@/entities/lease'
 import { useLeaseRentRowFilters } from '@/entities/lease/hooks/useLeaseRentRowFilters'
@@ -41,6 +41,14 @@ const leaseStatuses = [
     value: 'pending-signature',
   },
   { code: LeaseStatus.NotSent, label: 'Ej skickat', value: 'not-sent' },
+] as const
+
+// Same order as a contact's leases are shown in
+const rentalObjectCategories = [
+  { label: 'Bostad', value: 'residence' },
+  { label: 'Bilplats', value: 'parking' },
+  { label: 'Lokal', value: 'commercial' },
+  { label: 'Övrigt', value: 'other' },
 ] as const
 
 const statusLabel = (code: number) =>
@@ -368,10 +376,20 @@ const LeaseRentRowsPage = () => {
                 })}
               </div>
 
-              <LeaseStatusMenu
+              <FilterMenu
+                label="Status"
+                emptyLabel="Standard"
                 options={leaseStatuses}
                 selected={filters.selectedStatuses}
                 onChange={filters.setStatuses}
+              />
+
+              <FilterMenu
+                label="Kategori"
+                emptyLabel="Alla"
+                options={rentalObjectCategories}
+                selected={filters.selectedCategories}
+                onChange={filters.setCategories}
               />
 
               {filters.hasActiveFilters && (

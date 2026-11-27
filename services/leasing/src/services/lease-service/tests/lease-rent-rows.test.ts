@@ -225,6 +225,24 @@ describe('contacts on the rows', () => {
     expect(item.address).toBe('Storgatan 4')
   })
 
+  it('filters on rental object category, several at once', () => {
+    // Arrange
+    const items = [
+      ...itemsFor(lease({ leaseId: 'home', objectTypeCode: 'Bostad' })),
+      ...itemsFor(lease({ leaseId: 'car', objectTypeCode: 'Parkering' })),
+      ...itemsFor(lease({ leaseId: 'shop', objectTypeCode: 'Lokal' })),
+    ]
+    const leaseIds = (category: leasing.v1.RentalObjectCategory[]) =>
+      filterRentRowListItems(items, { category }).map((i) => i.leaseId)
+
+    // Assert
+    expect(leaseIds(['parking'])).toEqual(['car'])
+    expect(leaseIds(['residence', 'commercial'])).toEqual(['home', 'shop'])
+    expect(leaseIds(['other'])).toEqual([])
+    // An empty choice is no filter
+    expect(leaseIds([])).toEqual(['home', 'car', 'shop'])
+  })
+
   it('q does not match a national id from the leasing system', () => {
     // Arrange
     const items = itemsFor(lease({}))

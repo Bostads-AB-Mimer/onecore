@@ -1307,6 +1307,11 @@ export const routes = (router: KoaRouter) => {
    *         name: filter
    *         schema: { type: string, enum: [homeInsurance, sameDate] }
    *       - in: query
+   *         name: category
+   *         schema:
+   *           type: array
+   *           items: { type: string, enum: [residence, parking, commercial, other] }
+   *       - in: query
    *         name: page
    *         schema: { type: integer }
    *       - in: query
@@ -1325,6 +1330,7 @@ export const routes = (router: KoaRouter) => {
       'q',
       'status',
       'filter',
+      'category',
       'page',
       'limit',
     ])

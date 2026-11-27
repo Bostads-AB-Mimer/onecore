@@ -9,20 +9,26 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/DropdownMenu'
 
-import { statusMenuSummary,type StatusOption } from '../lib/statusMenuSummary'
+import { filterMenuSummary, type FilterOption } from '../lib/filterMenuSummary'
 
-type LeaseStatusMenuProps<V extends string> = {
-  options: readonly StatusOption<V>[]
+type FilterMenuProps<V extends string> = {
+  /** Shown before the choice on the button, e.g. Status */
+  label: string
+  /** What the button says when nothing is chosen */
+  emptyLabel: string
+  options: readonly FilterOption<V>[]
   selected: readonly V[]
   onChange: (selected: V[]) => void
 }
 
-/** Lease statuses to filter on, as a menu of checkboxes. */
-export function LeaseStatusMenu<V extends string>({
+/** Values to filter on, as a menu of checkboxes. */
+export function FilterMenu<V extends string>({
+  label,
+  emptyLabel,
   options,
   selected,
   onChange,
-}: LeaseStatusMenuProps<V>) {
+}: FilterMenuProps<V>) {
   const toggle = (value: V, checked: boolean) =>
     onChange(
       checked
@@ -38,9 +44,9 @@ export function LeaseStatusMenu<V extends string>({
             className="h-4 w-4 text-muted-foreground"
             aria-hidden="true"
           />
-          <span className="text-muted-foreground">Status:</span>
+          <span className="text-muted-foreground">{label}:</span>
           <span className="font-semibold">
-            {statusMenuSummary(options, selected)}
+            {filterMenuSummary(options, selected, emptyLabel)}
           </span>
           <ChevronDown
             className="h-4 w-4 text-muted-foreground"

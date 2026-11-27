@@ -106,7 +106,7 @@ describe('GET /leases/rent-rows', () => {
     const contactsSpy = mockContacts()
 
     const res = await request(app.callback()).get(
-      '/leases/rent-rows?q=P0182914&status=current&status=upcoming&page=1&limit=100'
+      '/leases/rent-rows?q=P0182914&status=current&status=upcoming&category=residence&category=parking&page=1&limit=100'
     )
 
     expect(res.status).toBe(200)
@@ -125,9 +125,21 @@ describe('GET /leases/rent-rows', () => {
     expect(spy).toHaveBeenCalledWith({
       q: 'P0182914',
       status: ['current', 'upcoming'],
+      category: ['residence', 'parking'],
       page: 1,
       limit: 100,
     })
+  })
+
+  it('returns 400 for an unknown category without calling leasing', async () => {
+    const spy = jest.spyOn(leasingAdapter, 'getLeaseRentRows')
+
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?category=garage'
+    )
+
+    expect(res.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
   })
 
   it('leaves out a protected identity and hides personnummer on unsigned leases', async () => {

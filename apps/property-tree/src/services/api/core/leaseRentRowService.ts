@@ -16,6 +16,9 @@ export type LeaseRentRowsQueryParams = NonNullable<
 export type LeaseRentRowStatusFilter = NonNullable<
   LeaseRentRowsQueryParams['status']
 >[number]
+export type LeaseRentRowCategoryFilter = NonNullable<
+  LeaseRentRowsQueryParams['category']
+>[number]
 export type LeaseRentRowKindFilter = NonNullable<
   LeaseRentRowsQueryParams['filter']
 >

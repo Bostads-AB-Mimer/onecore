@@ -55,14 +55,12 @@ export const isInForce = (lease: CachedLease, today: string): boolean => {
 
 // The cache's objectTypeCode labels (Bostad, Parkering, Lokal; förråd is
 // labelled Lokal, as in Xpand). Anything else counts as other.
-const CATEGORY_BY_OBJECT_TYPE: Record<
-  string,
-  leasing.v1.RentalObjectCategory
-> = {
-  Bostad: 'residence',
-  Parkering: 'parking',
-  Lokal: 'commercial',
-}
+const CATEGORY_BY_OBJECT_TYPE: Record<string, leasing.v1.RentalObjectCategory> =
+  {
+    Bostad: 'residence',
+    Parkering: 'parking',
+    Lokal: 'commercial',
+  }
 
 /**
  * Picks the leases whose rent rows to list. Without a status filter: signed
@@ -149,9 +147,11 @@ const matchesQuery = (item: ListItem, q: string): boolean => {
 
 export const filterRentRowListItems = (
   items: ListItem[],
-  params: Pick<leasing.v1.LeaseRentRowsQueryParams, 'q' | 'filter'>
+  params: Pick<leasing.v1.LeaseRentRowsQueryParams, 'q' | 'filter' | 'category'>
 ): ListItem[] => {
+  const categories = params.category?.length ? new Set(params.category) : null
   return items.filter((item) => {
+    if (categories && !categories.has(item.rentalObjectCategory)) return false
     if (params.filter === 'homeInsurance' && !item.isHomeInsurance) return false
     if (
       params.filter === 'sameDate' &&

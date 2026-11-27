@@ -1423,6 +1423,15 @@ export const routes = (router: KoaRouter) => {
    *           type: string
    *           enum: [homeInsurance, sameDate]
    *       - in: query
+   *         name: category
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *             enum: [residence, parking, commercial, other]
+   *         style: form
+   *         explode: true
+   *       - in: query
    *         name: page
    *         schema:
    *           type: integer
@@ -1686,6 +1695,15 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *           enum: [homeInsurance, sameDate]
+   *       - in: query
+   *         name: category
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *             enum: [residence, parking, commercial, other]
+   *         style: form
+   *         explode: true
    *     responses:
    *       '200':
    *         description: Excel file

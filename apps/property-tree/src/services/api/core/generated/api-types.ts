@@ -2234,6 +2234,7 @@ export interface paths {
             | 'not-sent'
           )[]
           filter?: 'homeInsurance' | 'sameDate'
+          category?: ('residence' | 'parking' | 'commercial' | 'other')[]
           page?: number
           limit?: number
         }
@@ -2354,6 +2355,7 @@ export interface paths {
             | 'not-sent'
           )[]
           filter?: 'homeInsurance' | 'sameDate'
+          category?: ('residence' | 'parking' | 'commercial' | 'other')[]
         }
       }
       responses: {

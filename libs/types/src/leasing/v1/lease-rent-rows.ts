@@ -34,6 +34,11 @@ export const LeaseRentRowsQueryParamsSchema = z.object({
     .transform(toArray)
     .optional(),
   filter: LeaseRentRowFilterSchema.optional(),
+  // Kinds of rental object to include. Leaving it out includes every kind.
+  category: z
+    .union([RentalObjectCategorySchema, z.array(RentalObjectCategorySchema)])
+    .transform(toArray)
+    .optional(),
   // Leaving page out returns every matching row (used by the Excel export)
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
