@@ -82,13 +82,16 @@ const formatSyncedAt = (iso: string | null | undefined) =>
 type LeaseCardsProps = {
   groups: RentRowLeaseGroup[]
   onOpen: (leaseIdOrContactCode: string) => void
+  /** Whether the cards start open. The user can still fold each one. */
+  startOpen?: boolean
 }
 
-/** One card per lease. All start closed until the user opens one. */
-const LeaseCards = ({ groups, onOpen }: LeaseCardsProps) => {
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+/** One card per lease, open or closed from the start until the user toggles it. */
+const LeaseCards = ({ groups, onOpen, startOpen = false }: LeaseCardsProps) => {
+  // The leases the user has toggled away from how they started
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   const toggle = (leaseId: string) =>
-    setExpanded((current) => {
+    setToggled((current) => {
       const next = new Set(current)
       if (next.has(leaseId)) next.delete(leaseId)
       else next.add(leaseId)
@@ -102,7 +105,7 @@ const LeaseCards = ({ groups, onOpen }: LeaseCardsProps) => {
           key={group.leaseId}
           group={group}
           statusLabel={statusLabel(group.leaseStatus)}
-          expanded={expanded.has(group.leaseId)}
+          expanded={startOpen !== toggled.has(group.leaseId)}
           onToggle={() => toggle(group.leaseId)}
           onOpen={onOpen}
         />
@@ -158,7 +161,14 @@ const LookupResult = ({ query, lookup, onBack, onOpen }: LookupResultProps) => {
       ) : data ? (
         <>
           <h2 className="mb-4 text-lg font-semibold">{title}</h2>
-          <LeaseCards groups={groups} onOpen={onOpen} />
+          <LeaseCards
+            // A looked-up lease opens with its rows shown; a contact's
+            // leases start closed. A new lookup starts over.
+            key={data.query}
+            groups={groups}
+            onOpen={onOpen}
+            startOpen={data.kind === 'lease'}
+          />
         </>
       ) : null}
     </div>
@@ -458,7 +468,7 @@ const LeaseRentRowsPage = () => {
                     </div>
                   )}
                   <LeaseCards
-                    // A new page starts with every lease open
+                    // A new page starts with every lease closed
                     key={filters.page}
                     groups={groups}
                     onOpen={openLookup}
