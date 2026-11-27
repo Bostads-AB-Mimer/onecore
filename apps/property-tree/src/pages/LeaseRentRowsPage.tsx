@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Clock, Download, RefreshCw } from 'lucide-react'
+import { Check, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react'
 
 import { FilterMenu, LeaseRentRowCard } from '@/features/rent-rows'
 
@@ -54,11 +54,21 @@ const rentalObjectCategories = [
 const statusLabel = (code: number) =>
   leaseStatuses.find((s) => s.code === code)?.label ?? '-'
 
-// The tabs are the list's kind filter; Alla is no filter
-const tabs = [
-  { label: 'Alla', value: null },
-  { label: 'Hemförsäkringar', value: 'homeInsurance' },
-  { label: 'Avvikelse: samma datum', value: 'sameDate' },
+// One kind of row at a time; neither chosen shows every row. Light when
+// off, filled when on, so the choice reads without colour too.
+const kinds = [
+  {
+    label: 'Hemförsäkring',
+    value: 'homeInsurance',
+    className: 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100',
+    selectedClassName: 'border-blue-700 bg-blue-700 text-white',
+  },
+  {
+    label: 'Avvikelse: samma datum',
+    value: 'sameDate',
+    className: 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
+    selectedClassName: 'border-amber-700 bg-amber-700 text-white',
+  },
 ] as const
 
 const formatSyncedAt = (iso: string | null | undefined) =>
@@ -336,46 +346,8 @@ const LeaseRentRowsPage = () => {
           />
         ) : (
           <>
-            {/* The view and the status menu filter the list; a lookup shows everything */}
+            {/* The menus and the kind of row filter the list; a lookup shows everything */}
             <div className="flex flex-wrap items-center gap-3">
-              <div
-                role="group"
-                aria-label="Visa"
-                className="inline-flex gap-0.5 rounded-lg bg-muted p-1"
-              >
-                {tabs.map((tab) => {
-                  const selected = (filters.selectedKind ?? null) === tab.value
-                  return (
-                    <button
-                      key={tab.label}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => filters.setKind(tab.value)}
-                      className={cn(
-                        'inline-flex h-10 items-center gap-2 rounded-md px-3.5 text-sm',
-                        selected
-                          ? 'bg-background font-semibold text-foreground shadow-sm'
-                          : 'font-medium text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      {tab.value === 'sameDate' && (
-                        <span
-                          className="h-2 w-2 rounded-full bg-amber-600"
-                          aria-hidden="true"
-                        />
-                      )}
-                      {tab.label}
-                      {/* Only the shown view is counted */}
-                      {selected && (
-                        <span className="text-xs tabular-nums">
-                          {totalRecords}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-
               <FilterMenu
                 label="Status"
                 emptyLabel="Standard"
@@ -401,6 +373,46 @@ const LeaseRentRowsPage = () => {
                   Rensa alla filter
                 </Button>
               )}
+            </div>
+            <div
+              role="group"
+              aria-label="Visa bara"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span className="text-sm text-muted-foreground">Visa bara:</span>
+              {kinds.map((kind) => {
+                const selected = filters.selectedKind === kind.value
+                return (
+                  <button
+                    key={kind.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      filters.setKind(selected ? null : kind.value)
+                    }
+                    className={cn(
+                      'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium',
+                      selected ? kind.selectedClassName : kind.className
+                    )}
+                  >
+                    {selected ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      kind.value === 'sameDate' && (
+                        <TriangleAlert
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                      )
+                    )}
+                    {kind.label}
+                    {/* Only the shown kind is counted */}
+                    {selected && (
+                      <span className="tabular-nums">· {totalRecords}</span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
             {filters.selectedStatuses.length === 0 && (
               <p className="-mt-2 text-xs text-muted-foreground">
