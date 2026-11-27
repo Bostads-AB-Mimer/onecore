@@ -12,6 +12,7 @@ import {
 import {
   groupRentRowsByLease,
   type RentRowLeaseGroup,
+  sortLeaseGroupsByCategory,
 } from '@/entities/lease/lib/groupRentRowsByLease'
 
 import { ApiError } from '@/services/api/core/baseApi'
@@ -102,7 +103,8 @@ type LookupResultProps = {
 const LookupResult = ({ query, lookup, onBack, onOpen }: LookupResultProps) => {
   const data = lookup.data
   const groups = useMemo(
-    () => groupRentRowsByLease(data?.content ?? []),
+    // A contact's leases: residence first, then parking, commercial, other
+    () => sortLeaseGroupsByCategory(groupRentRowsByLease(data?.content ?? [])),
     [data]
   )
   const title = data

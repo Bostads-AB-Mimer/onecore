@@ -32,3 +32,24 @@ export const groupRentRowsByLease = (
   }
   return [...groups.values()]
 }
+
+// Bostad, Bilplats, Lokal, Övrigt: the order a contact's leases are shown in
+const CATEGORY_ORDER: Record<LeaseRentRow['rentalObjectCategory'], number> = {
+  residence: 0,
+  parking: 1,
+  commercial: 2,
+  other: 3,
+}
+
+/**
+ * Orders lease groups by the kind of rental object, residence first. Leases
+ * of the same kind keep their order.
+ */
+export const sortLeaseGroupsByCategory = (
+  groups: RentRowLeaseGroup[]
+): RentRowLeaseGroup[] =>
+  [...groups].sort(
+    (a, b) =>
+      CATEGORY_ORDER[a.rows[0].rentalObjectCategory] -
+      CATEGORY_ORDER[b.rows[0].rentalObjectCategory]
+  )
