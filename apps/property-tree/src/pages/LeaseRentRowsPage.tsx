@@ -386,10 +386,10 @@ const LeaseRentRowsPage = () => {
             </div>
             <div
               role="group"
-              aria-label="Visa bara"
+              aria-label="Favoriter"
               className="flex flex-wrap items-center gap-2"
             >
-              <span className="text-sm text-muted-foreground">Visa bara:</span>
+              <span className="text-sm text-muted-foreground">Favoriter:</span>
               {kinds.map((kind) => {
                 const selected = filters.selectedKind === kind.value
                 return (
