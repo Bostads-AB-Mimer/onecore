@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Clock, Download, RefreshCw } from 'lucide-react'
 
-import { LeaseRentRowCard } from '@/features/rent-rows'
+import { LeaseRentRowCard, LeaseStatusMenu } from '@/features/rent-rows'
 
 import { LeaseStatus } from '@/entities/lease'
 import { useLeaseRentRowFilters } from '@/entities/lease/hooks/useLeaseRentRowFilters'
@@ -219,13 +219,6 @@ const LeaseRentRowsPage = () => {
     if (q) openLookup(q)
   }
 
-  const toggleStatus = (value: (typeof leaseStatuses)[number]['value']) =>
-    filters.setStatuses(
-      filters.selectedStatuses.includes(value)
-        ? filters.selectedStatuses.filter((s) => s !== value)
-        : [...filters.selectedStatuses, value]
-    )
-
   return (
     <ViewLayout>
       <div className="flex flex-col gap-4">
@@ -335,60 +328,52 @@ const LeaseRentRowsPage = () => {
           />
         ) : (
           <>
-            {/* The tabs and chips filter the list; a lookup shows everything */}
-            <div
-              role="tablist"
-              aria-label="Vy"
-              className="flex flex-wrap gap-2"
-            >
-              {tabs.map((tab) => {
-                const selected = (filters.selectedKind ?? null) === tab.value
-                return (
-                  <button
-                    key={tab.label}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => filters.setKind(tab.value)}
-                    className={cn(
-                      'inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm',
-                      selected
-                        ? 'border-2 border-primary bg-primary/5 font-semibold'
-                        : 'bg-card hover:border-muted-foreground/50'
-                    )}
-                  >
-                    {tab.label}
-                    {selected && (
-                      <span className="rounded-full bg-muted px-2 text-xs tabular-nums">
-                        {totalRecords}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+            {/* The view and the status menu filter the list; a lookup shows everything */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                role="group"
+                aria-label="Visa"
+                className="inline-flex gap-0.5 rounded-lg bg-muted p-1"
+              >
+                {tabs.map((tab) => {
+                  const selected = (filters.selectedKind ?? null) === tab.value
+                  return (
+                    <button
+                      key={tab.label}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => filters.setKind(tab.value)}
+                      className={cn(
+                        'inline-flex h-10 items-center gap-2 rounded-md px-3.5 text-sm',
+                        selected
+                          ? 'bg-background font-semibold text-foreground shadow-sm'
+                          : 'font-medium text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      {tab.value === 'sameDate' && (
+                        <span
+                          className="h-2 w-2 rounded-full bg-amber-600"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {tab.label}
+                      {/* Only the shown view is counted */}
+                      {selected && (
+                        <span className="text-xs tabular-nums">
+                          {totalRecords}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-muted-foreground">Status:</span>
-              {leaseStatuses.map((status) => {
-                const on = filters.selectedStatuses.includes(status.value)
-                return (
-                  <button
-                    key={status.value}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggleStatus(status.value)}
-                    className={cn(
-                      'h-8 rounded-full border px-3 text-sm',
-                      on
-                        ? 'border-blue-300 bg-blue-100 text-blue-900'
-                        : 'border-dashed text-muted-foreground hover:border-muted-foreground/60'
-                    )}
-                  >
-                    {status.label}
-                  </button>
-                )
-              })}
+              <LeaseStatusMenu
+                options={leaseStatuses}
+                selected={filters.selectedStatuses}
+                onChange={filters.setStatuses}
+              />
+
               {filters.hasActiveFilters && (
                 <Button
                   variant="ghost"
