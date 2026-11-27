@@ -1,5 +1,6 @@
-import { ChevronDown, ListFilter } from 'lucide-react'
+import { Check, ChevronDown, ListFilter } from 'lucide-react'
 
+import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/Button'
 import {
   DropdownMenu,
@@ -55,20 +56,36 @@ export function FilterMenu<V extends string>({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
-        {options.map((option) => (
-          <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={selected.includes(option.value)}
-            onCheckedChange={(checked) =>
-              toggle(option.value, checked === true)
-            }
-            // Keep the menu open so several statuses can be chosen in a row
-            onSelect={(event) => event.preventDefault()}
-            className="h-10 text-sm"
-          >
-            {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {options.map((option) => {
+          const checked = selected.includes(option.value)
+          return (
+            <DropdownMenuCheckboxItem
+              key={option.value}
+              checked={checked}
+              onCheckedChange={(checked) =>
+                toggle(option.value, checked === true)
+              }
+              // Keep the menu open so several statuses can be chosen in a row
+              onSelect={(event) => event.preventDefault()}
+              // The shared item only shows a tick once checked; hide it and
+              // draw a box, so the choices read as checkboxes before any is set
+              className="h-10 gap-2.5 pl-2.5 text-sm [&>span:first-child]:hidden"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'flex h-4 w-4 flex-none items-center justify-center rounded border',
+                  checked
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-muted-foreground/60 bg-background'
+                )}
+              >
+                {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              {option.label}
+            </DropdownMenuCheckboxItem>
+          )
+        })}
         <DropdownMenuSeparator />
         <Button
           variant="ghost"
