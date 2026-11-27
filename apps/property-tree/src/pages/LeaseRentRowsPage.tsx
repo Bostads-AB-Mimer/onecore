@@ -191,10 +191,14 @@ const LeaseRentRowsPage = () => {
     refresh.data?.started === false && refresh.data.refreshing === false
   const totalRecords = filters.meta?.totalRecords ?? 0
   const syncedAt = formatSyncedAt(filters.meta?.syncedAt)
-  const groups = useMemo(
-    () => groupRentRowsByLease(filters.rows),
-    [filters.rows]
-  )
+  const searching = Boolean(filters.params.q)
+  const groups = useMemo(() => {
+    const byLease = groupRentRowsByLease(filters.rows)
+    // A search, e.g. on a contact number, shows its leases in the same order
+    // as a looked-up contact: residence, parking, commercial, other. Sorted
+    // within the page; a search rarely fills more than one.
+    return searching ? sortLeaseGroupsByCategory(byLease) : byLease
+  }, [filters.rows, searching])
   const contactsUnavailable = isLookup
     ? lookup.data?.contactsUnavailable
     : filters.meta?.contactsUnavailable
