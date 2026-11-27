@@ -24,6 +24,8 @@ import {
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 
+import { RentalObjectCategoryIcon } from './RentalObjectCategoryIcon'
+
 const ERROR_TEXT: Record<SetHomeInsuranceEndDateError, string> = {
   'lease-not-found': 'Kontraktet finns inte längre.',
   'row-not-found':
@@ -165,11 +167,56 @@ export function HomeInsuranceEndDateCell({
             <AlertDialogTitle>
               Ändra T.o.m. på hemförsäkringen?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Kontrakt {row.leaseId}: T.o.m. ändras från {row.to ?? 'tomt'} till{' '}
-              {endDate}. Ändringen sparas direkt i hyressystemet. Raden ersätts
-              av en likadan rad med det nya datumet och får därför ett nytt
-              hyresrad-id.
+            {/* asChild: the description holds blocks, not just a <p> */}
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-4 pt-2">
+                <div className="flex items-center gap-3 rounded-lg border border-stone-300 px-3 py-2.5 text-foreground">
+                  <RentalObjectCategoryIcon
+                    category={row.rentalObjectCategory}
+                  />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-base font-bold tabular-nums">
+                      {row.leaseId}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                      {[
+                        row.address,
+                        row.contactNames.length > 0
+                          ? row.contactNames.join(', ')
+                          : row.contactCodes.join(', '),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    {[row.articleCode, row.label].filter(Boolean).join(' · ')}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-3 text-lg tabular-nums">
+                    <span className="w-14 text-sm text-muted-foreground">
+                      T.o.m.
+                    </span>
+                    <span className="text-muted-foreground line-through">
+                      {row.to ?? 'Tillsvidare'}
+                    </span>
+                    <span
+                      className="text-muted-foreground"
+                      aria-label="ändras till"
+                    >
+                      →
+                    </span>
+                    <span className="rounded-md bg-green-100 px-2 py-0.5 font-bold text-green-800">
+                      {endDate}
+                    </span>
+                  </span>
+                </div>
+                <p>
+                  Sparas direkt i hyressystemet. Raden ersätts av en likadan rad
+                  med det nya datumet och får därför ett nytt hyresrad-id.
+                </p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
