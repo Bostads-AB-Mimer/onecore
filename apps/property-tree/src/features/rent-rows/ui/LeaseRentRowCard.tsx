@@ -1,6 +1,11 @@
 import { ChevronRight, MapPin, TriangleAlert, User } from 'lucide-react'
 
 import type { RentRowLeaseGroup } from '@/entities/lease/lib/groupRentRowsByLease'
+import {
+  type RentRowPeriodState,
+  rentRowPeriodState,
+  todayInStockholm,
+} from '@/entities/lease/lib/rentRowPeriodState'
 import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
 import { LeaseStatus } from '@/entities/lease/lib/status'
 
@@ -35,6 +40,30 @@ const rowClassName = (row: LeaseRentRow) =>
       ? 'bg-blue-50 hover:bg-blue-100'
       : undefined
 
+// Where each row stands today. Text and background differ in lightness, so
+// the state reads without colour too.
+const PERIOD_STATE: Record<
+  RentRowPeriodState,
+  { label: string; className: string }
+> = {
+  ongoing: {
+    label: 'Pågår',
+    className: 'border-green-200 bg-green-50 text-green-700',
+  },
+  ended: {
+    label: 'Avslutad',
+    className: 'border-stone-200 bg-stone-100 text-stone-600',
+  },
+  upcoming: {
+    label: 'Kommande',
+    className: 'border-blue-200 bg-blue-50 text-blue-800',
+  },
+  sameDate: {
+    label: 'Samma datum',
+    className: 'border-amber-200 bg-amber-100 text-amber-800',
+  },
+}
+
 // The same colours as the lease status badges elsewhere in the app
 const STATUS_BADGE_CLASS: Record<number, string> = {
   [LeaseStatus.Current]: 'bg-green-50 text-green-700 border-green-200',
@@ -68,6 +97,7 @@ export function LeaseRentRowCard({
   // Every row of a lease carries the same lease and contact fields
   const [first] = group.rows
   const tableId = `rows-${group.leaseId}`
+  const today = todayInStockholm()
   const hasHomeInsurance = group.rows.some((row) => row.isHomeInsurance)
   const hasSameDate = group.rows.some(isSameDateRentRow)
 
@@ -177,33 +207,58 @@ export function LeaseRentRowCard({
       {expanded && (
         <div id={tableId} className="overflow-x-auto border-t">
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-muted/40">
               <TableRow>
-                <TableHead className="w-28">Artikel</TableHead>
-                <TableHead>Avitext</TableHead>
-                <TableHead className="w-32 text-right">Belopp</TableHead>
-                <TableHead className="w-36">Fr.o.m.</TableHead>
-                <TableHead className="w-56">T.o.m.</TableHead>
+                <TableHead className="w-28 pl-[4.5rem] text-xs">
+                  Artikel
+                </TableHead>
+                <TableHead className="text-xs">Avitext</TableHead>
+                <TableHead className="w-[26rem] text-xs">Period</TableHead>
+                <TableHead className="w-36 pr-5 text-right text-xs">
+                  Belopp/mån
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {group.rows.map((row) => (
-                <TableRow key={row.rowId} className={rowClassName(row)}>
-                  <TableCell className="whitespace-nowrap">
-                    {row.articleCode ?? '-'}
-                  </TableCell>
-                  <TableCell>{row.label}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right tabular-nums">
-                    {amountFormat.format(row.amount)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {row.from ?? '-'}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    <HomeInsuranceEndDateCell row={row} />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {group.rows.map((row) => {
+                const state = PERIOD_STATE[rentRowPeriodState(row, today)]
+                return (
+                  <TableRow key={row.rowId} className={rowClassName(row)}>
+                    <TableCell className="whitespace-nowrap pl-[4.5rem] font-semibold text-foreground/80">
+                      {row.articleCode ?? '-'}
+                    </TableCell>
+                    <TableCell>{row.label}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      <span className="inline-flex items-center gap-2">
+                        <span>{row.from ?? '-'}</span>
+                        <span
+                          className="text-muted-foreground"
+                          aria-label="till"
+                        >
+                          →
+                        </span>
+                        <HomeInsuranceEndDateCell
+                          row={row}
+                          badge={
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                'whitespace-nowrap rounded-full font-medium',
+                                state.className
+                              )}
+                            >
+                              {state.label}
+                            </Badge>
+                          }
+                        />
+                      </span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap pr-5 text-right tabular-nums">
+                      {amountFormat.format(row.amount)}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </div>

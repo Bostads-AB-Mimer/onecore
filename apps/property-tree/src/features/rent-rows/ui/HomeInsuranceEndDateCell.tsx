@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Pencil } from 'lucide-react'
 
 import { useSetHomeInsuranceEndDate } from '@/entities/lease/hooks/useLeaseRentRows'
-import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
 import { HOME_INSURANCE_WRITE_ROLE, useHasRole } from '@/entities/user'
 
 import {
@@ -37,26 +36,28 @@ const ERROR_TEXT: Record<SetHomeInsuranceEndDateError, string> = {
   unknown: 'Något gick fel. Försök igen.',
 }
 
-/** T.o.m. as text: "Tillsvidare" when open-ended, tagged when it equals Fr.o.m. */
-const EndDateValue = ({ row }: { row: LeaseRentRow }) =>
-  row.to === null ? (
-    <span className="text-muted-foreground">Tillsvidare</span>
-  ) : (
-    <span className="inline-flex items-center gap-2">
+/** T.o.m. as text, "Tillsvidare" when open-ended, then the badge if any. */
+const EndDateValue = ({
+  row,
+  badge,
+}: {
+  row: LeaseRentRow
+  badge?: ReactNode
+}) => (
+  <span className="inline-flex items-center gap-2">
+    {row.to === null ? (
+      <span className="italic text-muted-foreground">Tillsvidare</span>
+    ) : (
       <span>{row.to}</span>
-      {isSameDateRentRow(row) && (
-        <span
-          className="rounded bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-black"
-          title="Fr.o.m. och T.o.m. är samma dag"
-        >
-          Samma datum
-        </span>
-      )}
-    </span>
-  )
+    )}
+    {badge}
+  </span>
+)
 
 interface HomeInsuranceEndDateCellProps {
   row: LeaseRentRow
+  /** Shown after the date, before the edit button; hidden while editing */
+  badge?: ReactNode
 }
 
 /**
@@ -66,6 +67,7 @@ interface HomeInsuranceEndDateCellProps {
  */
 export function HomeInsuranceEndDateCell({
   row,
+  badge,
 }: HomeInsuranceEndDateCellProps) {
   const { toast } = useToast()
   const mutation = useSetHomeInsuranceEndDate()
@@ -74,12 +76,13 @@ export function HomeInsuranceEndDateCell({
   const [confirmOpen, setConfirmOpen] = useState(false)
   const canWrite = useHasRole(HOME_INSURANCE_WRITE_ROLE)
 
-  if (!row.isHomeInsurance || !canWrite) return <EndDateValue row={row} />
+  if (!row.isHomeInsurance || !canWrite)
+    return <EndDateValue row={row} badge={badge} />
 
   if (!isEditing) {
     return (
       <span className="inline-flex items-center gap-2">
-        <EndDateValue row={row} />
+        <EndDateValue row={row} badge={badge} />
         <Button
           variant="ghost"
           size="sm"
