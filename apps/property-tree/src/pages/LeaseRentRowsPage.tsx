@@ -65,11 +65,11 @@ type LeaseCardsProps = {
   onOpen: (leaseIdOrContactCode: string) => void
 }
 
-/** One card per lease. All are open until the user folds one. */
+/** One card per lease. All start closed until the user opens one. */
 const LeaseCards = ({ groups, onOpen }: LeaseCardsProps) => {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (leaseId: string) =>
-    setCollapsed((current) => {
+    setExpanded((current) => {
       const next = new Set(current)
       if (next.has(leaseId)) next.delete(leaseId)
       else next.add(leaseId)
@@ -83,7 +83,7 @@ const LeaseCards = ({ groups, onOpen }: LeaseCardsProps) => {
           key={group.leaseId}
           group={group}
           statusLabel={statusLabel(group.leaseStatus)}
-          expanded={!collapsed.has(group.leaseId)}
+          expanded={expanded.has(group.leaseId)}
           onToggle={() => toggle(group.leaseId)}
           onOpen={onOpen}
         />
