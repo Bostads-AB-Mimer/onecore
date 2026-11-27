@@ -1881,6 +1881,12 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               $ref: '#/components/schemas/ErrorResponse'
+   *       '409':
+   *         description: The row's T.o.m. is no longer expectedTo, or the row was replaced or removed while saving (error is changed-elsewhere)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/ErrorResponse'
    *       '422':
    *         description: Row is not home insurance, the end date is before the start date or unchanged (error is not-home-insurance, end-before-start or unchanged)
    *         content:
@@ -1915,6 +1921,7 @@ export const routes = (router: KoaRouter) => {
           'not-home-insurance': 422,
           'end-before-start': 422,
           unchanged: 422,
+          'changed-elsewhere': 409,
           'lease-fetch-failed': 500,
           'update-failed': 500,
           unknown: 500,

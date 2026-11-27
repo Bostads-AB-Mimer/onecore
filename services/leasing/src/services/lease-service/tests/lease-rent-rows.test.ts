@@ -296,7 +296,7 @@ describe(planHomeInsuranceEndDate, () => {
     // Act
     const result = planHomeInsuranceEndDate(
       lease,
-      { rowId: 'row-ins', endDate: '2026-12-31' },
+      { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
       HOME_INSURANCE_ID
     )
 
@@ -324,7 +324,7 @@ describe(planHomeInsuranceEndDate, () => {
     expect(
       planHomeInsuranceEndDate(
         lease,
-        { rowId: 'row-fee', endDate: '2026-12-31' },
+        { rowId: 'row-fee', endDate: '2026-12-31', expectedTo: null },
         HOME_INSURANCE_ID
       )
     ).toEqual({ ok: false, err: 'not-home-insurance' })
@@ -335,7 +335,7 @@ describe(planHomeInsuranceEndDate, () => {
     expect(
       planHomeInsuranceEndDate(
         lease,
-        { rowId: 'nope', endDate: '2026-12-31' },
+        { rowId: 'nope', endDate: '2026-12-31', expectedTo: null },
         HOME_INSURANCE_ID
       )
     ).toEqual({ ok: false, err: 'row-not-found' })
@@ -346,7 +346,7 @@ describe(planHomeInsuranceEndDate, () => {
     expect(
       planHomeInsuranceEndDate(
         lease,
-        { rowId: 'row-ins', endDate: '2026-11-04' },
+        { rowId: 'row-ins', endDate: '2026-11-04', expectedTo: null },
         HOME_INSURANCE_ID
       )
     ).toEqual({ ok: false, err: 'end-before-start' })
@@ -362,10 +362,42 @@ describe(planHomeInsuranceEndDate, () => {
     expect(
       planHomeInsuranceEndDate(
         ended,
-        { rowId: 'row-ins', endDate: '2026-12-31' },
+        { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: '2026-12-31' },
         HOME_INSURANCE_ID
       )
     ).toEqual({ ok: false, err: 'unchanged' })
+  })
+
+  it('refuses when the row no longer has the T.o.m. the user saw', () => {
+    // Arrange: someone else set an end date after the user loaded the list
+    const changed = factory.tenfastLease.build({
+      hyror: [{ ...insuranceRow, to: ymd('2026-10-31') }],
+    })
+
+    // Assert
+    expect(
+      planHomeInsuranceEndDate(
+        changed,
+        { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
+        HOME_INSURANCE_ID
+      )
+    ).toEqual({ ok: false, err: 'changed-elsewhere' })
+  })
+
+  it('treats a missing T.o.m. in Tenfast as open-ended', () => {
+    // Arrange
+    const { to: _to, ...withoutTo } = insuranceRow
+    const openEnded = factory.tenfastLease.build({ hyror: [withoutTo] })
+
+    // Act
+    const result = planHomeInsuranceEndDate(
+      openEnded,
+      { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
+      HOME_INSURANCE_ID
+    )
+
+    // Assert
+    expect(result.ok).toBe(true)
   })
 })
 

@@ -33,6 +33,8 @@ const ERROR_TEXT: Record<SetHomeInsuranceEndDateError, string> = {
   'not-home-insurance': 'Bara hemförsäkringsrader kan ändras.',
   'end-before-start': 'T.o.m. kan inte vara före Fr.o.m.',
   unchanged: 'Raden har redan det datumet.',
+  'changed-elsewhere':
+    'Raden har ändrats av någon annan. Listan har laddats om, kontrollera T.o.m. och försök igen.',
   'lease-fetch-failed': 'Kontraktet kunde inte hämtas. Försök igen.',
   'update-failed': 'Ändringen kunde inte sparas. Försök igen.',
   unknown: 'Något gick fel. Försök igen.',
@@ -103,7 +105,7 @@ export function HomeInsuranceEndDateCell({
 
   const save = () => {
     mutation.mutate(
-      { leaseId: row.leaseId, rowId: row.rowId, endDate },
+      { leaseId: row.leaseId, rowId: row.rowId, endDate, expectedTo: row.to },
       {
         onSuccess: () => {
           setConfirmOpen(false)

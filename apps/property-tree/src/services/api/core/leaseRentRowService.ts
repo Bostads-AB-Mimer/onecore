@@ -33,6 +33,7 @@ export type SetHomeInsuranceEndDateError =
   | 'not-home-insurance'
   | 'end-before-start'
   | 'unchanged'
+  | 'changed-elsewhere'
   | 'lease-fetch-failed'
   | 'update-failed'
   | 'unknown'
@@ -53,6 +54,7 @@ const KNOWN_END_DATE_ERRORS: readonly SetHomeInsuranceEndDateError[] = [
   'not-home-insurance',
   'end-before-start',
   'unchanged',
+  'changed-elsewhere',
   'lease-fetch-failed',
   'update-failed',
 ]
@@ -109,7 +111,7 @@ async function exportToExcel(
 
 async function setHomeInsuranceEndDate(
   leaseId: string,
-  body: { rowId: string; endDate: string }
+  body: { rowId: string; endDate: string; expectedTo: string | null }
 ) {
   const { data, error, response } = await POST(
     '/leases/{leaseId}/rent-rows/home-insurance-end-date',

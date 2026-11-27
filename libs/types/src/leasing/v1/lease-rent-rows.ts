@@ -84,6 +84,12 @@ export const SetHomeInsuranceEndDateRequestSchema = z.object({
   rowId: z.string().min(1),
   // yyyy-mm-dd
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // The T.o.m. the user saw (yyyy-mm-dd, null when open-ended). The change is
+  // refused with changed-elsewhere if the row no longer has it.
+  expectedTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
 })
 
 export type SetHomeInsuranceEndDateRequest = z.infer<
@@ -97,6 +103,8 @@ export const SetHomeInsuranceEndDateErrorSchema = z.enum([
   'not-home-insurance',
   'end-before-start',
   'unchanged',
+  // Someone else changed or replaced the row since the user saw it
+  'changed-elsewhere',
   // Reading the lease or saving the change failed in the leasing system
   'lease-fetch-failed',
   'update-failed',

@@ -2425,6 +2425,12 @@ export interface paths {
             'application/json': components['schemas']['ErrorResponse']
           }
         }
+        /** @description The row's T.o.m. is no longer expectedTo, or the row was replaced or removed while saving (error is changed-elsewhere) */
+        409: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Row is not home insurance, the end date is before the start date or unchanged (error is not-home-insurance, end-before-start or unchanged) */
         422: {
           content: {
@@ -14052,6 +14058,7 @@ export interface components {
     SetHomeInsuranceEndDateRequest: {
       rowId: string
       endDate: string
+      expectedTo: string | null
     }
     SetHomeInsuranceEndDateResponse: {
       /** @enum {boolean} */

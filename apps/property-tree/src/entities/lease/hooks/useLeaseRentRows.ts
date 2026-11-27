@@ -9,6 +9,7 @@ import { ApiError } from '@/services/api/core/baseApi'
 import {
   leaseRentRowService,
   type LeaseRentRowsQueryParams,
+  SetHomeInsuranceEndDateFailed,
 } from '@/services/api/core/leaseRentRowService'
 
 export type LeaseRentRowsFilterParams = Omit<
@@ -52,15 +53,34 @@ export function useSetHomeInsuranceEndDate() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (args: { leaseId: string; rowId: string; endDate: string }) =>
+    mutationFn: (args: {
+      leaseId: string
+      rowId: string
+      endDate: string
+      /** The T.o.m. the user saw; the server refuses if it has changed */
+      expectedTo: string | null
+    }) =>
       leaseRentRowService.setHomeInsuranceEndDate(args.leaseId, {
         rowId: args.rowId,
         endDate: args.endDate,
+        expectedTo: args.expectedTo,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [LEASE_RENT_ROWS_KEY] })
       // Lease views (by contact, by rental property) show rent rows too
       queryClient.invalidateQueries({ queryKey: ['leases'] })
+    },
+    onError: (error: unknown) => {
+      // The row changed in the leasing system: reload so the list shows it
+      // as it is now before the user tries again
+      if (
+        error instanceof SetHomeInsuranceEndDateFailed &&
+        (error.reason === 'changed-elsewhere' ||
+          error.reason === 'row-not-found')
+      ) {
+        queryClient.invalidateQueries({ queryKey: [LEASE_RENT_ROWS_KEY] })
+        queryClient.invalidateQueries({ queryKey: ['leases'] })
+      }
     },
   })
 }

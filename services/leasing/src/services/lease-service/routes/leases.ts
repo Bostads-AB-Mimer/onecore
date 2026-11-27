@@ -231,6 +231,19 @@ const logMinaSidorHomeInsuranceReadBack = (
   }
 }
 
+/**
+ * Reads the lease again after a refused write. True when it can be read and
+ * no longer has the row: someone else replaced or removed it. False when it
+ * still has it or can't be read. Updates the cache so a reloaded list shows
+ * what Tenfast has now.
+ */
+const rowWasReplaced = async (leaseId: string, rowId: string) => {
+  const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
+  if (!lease.ok) return false
+  tenfastLeaseSearchAdapter.updateCachedLease(lease.data)
+  return !lease.data.hyror.some((row) => row._id === rowId)
+}
+
 export const routes = (router: KoaRouter) => {
   /**
    * @swagger
@@ -1513,15 +1526,24 @@ export const routes = (router: KoaRouter) => {
    *         application/json:
    *           schema:
    *             type: object
-   *             required: [rowId, endDate]
+   *             required: [rowId, endDate, expectedTo]
    *             properties:
    *               rowId: { type: string }
    *               endDate: { type: string, format: date }
+   *               expectedTo:
+   *                 type: string
+   *                 format: date
+   *                 nullable: true
+   *                 description: The T.o.m. the user saw, null when open-ended.
    *     responses:
    *       200:
    *         description: Changed. Body has the lease's rent rows.
    *       404:
    *         description: Lease or row not found.
+   *       409:
+   *         description: |
+   *           changed-elsewhere. The row's T.o.m. is no longer expectedTo, or
+   *           the row was replaced or removed while the change was saved.
    *       422:
    *         description: Row is not home insurance, end date is before start or unchanged.
    *       500:
@@ -1560,7 +1582,20 @@ export const routes = (router: KoaRouter) => {
         homeInsuranceArticleId
       )
       if (!planned.ok) {
-        ctx.status = planned.err === 'row-not-found' ? 404 : 422
+        // The list showed a row Tenfast no longer has as it was. Update the
+        // cache so a reloaded list shows the lease as it is now.
+        if (
+          planned.err === 'row-not-found' ||
+          planned.err === 'changed-elsewhere'
+        ) {
+          tenfastLeaseSearchAdapter.updateCachedLease(lease.data)
+        }
+        ctx.status =
+          planned.err === 'row-not-found'
+            ? 404
+            : planned.err === 'changed-elsewhere'
+              ? 409
+              : 422
         ctx.body = { error: planned.err, ...metadata }
         return
       }
@@ -1573,9 +1608,29 @@ export const routes = (router: KoaRouter) => {
         ...planned.plan,
       })
       if (!update.ok) {
-        // updateLeaseInvoiceRows already logged the failure
-        const error: leasing.v1.SetHomeInsuranceEndDateError = 'update-failed'
-        ctx.status = 500
+        // Tenfast also refuses when the row to delete is already gone, which a
+        // write at the same time causes. Read the lease again to tell the two
+        // apart; a failed read counts as a real failure.
+        const replacedMeanwhile =
+          update.err === 'bad-request' &&
+          (await rowWasReplaced(leaseId, ctx.request.body.rowId))
+        if (replacedMeanwhile) {
+          logger.warn(
+            { leaseId, rowId: ctx.request.body.rowId },
+            'rent-rows: home insurance row changed elsewhere during update'
+          )
+        } else if (update.err === 'bad-request') {
+          // The adapter logged the refusal as a warning; it was a real failure.
+          // Other errors the adapter already logged as errors.
+          logger.error(
+            { leaseId, rowId: ctx.request.body.rowId, err: update.err },
+            'rent-rows: home insurance end date change refused by Tenfast'
+          )
+        }
+        const error: leasing.v1.SetHomeInsuranceEndDateError = replacedMeanwhile
+          ? 'changed-elsewhere'
+          : 'update-failed'
+        ctx.status = replacedMeanwhile ? 409 : 500
         ctx.body = { error, ...metadata }
         return
       }

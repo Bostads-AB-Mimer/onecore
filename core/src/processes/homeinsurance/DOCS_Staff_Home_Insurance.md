@@ -162,13 +162,20 @@ LS --> |OK| OKC[200 kind: contact]
 
 ### Ändra T.o.m. på en hemförsäkringsrad
 
-`POST /leases/{leaseId}/rent-rows/home-insurance-end-date` med `{ rowId, endDate }`. Leasing läser kontraktet och ersätter raden med en likadan med nytt T.o.m. (Tenfast kan inte ändra en rad på plats). Core skickar leasings fel vidare med samma kod:
+`POST /leases/{leaseId}/rent-rows/home-insurance-end-date` med `{ rowId, endDate, expectedTo }`. `expectedTo` är det T.o.m. användaren såg (`null` för tillsvidare). Leasing läser kontraktet direkt från Tenfast och ersätter raden med en likadan med nytt T.o.m. (Tenfast kan inte ändra en rad på plats). Core skickar leasings fel vidare med samma kod.
+
+Samtidiga ändringar:
+
+- Har raden inte längre `expectedTo` när leasing läser den, svarar leasing 409 `changed-elsewhere` utan att skriva till Tenfast.
+- Tenfast svarar 400 om raden som ska tas bort redan är borta. Leasing läser då kontraktet igen: saknas raden blir svaret 409 `changed-elsewhere`, annars 500 `update-failed`.
+- Det finns inget lås mellan läsningen och skrivningen. En ändring som görs i Tenfast under de millisekunderna, och som behåller radens id, upptäcks inte.
 
 | Status | `error`                                          | När                                                                                               |
 | ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 404    | `lease-not-found`, `row-not-found`               | Kontraktet eller raden saknas                                                                     |
 | 422    | `not-home-insurance`                             | Raden har inte hemförsäkringsartikeln, eller det finns ingen hemförsäkringsartikel alls           |
 | 422    | `end-before-start`, `unchanged`                  | T.o.m. före Fr.o.m., eller T.o.m. är redan `endDate`                                              |
+| 409    | `changed-elsewhere`                              | Raden har inte längre `expectedTo`, eller ersattes eller togs bort medan ändringen sparades       |
 | 500    | `lease-fetch-failed`, `update-failed`, `unknown` | Kontraktet kunde inte läsas, ändringen kunde inte sparas i Tenfast, eller leasing svarade oväntat |
 
 Vid 422 skrivs ingenting till Tenfast.

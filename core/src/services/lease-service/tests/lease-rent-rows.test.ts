@@ -446,12 +446,13 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
 
     const res = await request(app.callback())
       .post(url)
-      .send({ rowId: 'row-1', endDate: '2026-12-31' })
+      .send({ rowId: 'row-1', endDate: '2026-12-31', expectedTo: null })
 
     expect(res.status).toBe(200)
     expect(spy).toHaveBeenCalledWith('L-1', {
       rowId: 'row-1',
       endDate: '2026-12-31',
+      expectedTo: null,
     })
     expect(res.body.content.rentRows[0].to).toBe('2026-12-31')
   })
@@ -461,7 +462,18 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
 
     const res = await request(app.callback())
       .post(url)
-      .send({ rowId: 'row-1', endDate: '31/12/2026' })
+      .send({ rowId: 'row-1', endDate: '31/12/2026', expectedTo: null })
+
+    expect(res.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 when expectedTo is missing', async () => {
+    const spy = jest.spyOn(leasingAdapter, 'setHomeInsuranceEndDate')
+
+    const res = await request(app.callback())
+      .post(url)
+      .send({ rowId: 'row-1', endDate: '2026-12-31' })
 
     expect(res.status).toBe(400)
     expect(spy).not.toHaveBeenCalled()
@@ -473,6 +485,7 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
     ['unchanged', 422],
     ['row-not-found', 404],
     ['lease-not-found', 404],
+    ['changed-elsewhere', 409],
     ['update-failed', 500],
   ] as const)('maps %s to %i', async (err, status) => {
     jest
@@ -481,7 +494,7 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
 
     const res = await request(app.callback())
       .post(url)
-      .send({ rowId: 'row-1', endDate: '2026-12-31' })
+      .send({ rowId: 'row-1', endDate: '2026-12-31', expectedTo: null })
 
     expect(res.status).toBe(status)
     expect(res.body.error).toBe(err)

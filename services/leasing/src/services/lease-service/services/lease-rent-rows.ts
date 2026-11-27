@@ -190,6 +190,9 @@ export const planHomeInsuranceEndDate = (
     row.article !== homeInsuranceArticleId
   )
     return { ok: false, err: 'not-home-insurance' }
+  // Tenfast leaves out to on open-ended rows, the request sends null
+  if ((row.to ?? null) !== request.expectedTo)
+    return { ok: false, err: 'changed-elsewhere' }
   // yyyy-mm-dd strings compare correctly as text
   if (row.from && request.endDate < row.from)
     return { ok: false, err: 'end-before-start' }

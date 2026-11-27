@@ -258,7 +258,11 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
       .mockReturnValue(cachedLease('L-1', LeaseStatus.Current, ['ins-new']))
 
     // Act
-    const res = await post({ rowId: 'row-ins', endDate: '2026-12-31' })
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(200)
@@ -293,7 +297,11 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
     const updateSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
 
     // Act
-    const res = await post({ rowId: 'row-fee', endDate: '2026-12-31' })
+    const res = await post({
+      rowId: 'row-fee',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(422)
@@ -312,7 +320,11 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
     const updateSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
 
     // Act
-    const res = await post({ rowId: 'row-ins', endDate: '2026-12-31' })
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(422)
@@ -327,7 +339,11 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
       .mockResolvedValue({ ok: false, err: 'not-found' })
 
     // Act
-    const res = await post({ rowId: 'row-ins', endDate: '2026-12-31' })
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(404)
@@ -335,7 +351,11 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
 
   it('returns 400 for a badly formatted date', async () => {
     // Act
-    const res = await post({ rowId: 'row-ins', endDate: '31/12/2026' })
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '31/12/2026',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(400)
@@ -351,10 +371,92 @@ describe('POST /leases/:leaseId/rent-rows/home-insurance-end-date', () => {
       .mockResolvedValue({ ok: false, err: 'upstream-failed' })
 
     // Act
-    const res = await post({ rowId: 'row-ins', endDate: '2026-12-31' })
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
 
     // Assert
     expect(res.status).toBe(500)
+  })
+
+  it('returns 409 without calling Tenfast when the T.o.m. has changed', async () => {
+    // Arrange
+    jest
+      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
+      .mockResolvedValue({ ok: true, data: lease })
+    const updateSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+    const cacheSpy = jest
+      .spyOn(tenfastLeaseSearchAdapter, 'updateCachedLease')
+      .mockReturnValue(cachedLease('L-1', LeaseStatus.Current, ['row-ins']))
+
+    // Act: the user saw 2026-08-31, Tenfast has no end date
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: '2026-08-31',
+    })
+
+    // Assert
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('changed-elsewhere')
+    expect(updateSpy).not.toHaveBeenCalled()
+    expect(cacheSpy).toHaveBeenCalledWith(lease)
+  })
+
+  it('returns 409 when the row was replaced while saving', async () => {
+    // Arrange: the row is there before the write and gone after it
+    const replaced = factory.tenfastLease.build({
+      externalId: 'L-1',
+      hyror: [{ ...insuranceRow, _id: 'row-ins-new' }, feeRow],
+    })
+    jest
+      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
+      .mockResolvedValueOnce({ ok: true, data: lease })
+      .mockResolvedValueOnce({ ok: true, data: replaced })
+    jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValue({ ok: false, err: 'bad-request' })
+    const cacheSpy = jest
+      .spyOn(tenfastLeaseSearchAdapter, 'updateCachedLease')
+      .mockReturnValue(cachedLease('L-1', LeaseStatus.Current, ['row-ins-new']))
+
+    // Act
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
+
+    // Assert
+    expect(cacheSpy).toHaveBeenCalledWith(replaced)
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('changed-elsewhere')
+  })
+
+  it('returns 500 when Tenfast refuses but the row is still there', async () => {
+    // Arrange
+    jest
+      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
+      .mockResolvedValue({ ok: true, data: lease })
+    jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValue({ ok: false, err: 'bad-request' })
+    jest
+      .spyOn(tenfastLeaseSearchAdapter, 'updateCachedLease')
+      .mockReturnValue(cachedLease('L-1', LeaseStatus.Current, ['row-ins']))
+
+    // Act
+    const res = await post({
+      rowId: 'row-ins',
+      endDate: '2026-12-31',
+      expectedTo: null,
+    })
+
+    // Assert
+    expect(res.status).toBe(500)
+    expect(res.body.error).toBe('update-failed')
   })
 })
 
