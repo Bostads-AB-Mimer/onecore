@@ -212,10 +212,6 @@ export function HomeInsuranceEndDateCell({
                     </span>
                   </span>
                 </div>
-                <p>
-                  Sparas direkt i hyressystemet. Raden ersätts av en likadan rad
-                  med det nya datumet och får därför ett nytt hyresrad-id.
-                </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
