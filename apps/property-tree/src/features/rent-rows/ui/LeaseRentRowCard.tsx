@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/shared/ui/Table'
 
+import { formatVat } from '../lib/formatVat'
 import { rentRowClassName } from '../lib/rentRowClassName'
 import { HomeInsuranceEndDateCell } from './HomeInsuranceEndDateCell'
 import { RentalObjectCategoryIcon } from './RentalObjectCategoryIcon'
@@ -206,6 +207,7 @@ export function LeaseRentRowCard({
                 </TableHead>
                 <TableHead className="text-xs">Avitext</TableHead>
                 <TableHead className="w-[26rem] text-xs">Period</TableHead>
+                <TableHead className="w-20 text-right text-xs">Moms</TableHead>
                 <TableHead className="w-36 pr-5 text-right text-xs">
                   Belopp/mån
                 </TableHead>
@@ -244,6 +246,9 @@ export function LeaseRentRowCard({
                           }
                         />
                       </span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {formatVat(row.vat)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap pr-5 text-right tabular-nums">
                       {amountFormat.format(row.amount)}

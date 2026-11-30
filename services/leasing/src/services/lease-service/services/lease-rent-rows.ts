@@ -122,6 +122,7 @@ export const toRentRowListItems = (
           articleCode: article?.code ?? null,
           label: row.label,
           amount: row.amount,
+          vat: row.vat,
           from: row.from ?? null,
           to: row.to ?? null,
           isHomeInsurance:
@@ -185,6 +186,7 @@ const SORT_VALUE: Record<
   articleCode: (i) => i.articleCode,
   label: (i) => i.label,
   amount: (i) => i.amount,
+  vat: (i) => i.vat,
   from: (i) => i.from,
   to: (i) => i.to,
   rowId: (i) => i.rowId,

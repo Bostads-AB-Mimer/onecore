@@ -68,7 +68,7 @@ const leaseA = makeCachedLease({
       articleId: FEE_ID,
       label: 'Faktureringsavgift nov -26',
       amount: 49,
-      vat: 0,
+      vat: 0.25,
       from: ymd('2026-11-01'),
       to: ymd('2026-11-30'),
     },
@@ -124,6 +124,12 @@ describe(toRentRowListItems, () => {
       articleCreatedAt: '2026-11-03T21:33:37.593Z',
       articleUpdatedAt: '2026-11-04T08:00:00.000Z',
     })
+  })
+
+  it('passes on the VAT rate of each row', () => {
+    // Assert
+    expect(items.find((i) => i.rowId === 'row-fee')?.vat).toBe(0.25)
+    expect(items.find((i) => i.rowId === 'row-ins')?.vat).toBe(0)
   })
 
   it('leaves article fields null when the row has no known article', () => {

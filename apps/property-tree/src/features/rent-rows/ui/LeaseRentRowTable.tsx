@@ -8,6 +8,7 @@ import type {
 
 import { cn } from '@/shared/lib/utils'
 
+import { formatVat } from '../lib/formatVat'
 import { rentRowClassName } from '../lib/rentRowClassName'
 import { HomeInsuranceEndDateCell } from './HomeInsuranceEndDateCell'
 
@@ -35,6 +36,7 @@ const COLUMNS: Column[] = [
   { label: 'Artikel', sort: 'articleCode' },
   { label: 'Avitext', sort: 'label' },
   { label: 'Belopp/mån', sort: 'amount', className: 'text-right' },
+  { label: 'Moms', sort: 'vat', className: 'text-right' },
   { label: 'Fr.o.m.', sort: 'from' },
   { label: 'T.o.m.', sort: 'to' },
 ]
@@ -197,6 +199,9 @@ export function LeaseRentRowTable({
                 <td className={cn(cell, rowColour)}>{row.label}</td>
                 <td className={cn(cell, rowColour, 'text-right')}>
                   {amountFormat.format(row.amount)}
+                </td>
+                <td className={cn(cell, rowColour, 'text-right')}>
+                  {formatVat(row.vat)}
                 </td>
                 <td className={cn(cell, rowColour)}>{row.from ?? ''}</td>
                 <td className={cn(cell, rowColour)}>

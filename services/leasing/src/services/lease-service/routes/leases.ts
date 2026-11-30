@@ -1329,7 +1329,7 @@ export const routes = (router: KoaRouter) => {
    *         description: Column to sort on before paging. Rows without a value come last. Leave out to keep rows grouped by lease.
    *         schema:
    *           type: string
-   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, vat, from, to, rowId]
    *       - in: query
    *         name: dir
    *         schema: { type: string, enum: [asc, desc] }

@@ -2245,6 +2245,7 @@ export interface paths {
             | 'articleCode'
             | 'label'
             | 'amount'
+            | 'vat'
             | 'from'
             | 'to'
             | 'rowId'
@@ -2380,6 +2381,7 @@ export interface paths {
             | 'articleCode'
             | 'label'
             | 'amount'
+            | 'vat'
             | 'from'
             | 'to'
             | 'rowId'
@@ -13997,6 +13999,7 @@ export interface components {
       articleCode: string | null
       label: string
       amount: number
+      vat: number
       from: string | null
       to: string | null
       isHomeInsurance: boolean
@@ -14022,6 +14025,7 @@ export interface components {
         articleCode: string | null
         label: string
         amount: number
+        vat: number
         from: string | null
         to: string | null
         isHomeInsurance: boolean
@@ -14065,6 +14069,7 @@ export interface components {
         articleCode: string | null
         label: string
         amount: number
+        vat: number
         from: string | null
         to: string | null
         isHomeInsurance: boolean
@@ -14106,6 +14111,7 @@ export interface components {
             articleCode: string | null
             label: string
             amount: number
+            vat: number
             from: string | null
             to: string | null
             isHomeInsurance: boolean

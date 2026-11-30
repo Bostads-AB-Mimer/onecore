@@ -1436,7 +1436,7 @@ export const routes = (router: KoaRouter) => {
    *         description: Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease.
    *         schema:
    *           type: string
-   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, vat, from, to, rowId]
    *       - in: query
    *         name: dir
    *         schema:
@@ -1720,7 +1720,7 @@ export const routes = (router: KoaRouter) => {
    *         description: Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease.
    *         schema:
    *           type: string
-   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, vat, from, to, rowId]
    *       - in: query
    *         name: dir
    *         schema:
@@ -1811,6 +1811,7 @@ export const routes = (router: KoaRouter) => {
           { header: 'Artikel', key: 'articleCode', width: 14 },
           { header: 'Avitext', key: 'label', width: 35 },
           { header: 'Belopp', key: 'amount', width: 12 },
+          { header: 'Moms', key: 'vat', width: 8 },
           { header: 'Fr.o.m.', key: 'from', width: 12 },
           { header: 'T.o.m.', key: 'to', width: 12 },
           { header: 'Skapad', key: 'articleCreatedAt', width: 26 },
@@ -1839,6 +1840,8 @@ export const routes = (router: KoaRouter) => {
           articleCode: row.articleCode ?? '',
           label: row.label,
           amount: row.amount,
+          // As a percentage: 0.25 becomes 25
+          vat: Math.round(row.vat * 10000) / 100,
           from: row.from ?? '',
           to: row.to ?? '',
           // Full timestamps, as the leasing system sends them (UTC)

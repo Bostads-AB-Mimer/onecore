@@ -78,7 +78,7 @@ Reglerna för borttagning, kontrollen efter skrivningen och vad som är verifier
 
 ## Avtalsrader
 
-Listan visar varje hyresrad (`hyror`) på kontrakten, en rad per hyresrad, sorterad på kontraktsnummer. Kolumner: Kontraktsnummer, Kontakt, Namn, Personnummer, Kontraktsstatus, Artikel, Avitext, Belopp, Fr.o.m., T.o.m., Skapad och Uppdaterad. Excel-exporten har samma kolumner plus Hyresrad-id och artikelns egna fält. Hemförsäkringsrader (artikel-ID enligt [processöversikten](./DOCS_Overview.md#hur-hemförsäkring-modelleras)) markeras, och bara deras T.o.m. kan ändras.
+Listan visar varje hyresrad (`hyror`) på kontrakten, en rad per hyresrad, sorterad på kontraktsnummer. Kolumner: Kontraktsnummer, Kontakt, Namn, Personnummer, Kontraktsstatus, Artikel, Avitext, Belopp, Moms, Fr.o.m., T.o.m., Skapad och Uppdaterad. Moms är radens momssats från Tenfast (`vat`, där 0.25 är 25 %); sidan och exporten visar den i procent. Excel-exporten har samma kolumner plus Hyresrad-id och artikelns egna fält. Hemförsäkringsrader (artikel-ID enligt [processöversikten](./DOCS_Overview.md#hur-hemförsäkring-modelleras)) markeras, och bara deras T.o.m. kan ändras.
 
 ### Kort eller tabell
 

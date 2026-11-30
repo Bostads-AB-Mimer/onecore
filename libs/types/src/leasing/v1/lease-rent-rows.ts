@@ -35,6 +35,7 @@ export const LeaseRentRowSortSchema = z.enum([
   'articleCode',
   'label',
   'amount',
+  'vat',
   'from',
   'to',
   'rowId',
@@ -90,6 +91,8 @@ export const LeaseRentRowListItemSchema = z.object({
   label: z.string(),
   // Monthly amount
   amount: z.number(),
+  // VAT rate as a decimal: 0.25 is 25 %. 0 when the row has no VAT.
+  vat: z.number(),
   from: z.string().nullable(),
   to: z.string().nullable(),
   isHomeInsurance: z.boolean(),

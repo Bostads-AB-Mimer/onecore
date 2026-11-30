@@ -77,6 +77,7 @@ const row: leasing.v1.LeaseRentRowListItem = {
   articleCode: 'HEMFÖR',
   label: 'Mimers hemförsäkring',
   amount: 92,
+  vat: 0,
   from: '2026-11-05',
   to: null,
   isHomeInsurance: true,
@@ -310,6 +311,7 @@ describe('GET /leases/rent-rows/export columns', () => {
       contactCodes: ['P1', 'P2'],
       contactNames: ['A', 'B'],
       nationalIds: ['1', '2'],
+      vat: 0.25,
       articleFields: { code: 'X', size: 5 },
     }
     const third = {
@@ -341,6 +343,7 @@ describe('GET /leases/rent-rows/export columns', () => {
       'Artikel',
       'Avitext',
       'Belopp',
+      'Moms',
       'Fr.o.m.',
       'T.o.m.',
       'Skapad',
@@ -355,6 +358,8 @@ describe('GET /leases/rent-rows/export columns', () => {
       contactCodes: 'P1, P2',
       contactNames: 'A, B',
       nationalIds: '1, 2',
+      // The VAT rate as a percentage
+      vat: 25,
     })
     const keys = args.columns.map((c) => c.key)
     expect(keys.map((k) => mapped[k as string])).toContain('X')

@@ -58,6 +58,7 @@ const SORT_VALUES: readonly LeaseRentRowSort[] = [
   'articleCode',
   'label',
   'amount',
+  'vat',
   'from',
   // rowId is left out: the table has no row id column
   'to',
