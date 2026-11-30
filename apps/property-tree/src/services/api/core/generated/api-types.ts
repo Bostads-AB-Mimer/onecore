@@ -2250,6 +2250,7 @@ export interface paths {
             | 'to'
             | 'rowId'
           dir?: 'asc' | 'desc'
+          /** @description Defaults to 1. Every matching row is only available through /leases/rent-rows/export. */
           page?: number
           limit?: number
         }
