@@ -134,8 +134,24 @@ describe('GET /leases/rent-rows', () => {
     })
   })
 
+  it('asks leasing for the first page when no page is given', async () => {
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockResolvedValue({ ok: true, data: rentRowsResponse })
+    mockContacts()
+
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?filter=homeInsurance'
+    )
+
+    expect(res.status).toBe(200)
+    expect(spy).toHaveBeenCalledWith({ filter: 'homeInsurance', page: 1 })
+  })
+
   it('returns 400 for an unknown category without calling leasing', async () => {
-    const spy = jest.spyOn(leasingAdapter, 'getLeaseRentRows')
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockRejectedValue(new Error('must not be called'))
 
     const res = await request(app.callback()).get(
       '/leases/rent-rows?category=garage'
@@ -202,7 +218,7 @@ describe('GET /leases/rent-rows', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(spy).toHaveBeenCalledWith({ q: 'P0182914' })
+    expect(spy).toHaveBeenCalledWith({ q: 'P0182914', page: 1 })
   })
 
   it('answers no rows for a personnummer no contact has', async () => {
@@ -229,7 +245,9 @@ describe('GET /leases/rent-rows', () => {
     jest
       .spyOn(contactsAdapter, 'getByNationalId')
       .mockResolvedValue({ ok: false, err: 'unknown', statusCode: 500 })
-    const spy = jest.spyOn(leasingAdapter, 'getLeaseRentRows')
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockRejectedValue(new Error('must not be called'))
 
     const res = await request(app.callback()).get(
       '/leases/rent-rows?q=199001011234'
@@ -241,7 +259,9 @@ describe('GET /leases/rent-rows', () => {
   })
 
   it('returns 400 for an unknown status without calling leasing', async () => {
-    const spy = jest.spyOn(leasingAdapter, 'getLeaseRentRows')
+    const spy = jest
+      .spyOn(leasingAdapter, 'getLeaseRentRows')
+      .mockRejectedValue(new Error('must not be called'))
 
     const res = await request(app.callback()).get(
       '/leases/rent-rows?status=nope'
@@ -400,7 +420,9 @@ describe('GET /leases/rent-rows/lookup', () => {
   })
 
   it('returns 400 for an empty query without calling leasing', async () => {
-    const spy = jest.spyOn(leasingAdapter, 'lookupLeaseRentRows')
+    const spy = jest
+      .spyOn(leasingAdapter, 'lookupLeaseRentRows')
+      .mockRejectedValue(new Error('must not be called'))
     const res = await request(app.callback()).get('/leases/rent-rows/lookup?q=')
     expect(res.status).toBe(400)
     expect(spy).not.toHaveBeenCalled()

@@ -1444,9 +1444,11 @@ export const routes = (router: KoaRouter) => {
    *           enum: [asc, desc]
    *       - in: query
    *         name: page
+   *         description: Defaults to 1. Every matching row is only available through /leases/rent-rows/export.
    *         schema:
    *           type: integer
    *           minimum: 1
+   *           default: 1
    *       - in: query
    *         name: limit
    *         schema:
@@ -1497,7 +1499,12 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const query = await resolveRentRowQuery(parsed.data)
+    // Leasing returns every matching row when page is left out; only the
+    // export needs that, so the list always asks for one page.
+    const query = await resolveRentRowQuery({
+      ...parsed.data,
+      page: parsed.data.page ?? 1,
+    })
     if (!query.ok && query.err === 'failed') {
       setContactsUnavailableResponse(ctx, metadata)
       return

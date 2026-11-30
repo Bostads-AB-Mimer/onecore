@@ -86,6 +86,10 @@ export const selectLeasesForRentRows = (
   return leases.filter((l) => wanted.has(l.status))
 }
 
+// Built once: localeCompare with a locale creates a collator on every call,
+// and the list compares tens of thousands of rows per request
+const swedishCollator = new Intl.Collator('sv', { numeric: true })
+
 /**
  * Flattens cached leases into one list item per rent row, with the article
  * code and timestamps looked up from the article catalog. Rows keep the
@@ -100,7 +104,7 @@ export const toRentRowListItems = (
   const articleById = new Map(articles.map((a) => [a._id, a]))
 
   return [...leases]
-    .sort((a, b) => a.leaseId.localeCompare(b.leaseId, 'sv'))
+    .sort((a, b) => swedishCollator.compare(a.leaseId, b.leaseId))
     .flatMap((lease) =>
       lease.rentRows.map((row): ListItem => {
         const articleId = row.articleId || null
@@ -210,7 +214,7 @@ export const sortRentRowListItems = (
     const order =
       typeof x === 'number' && typeof y === 'number'
         ? x - y
-        : String(x).localeCompare(String(y), 'sv', { numeric: true })
+        : swedishCollator.compare(String(x), String(y))
     return order * sign
   })
 }

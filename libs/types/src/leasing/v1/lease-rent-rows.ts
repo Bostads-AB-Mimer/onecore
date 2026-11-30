@@ -63,7 +63,8 @@ export const LeaseRentRowsQueryParamsSchema = z.object({
   // Column to sort the rows on. Leaving it out keeps rows grouped by lease.
   sort: LeaseRentRowSortSchema.optional(),
   dir: z.enum(['asc', 'desc']).optional(),
-  // Leaving page out returns every matching row (used by the Excel export)
+  // Leaving page out returns every matching row. Only core's Excel export
+  // does that; core's list route defaults page to 1.
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 })
