@@ -336,16 +336,18 @@ describe('GET /leases/rent-rows/export columns', () => {
     const args = jest.mocked(utilities.createExcelExport).mock.calls[0][0]
     expect(args.columns.map((c) => c.header)).toEqual([
       'Kontraktsnummer',
-      'Kontaktnummer',
-      'Namn',
-      'Personnummer',
-      'Kontraktsstatus',
       'Artikel',
       'Avitext',
       'Belopp',
       'Moms',
       'Fr.o.m.',
       'T.o.m.',
+      'Kontaktnummer',
+      'Namn',
+      'Personnummer',
+      'Kontraktsstatus',
+      'Typ',
+      'Adress',
       'Skapad',
       'Uppdaterad',
       'Hyresrad-id',
@@ -360,6 +362,8 @@ describe('GET /leases/rent-rows/export columns', () => {
       nationalIds: '1, 2',
       // The VAT rate as a percentage
       vat: 25,
+      rentalObjectCategory: 'Bostad',
+      address: 'Storgatan 4',
     })
     const keys = args.columns.map((c) => c.key)
     expect(keys.map((k) => mapped[k as string])).toContain('X')

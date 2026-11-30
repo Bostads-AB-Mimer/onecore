@@ -97,6 +97,14 @@ registerSchema(
  * looked up in the contacts service and searched for as the contact's code.
  * no-match: no contact has it. failed: the contacts service could not say.
  */
+// The same words as the Typ column on the page
+const CATEGORY_LABEL: Record<leasing.v1.RentalObjectCategory, string> = {
+  residence: 'Bostad',
+  parking: 'Bilplats',
+  commercial: 'Lokal',
+  other: 'Övrigt',
+}
+
 const resolveRentRowQuery = async <T extends { q?: string }>(
   params: T
 ): Promise<
@@ -1803,17 +1811,21 @@ export const routes = (router: KoaRouter) => {
       const buffer = await createExcelExport<LeaseRentRowWithContacts>({
         sheetName: 'Avtalsrader',
         columns: [
+          // The same order as the table view on the page: the rent row
+          // first, then the lease's contacts, status, type and address
           { header: 'Kontraktsnummer', key: 'leaseId', width: 20 },
-          { header: 'Kontaktnummer', key: 'contactCodes', width: 18 },
-          { header: 'Namn', key: 'contactNames', width: 30 },
-          { header: 'Personnummer', key: 'nationalIds', width: 18 },
-          { header: 'Kontraktsstatus', key: 'leaseStatus', width: 15 },
           { header: 'Artikel', key: 'articleCode', width: 14 },
           { header: 'Avitext', key: 'label', width: 35 },
           { header: 'Belopp', key: 'amount', width: 12 },
           { header: 'Moms', key: 'vat', width: 8 },
           { header: 'Fr.o.m.', key: 'from', width: 12 },
           { header: 'T.o.m.', key: 'to', width: 12 },
+          { header: 'Kontaktnummer', key: 'contactCodes', width: 18 },
+          { header: 'Namn', key: 'contactNames', width: 30 },
+          { header: 'Personnummer', key: 'nationalIds', width: 18 },
+          { header: 'Kontraktsstatus', key: 'leaseStatus', width: 15 },
+          { header: 'Typ', key: 'rentalObjectCategory', width: 10 },
+          { header: 'Adress', key: 'address', width: 30 },
           { header: 'Skapad', key: 'articleCreatedAt', width: 26 },
           { header: 'Uppdaterad', key: 'articleUpdatedAt', width: 26 },
           { header: 'Hyresrad-id', key: 'rowId', width: 28 },
@@ -1837,6 +1849,8 @@ export const routes = (router: KoaRouter) => {
           ),
           leaseStatus:
             LeaseStatusLabel[row.leaseStatus] ?? String(row.leaseStatus),
+          rentalObjectCategory: CATEGORY_LABEL[row.rentalObjectCategory],
+          address: row.address ?? '',
           articleCode: row.articleCode ?? '',
           label: row.label,
           amount: row.amount,
