@@ -19,7 +19,7 @@ interface SelectedKeyBadgeProps {
 
 /**
  * Removable badge for a selected key: name, sequence number and key system.
- * The key system name is truncated; its full name and code show in a tooltip.
+ * The key system shows as its code; its name shows in a tooltip.
  */
 export function SelectedKeyBadge({
   selectedKey,
