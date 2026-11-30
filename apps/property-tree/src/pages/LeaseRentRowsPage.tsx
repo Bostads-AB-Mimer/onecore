@@ -162,12 +162,12 @@ const LookupResult = ({ query, lookup, onBack, onOpen }: LookupResultProps) => {
         <>
           <h2 className="mb-4 text-lg font-semibold">{title}</h2>
           <LeaseCards
-            // A looked-up lease opens with its rows shown; a contact's
-            // leases start closed. A new lookup starts over.
+            // A looked-up lease or contact opens with every lease's rows
+            // shown. A new lookup starts over.
             key={data.query}
             groups={groups}
             onOpen={onOpen}
-            startOpen={data.kind === 'lease'}
+            startOpen
           />
         </>
       ) : null}
