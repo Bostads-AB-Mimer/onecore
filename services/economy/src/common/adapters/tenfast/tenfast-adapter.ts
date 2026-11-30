@@ -951,6 +951,7 @@ export const updateLeaseInvoiceRows = async (params: {
 
 export type LeaseMatch = {
   leaseId: string
+  leaseStartDate: Date
   leaseEndDate: Date | null
   tenantIds: string[]
 }
@@ -964,19 +965,37 @@ const BATCH_SIZE = 500
 // Stages that represent leases that were never fully activated
 const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress'])
 
+// Leases that cover the whole period decide the match. Only when there are
+// none can a single lease that starts during the period take the row, and the
+// caller decides from its start date whether it does. Several leases in the
+// period are all returned, so the row is left for manual handling. A single
+// lease that ends during the period matches nothing.
 function findMatchingLeases(
   leases: TenfastBatchGetLease[],
   periodStart: Date,
   periodEnd: Date
 ): TenfastBatchGetLease[] {
-  // Only consider leases that cover the entire period — started on or before
-  // periodStart and ends on or after periodEnd (or has no end date).
-  return leases.filter((lease) => {
-    if (EXCLUDED_STAGES.has(lease.stage)) return false
-    if (lease.startDate > periodStart) return false
-    if (lease.endDate !== null && lease.endDate < periodEnd) return false
-    return true
-  })
+  const candidates = leases.filter((lease) => !EXCLUDED_STAGES.has(lease.stage))
+
+  const coveringPeriod = candidates.filter(
+    (lease) =>
+      lease.startDate <= periodStart &&
+      (lease.endDate === null || lease.endDate >= periodEnd)
+  )
+  if (coveringPeriod.length > 0) return coveringPeriod
+
+  // A voided lease never took effect, so it neither takes the row nor counts
+  // as a second lease in the period.
+  const inPeriod = candidates.filter(
+    (lease) =>
+      lease.stage !== 'voided' &&
+      lease.startDate <= periodEnd &&
+      (lease.endDate === null || lease.endDate >= periodStart)
+  )
+  if (inPeriod.length !== 1) return inPeriod
+
+  const [lease] = inPeriod
+  return lease.endDate === null || lease.endDate >= periodEnd ? inPeriod : []
 }
 
 export const getActiveLeasesByRentalObjectCodes = async (params: {
@@ -1037,6 +1056,7 @@ export const getActiveLeasesByRentalObjectCodes = async (params: {
       if (matches.length === 1) {
         batchMap.set(record.externalId, {
           leaseId: matches[0].externalId,
+          leaseStartDate: matches[0].startDate,
           leaseEndDate: matches[0].endDate ?? null,
           tenantIds: matches[0].hyresgaster.map((tenant) =>
             typeof tenant === 'string' ? tenant : tenant._id

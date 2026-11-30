@@ -59,11 +59,21 @@ describe(imdService.enrichIMDRows, () => {
       new Map<string, LeaseMatch | null>([
         [
           '306-008-01-0201',
-          { leaseId: '306-008-01-0201/02', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
         [
           '306-008-01-0202',
-          { leaseId: '306-008-01-0202/01', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0202/01',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
       ])
     )
@@ -110,7 +120,12 @@ describe(imdService.enrichIMDRows, () => {
       new Map<string, LeaseMatch | null>([
         [
           '306-008-01-0201',
-          { leaseId: '306-008-01-0201/02', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
         ['306-008-01-0299', null],
       ])
@@ -156,6 +171,67 @@ describe(imdService.enrichIMDRows, () => {
     )
   })
 
+  describe('lease starting during the period', () => {
+    const januaryRow = {
+      rentalObjectCode: '306-008-01-0201',
+      from: new Date('2026-01-01'),
+      to: new Date('2026-01-31'),
+      unit: 'VV',
+      volume: 7.58,
+      cost: 621.68,
+      measurementUnit: 'm3',
+    }
+
+    const mockLeaseStarting = (leaseStartDate: string) =>
+      mockGetActiveLeases.mockResolvedValue(
+        new Map<string, LeaseMatch | null>([
+          [
+            '306-008-01-0201',
+            {
+              leaseId: '306-008-01-0201/02',
+              leaseStartDate: new Date(leaseStartDate),
+              leaseEndDate: null,
+              tenantIds: [],
+            },
+          ],
+        ])
+      )
+
+    it.each(['2026-01-02', '2026-01-15'])(
+      'enriches the row when the lease starts %s, on or before the 15th',
+      async (leaseStartDate) => {
+        mockLeaseStarting(leaseStartDate)
+
+        const result = await imdService.enrichIMDRows([januaryRow])
+
+        assert(result.ok)
+        expect(result.data.unprocessed).toHaveLength(0)
+        expect(result.data.enriched).toEqual([
+          expect.objectContaining({ leaseId: '306-008-01-0201/02' }),
+        ])
+      }
+    )
+
+    it.each(['2026-01-16', '2026-01-31'])(
+      'tags row as lease-starts-late when the lease starts %s, after the 15th',
+      async (leaseStartDate) => {
+        mockLeaseStarting(leaseStartDate)
+
+        const result = await imdService.enrichIMDRows([januaryRow])
+
+        assert(result.ok)
+        expect(result.data.enriched).toHaveLength(0)
+        expect(result.data.unprocessed).toEqual([
+          expect.objectContaining({
+            rentalObjectCode: '306-008-01-0201',
+            reason: 'lease-starts-late',
+            leaseId: '306-008-01-0201/02',
+          }),
+        ])
+      }
+    )
+  })
+
   it('tags row as no-rental-object when code is absent from results', async () => {
     mockGetActiveLeases.mockResolvedValue(new Map<string, LeaseMatch | null>())
 
@@ -188,7 +264,12 @@ describe(imdService.enrichIMDRows, () => {
       new Map<string, LeaseMatch | null>([
         [
           '306-008-01-0201',
-          { leaseId: '306-008-01-0201/02', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
       ])
     )
@@ -231,7 +312,12 @@ describe(imdService.enrichIMDRows, () => {
       new Map<string, LeaseMatch | null>([
         [
           '306-008-01-0201',
-          { leaseId: '306-008-01-0201/02', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
       ])
     )
@@ -280,6 +366,7 @@ describe(imdService.enrichIMDRows, () => {
           '306-008-01-0201',
           {
             leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
             leaseEndDate: new Date(leaseEndDate),
             tenantIds: [],
           },
@@ -305,7 +392,12 @@ describe(imdService.enrichIMDRows, () => {
       new Map<string, LeaseMatch | null>([
         [
           '306-008-01-0201',
-          { leaseId: '306-008-01-0201/02', leaseEndDate: null, tenantIds: [] },
+          {
+            leaseId: '306-008-01-0201/02',
+            leaseStartDate: new Date('2025-01-01'),
+            leaseEndDate: null,
+            tenantIds: [],
+          },
         ],
       ])
     )
@@ -384,7 +476,12 @@ describe(imdService.enrichIMDRows, () => {
         new Map<string, LeaseMatch | null>([
           [
             '306-008-01-0201',
-            { leaseId: '306-008-01-0201/02', leaseEndDate, tenantIds: [] },
+            {
+              leaseId: '306-008-01-0201/02',
+              leaseStartDate: new Date('2025-01-01'),
+              leaseEndDate,
+              tenantIds: [],
+            },
           ],
         ])
       )
@@ -460,6 +557,7 @@ describe(imdService.enrichIMDRows, () => {
             '306-008-01-0501',
             {
               leaseId: oldLeaseId,
+              leaseStartDate: new Date('2025-01-01'),
               leaseEndDate: new Date('2026-10-31'),
               tenantIds,
             },
@@ -643,6 +741,7 @@ describe(imdService.enrichIMDRows, () => {
             '306-008-01-0501',
             {
               leaseId: oldLeaseId,
+              leaseStartDate: new Date('2025-01-01'),
               leaseEndDate: new Date('2026-10-31'),
               tenantIds: ['tenant-1'],
             },
@@ -651,6 +750,7 @@ describe(imdService.enrichIMDRows, () => {
             '306-008-01-0302',
             {
               leaseId: newLeaseId,
+              leaseStartDate: new Date('2025-01-01'),
               leaseEndDate: null,
               tenantIds: ['tenant-1'],
             },
@@ -933,6 +1033,19 @@ describe(imdService.toUnprocessedCsv, () => {
 
     const cols = parseRow(csv.split('\n')[1])
     expect(cols[7]).toBe('Flera rader för samma kontrakt: 306-008-01-0201/02')
+  })
+
+  it('uses correct reason for lease-starts-late', () => {
+    const csv = imdService.toUnprocessedCsv([
+      {
+        ...makeUnprocessedRow('306-008-01-0201', 'unsupported-unit'),
+        reason: 'lease-starts-late',
+        leaseId: '306-008-01-0201/02',
+      },
+    ])
+
+    const cols = parseRow(csv.split('\n')[1])
+    expect(cols[7]).toBe('Kontraktet börjar efter den 15:e: 306-008-01-0201/02')
   })
 
   it('outputs multiple rows', () => {
