@@ -96,7 +96,7 @@ Sidan visar raderna antingen som ett kort per kontrakt eller som en tabell med e
 - Fylls när leasing startar, bredvid lease-cachen.
 - Läses om i sin helhet när det är äldre än 60 minuter (i bakgrunden: läsaren får de data som finns), vid Uppdatera och vid lease-cachens nattliga fullsynk.
 - Kontrakt som deltasynken ser bli arkiverade läggs till direkt.
-- En läsare väntar högst 5 s på en pågående hämtning. Har minnet ännu inga data svarar `GET /leases/rent-rows` 503 med `Retry-After: 30`.
+- En läsare väntar högst 5 s på en pågående hämtning. Har minnet ännu inga data svarar `GET /leases/rent-rows` 503 med `Retry-After: 30`; core skickar vidare det som 503 `cache-warming`. Sidan försöker då igen (delade `cacheWarmingRetry`) och visar samma lägen som Hemförsäkringar-sidan via `ListQueryState`, bland annat "Du har inte behörighet" vid 403. Exportens filnamn får dagens datum i svensk tid (`useExcelExport`).
 - Efter en misslyckad hämtning startar ingen ny på 30 s. En misslyckad hämtning behåller de data som fanns.
 
 ### Uppdatera

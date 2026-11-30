@@ -28,16 +28,22 @@ import {
   sortLeaseGroupsByCategory,
 } from '@/entities/lease/lib/groupRentRowsByLease'
 
-import { ApiError } from '@/services/api/core/baseApi'
+import {
+  ApiError,
+  isCacheWarmingError,
+  listFailure,
+} from '@/services/api/core/baseApi'
 import {
   type LeaseRentRow,
   leaseRentRowService,
 } from '@/services/api/core/leaseRentRowService'
 
+import { useExcelExport } from '@/shared/hooks/useExcelExport'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/Button'
 import { FilterBar } from '@/shared/ui/filters'
 import { ViewLayout } from '@/shared/ui/layout'
+import { ListQueryState } from '@/shared/ui/ListQueryState'
 import { Pagination } from '@/shared/ui/Pagination'
 
 // One mapping for both the status chips and each lease's status
@@ -209,9 +215,11 @@ const LookupResult = ({ query, lookup, onBack, onOpen }: LookupResultProps) => {
 
 const LeaseRentRowsPage = () => {
   const listRef = useRef<HTMLDivElement>(null)
-  const [isExporting, setIsExporting] = useState(false)
-  const [exportFailed, setExportFailed] = useState(false)
   const filters = useLeaseRentRowFilters()
+  const exportMutation = useExcelExport(
+    () => leaseRentRowService.exportToExcel(filters.params),
+    'avtalsrader'
+  )
   const [lookupRefused, setLookupRefused] = useState(false)
   const lookup = useLeaseRentRowLookup(filters.lookupQuery)
   const refresh = useRefreshLeaseRentRows()
@@ -238,29 +246,6 @@ const LeaseRentRowsPage = () => {
   const handlePageChange = (newPage: number) => {
     filters.setPage(newPage)
     listRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
-  const handleExport = async () => {
-    if (totalRecords === 0) return
-    setIsExporting(true)
-    setExportFailed(false)
-    try {
-      const blob = await leaseRentRowService.exportToExcel(filters.params)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `avtalsrader-${new Date().toISOString().split('T')[0]}.xlsx`
-      document.body.appendChild(a)
-      a.click()
-      setTimeout(() => {
-        URL.revokeObjectURL(url)
-        a.remove()
-      }, 1000)
-    } catch {
-      setExportFailed(true)
-    } finally {
-      setIsExporting(false)
-    }
   }
 
   // The one search box filters the list as you type and looks up the lease
@@ -311,10 +296,10 @@ const LeaseRentRowsPage = () => {
           {!isLookup && (
             <Button
               variant="outline"
-              onClick={handleExport}
-              disabled={isExporting || totalRecords === 0}
+              onClick={() => exportMutation.mutate()}
+              disabled={exportMutation.isPending || totalRecords === 0}
             >
-              {isExporting ? (
+              {exportMutation.isPending ? (
                 <>
                   <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                   Exporterar...
@@ -337,11 +322,6 @@ const LeaseRentRowsPage = () => {
               ? Math.round((progress.done / progress.total) * 100)
               : 0}{' '}
             %)
-          </p>
-        )}
-        {exportFailed && (
-          <p className="text-sm text-destructive">
-            Exporten misslyckades. Försök igen.
           </p>
         )}
         {refresh.isError && (
@@ -490,43 +470,27 @@ const LeaseRentRowsPage = () => {
               </p>
             )}
 
-            <div ref={listRef} className="relative">
-              {filters.failureCount > 0 &&
-              filters.failureReason instanceof ApiError &&
-              filters.failureReason.status === 503 &&
-              !filters.error ? (
-                <div className="py-8 text-center text-muted-foreground">
-                  Avtalsraderna laddas in, försöker igen automatiskt...
-                </div>
-              ) : filters.isLoading ? (
-                <div className="py-8 text-center text-muted-foreground">
-                  Laddar avtalsrader...
-                </div>
-              ) : filters.error ? (
+            <div ref={listRef}>
+              {filters.error instanceof ApiError &&
+              filters.error.status === 502 ? (
+                // A personnummer search, and the contacts service failed
                 <div className="py-8 text-center text-destructive">
-                  {filters.error instanceof ApiError &&
-                  filters.error.status === 503
-                    ? 'Avtalsraderna tar längre tid än väntat att ladda — försök igen om en stund'
-                    : filters.error instanceof ApiError &&
-                        filters.error.status === 502
-                      ? // A personnummer search, and the contacts service failed
-                        'Personnumret kunde inte slås upp just nu — försök igen om en stund'
-                      : 'Ett fel uppstod vid hämtning av avtalsrader'}
-                </div>
-              ) : groups.length === 0 ? (
-                <div className="rounded-xl border border-dashed py-8 text-center text-muted-foreground">
-                  Inga avtalsrader hittades
+                  Personnumret kunde inte slås upp just nu — försök igen om en
+                  stund
                 </div>
               ) : (
-                <>
-                  {filters.isFetching && (
-                    <div className="absolute inset-0 z-10 flex items-start justify-center rounded-md bg-background/60 pt-8">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                        <span>Söker...</span>
-                      </div>
-                    </div>
-                  )}
+                <ListQueryState
+                  subject="avtalsrader"
+                  isWarming={
+                    !filters.error && isCacheWarmingError(filters.failureReason)
+                  }
+                  isLoading={filters.isLoading}
+                  isFetching={filters.isFetching}
+                  failure={
+                    filters.error ? listFailure(filters.error) : undefined
+                  }
+                  isEmpty={groups.length === 0}
+                >
                   {filters.view === 'table' ? (
                     <LeaseRentRowTable
                       rows={filters.rows}
@@ -547,7 +511,7 @@ const LeaseRentRowsPage = () => {
                       onOpen={openLookup}
                     />
                   )}
-                </>
+                </ListQueryState>
               )}
             </div>
 

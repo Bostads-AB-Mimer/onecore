@@ -34,7 +34,8 @@ async function list(
     params: { query: { ...params, page, limit } },
   })
 
-  if (error) throw new ApiError(response.status, 'rent row list failed')
+  if (error)
+    throw new ApiError(response.status, 'rent row list failed', error.error)
 
   return data
 }
@@ -65,7 +66,8 @@ async function exportToExcel(
     parseAs: 'blob',
   })
 
-  if (error) throw new ApiError(response.status, 'rent row export failed')
+  if (error)
+    throw new ApiError(response.status, 'rent row export failed', error.error)
 
   // openapi-typescript types binary responses as `string`, but parseAs:'blob'
   // makes openapi-fetch return an actual Blob at runtime.

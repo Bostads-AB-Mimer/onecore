@@ -280,6 +280,7 @@ describe('GET /leases/rent-rows', () => {
 
     expect(res.status).toBe(503)
     expect(res.headers['retry-after']).toBe('30')
+    expect(res.body.error).toBe('cache-warming')
   })
 
   it('returns 500 when leasing fails', async () => {

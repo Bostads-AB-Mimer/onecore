@@ -132,7 +132,8 @@ const setRentRowsErrorResponse = (
   if (err === 'warming-up') {
     ctx.set('Retry-After', '30')
     ctx.status = 503
-    ctx.body = { error: 'Lease service is warming up', ...metadata }
+    // The code the frontend's cacheWarmingRetry and isCacheWarmingError look for
+    ctx.body = { error: 'cache-warming', ...metadata }
     return
   }
   ctx.status = err === 'bad-request' ? 400 : 500

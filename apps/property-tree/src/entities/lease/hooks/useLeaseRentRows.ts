@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
-import { ApiError } from '@/services/api/core/baseApi'
+import { cacheWarmingRetry } from '@/services/api/core/baseApi'
 import {
   leaseRentRowService,
   type LeaseRentRowsQueryParams,
@@ -31,10 +31,8 @@ export function useLeaseRentRows(
     // While leasing refreshes its cache, follow the progress
     refetchInterval: (q) =>
       q.state.data?._meta.refreshing ? REFRESH_POLL_MS : false,
-    // 503 means the lease list is still loading after a restart
-    retry: (failureCount, error) =>
-      error instanceof ApiError && error.status === 503 && failureCount < 3,
-    retryDelay: () => 30_000,
+    // Waits while the lease list is still loading after a restart
+    ...cacheWarmingRetry,
   })
 
   return {
@@ -43,7 +41,6 @@ export function useLeaseRentRows(
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     error: query.error,
-    failureCount: query.failureCount,
     failureReason: query.failureReason,
   }
 }
