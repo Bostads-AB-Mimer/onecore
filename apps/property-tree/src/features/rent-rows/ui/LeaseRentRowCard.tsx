@@ -56,7 +56,7 @@ const PERIOD_STATE: Record<
   },
   upcoming: {
     label: 'Kommande',
-    className: 'border-blue-200 bg-blue-50 text-blue-800',
+    className: 'border-teal-200 bg-teal-50 text-teal-800',
   },
   sameDate: {
     label: 'Samma datum',
@@ -67,7 +67,8 @@ const PERIOD_STATE: Record<
 // The same colours as the lease status badges elsewhere in the app
 const STATUS_BADGE_CLASS: Record<number, string> = {
   [LeaseStatus.Current]: 'bg-green-50 text-green-700 border-green-200',
-  [LeaseStatus.Upcoming]: 'bg-blue-50 text-blue-700 border-blue-200',
+  // Teal, not blue, so it is not mistaken for the home insurance badge
+  [LeaseStatus.Upcoming]: 'bg-teal-50 text-teal-700 border-teal-200',
   [LeaseStatus.AboutToEnd]: 'bg-yellow-50 text-yellow-700 border-yellow-200',
   [LeaseStatus.Ended]: 'bg-red-50 text-red-700 border-red-200',
   [LeaseStatus.PreliminaryTerminated]:
@@ -145,7 +146,8 @@ export function LeaseRentRowCard({
             {hasHomeInsurance && (
               <Badge
                 variant="outline"
-                className="whitespace-nowrap border-blue-200 bg-blue-50 font-medium text-blue-800"
+                // Länsförsäkringar blue (#005AA0), the insurer's own colour
+                className="whitespace-nowrap border-[#005AA0] bg-[#005AA0] font-medium text-white"
               >
                 Hemförsäkring
               </Badge>

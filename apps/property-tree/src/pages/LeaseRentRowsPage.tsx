@@ -60,8 +60,10 @@ const kinds = [
   {
     label: 'Hemförsäkring',
     value: 'homeInsurance',
-    className: 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100',
-    selectedClassName: 'border-blue-700 bg-blue-700 text-white',
+    // Länsförsäkringar blue (#005AA0), the insurer's own colour
+    className:
+      'border-[#005AA0]/30 bg-[#005AA0]/10 text-[#005AA0] hover:bg-[#005AA0]/20',
+    selectedClassName: 'border-[#005AA0] bg-[#005AA0] text-white',
   },
   {
     label: 'Avvikelse: samma datum',
