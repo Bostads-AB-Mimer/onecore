@@ -685,6 +685,32 @@ const getContactsByFilters = async (
   }
 }
 
+// The 400 body leasing sends when its query validation fails
+const LeasingInvalidQueryBodySchema = z.object({
+  details: z.array(
+    z.object({
+      path: z.array(z.union([z.string(), z.number()])),
+      message: z.string(),
+    })
+  ),
+})
+
+/**
+ * Turns leasing's validation issues into one readable line, e.g.
+ * "createdDateFrom: Invalid date", so the reason survives the trip through
+ * core. Returns undefined when the body is not in the expected shape.
+ */
+const describeInvalidQuery = (body: unknown): string | undefined => {
+  const parsed = LeasingInvalidQueryBodySchema.safeParse(body)
+  if (!parsed.success || parsed.data.details.length === 0) return undefined
+
+  return parsed.data.details
+    .map(({ path, message }) =>
+      path.length > 0 ? `${path.join('.')}: ${message}` : message
+    )
+    .join('; ')
+}
+
 const getLeasesForExport = async (
   queryParams: Record<string, string | string[] | undefined>
 ): Promise<
@@ -712,8 +738,13 @@ const getLeasesForExport = async (
 
     const status = err instanceof AxiosError ? err.response?.status : undefined
 
-    if (status === 400) {
-      return { ok: false, err: 'invalid-request', statusCode: 400 }
+    if (err instanceof AxiosError && status === 400) {
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: describeInvalidQuery(err.response?.data),
+      }
     }
 
     logger.error(

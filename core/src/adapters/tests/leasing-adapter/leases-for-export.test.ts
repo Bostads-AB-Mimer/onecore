@@ -37,6 +37,30 @@ describe(leasingAdapter.getLeasesForExport, () => {
     })
   })
 
+  it('passes leasing’s validation issues on as detail', async () => {
+    nock(config.tenantsLeasesService.url)
+      .get(path)
+      .query(true)
+      .reply(400, {
+        error: 'Invalid query parameters',
+        details: [
+          { path: ['createdDateFrom'], message: 'Invalid date' },
+          { path: [], message: 'Unrecognized key' },
+        ],
+      })
+
+    const result = await leasingAdapter.getLeasesForExport({
+      createdDateFrom: '2026-02-31',
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      err: 'invalid-request',
+      statusCode: 400,
+      detail: 'createdDateFrom: Invalid date; Unrecognized key',
+    })
+  })
+
   it('rethrows 503 so the route can answer that the cache is warming up', async () => {
     nock(config.tenantsLeasesService.url)
       .get(path)
