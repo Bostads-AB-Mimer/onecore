@@ -59,9 +59,9 @@ A miscellaneous invoice is never in the rent system. The app knows the invoice's
 
 ## Email from an integration
 
-`POST /v1/invoices/{invoiceId}/send` (`core/src/api/v1/invoices`) runs `sendInvoiceEmail` for an integration. It takes only `contactCode` (`invoiceType` is dropped: an integration sends rent notices) and needs the Keycloak role `invoices:send-email` or `api-access`. The role opens only this route; the internal `POST /invoices/{invoiceId}/send` keeps plain `api-access`.
+`POST /v1/invoices/{invoiceId}/send` (`core/src/api/v1/invoices`) runs `sendRentNoticeEmail` for an integration. It sends rent notices only: the ledger fallback for miscellaneous invoices is not reachable from it, so any other invoice number answers 404. It takes only `contactCode` and needs the Keycloak role `invoices:send-email` or `api-access`. The role opens only this route; the internal `POST /invoices/{invoiceId}/send` keeps plain `api-access`.
 
-Every request carries an `Idempotency-Key`, so a retry after a timeout does not email the tenant twice. The key is held in memory for 24 hours, like the lease termination confirmation's.
+Every request carries an `Idempotency-Key`, so a retry does not email the tenant twice. The key is held in memory for 24 hours, like the lease termination confirmation's.
 
 ```mermaid
 flowchart TD
@@ -73,16 +73,23 @@ flowchart TD
     C -- already succeeded --> OK[200 sent, nothing sent again]
     C -- other invoice or contactCode --> E409a[409 idempotency-conflict]
     C -- still running --> E409b[409 request-in-progress]
-    C -- claimed --> S[sendInvoiceEmail]
+    C -- earlier send-failed --> E409c[409 outcome-unknown, nothing sent]
+    C -- claimed --> S[sendRentNoticeEmail]
     S -- sent --> M[mark key succeeded] --> OK2[200 sent]
-    S -- failed or threw --> R[release key]
+    S -- failed before the send, or a lookup threw --> R[release key]
     R --> F{failure}
     F --> E404[404 invoice-not-found / pdf-not-found]
     F --> E422[422 no-recipient / no-email / missing-due-date]
-    F --> E502[502 lookup-failed / send-failed]
+    F --> E502[502 lookup-failed]
+    S -- send failed --> U[keep key as outcome-unknown] --> E502b[502 send-failed]
 ```
 
-4xx answers are permanent. After 502 `lookup-failed` nothing was sent and the same key can be retried. 502 `send-failed` is an unknown outcome: the communication service may have sent the email before it failed or timed out, so a retry can email the tenant a second time. The key is still released so the invoice can be sent at all; the caller decides whether to retry. An exception is a 500 and also releases the key.
+What the integration does next:
+
+- 400, 404 and 422 are not worth retrying unchanged. The key is released, so the same key works once the request or the data is fixed. 404 is logged with `logger.error`: the integration just issued the invoice, so it is expected to exist.
+- 409 `request-in-progress`: an earlier request with the key is still running. Retry later.
+- 502 `lookup-failed`: a lookup in the rent system, leasing or contacts failed or threw. Nothing was sent and the same key can be retried.
+- 502 `send-failed` is an unknown outcome: the communication service may have sent the email before it failed or timed out. The key is kept as `outcome-unknown` for 24 hours, and a retry with it answers 409 `outcome-unknown` without sending. Sending again takes a new key, which makes a possible second email the caller's deliberate choice.
 
 ## Miscellaneous invoice PDF
 

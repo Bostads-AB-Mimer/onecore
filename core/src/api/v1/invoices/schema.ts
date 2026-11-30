@@ -16,12 +16,18 @@ export const SendInvoiceEmailResponseBodySchema_APIv1 = z
     }),
   })
 
-// Error codes per status, so the integration can tell permanent (4xx) from
-// retryable (502) failures from the spec alone.
+// Error codes per status, so the integration can tell from the spec alone
+// what to do next: 400/404/422 need a changed request or data, 409
+// request-in-progress and 502 lookup-failed can be retried with the same key,
+// and 409 outcome-unknown / 502 send-failed need a new key to send again.
 export const SendInvoiceEmailErrorCodes_APIv1 = {
   400: z.enum(['missing-idempotency-key', 'invalid-request']),
   404: z.enum(['invoice-not-found', 'pdf-not-found']),
-  409: z.enum(['idempotency-conflict', 'request-in-progress']),
+  409: z.enum([
+    'idempotency-conflict',
+    'request-in-progress',
+    'outcome-unknown',
+  ]),
   422: z.enum(['no-recipient', 'no-email', 'missing-due-date']),
   502: z.enum(['lookup-failed', 'send-failed']),
 }

@@ -29,11 +29,16 @@ export const routes = (router: OkapiRouter, _config: Config) => {
         'The address comes from the contacts service; a protected identity ' +
         'that is not revealed is not emailed (422 no-recipient). Outside ' +
         'production the email goes to the test inbox. ' +
+        'Only rent notices are sent; any other invoice number answers 404. ' +
         'Requires `Idempotency-Key`: a retry with the same key after a 200 ' +
-        'answers 200 without sending again. 4xx errors are permanent. After ' +
-        '502 lookup-failed nothing was sent and the same key may be retried. ' +
-        '502 send-failed is an unknown outcome: the email may have gone out, ' +
-        'so a retry can send it twice. ' +
+        'answers 200 without sending again. 400, 404 and 422 are not worth ' +
+        'retrying unchanged. 409 request-in-progress means an earlier ' +
+        'request with the key is still running: retry later. After 502 ' +
+        'lookup-failed nothing was sent and the same key may be retried. ' +
+        '502 send-failed is an unknown outcome: the email may have gone out. ' +
+        'The key is then kept, and a retry with it answers 409 ' +
+        'outcome-unknown without sending; send again with a new key if a ' +
+        'possible second email is acceptable. ' +
         'Requires `invoices:send-email` or `api-access`.',
       tags: ['Invoices'],
       params: {

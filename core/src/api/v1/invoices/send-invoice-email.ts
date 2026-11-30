@@ -3,9 +3,10 @@ import { z } from 'zod'
 
 import {
   SendInvoiceEmailFailure,
-  sendInvoiceEmail,
+  sendRentNoticeEmail,
   toSendInvoiceEmailError,
 } from '../../../services/economy-service/send-invoice-email'
+import { errorLogFields } from '../../../utils/error-log'
 import {
   createInMemoryIdempotencyStore,
   DEFAULT_TTL_MS,
@@ -49,8 +50,7 @@ export const toApiError = (
     case 'send-failed':
       return { status: 502, error: 'send-failed' }
     case 'unknown':
-      // A lookup in the rent system, the ledger or contacts failed; nothing
-      // was sent.
+      // A lookup in the rent system or contacts failed; nothing was sent.
       return { status: 502, error: 'lookup-failed' }
     default: {
       const _exhaustive: never = reason
@@ -60,11 +60,15 @@ export const toApiError = (
 }
 
 /*
- * Emails an invoice once per Idempotency-Key. A replay of a key that already
- * succeeded answers success without sending again; the same key with another
- * invoice or contact is a conflict. A failed send releases the key so the
- * integration can retry with it; after send-failed that retry may email the
- * tenant twice, which is the caller's call (as for lease termination).
+ * Emails a rent notice once per Idempotency-Key. Only rent notices: the
+ * ledger fallback for miscellaneous invoices is not reachable from here.
+ *
+ * A replay of a key that already succeeded answers success without sending
+ * again; the same key with another invoice or contact is a conflict. A
+ * failure before the send releases the key so the integration can retry with
+ * it. After send-failed the email may have gone out, so the key is kept and a
+ * retry with it is refused (outcome-unknown): sending again takes a new key,
+ * which makes a possible second email the caller's deliberate choice.
  */
 export const sendInvoiceEmailOnce = async (
   invoiceId: string,
@@ -72,10 +76,12 @@ export const sendInvoiceEmailOnce = async (
   idempotencyKey: string,
   store: IdempotencyStore = invoiceEmailIdempotencyStore
 ): Promise<SendInvoiceEmailApiResult> => {
-  // null, not undefined: JSON.stringify drops undefined keys.
   const payloadHash = hashPayload({
     invoiceId,
-    contactCode: contactCode ?? null,
+    // Upper case: contact codes are matched ignoring case, so a retry that
+    // differs only in case is the same request. null, not undefined:
+    // JSON.stringify drops undefined keys.
+    contactCode: contactCode?.toUpperCase() ?? null,
   })
 
   const claim = store.claim(idempotencyKey, payloadHash)
@@ -86,27 +92,43 @@ export const sendInvoiceEmailOnce = async (
   if (claim === 'in-flight') {
     return { ok: false, status: 409, error: 'request-in-progress' }
   }
+  if (claim === 'outcome-unknown') {
+    return { ok: false, status: 409, error: 'outcome-unknown' }
+  }
 
-  let sent = false
+  let outcome: 'sent' | 'not-sent' | 'unknown' = 'not-sent'
   try {
-    const result = await sendInvoiceEmail(invoiceId, {
-      recipientContactCode: contactCode,
-    })
+    const result = await sendRentNoticeEmail(invoiceId, contactCode)
     if (result.ok) {
-      sent = true
+      outcome = 'sent'
       return { ok: true }
     }
 
-    // Adapters log their own failures; this adds which step failed.
-    logger.warn(
-      { invoiceId, contactCode, failure: result.err },
-      'sendInvoiceEmailOnce: invoice email not sent'
+    if (result.err === 'send-failed') outcome = 'unknown'
+
+    const apiError = toApiError(result.err)
+    const logFields = { invoiceId, contactCode, failure: result.err }
+    if (apiError.status === 404) {
+      // The integration just issued this invoice, so it is expected to exist.
+      logger.error(logFields, 'sendInvoiceEmailOnce: invoice or PDF not found')
+    } else {
+      // Adapters log their own failures; this adds which step failed.
+      logger.warn(logFields, 'sendInvoiceEmailOnce: invoice email not sent')
+    }
+    return { ok: false, ...apiError }
+  } catch (err: unknown) {
+    // Only a lookup throws (the communication adapter returns its failures),
+    // so nothing was sent.
+    logger.error(
+      { invoiceId, contactCode, ...errorLogFields(err) },
+      'sendInvoiceEmailOnce: lookup threw'
     )
-    return { ok: false, ...toApiError(result.err) }
+    return { ok: false, status: 502, error: 'lookup-failed' }
   } finally {
-    // Released on any outcome but success, including a throw, so the key is
-    // never left in-flight.
-    if (sent) store.markSucceeded(idempotencyKey, payloadHash)
-    else store.release(idempotencyKey, payloadHash)
+    // Settled on every path, so the key is never left in-flight.
+    if (outcome === 'sent') store.markSucceeded(idempotencyKey, payloadHash)
+    else if (outcome === 'unknown') {
+      store.markOutcomeUnknown(idempotencyKey, payloadHash)
+    } else store.release(idempotencyKey, payloadHash)
   }
 }

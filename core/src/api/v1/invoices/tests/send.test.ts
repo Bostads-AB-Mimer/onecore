@@ -15,10 +15,10 @@ jest.mock('../../../../services/economy-service/send-invoice-email', () => ({
   ...jest.requireActual(
     '../../../../services/economy-service/send-invoice-email'
   ),
-  sendInvoiceEmail: jest.fn(),
+  sendRentNoticeEmail: jest.fn(),
 }))
 
-const sendMock = sendInvoiceEmailModule.sendInvoiceEmail as jest.Mock
+const sendMock = sendInvoiceEmailModule.sendRentNoticeEmail as jest.Mock
 
 const INVOICE_ID = '55123456'
 const SEND_PATH = `/v1/invoices/${INVOICE_ID}/send`
@@ -78,26 +78,20 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.content).toEqual({ sent: true })
-    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, {
-      recipientContactCode: 'P123456',
-    })
+    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, 'P123456')
   })
 
   it('emails the first tenant when no contactCode is given', async () => {
     const res = await post()
 
     expect(res.status).toBe(200)
-    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, {
-      recipientContactCode: undefined,
-    })
+    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, undefined)
   })
 
   it('ignores invoiceType: an integration only sends rent notices', async () => {
     await post({ invoiceType: 'Other' })
 
-    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, {
-      recipientContactCode: undefined,
-    })
+    expect(sendMock).toHaveBeenCalledWith(INVOICE_ID, undefined)
   })
 
   it('returns 400 when Idempotency-Key is missing', async () => {
@@ -125,6 +119,14 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
     expect(sendMock).toHaveBeenCalledTimes(1)
   })
 
+  it('treats a contactCode that differs only in case as the same request', async () => {
+    await post({ contactCode: 'P123456' })
+    const res = await post({ contactCode: 'p123456' })
+
+    expect(res.status).toBe(200)
+    expect(sendMock).toHaveBeenCalledTimes(1)
+  })
+
   it('returns 409 when the key is reused for another recipient', async () => {
     await post({ contactCode: 'P123456' })
     const res = await post({ contactCode: 'P654321' })
@@ -144,16 +146,21 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
 
   it('returns 409 request-in-progress while the first request runs', async () => {
     let finish: (value: { ok: true }) => void = () => {}
-    sendMock.mockReturnValueOnce(
-      new Promise((resolve) => {
+    let markStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    sendMock.mockImplementationOnce(() => {
+      markStarted()
+      return new Promise((resolve) => {
         finish = resolve
       })
-    )
+    })
 
     // supertest sends only once awaited; .then() fires the first request now.
     const first = post().then((res) => res)
-    // Let the first request claim the key before the second arrives.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The send starts only after the first request has claimed the key.
+    await started
     const second = await post()
     finish({ ok: true })
 
@@ -162,7 +169,19 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
     expect((await first).status).toBe(200)
   })
 
-  it('lets the same key be retried after a failed send', async () => {
+  it('lets the same key be retried after a failed lookup', async () => {
+    sendMock.mockResolvedValueOnce({ ok: false, err: 'contact-unknown' })
+
+    const failed = await post()
+    const retried = await post()
+
+    expect(failed.status).toBe(502)
+    expect(failed.body.error).toBe('lookup-failed')
+    expect(retried.status).toBe(200)
+    expect(sendMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the key after send-failed: a retry does not send again', async () => {
     sendMock.mockResolvedValueOnce({ ok: false, err: 'send-failed' })
 
     const failed = await post()
@@ -170,14 +189,28 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
 
     expect(failed.status).toBe(502)
     expect(failed.body.error).toBe('send-failed')
-    expect(retried.status).toBe(200)
+    expect(retried.status).toBe(409)
+    expect(retried.body.error).toBe('outcome-unknown')
+    expect(sendMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends again after send-failed when given a new key', async () => {
+    sendMock.mockResolvedValueOnce({ ok: false, err: 'send-failed' })
+
+    await post()
+    const resent = await post({}, 'tenfast-invoice-evt-2')
+
+    expect(resent.status).toBe(200)
     expect(sendMock).toHaveBeenCalledTimes(2)
   })
 
-  it('releases the key when the send throws', async () => {
+  it('answers 502 lookup-failed and releases the key when a lookup throws', async () => {
     sendMock.mockRejectedValueOnce(new Error('boom'))
 
-    expect((await post()).status).toBe(500)
+    const failed = await post()
+
+    expect(failed.status).toBe(502)
+    expect(failed.body.error).toBe('lookup-failed')
     expect((await post()).status).toBe(200)
   })
 
@@ -219,7 +252,7 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
 })
 
 describe('toApiError', () => {
-  it('never answers 500: upstream failures are 502', () => {
+  it('maps upstream failures to 502', () => {
     expect(toApiError('send-failed')).toEqual({
       status: 502,
       error: 'send-failed',
