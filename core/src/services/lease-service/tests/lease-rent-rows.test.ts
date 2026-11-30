@@ -344,7 +344,6 @@ describe('GET /leases/rent-rows/export columns', () => {
       'T.o.m.',
       'Kontaktnummer',
       'Namn',
-      'Personnummer',
       'Kontraktsstatus',
       'Typ',
       'Adress',
@@ -359,7 +358,6 @@ describe('GET /leases/rent-rows/export columns', () => {
     expect(mapped).toMatchObject({
       contactCodes: 'P1, P2',
       contactNames: 'A, B',
-      nationalIds: '1, 2',
       // The VAT rate as a percentage
       vat: 25,
       rentalObjectCategory: 'Bostad',

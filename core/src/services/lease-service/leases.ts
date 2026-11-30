@@ -1822,7 +1822,6 @@ export const routes = (router: KoaRouter) => {
           { header: 'T.o.m.', key: 'to', width: 12 },
           { header: 'Kontaktnummer', key: 'contactCodes', width: 18 },
           { header: 'Namn', key: 'contactNames', width: 30 },
-          { header: 'Personnummer', key: 'nationalIds', width: 18 },
           { header: 'Kontraktsstatus', key: 'leaseStatus', width: 15 },
           { header: 'Typ', key: 'rentalObjectCategory', width: 10 },
           { header: 'Adress', key: 'address', width: 30 },
@@ -1840,7 +1839,6 @@ export const routes = (router: KoaRouter) => {
           leaseId: row.leaseId,
           contactCodes: row.contactCodes.join(', '),
           contactNames: row.contactNames.join(', '),
-          nationalIds: row.nationalIds.join(', '),
           ...Object.fromEntries(
             articleFieldKeys.map((key, index) => [
               articleFieldColumnKey(index),
