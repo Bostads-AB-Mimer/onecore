@@ -7,11 +7,13 @@ import * as tenfastAdapter from '../../../adapters/tenfast/tenfast-adapter'
 import * as leaseCache from '../../../../../common/lease-cache'
 import config from '../../../../../common/config'
 import * as factory from '../../factories'
+import type { YearMonthDayString } from '../../../adapters/tenfast/schemas'
 
 jest.mock('../../../../../common/lease-cache', () => ({
   getAll: jest.fn(),
   refreshIfStale: jest.fn().mockResolvedValue(undefined),
   ensureReady: jest.fn().mockResolvedValue(false),
+  upsert: jest.fn(),
 }))
 
 jest.mock('../../../adapters/xpand/lease-search-adapter', () => ({
@@ -37,6 +39,10 @@ const mockedRefreshIfStale = leaseCache.refreshIfStale as jest.MockedFunction<
 
 const mockedEnsureReady = leaseCache.ensureReady as jest.MockedFunction<
   typeof leaseCache.ensureReady
+>
+
+const mockedUpsert = leaseCache.upsert as jest.MockedFunction<
+  typeof leaseCache.upsert
 >
 
 const mockedGetRentalObjectCodesByBuildingManager =
@@ -998,6 +1004,58 @@ describe('tenfast-lease-search-adapter', () => {
     })
   })
 
+  describe('mapTenfastLeaseToCachedLease', () => {
+    it("keeps the lease's rent rows and the tenants' national ids", () => {
+      const lease = factory.tenfastLease.build({
+        hyror: [
+          factory.tenfastInvoiceRow.build({
+            _id: 'row-1',
+            article: 'article-1',
+            label: 'Hemförsäkring',
+            amount: 92,
+            vat: 0,
+            from: '2026-01-01' as YearMonthDayString,
+            to: '2026-12-31' as YearMonthDayString,
+          }),
+        ],
+        hyresgaster: [
+          factory.tenfastTenant.build({ idbeteckning: '198001011234' }),
+          // A tenant without a national id is left out, not kept as empty
+          factory.tenfastTenant.build({ idbeteckning: undefined }),
+        ],
+      })
+
+      const cached =
+        tenfastLeaseSearchAdapter.mapTenfastLeaseToCachedLease(lease)
+
+      expect(cached.rentRows).toEqual([
+        {
+          id: 'row-1',
+          articleId: 'article-1',
+          label: 'Hemförsäkring',
+          amount: 92,
+          vat: 0,
+          from: '2026-01-01',
+          to: '2026-12-31',
+        },
+      ])
+      expect(cached.tenantNationalIds).toEqual(['198001011234'])
+    })
+  })
+
+  describe('updateCachedLease', () => {
+    it('puts the given lease, with its rent rows, into the cache', () => {
+      const lease = factory.tenfastLease.build({
+        hyror: [factory.tenfastInvoiceRow.build({ _id: 'new-row' })],
+      })
+
+      const cached = tenfastLeaseSearchAdapter.updateCachedLease(lease)
+
+      expect(mockedUpsert).toHaveBeenCalledWith(cached)
+      expect(cached.rentRows.map((row) => row.id)).toEqual(['new-row'])
+    })
+  })
+
   describe('fetchAllLeasesForExport', () => {
     beforeEach(() => {
       mockedGetAll.mockReturnValue([makeLeaseResult('default-lease')])
@@ -1011,6 +1069,31 @@ describe('tenfast-lease-search-adapter', () => {
       )
 
       expect(mockedRefreshIfStale).toHaveBeenCalledWith(60_000, 10_000)
+    })
+
+    it('exported leases do not include tenantNationalIds or rentRows', async () => {
+      mockedGetAll.mockReturnValue([
+        makeLeaseResult('lease-1', {
+          tenantNationalIds: ['19800101-1234'],
+          rentRows: [
+            {
+              id: 'row-1',
+              amount: 92,
+              articleId: 'article-1',
+              label: 'Hemförsäkring',
+              vat: 0,
+            },
+          ],
+        }),
+      ])
+
+      const result = await tenfastLeaseSearchAdapter.fetchAllLeasesForExport(
+        { page: 1, limit: 500 },
+        mockCtx
+      )
+
+      expect(result[0]).not.toHaveProperty('tenantNationalIds')
+      expect(result[0]).not.toHaveProperty('rentRows')
     })
 
     it('returns leases filtered and sorted from the cache', async () => {

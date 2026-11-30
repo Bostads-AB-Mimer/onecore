@@ -216,6 +216,50 @@ describe('lease-cache', () => {
     })
   })
 
+  describe('upsert', () => {
+    it('replaces the lease with the same leaseId and keeps the others', async () => {
+      cache.startLeaseCache(
+        jest
+          .fn()
+          .mockResolvedValue([
+            makeLease('lease-1', { address: 'Before 1' }),
+            makeLease('lease-2'),
+          ]),
+        jest.fn()
+      )
+      await flushPromises()
+
+      cache.upsert({
+        ...makeLease('lease-1', { address: 'After 1' }),
+        rentRows: [],
+        tenantNationalIds: [],
+      })
+
+      const all = cache.getAll()
+      expect(all.map((l) => l.leaseId)).toEqual(['lease-1', 'lease-2'])
+      expect(all[0].address).toBe('After 1')
+    })
+
+    it('adds a lease the cache does not have yet', async () => {
+      cache.startLeaseCache(
+        jest.fn().mockResolvedValue([makeLease('lease-1')]),
+        jest.fn()
+      )
+      await flushPromises()
+
+      cache.upsert({
+        ...makeLease('lease-2'),
+        rentRows: [],
+        tenantNationalIds: [],
+      })
+
+      expect(cache.getAll().map((l) => l.leaseId)).toEqual([
+        'lease-1',
+        'lease-2',
+      ])
+    })
+  })
+
   describe('delta sync — data already in cache', () => {
     it('calls deltaFetchFn on subsequent syncs with lastSyncedAt minus 30s buffer', async () => {
       const fullFetchFn = jest.fn().mockResolvedValue([makeLease('lease-1')])
@@ -242,13 +286,11 @@ describe('lease-cache', () => {
       const other = makeLease('lease-2')
 
       const fullFetchFn = jest.fn().mockResolvedValue([original, other])
-      const deltaFetchFn = jest
-        .fn()
-        .mockResolvedValue({
-          changed: [updated],
-          archived: [],
-          removedLeaseIds: [],
-        })
+      const deltaFetchFn = jest.fn().mockResolvedValue({
+        changed: [updated],
+        archived: [],
+        removedLeaseIds: [],
+      })
 
       cache.startLeaseCache(fullFetchFn, deltaFetchFn)
       await flushPromises()
@@ -286,13 +328,11 @@ describe('lease-cache', () => {
       const lease1 = makeLease('lease-1')
       const lease2 = makeLease('lease-2')
       const fullFetchFn = jest.fn().mockResolvedValue([lease1, lease2])
-      const deltaFetchFn = jest
-        .fn()
-        .mockResolvedValue({
-          changed: [],
-          archived: [],
-          removedLeaseIds: ['lease-1'],
-        })
+      const deltaFetchFn = jest.fn().mockResolvedValue({
+        changed: [],
+        archived: [],
+        removedLeaseIds: ['lease-1'],
+      })
 
       cache.startLeaseCache(fullFetchFn, deltaFetchFn)
       await flushPromises()
