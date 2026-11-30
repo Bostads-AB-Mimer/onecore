@@ -34,13 +34,9 @@ const cachedLease = (
   status: LeaseStatus,
   rowIds: string[]
 ): CachedLease =>
-  ({
+  factory.cachedLease.build({
     leaseId,
     status,
-    contacts: [
-      { name: 'Test', contactCode: 'P000001', email: null, phone: null },
-    ],
-    tenantNationalIds: [],
     rentRows: rowIds.map((id) => ({
       id,
       articleId: id.startsWith('ins') ? HOME_INSURANCE_ID : 'other',
@@ -49,14 +45,15 @@ const cachedLease = (
       vat: 0,
       from: ymd('2026-01-01'),
     })),
-    // Only the fields the rent row code reads; the rest of the search result is irrelevant here
-  }) as unknown as CachedLease
+  })
 
 beforeEach(() => {
   jest.restoreAllMocks()
   jest
     .spyOn(tenfastAdapter, 'getArticles')
-    .mockResolvedValue([{ _id: HOME_INSURANCE_ID, code: 'HEMFÖR', vat: 0 }])
+    .mockResolvedValue([
+      factory.tenfastArticle.build({ _id: HOME_INSURANCE_ID, code: 'HEMFÖR' }),
+    ])
 })
 
 describe('GET /leases/rent-rows', () => {

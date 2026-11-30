@@ -8,14 +8,16 @@ import type {
 // Test dates are written as literal yyyy-mm-dd strings
 const ymd = (s: string) => s as YearMonthDayString
 
-const row = (id: string): TenfastInvoiceRow => ({
-  _id: id,
-  amount: 100,
-  vat: 0,
-  article: null,
-  label: `row ${id}`,
-  from: ymd('2026-01-01'),
-})
+const row = (id: string): TenfastInvoiceRow =>
+  factory.tenfastInvoiceRow.build({
+    _id: id,
+    amount: 100,
+    vat: 0,
+    article: null,
+    label: `row ${id}`,
+    consolidationLabel: undefined,
+    from: ymd('2026-01-01'),
+  })
 
 const makeDeps = (
   overrides: Partial<Parameters<typeof lookupRentRows>[1]>

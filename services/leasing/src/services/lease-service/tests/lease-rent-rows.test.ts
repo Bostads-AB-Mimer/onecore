@@ -22,33 +22,17 @@ const FEE_ID = 'fee-article-id'
 const ymd = (s: string) => s as YearMonthDayString
 
 const articles: TenfastArticle[] = [
-  {
+  factory.tenfastArticle.build({
     _id: HOME_INSURANCE_ID,
     code: 'HEMFÖR',
-    vat: 0,
     createdAt: '2026-11-03T21:33:37.593Z',
     updatedAt: '2026-11-04T08:00:00.000Z',
-  },
-  { _id: FEE_ID, code: 'FAKT AVG', vat: 0 },
+  }),
+  factory.tenfastArticle.build({ _id: FEE_ID, code: 'FAKT AVG' }),
 ]
 
 const makeCachedLease = (overrides: Partial<CachedLease>): CachedLease =>
-  ({
-    leaseId: '000-000-00-0102/01',
-    status: LeaseStatus.Current,
-    contacts: [
-      {
-        name: 'Test Testsson',
-        contactCode: 'P0182914',
-        email: null,
-        phone: null,
-      },
-    ],
-    rentRows: [],
-    tenantNationalIds: [],
-    ...overrides,
-    // Only the fields the rent row code reads; the rest of the search result is irrelevant here
-  }) as CachedLease
+  factory.cachedLease.build({ leaseId: '000-000-00-0102/01', ...overrides })
 
 const leaseA = makeCachedLease({
   leaseId: '000-000-00-0102/01',
