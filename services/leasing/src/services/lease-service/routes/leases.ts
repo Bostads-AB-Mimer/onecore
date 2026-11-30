@@ -1325,6 +1325,15 @@ export const routes = (router: KoaRouter) => {
    *           type: array
    *           items: { type: string, enum: [residence, parking, commercial, other] }
    *       - in: query
+   *         name: sort
+   *         description: Column to sort on before paging. Rows without a value come last. Leave out to keep rows grouped by lease.
+   *         schema:
+   *           type: string
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *       - in: query
+   *         name: dir
+   *         schema: { type: string, enum: [asc, desc] }
+   *       - in: query
    *         name: page
    *         schema: { type: integer }
    *       - in: query
@@ -1344,6 +1353,8 @@ export const routes = (router: KoaRouter) => {
       'status',
       'filter',
       'category',
+      'sort',
+      'dir',
       'page',
       'limit',
     ])
@@ -1390,13 +1401,17 @@ export const routes = (router: KoaRouter) => {
     })
 
     const homeInsuranceArticleId = await resolveHomeInsuranceArticleId()
-    const items = rentRowsService.filterRentRowListItems(
-      rentRowsService.toRentRowListItems(
-        leases,
-        articles,
-        homeInsuranceArticleId
+    const items = rentRowsService.sortRentRowListItems(
+      rentRowsService.filterRentRowListItems(
+        rentRowsService.toRentRowListItems(
+          leases,
+          articles,
+          homeInsuranceArticleId
+        ),
+        params
       ),
-      params
+      params.sort,
+      params.dir
     )
 
     const cacheInfo = leaseCache.getCacheInfo()

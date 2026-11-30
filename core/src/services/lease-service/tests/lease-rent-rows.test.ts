@@ -106,7 +106,7 @@ describe('GET /leases/rent-rows', () => {
     const contactsSpy = mockContacts()
 
     const res = await request(app.callback()).get(
-      '/leases/rent-rows?q=P0182914&status=current&status=upcoming&category=residence&category=parking&page=1&limit=100'
+      '/leases/rent-rows?q=P0182914&status=current&status=upcoming&category=residence&category=parking&sort=amount&dir=desc&page=1&limit=100'
     )
 
     expect(res.status).toBe(200)
@@ -126,6 +126,8 @@ describe('GET /leases/rent-rows', () => {
       q: 'P0182914',
       status: ['current', 'upcoming'],
       category: ['residence', 'parking'],
+      sort: 'amount',
+      dir: 'desc',
       page: 1,
       limit: 100,
     })

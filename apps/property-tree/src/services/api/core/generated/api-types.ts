@@ -2235,6 +2235,20 @@ export interface paths {
           )[]
           filter?: 'homeInsurance' | 'sameDate'
           category?: ('residence' | 'parking' | 'commercial' | 'other')[]
+          /** @description Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease. */
+          sort?:
+            | 'leaseId'
+            | 'contactCode'
+            | 'leaseStatus'
+            | 'category'
+            | 'address'
+            | 'articleCode'
+            | 'label'
+            | 'amount'
+            | 'from'
+            | 'to'
+            | 'rowId'
+          dir?: 'asc' | 'desc'
           page?: number
           limit?: number
         }
@@ -2356,6 +2370,20 @@ export interface paths {
           )[]
           filter?: 'homeInsurance' | 'sameDate'
           category?: ('residence' | 'parking' | 'commercial' | 'other')[]
+          /** @description Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease. */
+          sort?:
+            | 'leaseId'
+            | 'contactCode'
+            | 'leaseStatus'
+            | 'category'
+            | 'address'
+            | 'articleCode'
+            | 'label'
+            | 'amount'
+            | 'from'
+            | 'to'
+            | 'rowId'
+          dir?: 'asc' | 'desc'
         }
       }
       responses: {

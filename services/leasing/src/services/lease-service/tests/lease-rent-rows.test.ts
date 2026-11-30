@@ -11,6 +11,7 @@ import {
   isInForce,
   planHomeInsuranceEndDate,
   selectLeasesForRentRows,
+  sortRentRowListItems,
   todayInStockholm,
   toRentRowListItems,
 } from '../services/lease-rent-rows'
@@ -175,6 +176,57 @@ describe(filterRentRowListItems, () => {
     // Assert
     expect(ids({ filter: 'homeInsurance' })).toEqual(['row-ins'])
     expect(ids({ filter: 'sameDate' })).toEqual(['row-ins'])
+  })
+})
+
+describe(sortRentRowListItems, () => {
+  // Arrange shared by the tests below: rows in lease order
+  // (row-unknown, row-ins, row-fee)
+  const items = toRentRowListItems(
+    [leaseA, leaseB],
+    articles,
+    HOME_INSURANCE_ID
+  )
+  const ids = (sort?: leasing.v1.LeaseRentRowSort, dir?: 'asc' | 'desc') =>
+    sortRentRowListItems(items, sort, dir).map((i) => i.rowId)
+
+  it('keeps the lease order without a sort column', () => {
+    // Assert
+    expect(ids()).toEqual(['row-unknown', 'row-ins', 'row-fee'])
+  })
+
+  it('sorts numbers by value, ascending by default and descending on request', () => {
+    // Assert
+    expect(ids('amount')).toEqual(['row-unknown', 'row-fee', 'row-ins'])
+    expect(ids('amount', 'desc')).toEqual(['row-ins', 'row-fee', 'row-unknown'])
+  })
+
+  it('puts rows without a value last in both directions', () => {
+    // Assert: row-unknown has no article code and no dates
+    expect(ids('articleCode')).toEqual(['row-fee', 'row-ins', 'row-unknown'])
+    expect(ids('articleCode', 'desc')).toEqual([
+      'row-ins',
+      'row-fee',
+      'row-unknown',
+    ])
+    expect(ids('to', 'desc')).toEqual(['row-fee', 'row-ins', 'row-unknown'])
+  })
+
+  it('sorts lease status in status order and keeps ties in lease order', () => {
+    // Assert: Current (leaseA) before Ended (leaseB); leaseA's rows keep their order
+    expect(ids('leaseStatus')).toEqual(['row-ins', 'row-fee', 'row-unknown'])
+  })
+
+  it('does not change the list it was given', () => {
+    // Act
+    sortRentRowListItems(items, 'amount', 'desc')
+
+    // Assert
+    expect(items.map((i) => i.rowId)).toEqual([
+      'row-unknown',
+      'row-ins',
+      'row-fee',
+    ])
   })
 })
 

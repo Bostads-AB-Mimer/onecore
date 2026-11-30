@@ -163,6 +163,61 @@ export const filterRentRowListItems = (
   })
 }
 
+// Same order as the category filter: residence, parking, commercial, other
+const CATEGORY_ORDER: Record<leasing.v1.RentalObjectCategory, number> = {
+  residence: 0,
+  parking: 1,
+  commercial: 2,
+  other: 3,
+}
+
+// The value each sort column compares; null sorts last
+const SORT_VALUE: Record<
+  leasing.v1.LeaseRentRowSort,
+  (item: ListItem) => string | number | null
+> = {
+  leaseId: (i) => i.leaseId,
+  contactCode: (i) => i.contactCodes[0] ?? null,
+  // The LeaseStatus enum order: current, upcoming, about to end, ended, ...
+  leaseStatus: (i) => i.leaseStatus,
+  category: (i) => CATEGORY_ORDER[i.rentalObjectCategory],
+  address: (i) => i.address,
+  articleCode: (i) => i.articleCode,
+  label: (i) => i.label,
+  amount: (i) => i.amount,
+  from: (i) => i.from,
+  to: (i) => i.to,
+  rowId: (i) => i.rowId,
+}
+
+/**
+ * Sorts rent rows on one column. Rows without a value come last in both
+ * directions, and ties keep their order (lease by lease). Without a sort
+ * column the rows are returned as they are.
+ */
+export const sortRentRowListItems = (
+  items: ListItem[],
+  sort: leasing.v1.LeaseRentRowSort | undefined,
+  dir: 'asc' | 'desc' = 'asc'
+): ListItem[] => {
+  if (!sort) return items
+  const valueOf = SORT_VALUE[sort]
+  const sign = dir === 'desc' ? -1 : 1
+  // Array.prototype.sort is stable, so ties keep the lease order
+  return [...items].sort((a, b) => {
+    const x = valueOf(a)
+    const y = valueOf(b)
+    if (x === y) return 0
+    if (x === null) return 1
+    if (y === null) return -1
+    const order =
+      typeof x === 'number' && typeof y === 'number'
+        ? x - y
+        : String(x).localeCompare(String(y), 'sv', { numeric: true })
+    return order * sign
+  })
+}
+
 /** What to send to Tenfast to give a home insurance row a new end date. */
 export type HomeInsuranceEndDatePlan = {
   rowsToDelete: string[]

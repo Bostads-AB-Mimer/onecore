@@ -22,6 +22,8 @@ export type LeaseRentRowCategoryFilter = NonNullable<
 export type LeaseRentRowKindFilter = NonNullable<
   LeaseRentRowsQueryParams['filter']
 >
+export type LeaseRentRowSort = NonNullable<LeaseRentRowsQueryParams['sort']>
+export type LeaseRentRowSortDir = NonNullable<LeaseRentRowsQueryParams['dir']>
 
 /**
  * Why a T.o.m. change was refused. Kept in sync with

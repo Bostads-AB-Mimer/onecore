@@ -105,6 +105,30 @@ describe('GET /leases/rent-rows', () => {
     })
   })
 
+  it('sorts on the given column before paginating', async () => {
+    // Act: row ids descending are ins-b, fee-b, fee-a; page 1 holds two
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?sort=rowId&dir=desc&page=1&limit=2'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(
+      res.body.content.map((r: leasing.v1.LeaseRentRowListItem) => r.rowId)
+    ).toEqual(['ins-b', 'fee-b'])
+    expect(res.body._meta).toMatchObject({ totalRecords: 3, count: 2 })
+  })
+
+  it('returns 400 on an unknown sort column', async () => {
+    // Act
+    const res = await request(app.callback()).get(
+      '/leases/rent-rows?sort=contactName'
+    )
+
+    // Assert
+    expect(res.status).toBe(400)
+  })
+
   it('still returns rows when articles cannot be fetched', async () => {
     // Arrange
     jest

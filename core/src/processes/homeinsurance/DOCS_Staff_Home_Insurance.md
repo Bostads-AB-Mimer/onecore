@@ -80,6 +80,10 @@ Reglerna för borttagning, kontrollen efter skrivningen och vad som är verifier
 
 Listan visar varje hyresrad (`hyror`) på kontrakten, en rad per hyresrad, sorterad på kontraktsnummer. Kolumner: Kontraktsnummer, Kontakt, Namn, Personnummer, Kontraktsstatus, Artikel, Avitext, Belopp, Fr.o.m., T.o.m., Skapad och Uppdaterad. Excel-exporten har samma kolumner plus Hyresrad-id och artikelns egna fält. Hemförsäkringsrader (artikel-ID enligt [processöversikten](./DOCS_Overview.md#hur-hemförsäkring-modelleras)) markeras, och bara deras T.o.m. kan ändras.
 
+### Kort eller tabell
+
+Sidan visar raderna antingen som ett kort per kontrakt eller som en tabell med en rad per hyresrad (`?vy=tabell`). Tabellen har exportens kolumner och sorteras genom att klicka på en rubrik (`?sortera=<kolumn>`, `&ordning=fallande` för omvänd ordning). Sorteringen görs i leasing (`sort` och `dir` på `GET /leases/rent-rows` och exporten) innan raderna delas upp i sidor, så den gäller hela urvalet och exporten får samma ordning. Rader utan värde i kolumnen hamnar sist åt båda hållen, och lika värden behåller kontraktsordningen. Namn går inte att sortera på, eftersom core lägger till namnen efter att leasing har sorterat. Kortvyn skickar ingen sortering, så kontraktens rader hålls ihop.
+
 ### Urval och sökning
 
 - **Utan statusfilter:** signerade kontrakt som inte har upphört (slutdatum i dag eller senare, eller inget slutdatum), arkiverade kontrakt med slutdatum i framtiden inräknade. Ej skickade kontrakt och kontrakt som inväntar signering räknas inte. Sidan visar då "Signerade kontrakt som inte har upphört".

@@ -22,6 +22,26 @@ export const RentalObjectCategorySchema = z.enum([
 
 export type RentalObjectCategory = z.infer<typeof RentalObjectCategorySchema>
 
+/**
+ * Columns the rent row list can be sorted on. Names and personnummer are not
+ * here: core adds them after leasing has sorted and paged the rows.
+ */
+export const LeaseRentRowSortSchema = z.enum([
+  'leaseId',
+  'contactCode',
+  'leaseStatus',
+  'category',
+  'address',
+  'articleCode',
+  'label',
+  'amount',
+  'from',
+  'to',
+  'rowId',
+])
+
+export type LeaseRentRowSort = z.infer<typeof LeaseRentRowSortSchema>
+
 const toArray = <T>(val: T | T[]): T[] => (Array.isArray(val) ? val : [val])
 
 export const LeaseRentRowsQueryParamsSchema = z.object({
@@ -39,6 +59,9 @@ export const LeaseRentRowsQueryParamsSchema = z.object({
     .union([RentalObjectCategorySchema, z.array(RentalObjectCategorySchema)])
     .transform(toArray)
     .optional(),
+  // Column to sort the rows on. Leaving it out keeps rows grouped by lease.
+  sort: LeaseRentRowSortSchema.optional(),
+  dir: z.enum(['asc', 'desc']).optional(),
   // Leaving page out returns every matching row (used by the Excel export)
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),

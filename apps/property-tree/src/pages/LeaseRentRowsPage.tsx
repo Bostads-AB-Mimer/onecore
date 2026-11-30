@@ -1,7 +1,19 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react'
+import {
+  Check,
+  Clock,
+  Download,
+  LayoutList,
+  RefreshCw,
+  Table2,
+  TriangleAlert,
+} from 'lucide-react'
 
-import { FilterMenu, LeaseRentRowCard } from '@/features/rent-rows'
+import {
+  FilterMenu,
+  LeaseRentRowCard,
+  LeaseRentRowTable,
+} from '@/features/rent-rows'
 
 import { LeaseStatus } from '@/entities/lease'
 import { useLeaseRentRowFilters } from '@/entities/lease/hooks/useLeaseRentRowFilters'
@@ -53,6 +65,14 @@ const rentalObjectCategories = [
 
 const statusLabel = (code: number) =>
   leaseStatuses.find((s) => s.code === code)?.label ?? '-'
+
+const categoryLabel = (value: string) =>
+  rentalObjectCategories.find((c) => c.value === value)?.label ?? 'Övrigt'
+
+const views = [
+  { value: 'cards', label: 'Kort per kontrakt', Icon: LayoutList },
+  { value: 'table', label: 'Tabell', Icon: Table2 },
+] as const
 
 // One kind of row at a time; neither chosen shows every row. Light when
 // off, filled when on, so the choice reads without colour too.
@@ -389,6 +409,33 @@ const LeaseRentRowsPage = () => {
                   Rensa alla filter
                 </Button>
               )}
+
+              <div
+                role="group"
+                aria-label="Visa som"
+                className="ml-auto inline-flex rounded-lg bg-muted p-0.5"
+              >
+                {views.map(({ value, label, Icon }) => {
+                  const selected = filters.view === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => filters.setView(value)}
+                      className={cn(
+                        'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm',
+                        selected
+                          ? 'bg-background font-semibold shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
             <div
               role="group"
@@ -470,12 +517,25 @@ const LeaseRentRowsPage = () => {
                       </div>
                     </div>
                   )}
-                  <LeaseCards
-                    // A new page starts with every lease closed
-                    key={filters.page}
-                    groups={groups}
-                    onOpen={openLookup}
-                  />
+                  {filters.view === 'table' ? (
+                    <LeaseRentRowTable
+                      rows={filters.rows}
+                      firstRowNumber={(filters.page - 1) * filters.pageSize + 1}
+                      sort={filters.sort}
+                      dir={filters.dir}
+                      onSort={filters.toggleSort}
+                      onOpen={openLookup}
+                      statusLabel={statusLabel}
+                      categoryLabel={categoryLabel}
+                    />
+                  ) : (
+                    <LeaseCards
+                      // A new page starts with every lease closed
+                      key={filters.page}
+                      groups={groups}
+                      onOpen={openLookup}
+                    />
+                  )}
                 </>
               )}
             </div>

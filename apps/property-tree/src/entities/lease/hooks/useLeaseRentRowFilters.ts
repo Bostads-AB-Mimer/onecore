@@ -3,12 +3,15 @@ import { useMemo } from 'react'
 import type {
   LeaseRentRowCategoryFilter,
   LeaseRentRowKindFilter,
+  LeaseRentRowSort,
+  LeaseRentRowSortDir,
   LeaseRentRowStatusFilter,
 } from '@/services/api/core/leaseRentRowService'
 
 import { useUrlFilters } from '@/shared/hooks/useUrlFilters'
 import { isPersonnummerShaped } from '@/shared/lib/isPersonnummerShaped'
 
+import { nextRentRowSort } from '../lib/rentRowSort'
 import {
   type LeaseRentRowsFilterParams,
   useLeaseRentRows,
@@ -46,6 +49,31 @@ const KIND_VALUES: readonly LeaseRentRowKindFilter[] = [
 const isKind = (v: string): v is LeaseRentRowKindFilter =>
   KIND_VALUES.some((k) => k === v)
 
+const SORT_VALUES: readonly LeaseRentRowSort[] = [
+  'leaseId',
+  'contactCode',
+  'leaseStatus',
+  'category',
+  'address',
+  'articleCode',
+  'label',
+  'amount',
+  'from',
+  'to',
+  'rowId',
+]
+const isSort = (v: string): v is LeaseRentRowSort =>
+  SORT_VALUES.some((s) => s === v)
+
+/** Cards group the rows by lease; the table lists every row on its own. */
+export type LeaseRentRowView = 'cards' | 'table'
+
+// URL values: ?vy=tabell, ?sortera=<column>, ?ordning=fallande. Leaving them
+// out means cards, lease order and ascending. They are not filters, so
+// "Rensa alla filter" keeps them.
+const TABLE_VIEW = 'tabell'
+const DESCENDING = 'fallande'
+
 /** URL-backed filters, search and pagination for the Avtalsrader page. */
 export function useLeaseRentRowFilters() {
   const filters = useUrlFilters({
@@ -71,6 +99,13 @@ export function useLeaseRentRowFilters() {
       : null
   const rawKind = urlSearchParams.get('filter') ?? ''
   const selectedKind = isKind(rawKind) ? rawKind : undefined
+  const view: LeaseRentRowView =
+    urlSearchParams.get('vy') === TABLE_VIEW ? 'table' : 'cards'
+  const rawSort = urlSearchParams.get('sortera') ?? ''
+  // Sorting splits a lease's rows apart, so only the table sorts
+  const sort = view === 'table' && isSort(rawSort) ? rawSort : undefined
+  const dir: LeaseRentRowSortDir =
+    sort && urlSearchParams.get('ordning') === DESCENDING ? 'desc' : 'asc'
 
   const params = useMemo<LeaseRentRowsFilterParams>(
     () => ({
@@ -82,12 +117,16 @@ export function useLeaseRentRowFilters() {
       status: selectedStatuses.length > 0 ? selectedStatuses : undefined,
       category: selectedCategories.length > 0 ? selectedCategories : undefined,
       filter: selectedKind,
+      sort,
+      dir: sort ? dir : undefined,
     }),
     [
       filters.debouncedSearch,
       selectedStatuses,
       selectedCategories,
       selectedKind,
+      sort,
+      dir,
     ]
   )
 
@@ -114,6 +153,23 @@ export function useLeaseRentRowFilters() {
       filters.setFilterValues('category', values),
     selectedKind,
     setKind: (value: string | null) => filters.setFilterValue('filter', value),
+    view,
+    setView: (value: LeaseRentRowView) =>
+      filters.updateUrlParams({
+        vy: value === 'table' ? TABLE_VIEW : undefined,
+        page: undefined,
+      }),
+    sort,
+    dir,
+    /** Sorts on the column; the sorted column again turns the order around. */
+    toggleSort: (column: LeaseRentRowSort) => {
+      const next = nextRentRowSort({ sort, dir }, column)
+      filters.updateUrlParams({
+        sortera: next.sort,
+        ordning: next.dir === 'desc' ? DESCENDING : undefined,
+        page: undefined,
+      })
+    },
     lookupQuery,
     // The search box shows the looked-up value, so ?uppslag and ?search are
     // written in one URL update: two updates would each start from the same

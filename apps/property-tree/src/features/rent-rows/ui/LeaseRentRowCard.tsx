@@ -9,8 +9,6 @@ import {
 import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
 import { LeaseStatus } from '@/entities/lease/lib/status'
 
-import type { LeaseRentRow } from '@/services/api/core/leaseRentRowService'
-
 import { cn } from '@/shared/lib/utils'
 import { Badge } from '@/shared/ui/Badge'
 import {
@@ -22,6 +20,7 @@ import {
   TableRow,
 } from '@/shared/ui/Table'
 
+import { rentRowClassName } from '../lib/rentRowClassName'
 import { HomeInsuranceEndDateCell } from './HomeInsuranceEndDateCell'
 import { RentalObjectCategoryIcon } from './RentalObjectCategoryIcon'
 
@@ -30,15 +29,6 @@ const amountFormat = new Intl.NumberFormat('sv-SE', {
   currency: 'SEK',
   maximumFractionDigits: 2,
 })
-
-// Same Fr.o.m. and T.o.m.: amber, also on home insurance. Other home
-// insurance rows: light blue.
-const rowClassName = (row: LeaseRentRow) =>
-  isSameDateRentRow(row)
-    ? 'bg-amber-50 hover:bg-amber-100'
-    : row.isHomeInsurance
-      ? 'bg-blue-50 hover:bg-blue-100'
-      : undefined
 
 // Where each row stands today. Text and background differ in lightness, so
 // the state reads without colour too.
@@ -225,7 +215,7 @@ export function LeaseRentRowCard({
               {group.rows.map((row) => {
                 const state = PERIOD_STATE[rentRowPeriodState(row, today)]
                 return (
-                  <TableRow key={row.rowId} className={rowClassName(row)}>
+                  <TableRow key={row.rowId} className={rentRowClassName(row)}>
                     <TableCell className="whitespace-nowrap pl-[4.5rem] font-semibold text-foreground/80">
                       {row.articleCode ?? '-'}
                     </TableCell>

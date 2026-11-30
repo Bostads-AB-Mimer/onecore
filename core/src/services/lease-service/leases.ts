@@ -1432,6 +1432,17 @@ export const routes = (router: KoaRouter) => {
    *         style: form
    *         explode: true
    *       - in: query
+   *         name: sort
+   *         description: Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease.
+   *         schema:
+   *           type: string
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *       - in: query
+   *         name: dir
+   *         schema:
+   *           type: string
+   *           enum: [asc, desc]
+   *       - in: query
    *         name: page
    *         schema:
    *           type: integer
@@ -1704,6 +1715,17 @@ export const routes = (router: KoaRouter) => {
    *             enum: [residence, parking, commercial, other]
    *         style: form
    *         explode: true
+   *       - in: query
+   *         name: sort
+   *         description: Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease.
+   *         schema:
+   *           type: string
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, from, to, rowId]
+   *       - in: query
+   *         name: dir
+   *         schema:
+   *           type: string
+   *           enum: [asc, desc]
    *     responses:
    *       '200':
    *         description: Excel file
