@@ -66,7 +66,7 @@ const kinds = [
     selectedClassName: 'border-[#005AA0] bg-[#005AA0] text-white',
   },
   {
-    label: 'Avvikelse: samma datum',
+    label: 'Fr.o.m. = T.o.m.',
     value: 'sameDate',
     className: 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
     selectedClassName: 'border-amber-700 bg-amber-700 text-white',
@@ -407,18 +407,15 @@ const LeaseRentRowsPage = () => {
                       filters.setKind(selected ? null : kind.value)
                     }
                     className={cn(
-                      'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium',
+                      'inline-flex h-7 items-center gap-1 rounded-full border px-3 text-xs font-medium',
                       selected ? kind.selectedClassName : kind.className
                     )}
                   >
                     {selected ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Check className="h-3 w-3" aria-hidden="true" />
                     ) : (
                       kind.value === 'sameDate' && (
-                        <TriangleAlert
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
+                        <TriangleAlert className="h-3 w-3" aria-hidden="true" />
                       )
                     )}
                     {kind.label}

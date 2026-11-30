@@ -59,7 +59,7 @@ const PERIOD_STATE: Record<
     className: 'border-teal-200 bg-teal-50 text-teal-800',
   },
   sameDate: {
-    label: 'Samma datum',
+    label: 'Fr.o.m. = T.o.m.',
     className: 'border-amber-200 bg-amber-100 text-amber-800',
   },
 }
@@ -158,7 +158,7 @@ export function LeaseRentRowCard({
                 className="gap-1 whitespace-nowrap border-amber-200 bg-amber-50 font-medium text-amber-800"
               >
                 <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-                Samma datum
+                Fr.o.m. = T.o.m.
               </Badge>
             )}
           </div>
