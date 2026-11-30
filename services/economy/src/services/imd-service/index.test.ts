@@ -197,10 +197,8 @@ describe(imdService.enrichIMDRows, () => {
         ])
       )
 
-    // January has 31 days: a lease from the 16th covers 16 of them, one from
-    // the 17th only 15.
-    it.each(['2026-01-02', '2026-01-16'])(
-      'enriches the row when the lease starts %s, in the first half',
+    it.each(['2026-01-02', '2026-01-15'])(
+      'enriches the row when the lease starts %s, on or before the 15th',
       async (leaseStartDate) => {
         mockLeaseStarting(leaseStartDate)
 
@@ -214,8 +212,8 @@ describe(imdService.enrichIMDRows, () => {
       }
     )
 
-    it.each(['2026-01-17', '2026-01-31'])(
-      'tags row as lease-starts-late when the lease starts %s, in the second half',
+    it.each(['2026-01-16', '2026-01-31'])(
+      'tags row as lease-starts-late when the lease starts %s, after the 15th',
       async (leaseStartDate) => {
         mockLeaseStarting(leaseStartDate)
 
@@ -1047,9 +1045,7 @@ describe(imdService.toUnprocessedCsv, () => {
     ])
 
     const cols = parseRow(csv.split('\n')[1])
-    expect(cols[7]).toBe(
-      'Kontraktet börjar efter periodens mitt: 306-008-01-0201/02'
-    )
+    expect(cols[7]).toBe('Kontraktet börjar efter den 15:e: 306-008-01-0201/02')
   })
 
   it('outputs multiple rows', () => {
