@@ -9,7 +9,6 @@ import type {
 import {
   filterRentRowListItems,
   isInForce,
-  planHomeInsuranceEndDate,
   selectLeasesForRentRows,
   sortRentRowListItems,
   todayInStockholm,
@@ -331,131 +330,6 @@ describe('contacts on the rows', () => {
       code: 'FAKT AVG',
       'extra.nested': 1,
     })
-  })
-})
-
-describe(planHomeInsuranceEndDate, () => {
-  const insuranceRow = factory.tenfastInvoiceRow.build({
-    _id: 'row-ins',
-    article: HOME_INSURANCE_ID,
-    label: 'Mimers hemförsäkring',
-    amount: 92,
-    vat: 0,
-    from: ymd('2026-11-05'),
-    to: null,
-  })
-  const feeRow = factory.tenfastInvoiceRow.build({
-    _id: 'row-fee',
-    article: FEE_ID,
-  })
-  const lease = factory.tenfastLease.build({ hyror: [insuranceRow, feeRow] })
-
-  it('replaces the row with an identical one with the new end date', () => {
-    // Act
-    const result = planHomeInsuranceEndDate(
-      lease,
-      { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
-      HOME_INSURANCE_ID
-    )
-
-    // Assert
-    expect(result).toEqual({
-      ok: true,
-      plan: {
-        rowsToDelete: ['row-ins'],
-        rowsToAdd: [
-          {
-            amount: 92,
-            vat: 0,
-            article: HOME_INSURANCE_ID,
-            label: 'Mimers hemförsäkring',
-            from: '2026-11-05',
-            to: '2026-12-31',
-          },
-        ],
-      },
-    })
-  })
-
-  it('refuses rows that are not home insurance', () => {
-    // Assert
-    expect(
-      planHomeInsuranceEndDate(
-        lease,
-        { rowId: 'row-fee', endDate: '2026-12-31', expectedTo: null },
-        HOME_INSURANCE_ID
-      )
-    ).toEqual({ ok: false, err: 'not-home-insurance' })
-  })
-
-  it('refuses unknown rows', () => {
-    // Assert
-    expect(
-      planHomeInsuranceEndDate(
-        lease,
-        { rowId: 'nope', endDate: '2026-12-31', expectedTo: null },
-        HOME_INSURANCE_ID
-      )
-    ).toEqual({ ok: false, err: 'row-not-found' })
-  })
-
-  it('refuses an end date before the start date', () => {
-    // Assert
-    expect(
-      planHomeInsuranceEndDate(
-        lease,
-        { rowId: 'row-ins', endDate: '2026-11-04', expectedTo: null },
-        HOME_INSURANCE_ID
-      )
-    ).toEqual({ ok: false, err: 'end-before-start' })
-  })
-
-  it('refuses a change to the same end date', () => {
-    // Arrange
-    const ended = factory.tenfastLease.build({
-      hyror: [{ ...insuranceRow, to: ymd('2026-12-31') }],
-    })
-
-    // Assert
-    expect(
-      planHomeInsuranceEndDate(
-        ended,
-        { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: '2026-12-31' },
-        HOME_INSURANCE_ID
-      )
-    ).toEqual({ ok: false, err: 'unchanged' })
-  })
-
-  it('refuses when the row no longer has the T.o.m. the user saw', () => {
-    // Arrange: someone else set an end date after the user loaded the list
-    const changed = factory.tenfastLease.build({
-      hyror: [{ ...insuranceRow, to: ymd('2026-10-31') }],
-    })
-
-    // Assert
-    expect(
-      planHomeInsuranceEndDate(
-        changed,
-        { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
-        HOME_INSURANCE_ID
-      )
-    ).toEqual({ ok: false, err: 'changed-elsewhere' })
-  })
-
-  it('treats a missing T.o.m. in Tenfast as open-ended', () => {
-    // Arrange
-    const { to: _to, ...withoutTo } = insuranceRow
-    const openEnded = factory.tenfastLease.build({ hyror: [withoutTo] })
-
-    // Act
-    const result = planHomeInsuranceEndDate(
-      openEnded,
-      { rowId: 'row-ins', endDate: '2026-12-31', expectedTo: null },
-      HOME_INSURANCE_ID
-    )
-
-    // Assert
-    expect(result.ok).toBe(true)
   })
 })
 

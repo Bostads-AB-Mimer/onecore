@@ -807,6 +807,30 @@ describe('PATCH /leases/:leaseId/home-insurance/rows/:rowId', () => {
       .patch(`/leases/123/home-insurance/rows/${rowId}`)
       .send(body)
 
+  it('puts the lease as read back after the write in the lease cache', async () => {
+    // Arrange
+    const written = { ...old, _id: 'new', to: day('2027-03-31') }
+    mockLeaseRead([old])
+    mockLeaseRead([written])
+    jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+    const cacheSpy = jest
+      .spyOn(tenfastLeaseSearchAdapter, 'updateCachedLease')
+      // The cache itself is not under test here
+      .mockReturnValue({} as CachedLease)
+
+    // Act
+    const result = await patch({ endDate: '2027-03-31', action: 'set-end' })
+
+    // Assert: the cache gets the new row, not the one the write removed
+    expect(result.status).toBe(200)
+    expect(cacheSpy).toHaveBeenCalledTimes(1)
+    expect(cacheSpy.mock.calls[0][0].hyror.map((row) => row._id)).toEqual([
+      'new',
+    ])
+  })
+
   it('ends the row on endDate and returns the new row', async () => {
     const written = { ...old, _id: 'new', to: day('2027-03-31') }
     mockLeaseRead([old])

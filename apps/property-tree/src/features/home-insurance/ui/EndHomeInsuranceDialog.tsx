@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format, parseISO } from 'date-fns'
@@ -52,6 +52,8 @@ type Props = {
   row: HomeInsuranceRow
   /** Mina sidor shows a lease to come without a home insurance row as insured. */
   isUpcomingLease: boolean
+  /** What opens the dialog; a "Säg upp / ändra" button when left out */
+  trigger?: ReactNode
 }
 
 const actionLabels: Record<EndAction, string> = {
@@ -63,6 +65,7 @@ export function EndHomeInsuranceDialog({
   leaseId,
   row,
   isUpcomingLease,
+  trigger,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
@@ -109,9 +112,11 @@ export function EndHomeInsuranceDialog({
       }
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Säg upp / ändra
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="sm">
+            Säg upp / ändra
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

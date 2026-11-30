@@ -3,12 +3,7 @@ import { z } from 'zod'
 
 import { flattenRecord } from '../helpers/flatten'
 import type { CachedLease } from '../../../common/lease-cache'
-import type {
-  TenfastArticle,
-  TenfastInvoiceRow,
-  TenfastLease,
-  YearMonthDayString,
-} from '../adapters/tenfast/schemas'
+import type { TenfastArticle } from '../adapters/tenfast/schemas'
 
 type ListItem = leasing.v1.LeaseRentRowListItem
 type GetLeasesStatus = z.infer<typeof leasing.v1.GetLeasesStatusSchema>
@@ -218,60 +213,4 @@ export const sortRentRowListItems = (
         : String(x).localeCompare(String(y), 'sv', { numeric: true })
     return order * sign
   })
-}
-
-/** What to send to Tenfast to give a home insurance row a new end date. */
-export type HomeInsuranceEndDatePlan = {
-  rowsToDelete: string[]
-  rowsToAdd: Omit<TenfastInvoiceRow, '_id'>[]
-}
-
-/**
- * Plans a change of T.o.m. (to) on one home insurance row. Only rows with the
- * home insurance article may be changed. Tenfast can't edit a row in place,
- * so the plan deletes the row and adds an identical one with the new end
- * date (the same way POST /leases/:leaseId/home-insurance/cancel does it).
- */
-export const planHomeInsuranceEndDate = (
-  lease: TenfastLease,
-  request: leasing.v1.SetHomeInsuranceEndDateRequest,
-  homeInsuranceArticleId: string | null
-):
-  | { ok: true; plan: HomeInsuranceEndDatePlan }
-  | { ok: false; err: leasing.v1.SetHomeInsuranceEndDateError } => {
-  const row = lease.hyror.find((r) => r._id === request.rowId)
-  if (!row) return { ok: false, err: 'row-not-found' }
-  if (
-    !homeInsuranceArticleId ||
-    !row.article ||
-    row.article !== homeInsuranceArticleId
-  )
-    return { ok: false, err: 'not-home-insurance' }
-  // Tenfast leaves out to on open-ended rows, the request sends null
-  if ((row.to ?? null) !== request.expectedTo)
-    return { ok: false, err: 'changed-elsewhere' }
-  // yyyy-mm-dd strings compare correctly as text
-  if (row.from && request.endDate < row.from)
-    return { ok: false, err: 'end-before-start' }
-  if (row.to === request.endDate) return { ok: false, err: 'unchanged' }
-
-  return {
-    ok: true,
-    plan: {
-      rowsToDelete: [row._id],
-      rowsToAdd: [
-        {
-          amount: row.amount,
-          vat: row.vat,
-          article: row.article,
-          label: row.label,
-          from: row.from ?? undefined,
-          // Already checked to be yyyy-mm-dd by SetHomeInsuranceEndDateRequestSchema.
-          // Not run through toYearMonthDayString(new Date(...)), which would
-          // shift the day in time zones west of UTC.
-          to: request.endDate as YearMonthDayString,
-        },
-      ],
-    },
-  }
 }

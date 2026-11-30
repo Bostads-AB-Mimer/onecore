@@ -83,14 +83,6 @@ registerSchema(
   'LeaseRentRowsRefreshResponse',
   leasing.v1.LeaseRentRowsRefreshResponseSchema
 )
-registerSchema(
-  'SetHomeInsuranceEndDateRequest',
-  leasing.v1.SetHomeInsuranceEndDateRequestSchema
-)
-registerSchema(
-  'SetHomeInsuranceEndDateResponse',
-  leasing.v1.SetHomeInsuranceEndDateResponseSchema
-)
 
 /**
  * Leasing has no personal identity numbers, so a personnummer in q is
@@ -1872,118 +1864,6 @@ export const routes = (router: KoaRouter) => {
       ctx.body = { error: 'Internal server error', ...metadata }
     }
   })
-
-  /**
-   * @swagger
-   * /leases/{leaseId}/rent-rows/home-insurance-end-date:
-   *   post:
-   *     summary: Change T.o.m. (end date) of a home insurance rent row
-   *     description: |
-   *       Only rows with the home insurance article can be changed. The row is
-   *       replaced by an identical one with the new end date, so it gets a new
-   *       row id. Returns the lease's rent rows after the change.
-   *     tags:
-   *       - Lease service
-   *     parameters:
-   *       - in: path
-   *         name: leaseId
-   *         required: true
-   *         schema:
-   *           type: string
-   *     requestBody:
-   *       required: true
-   *       content:
-   *         application/json:
-   *           schema:
-   *             $ref: '#/components/schemas/SetHomeInsuranceEndDateRequest'
-   *     responses:
-   *       '200':
-   *         description: Changed
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   $ref: '#/components/schemas/SetHomeInsuranceEndDateResponse'
-   *       '400':
-   *         description: Invalid request body
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/ErrorResponse'
-   *       '404':
-   *         description: Lease or row not found (error is lease-not-found or row-not-found)
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/ErrorResponse'
-   *       '409':
-   *         description: The row's T.o.m. is no longer expectedTo, or the row was replaced or removed while saving (error is changed-elsewhere)
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/ErrorResponse'
-   *       '422':
-   *         description: Row is not home insurance, the end date is before the start date or unchanged (error is not-home-insurance, end-before-start or unchanged)
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/ErrorResponse'
-   *       '500':
-   *         description: Reading or saving the lease failed (error is lease-fetch-failed, update-failed or unknown)
-   *         content:
-   *           application/json:
-   *             schema:
-   *               $ref: '#/components/schemas/ErrorResponse'
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.post(
-    '/leases/:leaseId/rent-rows/home-insurance-end-date',
-    parseRequestBody(leasing.v1.SetHomeInsuranceEndDateRequestSchema),
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-      const leaseId = ctx.params.leaseId
-
-      const result = await leasingAdapter.setHomeInsuranceEndDate(
-        leaseId,
-        ctx.request.body
-      )
-
-      if (!result.ok) {
-        const status: Record<typeof result.err, number> = {
-          'lease-not-found': 404,
-          'row-not-found': 404,
-          'not-home-insurance': 422,
-          'end-before-start': 422,
-          unchanged: 422,
-          'changed-elsewhere': 409,
-          'lease-fetch-failed': 500,
-          'update-failed': 500,
-          unknown: 500,
-        }
-        ctx.status = status[result.err]
-        ctx.body = { error: result.err, ...metadata }
-        return
-      }
-
-      logger.info(
-        {
-          leaseId,
-          rowId: ctx.request.body.rowId,
-          endDate: ctx.request.body.endDate,
-          changedBy:
-            ctx.state.user?.preferred_username ?? ctx.state.user?.name ?? null,
-          ...metadata,
-        },
-        'Home insurance end date changed'
-      )
-
-      ctx.status = 200
-      ctx.body = makeSuccessResponseBody(result.data, metadata)
-    }
-  )
 
   /**
    * @swagger

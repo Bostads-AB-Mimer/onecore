@@ -88,15 +88,6 @@ describe('requiredRolesFor', () => {
     ])
   })
 
-  it('gates setting a home insurance end date on home-insurance:write alone', () => {
-    expect(
-      requiredRolesFor(
-        '/leases/705-001-01-0101%2F1/rent-rows/home-insurance-end-date',
-        'POST'
-      )
-    ).toEqual(['home-insurance:write'])
-  })
-
   it('gates the open invoice list and export on open-invoices:read alone', () => {
     expect(requiredRolesFor('/reports/open-invoices', 'GET')).toEqual([
       'open-invoices:read',

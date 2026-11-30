@@ -106,40 +106,6 @@ export const LeaseRentRowListItemSchema = z.object({
 
 export type LeaseRentRowListItem = z.infer<typeof LeaseRentRowListItemSchema>
 
-export const SetHomeInsuranceEndDateRequestSchema = z.object({
-  rowId: z.string().min(1),
-  // yyyy-mm-dd
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  // The T.o.m. the user saw (yyyy-mm-dd, null when open-ended). The change is
-  // refused with changed-elsewhere if the row no longer has it.
-  expectedTo: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable(),
-})
-
-export type SetHomeInsuranceEndDateRequest = z.infer<
-  typeof SetHomeInsuranceEndDateRequestSchema
->
-
-/** Why a home insurance end date change was refused. */
-export const SetHomeInsuranceEndDateErrorSchema = z.enum([
-  'lease-not-found',
-  'row-not-found',
-  'not-home-insurance',
-  'end-before-start',
-  'unchanged',
-  // Someone else changed or replaced the row since the user saw it
-  'changed-elsewhere',
-  // Reading the lease or saving the change failed in the leasing system
-  'lease-fetch-failed',
-  'update-failed',
-])
-
-export type SetHomeInsuranceEndDateError = z.infer<
-  typeof SetHomeInsuranceEndDateErrorSchema
->
-
 export const LeaseRentRowsResponseSchema = z.object({
   content: z.array(LeaseRentRowListItemSchema),
   _meta: z.object({
@@ -157,17 +123,6 @@ export const LeaseRentRowsResponseSchema = z.object({
 })
 
 export type LeaseRentRowsResponse = z.infer<typeof LeaseRentRowsResponseSchema>
-
-export const SetHomeInsuranceEndDateResponseSchema = z.object({
-  changed: z.literal(true),
-  // The lease's rent rows read back from the leasing system after the change, or null
-  // if reading them back failed (the change itself went through)
-  rentRows: z.array(LeaseRentRowListItemSchema).nullable(),
-})
-
-export type SetHomeInsuranceEndDateResponse = z.infer<
-  typeof SetHomeInsuranceEndDateResponseSchema
->
 
 /** Direct lookup of one lease or one contact, outside the cached list. */
 export const LeaseRentRowLookupQuerySchema = z.object({

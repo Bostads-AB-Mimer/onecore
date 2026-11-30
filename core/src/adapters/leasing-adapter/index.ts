@@ -971,7 +971,6 @@ export {
   getLeaseRentRows,
   lookupLeaseRentRows,
   refreshLeaseRentRows,
-  setHomeInsuranceEndDate,
 } from './leases'
 export type { GetLeaseRentRowsError, LookupLeaseRentRowsError } from './leases'
 

@@ -187,6 +187,10 @@ const readBackHomeInsuranceWrite = async (params: {
 > => {
   const leaseAfter = await tenfastAdapter.getLeaseByExternalId(params.leaseId)
   if (!leaseAfter.ok) return { ok: false, err: leaseAfter.err }
+  // Every home insurance write reads the lease back here, so this keeps the
+  // lease cache (and so Avtalsrader) current after any of them, without
+  // waiting for the next sync.
+  tenfastLeaseSearchAdapter.updateCachedLease(leaseAfter.data)
 
   return {
     ok: true,
@@ -229,19 +233,6 @@ const logMinaSidorHomeInsuranceReadBack = (
       'home-insurance: the rows after the write are not what it meant to leave, check the lease for a duplicate row'
     )
   }
-}
-
-/**
- * Reads the lease again after a refused write. True when it can be read and
- * no longer has the row: someone else replaced or removed it. False when it
- * still has it or can't be read. Updates the cache so a reloaded list shows
- * what Tenfast has now.
- */
-const rowWasReplaced = async (leaseId: string, rowId: string) => {
-  const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
-  if (!lease.ok) return false
-  tenfastLeaseSearchAdapter.updateCachedLease(lease.data)
-  return !lease.data.hyror.some((row) => row._id === rowId)
 }
 
 export const routes = (router: KoaRouter) => {
@@ -1518,177 +1509,6 @@ export const routes = (router: KoaRouter) => {
     ctx.status = 202
     ctx.body = { ...body, ...metadata }
   })
-
-  /**
-   * @swagger
-   * /leases/{leaseId}/rent-rows/home-insurance-end-date:
-   *   post:
-   *     summary: Change T.o.m. (end date) of a home insurance rent row
-   *     description: |
-   *       Only rows with the home insurance article can be changed. Tenfast
-   *       can't edit a row in place, so the row is replaced by an identical
-   *       one with the new end date, which gets a new row id. Returns the
-   *       lease's rent rows as they are in Tenfast after the change.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: path
-   *         name: leaseId
-   *         required: true
-   *         schema: { type: string }
-   *     requestBody:
-   *       required: true
-   *       content:
-   *         application/json:
-   *           schema:
-   *             type: object
-   *             required: [rowId, endDate, expectedTo]
-   *             properties:
-   *               rowId: { type: string }
-   *               endDate: { type: string, format: date }
-   *               expectedTo:
-   *                 type: string
-   *                 format: date
-   *                 nullable: true
-   *                 description: The T.o.m. the user saw, null when open-ended.
-   *     responses:
-   *       200:
-   *         description: Changed. Body has the lease's rent rows.
-   *       404:
-   *         description: Lease or row not found.
-   *       409:
-   *         description: |
-   *           changed-elsewhere. The row's T.o.m. is no longer expectedTo, or
-   *           the row was replaced or removed while the change was saved.
-   *       422:
-   *         description: Row is not home insurance, end date is before start or unchanged.
-   *       500:
-   *         description: Tenfast error.
-   */
-  router.post(
-    '(.*)/leases/:leaseId/rent-rows/home-insurance-end-date',
-    parseRequestBody(leasing.v1.SetHomeInsuranceEndDateRequestSchema),
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-      const leaseId = ctx.params.leaseId
-      const homeInsuranceArticleId = await resolveHomeInsuranceArticleId()
-
-      const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
-      if (!lease.ok) {
-        const notFound = lease.err === 'not-found'
-        if (notFound) {
-          logger.warn({ leaseId }, 'rent-rows: lease not found')
-        } else {
-          logger.error(
-            { leaseId, err: lease.err },
-            'rent-rows: could not fetch lease'
-          )
-        }
-        const error: leasing.v1.SetHomeInsuranceEndDateError = notFound
-          ? 'lease-not-found'
-          : 'lease-fetch-failed'
-        ctx.status = notFound ? 404 : 500
-        ctx.body = { error, ...metadata }
-        return
-      }
-
-      const planned = rentRowsService.planHomeInsuranceEndDate(
-        lease.data,
-        ctx.request.body,
-        homeInsuranceArticleId
-      )
-      if (!planned.ok) {
-        // The list showed a row Tenfast no longer has as it was. Update the
-        // cache so a reloaded list shows the lease as it is now.
-        if (
-          planned.err === 'row-not-found' ||
-          planned.err === 'changed-elsewhere'
-        ) {
-          tenfastLeaseSearchAdapter.updateCachedLease(lease.data)
-        }
-        ctx.status =
-          planned.err === 'row-not-found'
-            ? 404
-            : planned.err === 'changed-elsewhere'
-              ? 409
-              : 422
-        ctx.body = { error: planned.err, ...metadata }
-        return
-      }
-
-      const oldRow = lease.data.hyror.find(
-        (r) => r._id === ctx.request.body.rowId
-      )
-      const update = await tenfastAdapter.updateLeaseInvoiceRows({
-        leaseId,
-        ...planned.plan,
-      })
-      if (!update.ok) {
-        // Tenfast also refuses when the row to delete is already gone, which a
-        // write at the same time causes. Read the lease again to tell the two
-        // apart; a failed read counts as a real failure.
-        const replacedMeanwhile =
-          update.err === 'bad-request' &&
-          (await rowWasReplaced(leaseId, ctx.request.body.rowId))
-        if (replacedMeanwhile) {
-          logger.warn(
-            { leaseId, rowId: ctx.request.body.rowId },
-            'rent-rows: home insurance row changed elsewhere during update'
-          )
-        } else if (update.err === 'bad-request') {
-          // The adapter logged the refusal as a warning; it was a real failure.
-          // Other errors the adapter already logged as errors.
-          logger.error(
-            { leaseId, rowId: ctx.request.body.rowId, err: update.err },
-            'rent-rows: home insurance end date change refused by Tenfast'
-          )
-        }
-        const error: leasing.v1.SetHomeInsuranceEndDateError = replacedMeanwhile
-          ? 'changed-elsewhere'
-          : 'update-failed'
-        ctx.status = replacedMeanwhile ? 409 : 500
-        ctx.body = { error, ...metadata }
-        return
-      }
-
-      logger.info(
-        {
-          leaseId,
-          rowId: ctx.request.body.rowId,
-          oldTo: oldRow?.to ?? null,
-          newTo: ctx.request.body.endDate,
-          ...metadata,
-        },
-        'rent-rows: home insurance end date changed in Tenfast'
-      )
-
-      // Read the lease back so the answer shows what Tenfast actually saved,
-      // and update the cache so the list shows it without waiting for sync.
-      const updated = await tenfastAdapter.getLeaseByExternalId(leaseId)
-      if (!updated.ok) {
-        ctx.status = 200
-        ctx.body = makeSuccessResponseBody(
-          { changed: true, rentRows: null },
-          metadata
-        )
-        return
-      }
-      const cached = tenfastLeaseSearchAdapter.updateCachedLease(updated.data)
-      const articles = await tenfastAdapter.getArticles().catch(() => [])
-
-      ctx.status = 200
-      ctx.body = makeSuccessResponseBody(
-        {
-          changed: true,
-          rentRows: rentRowsService.toRentRowListItems(
-            [cached],
-            articles,
-            homeInsuranceArticleId
-          ),
-        },
-        metadata
-      )
-    }
-  )
 
   /**
    * @swagger

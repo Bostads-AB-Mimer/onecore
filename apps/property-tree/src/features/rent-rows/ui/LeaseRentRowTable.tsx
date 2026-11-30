@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 
 import type {
@@ -58,6 +59,8 @@ type LeaseRentRowTableProps = {
   onOpen: (leaseIdOrContactCode: string) => void
   statusLabel: (status: LeaseRentRow['leaseStatus']) => string
   categoryLabel: (category: LeaseRentRow['rentalObjectCategory']) => string
+  /** What to show after a row's T.o.m., such as the button that changes it */
+  renderRowAction?: (row: LeaseRentRow) => ReactNode
 }
 
 const SortIcon = ({ active, dir }: { active: boolean; dir: string }) => {
@@ -80,6 +83,7 @@ export function LeaseRentRowTable({
   onOpen,
   statusLabel,
   categoryLabel,
+  renderRowAction,
 }: LeaseRentRowTableProps) {
   return (
     // Tall enough to fill the page, short enough that the header stays in
@@ -181,7 +185,10 @@ export function LeaseRentRowTable({
                 </td>
                 <td className={cn(cell, rowColour)}>{row.from ?? ''}</td>
                 <td className={cn(cell, rowColour)}>
-                  <HomeInsuranceEndDateCell row={row} />
+                  <HomeInsuranceEndDateCell
+                    row={row}
+                    action={renderRowAction?.(row)}
+                  />
                 </td>
                 <td className={cn(cell, rowColour)}>
                   {row.contactCodes.map((code, i) => (

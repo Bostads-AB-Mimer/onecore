@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 
+import { RentRowHomeInsuranceAction } from '@/features/home-insurance'
 import {
   FilterMenu,
   LeaseRentRowCard,
@@ -28,7 +29,10 @@ import {
 } from '@/entities/lease/lib/groupRentRowsByLease'
 
 import { ApiError } from '@/services/api/core/baseApi'
-import { leaseRentRowService } from '@/services/api/core/leaseRentRowService'
+import {
+  type LeaseRentRow,
+  leaseRentRowService,
+} from '@/services/api/core/leaseRentRowService'
 
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/Button'
@@ -68,6 +72,11 @@ const statusLabel = (code: number) =>
 
 const categoryLabel = (value: string) =>
   rentalObjectCategories.find((c) => c.value === value)?.label ?? 'Övrigt'
+
+// Cancel or change a home insurance row, the same way as on the lease
+const renderRowAction = (row: LeaseRentRow) => (
+  <RentRowHomeInsuranceAction row={row} />
+)
 
 const views = [
   { value: 'cards', label: 'Kort per kontrakt', Icon: LayoutList },
@@ -130,6 +139,7 @@ const LeaseCards = ({ groups, onOpen, startOpen = false }: LeaseCardsProps) => {
           expanded={startOpen !== toggled.has(group.leaseId)}
           onToggle={() => toggle(group.leaseId)}
           onOpen={onOpen}
+          renderRowAction={renderRowAction}
         />
       ))}
     </div>
@@ -527,6 +537,7 @@ const LeaseRentRowsPage = () => {
                       onOpen={openLookup}
                       statusLabel={statusLabel}
                       categoryLabel={categoryLabel}
+                      renderRowAction={renderRowAction}
                     />
                   ) : (
                     <LeaseCards

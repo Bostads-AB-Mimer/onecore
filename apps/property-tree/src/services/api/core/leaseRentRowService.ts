@@ -25,45 +25,6 @@ export type LeaseRentRowKindFilter = NonNullable<
 export type LeaseRentRowSort = NonNullable<LeaseRentRowsQueryParams['sort']>
 export type LeaseRentRowSortDir = NonNullable<LeaseRentRowsQueryParams['dir']>
 
-/**
- * Why a T.o.m. change was refused. Kept in sync with
- * SetHomeInsuranceEndDateError in @onecore/types (leasing/v1/lease-rent-rows).
- */
-export type SetHomeInsuranceEndDateError =
-  | 'lease-not-found'
-  | 'row-not-found'
-  | 'not-home-insurance'
-  | 'end-before-start'
-  | 'unchanged'
-  | 'changed-elsewhere'
-  | 'lease-fetch-failed'
-  | 'update-failed'
-  | 'unknown'
-
-export class SetHomeInsuranceEndDateFailed extends ApiError {
-  constructor(
-    status: number,
-    public reason: SetHomeInsuranceEndDateError
-  ) {
-    super(status, 'set home insurance end date failed')
-    this.name = 'SetHomeInsuranceEndDateFailed'
-  }
-}
-
-const KNOWN_END_DATE_ERRORS: readonly SetHomeInsuranceEndDateError[] = [
-  'lease-not-found',
-  'row-not-found',
-  'not-home-insurance',
-  'end-before-start',
-  'unchanged',
-  'changed-elsewhere',
-  'lease-fetch-failed',
-  'update-failed',
-]
-
-const toEndDateError = (value: unknown): SetHomeInsuranceEndDateError =>
-  KNOWN_END_DATE_ERRORS.find((e) => e === value) ?? 'unknown'
-
 async function list(
   params: Omit<LeaseRentRowsQueryParams, 'page' | 'limit'>,
   page: number,
@@ -111,29 +72,9 @@ async function exportToExcel(
   return data as unknown as Blob
 }
 
-async function setHomeInsuranceEndDate(
-  leaseId: string,
-  body: { rowId: string; endDate: string; expectedTo: string | null }
-) {
-  const { data, error, response } = await POST(
-    '/leases/{leaseId}/rent-rows/home-insurance-end-date',
-    { params: { path: { leaseId } }, body }
-  )
-
-  if (error) {
-    throw new SetHomeInsuranceEndDateFailed(
-      response.status,
-      toEndDateError(error.error)
-    )
-  }
-
-  return data.content
-}
-
 export const leaseRentRowService = {
   list,
   lookup,
   refresh,
   exportToExcel,
-  setHomeInsuranceEndDate,
 }

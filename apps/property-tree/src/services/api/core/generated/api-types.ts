@@ -2416,66 +2416,6 @@ export interface paths {
       }
     }
   }
-  '/leases/{leaseId}/rent-rows/home-insurance-end-date': {
-    /**
-     * Change T.o.m. (end date) of a home insurance rent row
-     * @description Only rows with the home insurance article can be changed. The row is
-     * replaced by an identical one with the new end date, so it gets a new
-     * row id. Returns the lease's rent rows after the change.
-     */
-    post: {
-      parameters: {
-        path: {
-          leaseId: string
-        }
-      }
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['SetHomeInsuranceEndDateRequest']
-        }
-      }
-      responses: {
-        /** @description Changed */
-        200: {
-          content: {
-            'application/json': {
-              content?: components['schemas']['SetHomeInsuranceEndDateResponse']
-            }
-          }
-        }
-        /** @description Invalid request body */
-        400: {
-          content: {
-            'application/json': components['schemas']['ErrorResponse']
-          }
-        }
-        /** @description Lease or row not found (error is lease-not-found or row-not-found) */
-        404: {
-          content: {
-            'application/json': components['schemas']['ErrorResponse']
-          }
-        }
-        /** @description The row's T.o.m. is no longer expectedTo, or the row was replaced or removed while saving (error is changed-elsewhere) */
-        409: {
-          content: {
-            'application/json': components['schemas']['ErrorResponse']
-          }
-        }
-        /** @description Row is not home insurance, the end date is before the start date or unchanged (error is not-home-insurance, end-before-start or unchanged) */
-        422: {
-          content: {
-            'application/json': components['schemas']['ErrorResponse']
-          }
-        }
-        /** @description Reading or saving the lease failed (error is lease-fetch-failed, update-failed or unknown) */
-        500: {
-          content: {
-            'application/json': components['schemas']['ErrorResponse']
-          }
-        }
-      }
-    }
-  }
   '/leases/{id}': {
     /**
      * Get lease by ID
@@ -14087,41 +14027,6 @@ export interface components {
     LeaseRentRowsRefreshResponse: {
       started: boolean
       refreshing: boolean
-    }
-    SetHomeInsuranceEndDateRequest: {
-      rowId: string
-      endDate: string
-      expectedTo: string | null
-    }
-    SetHomeInsuranceEndDateResponse: {
-      /** @enum {boolean} */
-      changed: true
-      rentRows:
-        | {
-            leaseId: string
-            /** @enum {number} */
-            leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
-            contactCodes: string[]
-            /** @enum {string} */
-            rentalObjectCategory:
-              'residence' | 'parking' | 'commercial' | 'other'
-            address: string | null
-            rowId: string
-            articleId: string | null
-            articleCode: string | null
-            label: string
-            amount: number
-            vat: number
-            from: string | null
-            to: string | null
-            isHomeInsurance: boolean
-            articleCreatedAt: string | null
-            articleUpdatedAt: string | null
-            articleFields: {
-              [key: string]: string | number | boolean | ('null' | null)
-            }
-          }[]
-        | null
     }
     OpenInvoiceReportRow: {
       invoiceNumber: string

@@ -68,14 +68,10 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
   }
 
   // The rent row list (Avtalsrader in property-tree) shows every lease's
-  // rent rows with tenant names, so it is staff only. Setting a home
-  // insurance end date from it is a write.
+  // rent rows with tenant names, so it is staff only. Its T.o.m. changes go
+  // through the home insurance rows route above.
   if (/^\/leases\/rent-rows(\/|$)/.test(path)) {
     return ['home-insurance:read']
-  }
-
-  if (/^\/leases\/.+\/rent-rows\/home-insurance-end-date$/.test(path)) {
-    return ['home-insurance:write']
   }
 
   // The list of open invoices names tenants next to what they owe. Not

@@ -4,14 +4,13 @@ _Del av [processöversikten](./DOCS_Overview.md) för hemförsäkring._
 
 Personal ser hemförsäkringsraderna under Avtalsrader och kan avsluta eller ändra T.o.m. på en enskild rad. Allt går via core. Leasing äger raderna (Tenfast). Core styr åtkomsten med två roller.
 
-| Route i core                                               | Roll                   | Vad den gör                                             |
-| ---------------------------------------------------------- | ---------------------- | ------------------------------------------------------- |
-| `PATCH /leases/{leaseId}/home-insurance/rows/{rowId}`      | `home-insurance:write` | Avslutar eller tar bort raden, eller ändrar dess T.o.m. |
-| `GET /leases/rent-rows`                                    | `home-insurance:read`  | Avtalsrader: alla hyresrader på kontrakten i Tenfast    |
-| `GET /leases/rent-rows/export`                             | `home-insurance:read`  | Avtalsrader: hela urvalet                               |
-| `GET /leases/rent-rows/lookup`                             | `home-insurance:read`  | Avtalsrader: ett kontrakt eller en kontakt, ur Tenfast  |
-| `POST /leases/rent-rows/refresh`                           | `home-insurance:read`  | Avtalsrader: läser om kontrakten från Tenfast           |
-| `POST /leases/{leaseId}/rent-rows/home-insurance-end-date` | `home-insurance:write` | Avtalsrader: ändrar T.o.m. på en hemförsäkringsrad      |
+| Route i core                                          | Roll                   | Vad den gör                                             |
+| ----------------------------------------------------- | ---------------------- | ------------------------------------------------------- |
+| `PATCH /leases/{leaseId}/home-insurance/rows/{rowId}` | `home-insurance:write` | Avslutar eller tar bort raden, eller ändrar dess T.o.m. |
+| `GET /leases/rent-rows`                               | `home-insurance:read`  | Avtalsrader: alla hyresrader på kontrakten i Tenfast    |
+| `GET /leases/rent-rows/export`                        | `home-insurance:read`  | Avtalsrader: hela urvalet                               |
+| `GET /leases/rent-rows/lookup`                        | `home-insurance:read`  | Avtalsrader: ett kontrakt eller en kontakt, ur Tenfast  |
+| `POST /leases/rent-rows/refresh`                      | `home-insurance:read`  | Avtalsrader: läser om kontrakten från Tenfast           |
 
 I property-tree är Avtalsrader en egen huvudmeny (sidan ligger på `/avtalsrader`; de gamla adresserna `/hemforsakringar` och `/hemforsakringar/avtalsrader` skickar dit). Den tidigare hemförsäkringslistan (`GET /leases/home-insurances` och dess Excel-export) är borttagen; Avtalsrader ersätter den. Leasing läser raderna ur samma lease-cache som kontraktssökningen, plus ett eget minne för arkiverade kontrakt. Kontraktssökningens svar tar bort `rentRows` och `tenantNationalIds` innan de skickas. Se [Avtalsrader](#avtalsrader).
 
@@ -19,7 +18,7 @@ Rollerna ges inte via `api-access` (`core/src/middlewares/route-roles.ts`). Anna
 
 ## Avsluta eller ändra T.o.m.
 
-`PATCH /leases/{leaseId}/home-insurance/rows/{rowId}` med body `{ endDate: "yyyy-mm-dd", action: "cancel" | "set-end" }`. `rowId` är raden som klienten senast läste, från `GET /leases/{leaseId}/home-insurance`.
+`PATCH /leases/{leaseId}/home-insurance/rows/{rowId}` med body `{ endDate: "yyyy-mm-dd", action: "cancel" | "set-end" }`. `rowId` är raden som klienten senast läste, från `GET /leases/{leaseId}/home-insurance` eller från en rad i Avtalsrader. Kontraktsvyn och Avtalsrader använder samma dialog (`EndHomeInsuranceDialog`) och samma anrop.
 
 ```mermaid
 sequenceDiagram
@@ -71,7 +70,7 @@ En ogiltig body (till exempel ett datum som inte finns eller en okänd `action`)
 Tenfast har ingen villkorad skrivning, men avvisar hela skrivningen med 400 när en rad som ska tas bort redan är borta (verifierat mot Tenfast test):
 
 - **Samma rad ändras av två samtidigt.** Den som skriver sist får 409 `home-insurance-row-changed`, och ingenting skrivs. Det gäller personal mot personal och personal mot hyresgästen via Mina sidor. Läs om raden och försök igen. Någon dubblett uppstår inte.
-- **Kontroll efter skrivningen.** Leasing läser om kontraktet efter varje lyckad skrivning och jämför raderna med vad skrivningen skulle lämna. Lade någon till en rad samtidigt blir svaret 409, och leasing loggar `logger.error` med `leaseId`, `rowId` och `addedRowIds`.
+- **Kontroll efter skrivningen.** Leasing läser om kontraktet efter varje lyckad skrivning och jämför raderna med vad skrivningen skulle lämna. Kontraktet som läses om läggs också i lease-cachen (`readBackHomeInsuranceWrite`), så att Avtalsrader visar raden med sitt nya id utan att vänta på nästa synk. Lade någon till en rad samtidigt blir svaret 409, och leasing loggar `logger.error` med `leaseId`, `rowId` och `addedRowIds`.
 - **Mina sidor kontrollerar också.** Cancel och add gör samma kontroll och loggar samma fel, men svarar ändå 200 respektive 201, eftersom skrivningen gick igenom och Mina sidor kräver det. Det enda fall Tenfast inte kan stoppa är två samtidiga tecknanden på ett kontrakt utan hemförsäkringsrad; loggen pekar då ut raderna.
 
 Reglerna för borttagning, kontrollen efter skrivningen och vad som är verifierat mot Tenfast test står i [Säg upp Hemförsäkring](./DOCS_Cancel_Home_Insurance.md#personal-avsluta-eller-ändra-tom-leasing).
@@ -166,20 +165,4 @@ LS --> |OK| OKC[200 kind: contact]
 
 ### Ändra T.o.m. på en hemförsäkringsrad
 
-`POST /leases/{leaseId}/rent-rows/home-insurance-end-date` med `{ rowId, endDate, expectedTo }`. `expectedTo` är det T.o.m. användaren såg (`null` för tillsvidare). Leasing läser kontraktet direkt från Tenfast och ersätter raden med en likadan med nytt T.o.m. (Tenfast kan inte ändra en rad på plats). Core skickar leasings fel vidare med samma kod.
-
-Samtidiga ändringar:
-
-- Har raden inte längre `expectedTo` när leasing läser den, svarar leasing 409 `changed-elsewhere` utan att skriva till Tenfast.
-- Tenfast svarar 400 om raden som ska tas bort redan är borta. Leasing läser då kontraktet igen: saknas raden blir svaret 409 `changed-elsewhere`, annars 500 `update-failed`.
-- Det finns inget lås mellan läsningen och skrivningen. En ändring som görs i Tenfast under de millisekunderna, och som behåller radens id, upptäcks inte.
-
-| Status | `error`                                          | När                                                                                               |
-| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| 404    | `lease-not-found`, `row-not-found`               | Kontraktet eller raden saknas                                                                     |
-| 422    | `not-home-insurance`                             | Raden har inte hemförsäkringsartikeln, eller det finns ingen hemförsäkringsartikel alls           |
-| 422    | `end-before-start`, `unchanged`                  | T.o.m. före Fr.o.m., eller T.o.m. är redan `endDate`                                              |
-| 409    | `changed-elsewhere`                              | Raden har inte längre `expectedTo`, eller ersattes eller togs bort medan ändringen sparades       |
-| 500    | `lease-fetch-failed`, `update-failed`, `unknown` | Kontraktet kunde inte läsas, ändringen kunde inte sparas i Tenfast, eller leasing svarade oväntat |
-
-Vid 422 skrivs ingenting till Tenfast.
+En hemförsäkringsrad i Avtalsrader har en pennknapp som öppnar samma dialog som på kontraktet, och sparar med `PATCH /leases/{leaseId}/home-insurance/rows/{rowId}`. Se [Avsluta eller ändra T.o.m.](#avsluta-eller-ändra-tom) för flödet, felkoderna och samtidiga skrivningar. Knappen visas bara för `home-insurance:write`, och bara på rader som fakturerar försäkringen (inte återbetalningsrader med negativt belopp) på kontrakt som inte har upphört. Efter sparandet, även efter ett fel, laddas Avtalsrader och kontraktets vyer om, eftersom raden får ett nytt id.

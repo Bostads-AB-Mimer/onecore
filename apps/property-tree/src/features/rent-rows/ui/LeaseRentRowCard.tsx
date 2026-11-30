@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronRight, MapPin, TriangleAlert, User } from 'lucide-react'
 
 import type { RentRowLeaseGroup } from '@/entities/lease/lib/groupRentRowsByLease'
@@ -8,6 +9,8 @@ import {
 } from '@/entities/lease/lib/rentRowPeriodState'
 import { isSameDateRentRow } from '@/entities/lease/lib/sameDateRentRow'
 import { LeaseStatus } from '@/entities/lease/lib/status'
+
+import type { LeaseRentRow } from '@/services/api/core/leaseRentRowService'
 
 import { cn } from '@/shared/lib/utils'
 import { Badge } from '@/shared/ui/Badge'
@@ -76,6 +79,8 @@ type LeaseRentRowCardProps = {
   onToggle: () => void
   /** Opens a lease or contact on its own (the same as Enter in the search) */
   onOpen: (leaseIdOrContactCode: string) => void
+  /** What to show after a row's T.o.m., such as the button that changes it */
+  renderRowAction?: (row: LeaseRentRow) => ReactNode
 }
 
 /** One lease: a heading with its contacts and monthly total, then its rows. */
@@ -85,6 +90,7 @@ export function LeaseRentRowCard({
   expanded,
   onToggle,
   onOpen,
+  renderRowAction,
 }: LeaseRentRowCardProps) {
   // Every row of a lease carries the same lease and contact fields
   const [first] = group.rows
@@ -244,6 +250,7 @@ export function LeaseRentRowCard({
                               {state.label}
                             </Badge>
                           }
+                          action={renderRowAction?.(row)}
                         />
                       </span>
                     </TableCell>
