@@ -25,7 +25,13 @@ import {
   updateInvoiceDeferralDate,
   uploadFile as uploadFileToXledger,
 } from '../common/adapters/xledger-adapter'
-import { economy, Invoice, InvoiceRow, PaymentStatus } from '@onecore/types'
+import {
+  economy,
+  Invoice,
+  InvoiceRow,
+  PaymentStatus,
+  RentInvoiceRow,
+} from '@onecore/types'
 import { errorMessage, logger } from '@onecore/utilities'
 import {
   getInvoiceRows,
@@ -54,6 +60,11 @@ import { TenfastRentArticle } from '@src/common/adapters/tenfast/schemas'
 import { AdapterResult } from '@src/common/types'
 import { withInvoiceDeferral } from '@src/common/invoice-deferral'
 import {
+  getTenfastInvoicesByOcr,
+  toLeaseDetails,
+  toRentInvoiceRows,
+} from './tenfast-report-invoices'
+import {
   getInvoiceArticle,
   getInvoiceByOcr,
   setGracePeriod,
@@ -63,6 +74,7 @@ import {
   getInvoicesByOcr,
   getRentalLosses,
   getRecipientCodesOfInvoicesNotExported,
+  ParsedTenfastInvoice,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
 import config, { isRentalLossExcludedAccount } from '@src/common/config'
 import { postChannelLookup } from './adapters/stralfors/stralfors-adapter'
@@ -99,8 +111,26 @@ export const uploadInvoiceFile = async (
   await uploadFileToXledger(filename, csvContent)
 }
 
+// Rent invoice numbers that Xpand has no rows for, to look up in Tenfast instead,
+// where the invoice number in Xledger is the OCR number. Rent invoice numbers
+// start with 55; other invoices are not in Tenfast, so they aren't looked up.
+const rentInvoiceIdsWithoutRows = (
+  invoiceIds: string[],
+  rows: { invoiceNumber: string }[]
+) => {
+  const withRows = new Set(rows.map((row) => row.invoiceNumber))
+  return [...new Set(invoiceIds)].filter(
+    (id) => id.startsWith('55') && !withRows.has(id)
+  )
+}
+
 export const fetchInvoiceRows = async (invoiceIds: string[]) => {
-  return getInvoiceRows(invoiceIds)
+  const xpandRows = await getInvoiceRows(invoiceIds)
+  const missing = rentInvoiceIdsWithoutRows(invoiceIds, xpandRows)
+  if (missing.length === 0) return xpandRows
+
+  const tenfastInvoices = await getTenfastInvoicesByOcr(missing)
+  return [...xpandRows, ...(await toRentInvoiceRows(tenfastInvoices))]
 }
 
 export const fetchPaymentEvents = async (matchIds: number[]) => {
@@ -109,7 +139,32 @@ export const fetchPaymentEvents = async (matchIds: number[]) => {
 
 export const getLeaseDetails = async (invoiceIds: string[]) => {
   const invoiceRows = await getInvoiceRows(invoiceIds)
+  const missing = rentInvoiceIdsWithoutRows(invoiceIds, invoiceRows)
+  const missingIds = new Set(missing)
 
+  const [xpandDetails, tenfastDetails] = await Promise.all([
+    getXpandLeaseDetails(
+      invoiceIds.filter((id) => !missingIds.has(id)),
+      invoiceRows
+    ),
+    missing.length > 0
+      ? getTenfastInvoicesByOcr(missing).then(toLeaseDetails)
+      : Promise.resolve([]),
+  ])
+
+  const detailsById = new Map(
+    [...xpandDetails, ...tenfastDetails].map((d) => [d.invoiceId, d])
+  )
+  // An invoice found in neither system gets no leases, as before
+  return invoiceIds.map(
+    (invoiceId) => detailsById.get(invoiceId) ?? { invoiceId, details: [] }
+  )
+}
+
+const getXpandLeaseDetails = async (
+  invoiceIds: string[],
+  invoiceRows: RentInvoiceRow[]
+) => {
   return Promise.all(
     invoiceIds.map(async (id) => {
       const invoiceRowsForInvoice = invoiceRows.filter(
@@ -335,9 +390,45 @@ const hasRentNoticePdf = (tenfastInvoice: Invoice): boolean =>
   tenfastInvoice.invoiceId !== ''
 
 /*
+ * Tenfast invoices for a shared lease billed to the other lease holder are
+ * missed by the contact-scoped Xledger lookup, so they are looked up by
+ * invoice number. Best-effort: on failure they stay Tenfast-only.
+ */
+const getXledgerInvoicesMissedForContact = async (
+  tenfastInvoices: ParsedTenfastInvoice[],
+  xledgerInvoices: ParsedXledgerInvoice[],
+  contactCode: string
+): Promise<ParsedXledgerInvoice[]> => {
+  const xledgerInvoiceIds = new Set(
+    xledgerInvoices.map((parsed) => parsed.invoice.invoiceId)
+  )
+  // Credited Tenfast invoices have no OCR (invoiceId is '') to look up.
+  const missedInvoiceIds = tenfastInvoices
+    .map((parsed) => parsed.invoice.invoiceId)
+    .filter(
+      (invoiceId) => invoiceId !== '' && !xledgerInvoiceIds.has(invoiceId)
+    )
+  if (missedInvoiceIds.length === 0) {
+    return []
+  }
+
+  try {
+    return await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+  } catch {
+    logger.warn(
+      { contactCode },
+      'getInvoicesByContactCode: could not look up Tenfast invoices in Xledger by invoice number, returning them from Tenfast'
+    )
+    return []
+  }
+}
+
+/*
  * A contact's invoices from Xledger, Tenfast and Xpand.
  *
- * Xledger is the base list. Tenfast adds invoices not yet in Xledger, Xpand
+ * Xledger is the base list, including invoices on a shared lease billed to a
+ * co-holder that are looked up by invoice number. Tenfast adds invoices not
+ * yet in Xledger, Xpand
  * adds invoices that predate Xledger (the contact's own, and those billed to
  * a co-holder on a shared lease). For the period and the invoice rows,
  * Tenfast takes precedence over Xpand, and Xpand over Xledger.
@@ -352,7 +443,15 @@ export const getInvoicesByContactCode = async (
     getTenfastInvoicesByContactCode(contactCode, { from }),
     getXpandInvoicesIfAvailable(contactCode, from),
   ])
-  const xledgerInvoices = xledgerResult ?? []
+  const contactXledgerInvoices = xledgerResult ?? []
+  const xledgerInvoices = [
+    ...contactXledgerInvoices,
+    ...(await getXledgerInvoicesMissedForContact(
+      tenfastInvoices,
+      contactXledgerInvoices,
+      contactCode
+    )),
+  ]
   const isXpandAvailable = xpandResult !== undefined
   const xpandInvoices = xpandResult ?? []
 
