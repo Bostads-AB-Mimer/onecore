@@ -914,6 +914,7 @@ export const updateLeaseInvoiceRows = async (params: {
 
 export type LeaseMatch = {
   leaseId: string
+  leaseStartDate: Date
   leaseEndDate: Date | null
   tenantIds: string[]
 }
@@ -929,9 +930,10 @@ const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress', 'voided'])
 
 // Returns every lease in the period when there are several, so the row is
 // left for manual handling: the consumption has to be split between them.
-// A single lease that starts during the period gets the whole row, since no
-// one else held the home then. A single lease that ends during the period
-// matches nothing, as there is no lease to bill the rest of the period on.
+// A single lease that starts during the period is returned, and the caller
+// decides from its start date whether it gets the row. A single lease that
+// ends during the period matches nothing, as there is no lease to bill the
+// rest of the period on.
 function findMatchingLeases(
   leases: TenfastBatchGetLease[],
   periodStart: Date,
@@ -1005,6 +1007,7 @@ export const getActiveLeasesByRentalObjectCodes = async (params: {
       if (matches.length === 1) {
         batchMap.set(record.externalId, {
           leaseId: matches[0].externalId,
+          leaseStartDate: matches[0].startDate,
           leaseEndDate: matches[0].endDate ?? null,
           tenantIds: matches[0].hyresgaster.map((tenant) =>
             typeof tenant === 'string' ? tenant : tenant._id
