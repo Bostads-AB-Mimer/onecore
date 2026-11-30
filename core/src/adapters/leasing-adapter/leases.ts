@@ -346,62 +346,6 @@ export async function updateLeaseHomeInsuranceRow(
   }
 }
 
-export type LeaseStatusesAdapterError =
-  leasing.LeaseStatusesErrorCode | 'unknown'
-
-const LeaseStatusesResponseBodySchema = z.object({
-  content: leasing.LeaseStatusesResponseSchema,
-})
-
-const LeaseStatusesErrorBodySchema = z.object({
-  error: leasing.LeaseStatusesErrorCodeSchema,
-})
-
-/**
- * The status of each lease, in one call. Leasing fails the whole call when it
- * cannot read a lease, so a lease missing from the answer is one Tenfast does
- * not have (notFoundLeaseIds), never one that failed.
- */
-export async function getLeaseStatuses(
-  leaseIds: string[]
-): Promise<
-  AdapterResult<leasing.LeaseStatusesResponse, LeaseStatusesAdapterError>
-> {
-  try {
-    const response = await axios.post(
-      `${tenantsLeasesServiceUrl}/leases/statuses`,
-      { leaseIds },
-      { validateStatus: () => true }
-    )
-
-    if (response.status === 200) {
-      return {
-        ok: true,
-        data: LeaseStatusesResponseBodySchema.parse(response.data).content,
-      }
-    }
-
-    const known = LeaseStatusesErrorBodySchema.safeParse(response.data)
-    if (known.success) {
-      // Leasing has already logged the Tenfast failure as an error.
-      logger.warn(
-        { status: response.status, error: known.data.error },
-        'leasing-adapter.getLeaseStatuses'
-      )
-      return { ok: false, err: known.data.error }
-    }
-
-    logger.error(
-      { status: response.status },
-      'leasing-adapter.getLeaseStatuses'
-    )
-    return { ok: false, err: 'unknown' }
-  } catch (err: unknown) {
-    logger.error(errorLogFields(err), 'leasing-adapter.getLeaseStatuses')
-    return { ok: false, err: 'unknown' }
-  }
-}
-
 // TODO: Move move to new microservice governingn organization. for now here just to make it available for the filter in /leases
 export const getBuildingManagers = async (): Promise<
   { code: string; name: string; district: string }[]

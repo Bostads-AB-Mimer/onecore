@@ -1,5 +1,4 @@
 import nock from 'nock'
-import { LeaseStatus } from '@onecore/types'
 
 import config from '../../../common/config'
 import * as leasingAdapter from '../../leasing-adapter'
@@ -137,56 +136,5 @@ describe(leasingAdapter.updateLeaseHomeInsuranceRow, () => {
     expect(
       await leasingAdapter.updateLeaseHomeInsuranceRow(leaseId, 'row-1', body)
     ).toEqual({ ok: false, err: 'unknown', statusCode: 500 })
-  })
-})
-
-describe(leasingAdapter.getLeaseStatuses, () => {
-  it('sends the lease IDs and returns the statuses on 200', async () => {
-    const content = {
-      statuses: [{ leaseId, status: LeaseStatus.Ended }],
-      notFoundLeaseIds: ['MISSING/01'],
-    }
-    const scope = nock(serviceUrl)
-      .post('/leases/statuses', { leaseIds: [leaseId, 'MISSING/01'] })
-      .reply(200, { content })
-
-    const result = await leasingAdapter.getLeaseStatuses([
-      leaseId,
-      'MISSING/01',
-    ])
-
-    expect(result).toEqual({ ok: true, data: content })
-    expect(scope.isDone()).toBe(true)
-  })
-
-  it("passes leasing's 503 cache-warming through", async () => {
-    nock(serviceUrl)
-      .post('/leases/statuses')
-      .reply(503, { error: 'cache-warming' })
-
-    expect(await leasingAdapter.getLeaseStatuses([leaseId])).toEqual({
-      ok: false,
-      err: 'cache-warming',
-    })
-  })
-
-  it('returns unknown on any other answer', async () => {
-    nock(serviceUrl).post('/leases/statuses').reply(500, 'boom')
-
-    expect(await leasingAdapter.getLeaseStatuses([leaseId])).toEqual({
-      ok: false,
-      err: 'unknown',
-    })
-  })
-
-  it('returns unknown, never ok, when a 200 does not parse', async () => {
-    nock(serviceUrl)
-      .post('/leases/statuses')
-      .reply(200, { content: { statuses: [{ leaseId }] } })
-
-    expect(await leasingAdapter.getLeaseStatuses([leaseId])).toEqual({
-      ok: false,
-      err: 'unknown',
-    })
   })
 })

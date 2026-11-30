@@ -18,7 +18,6 @@ import LeasesPage from '@/pages/LeasesPage'
 import { MaintenanceUnitPage } from '@/pages/MaintenanceUnitPage'
 import { MessageTemplatesPage } from '@/pages/MessageTemplatesPage'
 import { MiscellaneousInvoicesPage } from '@/pages/MiscellaneousInvoicesPage'
-import { OpenInvoicesPage } from '@/pages/OpenInvoicesPage'
 import { ParkingSpacePage } from '@/pages/ParkingSpacePage'
 import { PropertyAreasPage } from '@/pages/PropertyAreasPage'
 import { PropertyPage } from '@/pages/PropertyPage'
@@ -182,11 +181,6 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             path: routes.miscellaneousInvoices,
             element: <MiscellaneousInvoicesPage />,
             handle: { title: 'Ströfakturor' },
-          },
-          {
-            path: routes.openInvoices,
-            element: <OpenInvoicesPage />,
-            handle: { title: 'Restlista' },
           },
           {
             path: routes.releaseNotesAdmin,

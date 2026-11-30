@@ -42,11 +42,6 @@ import {
   selectCurrentHomeInsuranceRow,
   toHomeInsuranceRow,
 } from '../services/home-insurance'
-import { getLeaseStatuses } from '../services/lease-statuses'
-
-// Seconds a client waits before asking again while the lease cache loads
-// for the first time.
-const LEASE_CACHE_RETRY_AFTER_SECONDS = '30'
 
 /**
  * @swagger
@@ -1205,86 +1200,6 @@ export const routes = (router: KoaRouter) => {
     ctx.status = 200
     ctx.body = makeSuccessResponseBody(rows, metadata)
   })
-
-  /**
-   * @swagger
-   * /leases/statuses:
-   *   post:
-   *     summary: Get the status of many leases
-   *     description: >
-   *       The status of each lease, read from the lease cache in one go. A
-   *       lease the cache does not hold, such as an archived one, is read
-   *       from Tenfast. If any of those reads fails the answer is 503, never
-   *       a list with the lease left out.
-   *     tags: [Leases]
-   *     requestBody:
-   *       required: true
-   *       content:
-   *         application/json:
-   *           schema:
-   *             type: object
-   *             required: [leaseIds]
-   *             properties:
-   *               leaseIds:
-   *                 type: array
-   *                 items:
-   *                   type: string
-   *     responses:
-   *       200:
-   *         description: The status of each lease Tenfast has, and the lease IDs it has no lease for.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: object
-   *                   properties:
-   *                     statuses:
-   *                       type: array
-   *                       items:
-   *                         type: object
-   *                         properties:
-   *                           leaseId:
-   *                             type: string
-   *                           status:
-   *                             type: integer
-   *                             description: The lease's LeaseStatus.
-   *                     notFoundLeaseIds:
-   *                       type: array
-   *                       items:
-   *                         type: string
-   *       400:
-   *         description: The request body is invalid.
-   *       503:
-   *         description: >
-   *           The lease cache is loading for the first time (error
-   *           cache-warming, retry after the Retry-After header), or a lease
-   *           could not be read from Tenfast (error upstream-failed).
-   */
-  router.post(
-    '(.*)/leases/statuses',
-    parseRequestBody(leasing.LeaseStatusesRequestSchema),
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-
-      const result = await getLeaseStatuses(ctx.request.body.leaseIds)
-      if (!result.ok) {
-        if (result.err === 'cache-warming') {
-          ctx.set('Retry-After', LEASE_CACHE_RETRY_AFTER_SECONDS)
-        }
-        ctx.status = 503
-        ctx.body = { error: result.err, ...metadata }
-        return
-      }
-
-      ctx.status = 200
-      ctx.body = makeSuccessResponseBody<leasing.LeaseStatusesResponse>(
-        result.data,
-        metadata
-      )
-    }
-  )
 
   /**
    * @swagger

@@ -12909,80 +12909,6 @@ export interface paths {
       }
     }
   }
-  '/reports/open-invoices': {
-    /**
-     * List open invoices (restlista)
-     * @description Every invoice that is not paid, credited or cancelled and still has money left to pay, the oldest due date first. Each row has the lease status from leasing, the cost centre of the rental object and the tenant's name and address from the contacts service. The name and address are empty when the contacts service fails, when the contact has a protected identity or when it has no record of the contact. Requires the open-invoices:read role.
-     */
-    get: {
-      responses: {
-        /** @description The open invoices. None gives an empty list. */
-        200: {
-          content: {
-            'application/json': {
-              content: components['schemas']['OpenInvoiceReportRow'][]
-            }
-          }
-        }
-        /** @description The caller lacks the open-invoices:read role. */
-        403: {
-          content: never
-        }
-        /** @description Unexpected answer from the economy service (error unknown). */
-        500: {
-          content: {
-            'application/json': components['schemas']['OpenInvoiceReportErrorResponse']
-          }
-        }
-        /** @description The invoices, their cost centres or the status of a lease could not be read (error upstream-failed), or leasing's lease cache is loading for the first time (error cache-warming, retry after the Retry-After header). */
-        503: {
-          headers: {
-            /** @description Seconds to wait, sent with cache-warming. */
-            'Retry-After'?: number
-          }
-          content: {
-            'application/json': components['schemas']['OpenInvoiceReportErrorResponse']
-          }
-        }
-      }
-    }
-  }
-  '/reports/open-invoices/export': {
-    /**
-     * Export open invoices to Excel (restlista)
-     * @description The rows of GET /reports/open-invoices in the columns of the unpaid invoice report (Bosociala): invoice number, invoice date, due date, amount, debt, days past due, rental object, name, contact code, address, lease status and cost centre. The name and address follow the same rules as the list. Requires the open-invoices:read role.
-     */
-    get: {
-      responses: {
-        /** @description Excel file download. */
-        200: {
-          content: {
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
-          }
-        }
-        /** @description The caller lacks the open-invoices:read role. */
-        403: {
-          content: never
-        }
-        /** @description Unexpected answer from the economy service (error unknown), or the file could not be built. */
-        500: {
-          content: {
-            'application/json': components['schemas']['OpenInvoiceReportErrorResponse']
-          }
-        }
-        /** @description The invoices, their cost centres or the status of a lease could not be read (error upstream-failed), or leasing's lease cache is loading for the first time (error cache-warming, retry after the Retry-After header). */
-        503: {
-          headers: {
-            /** @description Seconds to wait, sent with cache-warming. */
-            'Retry-After'?: number
-          }
-          content: {
-            'application/json': components['schemas']['OpenInvoiceReportErrorResponse']
-          }
-        }
-      }
-    }
-  }
   '/v1/contacts': {
     /**
      * List and filter(search) for contact information
@@ -14028,36 +13954,6 @@ export interface components {
     LeaseRentRowsRefreshResponse: {
       started: boolean
       refreshing: boolean
-    }
-    OpenInvoiceReportRow: {
-      invoiceNumber: string
-      ocr: string | null
-      invoiceDate: string | null
-      dueDate: string | null
-      amount: number
-      remainingAmount: number
-      rentalObjectCode: string | null
-      leaseId: string | null
-      contactCode: string | null
-      /** @enum {string} */
-      state:
-        | 'new'
-        | 'unmatched'
-        | 'overdue'
-        | 'partially-paid'
-        | 'reminded'
-        | 'deferred'
-      costCentre: string | null
-      /** @enum {number|null} */
-      leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6 | null
-      fullName: string | null
-      address: string | null
-      daysPastDue: number | null
-    }
-    OpenInvoiceReportErrorResponse: {
-      /** @enum {string} */
-      error: 'cache-warming' | 'upstream-failed' | 'unknown'
-      reason: string
     }
     Lease: {
       leaseId: string

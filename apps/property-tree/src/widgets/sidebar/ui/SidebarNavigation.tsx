@@ -21,14 +21,9 @@ import {
   Send,
   Settings,
   ShieldX,
-  Wallet,
 } from 'lucide-react'
 
-import {
-  HOME_INSURANCE_READ_ROLE,
-  OPEN_INVOICES_READ_ROLE,
-  RequireRole,
-} from '@/entities/user'
+import { HOME_INSURANCE_READ_ROLE, RequireRole } from '@/entities/user'
 
 import { routes } from '@/shared/routes'
 import { SidebarNavLink } from '@/shared/ui/layout'
@@ -248,13 +243,6 @@ function SidebarNavigationContent() {
           icon={ListOrdered}
           label="Ströfakturor"
         />
-        <RequireRole roles={[OPEN_INVOICES_READ_ROLE]}>
-          <SidebarNavLink
-            to={routes.openInvoices}
-            icon={Wallet}
-            label="Restlista"
-          />
-        </RequireRole>
         <SidebarNavLink
           to={routes.components}
           icon={Settings}

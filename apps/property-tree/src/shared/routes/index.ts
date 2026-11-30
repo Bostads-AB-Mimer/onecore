@@ -34,7 +34,6 @@ export const routes = {
   imd: '/imd',
   economy: '/economy',
   miscellaneousInvoices: '/strofakturor',
-  openInvoices: '/restlista',
   components: '/komponenter',
   guides: '/guider',
   guideNew: '/guider/ny',
