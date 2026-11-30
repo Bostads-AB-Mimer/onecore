@@ -66,6 +66,10 @@ const SORT_VALUES: readonly LeaseRentRowSort[] = [
 const isSort = (v: string): v is LeaseRentRowSort =>
   SORT_VALUES.some((s) => s === v)
 
+// Lease and contact numbers are at least 3 characters (P12, 705-...), so a
+// shorter search is not sent
+export const MIN_RENT_ROW_SEARCH_LENGTH = 3
+
 /** Cards group the rows by lease; the table lists every row on its own. */
 export type LeaseRentRowView = 'cards' | 'table'
 
@@ -110,9 +114,9 @@ export function useLeaseRentRowFilters() {
 
   const params = useMemo<LeaseRentRowsFilterParams>(
     () => ({
-      // Lease and contact numbers are at least 3 characters (P12, 705-...)
       q:
-        filters.debouncedSearch && filters.debouncedSearch.length >= 3
+        filters.debouncedSearch &&
+        filters.debouncedSearch.length >= MIN_RENT_ROW_SEARCH_LENGTH
           ? filters.debouncedSearch
           : undefined,
       status: selectedStatuses.length > 0 ? selectedStatuses : undefined,
