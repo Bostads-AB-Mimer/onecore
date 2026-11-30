@@ -385,6 +385,31 @@ client-side curl quirk, unrelated to whether Tenfast's server or axios
 (Node) accepts raw brackets (they do). Use `curl -g` or
 `--data-urlencode` when testing these URLs by hand.
 
+## The lease cache holds every lease's rent rows (and personnummer)
+
+`common/lease-cache.ts` keeps every non-archived Tenfast lease as a
+`CachedLease`: the search result plus `rentRows` (the lease's `hyror`) and
+`tenantNationalIds` (the tenants' `idbeteckning`), built by
+`mapTenfastLeaseToCachedLease` in `tenfast-lease-search-adapter.ts`. The
+rent row list (`GET /leases/rent-rows`, Avtalsrader) is served from it, plus
+`common/archived-lease-cache.ts` for archived leases that have not ended.
+
+- **Search and export must strip both fields.** `toSearchResult` removes
+  `rentRows` and `tenantNationalIds` before a lease leaves through search;
+  personnummer must never leave that way. A new response built from
+  `CachedLease` needs the same treatment.
+- **Every write updates the cache right away.** After this service changes
+  a lease in Tenfast, call `updateCachedLease` with the lease read back from
+  Tenfast (it upserts into the cache), so readers don't show a replaced
+  row with a dead row id until the next delta sync. For home insurance this
+  happens in `readBackHomeInsuranceWrite`, which covers every home
+  insurance write route.
+- **Memory:** the cache now holds every row of every lease. Filter and page
+  in leasing; core's list route always asks for one page, and only the
+  Excel export reads every row.
+- While the cache has no data yet, the rent row list answers 503 with
+  `Retry-After: 30`; core passes it on as 503 `cache-warming`.
+
 ## Tag cache
 
 There's a module-level tag cache in `tenfast-adapter.ts` (5 min TTL). Tests
