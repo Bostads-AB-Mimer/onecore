@@ -82,7 +82,7 @@ Listan visar varje hyresrad (`hyror`) på kontrakten, en rad per hyresrad, sorte
 
 ### Kort eller tabell
 
-Sidan visar raderna antingen som ett kort per kontrakt eller som en tabell med en rad per hyresrad (`?vy=tabell`). Tabellen har exportens kolumner och sorteras genom att klicka på en rubrik (`?sortera=<kolumn>`, `&ordning=fallande` för omvänd ordning). Sorteringen görs i leasing (`sort` och `dir` på `GET /leases/rent-rows` och exporten) innan raderna delas upp i sidor, så den gäller hela urvalet och exporten får samma ordning. Rader utan värde i kolumnen hamnar sist åt båda hållen, och lika värden behåller kontraktsordningen. Namn går inte att sortera på, eftersom core lägger till namnen efter att leasing har sorterat. Kortvyn skickar ingen sortering, så kontraktens rader hålls ihop.
+Sidan visar raderna antingen som ett kort per kontrakt eller som en tabell med en rad per hyresrad (`?vy=tabell`). Tabellen har exportens kolumner utom Hyresrad-id och sorteras genom att klicka på en rubrik (`?sortera=<kolumn>`, `&ordning=fallande` för omvänd ordning). Sorteringen görs i leasing (`sort` och `dir` på `GET /leases/rent-rows` och exporten) innan raderna delas upp i sidor, så den gäller hela urvalet och exporten får samma ordning. Rader utan värde i kolumnen hamnar sist åt båda hållen, och lika värden behåller kontraktsordningen. Namn går inte att sortera på, eftersom core lägger till namnen efter att leasing har sorterat. Kortvyn skickar ingen sortering, så kontraktens rader hålls ihop.
 
 ### Urval och sökning
 

@@ -59,8 +59,8 @@ const SORT_VALUES: readonly LeaseRentRowSort[] = [
   'label',
   'amount',
   'from',
+  // rowId is left out: the table has no row id column
   'to',
-  'rowId',
 ]
 const isSort = (v: string): v is LeaseRentRowSort =>
   SORT_VALUES.some((s) => s === v)

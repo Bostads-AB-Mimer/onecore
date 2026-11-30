@@ -24,7 +24,7 @@ type Column = {
   className?: string
 }
 
-// The same columns, in the same order, as the Excel export
+// The Excel export's columns, in the same order, without the row id
 const COLUMNS: Column[] = [
   { label: 'Kontraktsnummer', sort: 'leaseId' },
   { label: 'Kontaktnummer', sort: 'contactCode' },
@@ -37,7 +37,6 @@ const COLUMNS: Column[] = [
   { label: 'Belopp/mån', sort: 'amount', className: 'text-right' },
   { label: 'Fr.o.m.', sort: 'from' },
   { label: 'T.o.m.', sort: 'to' },
-  { label: 'Hyresrad-id', sort: 'rowId' },
 ]
 
 // The row number and lease columns stay put while the table scrolls sideways.
@@ -202,15 +201,6 @@ export function LeaseRentRowTable({
                 <td className={cn(cell, rowColour)}>{row.from ?? ''}</td>
                 <td className={cn(cell, rowColour)}>
                   <HomeInsuranceEndDateCell row={row} />
-                </td>
-                <td
-                  className={cn(
-                    cell,
-                    rowColour,
-                    'text-xs text-muted-foreground'
-                  )}
-                >
-                  {row.rowId}
                 </td>
               </tr>
             )
