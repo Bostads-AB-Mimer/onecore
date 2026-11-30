@@ -25,20 +25,21 @@ type Column = {
   className?: string
 }
 
-// The Excel export's columns, in the same order, without the row id
+// The Excel export's columns without the row id: the rent row first, then
+// the lease's contacts, status and address. Body cells follow this order.
 const COLUMNS: Column[] = [
   { label: 'Kontraktsnummer', sort: 'leaseId' },
-  { label: 'Kontaktnummer', sort: 'contactCode' },
-  { label: 'Namn', sort: null },
-  { label: 'Kontraktsstatus', sort: 'leaseStatus' },
-  { label: 'Typ', sort: 'category' },
-  { label: 'Adress', sort: 'address' },
   { label: 'Artikel', sort: 'articleCode' },
   { label: 'Avitext', sort: 'label' },
   { label: 'Belopp/mån', sort: 'amount', className: 'text-right' },
   { label: 'Moms', sort: 'vat', className: 'text-right' },
   { label: 'Fr.o.m.', sort: 'from' },
   { label: 'T.o.m.', sort: 'to' },
+  { label: 'Kontaktnummer', sort: 'contactCode' },
+  { label: 'Namn', sort: null },
+  { label: 'Kontraktsstatus', sort: 'leaseStatus' },
+  { label: 'Typ', sort: 'category' },
+  { label: 'Adress', sort: 'address' },
 ]
 
 // The row number and lease columns stay put while the table scrolls sideways.
@@ -168,6 +169,20 @@ export function LeaseRentRowTable({
                     {row.leaseId}
                   </button>
                 </td>
+                <td className={cn(cell, rowColour, 'font-semibold')}>
+                  {row.articleCode ?? ''}
+                </td>
+                <td className={cn(cell, rowColour)}>{row.label}</td>
+                <td className={cn(cell, rowColour, 'text-right')}>
+                  {amountFormat.format(row.amount)}
+                </td>
+                <td className={cn(cell, rowColour, 'text-right')}>
+                  {formatVat(row.vat)}
+                </td>
+                <td className={cn(cell, rowColour)}>{row.from ?? ''}</td>
+                <td className={cn(cell, rowColour)}>
+                  <HomeInsuranceEndDateCell row={row} />
+                </td>
                 <td className={cn(cell, rowColour)}>
                   {row.contactCodes.map((code, i) => (
                     <span key={code}>
@@ -193,20 +208,6 @@ export function LeaseRentRowTable({
                   {categoryLabel(row.rentalObjectCategory)}
                 </td>
                 <td className={cn(cell, rowColour)}>{row.address ?? ''}</td>
-                <td className={cn(cell, rowColour, 'font-semibold')}>
-                  {row.articleCode ?? ''}
-                </td>
-                <td className={cn(cell, rowColour)}>{row.label}</td>
-                <td className={cn(cell, rowColour, 'text-right')}>
-                  {amountFormat.format(row.amount)}
-                </td>
-                <td className={cn(cell, rowColour, 'text-right')}>
-                  {formatVat(row.vat)}
-                </td>
-                <td className={cn(cell, rowColour)}>{row.from ?? ''}</td>
-                <td className={cn(cell, rowColour)}>
-                  <HomeInsuranceEndDateCell row={row} />
-                </td>
               </tr>
             )
           })}
