@@ -78,7 +78,8 @@ const fetchAllPages = async <
   }>,
 >(
   buildUrl: (paginate: string | null) => string,
-  schema: S
+  schema: S,
+  onProgress?: (done: number, total: number) => void
 ): Promise<z.output<S>['records']> => {
   const MAX_PAGES = 1000
 
@@ -109,6 +110,7 @@ const fetchAllPages = async <
     records.push(...parsed.data.records)
     next = parsed.data.next
     totalCount = parsed.data.totalCount
+    onProgress?.(records.length, totalCount)
     page++
   }
 
@@ -454,14 +456,37 @@ export const uploadLeaseFile = async (
 }
 
 // Uses search endpoint (not list) — only search supports filter[isArchived], needed to include preTermination leases.
-export async function getAllLeases(): Promise<
-  AdapterResult<TenfastLease[], 'unknown'>
-> {
+export async function getAllLeases(
+  onProgress?: (done: number, total: number) => void
+): Promise<AdapterResult<TenfastLease[], 'unknown'>> {
   try {
     const qs = decodeTenfastQueryString(
       new URLSearchParams({
         populate: 'hyresobjekt,hyresgaster',
         'filter[isArchived]': 'false',
+      })
+    )
+    const baseUrl = `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&${qs}`
+    const records = await fetchAllPages(
+      (cursor) => (cursor ? `${baseUrl}&paginate=${cursor}` : baseUrl),
+      TenfastPaginatedLeaseResponseSchema,
+      onProgress
+    )
+    return { ok: true, data: records }
+  } catch (err: unknown) {
+    return handleTenfastError(err, 'unknown')
+  }
+}
+
+// Archived leases (not in the lease cache). One archived before its end date is still in force until then.
+export async function getArchivedLeases(): Promise<
+  AdapterResult<TenfastLease[], 'unknown'>
+> {
+  try {
+    const qs = decodeTenfastQueryString(
+      new URLSearchParams({
+        populate: 'hyresgaster',
+        'filter[stage]': 'archived',
       })
     )
     const baseUrl = `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&${qs}`
@@ -625,14 +650,15 @@ let articlesCachedAt = 0
 
 // Fetches the hyresvard's full article catalog. Used to find the VAT
 // counterpart of a rent row's article when building a lease with VAT
-// included — see applyVatToRentRows below.
+// included — see applyVatToRentRows below — and to show article codes in
+// the rent row list.
 // Unlike getTags (where an empty fallback on failure only degrades display
 // info), a silently-empty article list here would make createLease build a
 // lease with vatEnabled:true but no row actually switched to its VAT
 // article — wrong and undetectable by the caller. So failures are
 // re-thrown rather than swallowed; the caller (createLease) decides how to
 // handle them.
-const getArticles = (): Promise<TenfastArticle[]> => {
+export const getArticles = (): Promise<TenfastArticle[]> => {
   if (articlesCache && Date.now() - articlesCachedAt < ARTICLES_CACHE_TTL_MS) {
     return articlesCache
   }
@@ -1772,11 +1798,14 @@ export const HOME_INSURANCE_LEASE_STAGES = [
   'terminationScheduled',
 ] as const
 
-export const getLeasesWithHomeInsurance = async (): Promise<
-  AdapterResult<TenfastLease[], 'unknown'>
-> => {
+// articleId is the resolved home insurance article (see
+// resolveHomeInsuranceArticleId); null means there is none, so no lease has
+// home insurance.
+export const getLeasesWithHomeInsurance = async (
+  articleId: string | null
+): Promise<AdapterResult<TenfastLease[], 'unknown'>> => {
+  if (!articleId) return { ok: true, data: [] }
   try {
-    const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
     logger.info(
       { articleId },
       'Fetching leases with home insurance from Tenfast'

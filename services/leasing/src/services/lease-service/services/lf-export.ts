@@ -4,12 +4,11 @@ import {
   TenfastTenant,
   YearMonthDayString,
 } from '../adapters/tenfast/schemas'
-import { leasing, schemas } from '@onecore/types'
+import { schemas } from '@onecore/types'
 import {
   findInsuredTenant,
   homeInsuranceLfStatus,
   selectCurrentHomeInsuranceRow,
-  toHomeInsuranceListItem,
 } from './home-insurance'
 
 type LfExportRow = schemas.v1.HomeInsuranceExportRow
@@ -90,18 +89,4 @@ export const mapLeasesToLfExportRows = (
       phoneNumber: tenant.phone,
       email: tenant.invoiceEmail ?? null,
     })
-  )
-
-/**
- * The rows of the Länsförsäkringar file as staff list items: the same
- * selection, without the person data the file carries.
- */
-export const mapLeasesToLfListItems = (
-  leases: TenfastLease[],
-  articleId: string,
-  today?: string
-): leasing.HomeInsuranceListItem[] =>
-  selectLfRows(leases, articleId, today).map(
-    ({ lease, tenant, insuranceRow }) =>
-      toHomeInsuranceListItem(lease, insuranceRow, tenant)
   )

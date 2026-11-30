@@ -11,9 +11,9 @@ import { GuideCategoryPage } from '@/pages/GuideCategoryPage'
 import { GuideEditorPage } from '@/pages/GuideEditorPage'
 import { GuidePage } from '@/pages/GuidePage'
 import { GuidesPage } from '@/pages/GuidesPage'
-import { HomeInsurancePage } from '@/pages/HomeInsurancePage'
 import { ImdPage } from '@/pages/ImdPage'
 import InspectionsView from '@/pages/InspectionsPage'
+import LeaseRentRowsPage from '@/pages/LeaseRentRowsPage'
 import LeasesPage from '@/pages/LeasesPage'
 import { MaintenanceUnitPage } from '@/pages/MaintenanceUnitPage'
 import { MessageTemplatesPage } from '@/pages/MessageTemplatesPage'
@@ -38,6 +38,7 @@ import { routes } from '@/shared/routes'
 import { AppLayout } from './layouts/AppLayout'
 import { DashboardLayout } from './layouts/DashboardLayout'
 import { ProtectedRoute } from './ProtectedRoute'
+import { RedirectToRentRows } from './RedirectToRentRows'
 
 export const router: RouterProviderProps['router'] = createBrowserRouter([
   {
@@ -145,10 +146,12 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             element: <LeasesPage />,
             handle: { title: 'Hyreskontrakt' },
           },
+          // Old addresses: Avtalsrader was once a subpage of the home
+          // insurance list, which is gone. Kept so bookmarks still work.
+          { path: '/hemforsakringar', element: <RedirectToRentRows /> },
           {
-            path: routes.homeInsurances,
-            element: <HomeInsurancePage />,
-            handle: { title: 'Hemförsäkringar' },
+            path: '/hemforsakringar/avtalsrader',
+            element: <RedirectToRentRows />,
           },
           {
             path: routes.dispatchCentre,
@@ -159,6 +162,11 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             path: routes.messageTemplates,
             element: <MessageTemplatesPage />,
             handle: { title: 'Mallar' },
+          },
+          {
+            path: routes.rentRows,
+            element: <LeaseRentRowsPage />,
+            handle: { title: 'Avtalsrader' },
           },
           {
             path: 'economy',

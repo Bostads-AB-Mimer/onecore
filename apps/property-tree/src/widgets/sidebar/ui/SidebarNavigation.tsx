@@ -17,9 +17,9 @@ import {
   LayoutTemplate,
   ListOrdered,
   Receipt,
+  Rows3,
   Send,
   Settings,
-  ShieldCheck,
   ShieldX,
   Wallet,
 } from 'lucide-react'
@@ -180,9 +180,9 @@ function SidebarNavigationContent() {
         />
         <RequireRole roles={[HOME_INSURANCE_READ_ROLE]}>
           <SidebarNavLink
-            to={routes.homeInsurances}
-            icon={ShieldCheck}
-            label="Hemförsäkringar"
+            to={routes.rentRows}
+            icon={Rows3}
+            label="Avtalsrader"
           />
         </RequireRole>
         {/* UTSKICK - collapsible with Mallar nested under it */}

@@ -1,0 +1,68 @@
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+
+import { cacheWarmingRetry } from '@/services/api/core/baseApi'
+import {
+  leaseRentRowService,
+  type LeaseRentRowsQueryParams,
+} from '@/services/api/core/leaseRentRowService'
+
+export type LeaseRentRowsFilterParams = Omit<
+  LeaseRentRowsQueryParams,
+  'page' | 'limit'
+>
+
+const LEASE_RENT_ROWS_KEY = 'leaseRentRows'
+const REFRESH_POLL_MS = 2000
+
+export function useLeaseRentRows(
+  params: LeaseRentRowsFilterParams,
+  page: number,
+  limit: number
+) {
+  const query = useQuery({
+    queryKey: [LEASE_RENT_ROWS_KEY, params, page, limit],
+    queryFn: () => leaseRentRowService.list(params, page, limit),
+    placeholderData: keepPreviousData,
+    // While leasing refreshes its cache, follow the progress
+    refetchInterval: (q) =>
+      q.state.data?._meta.refreshing ? REFRESH_POLL_MS : false,
+    // Waits while the lease list is still loading after a restart
+    ...cacheWarmingRetry,
+  })
+
+  return {
+    rows: query.data?.content ?? [],
+    meta: query.data?._meta,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    error: query.error,
+    failureReason: query.failureReason,
+  }
+}
+
+/** Direct lookup of one lease or contact; disabled while q is null. */
+export function useLeaseRentRowLookup(q: string | null) {
+  return useQuery({
+    queryKey: [LEASE_RENT_ROWS_KEY, 'lookup', q],
+    queryFn: () => leaseRentRowService.lookup(q ?? ''),
+    enabled: q !== null,
+    retry: false,
+  })
+}
+
+export function useRefreshLeaseRentRows() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => leaseRentRowService.refresh(),
+    onSuccess: () => {
+      // The list now reports refreshing: true and starts polling
+      queryClient.invalidateQueries({ queryKey: [LEASE_RENT_ROWS_KEY] })
+    },
+  })
+}

@@ -27,9 +27,9 @@ export const routes = {
   tenant: '/hyresgaster/:contactCode', // klar
   rentalBlocks: '/sparrar',
   leases: '/hyreskontrakt',
-  homeInsurances: '/hemforsakringar',
   dispatchCentre: '/utskick',
   messageTemplates: '/mallar',
+  rentRows: '/avtalsrader',
   inspections: '/besiktningar',
   imd: '/imd',
   economy: '/economy',

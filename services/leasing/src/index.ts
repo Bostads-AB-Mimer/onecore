@@ -1,6 +1,7 @@
 import app from './app'
 import { logger } from '@onecore/utilities'
 import { startLeaseCache } from './common/lease-cache'
+import { archivedLeaseCache } from './common/archived-lease-cache'
 import {
   fetchAllLeasesForCache,
   fetchLeasesUpdatedSinceForCache,
@@ -14,4 +15,6 @@ app.listen(PORT, () => {
 })
 
 startLeaseCache(fetchAllLeasesForCache, fetchLeasesUpdatedSinceForCache)
+// refresh() catches and logs its own errors; the catch is a safety net
+archivedLeaseCache.refresh().catch(() => {})
 startXpandEndedLeaseCache(getAllEndedLeasesForSearch).catch(() => {})

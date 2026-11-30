@@ -1,6 +1,10 @@
 import KoaRouter from '@koa/router'
 import { Lease, leasing } from '@onecore/types'
 import { mapLeasesToLfExportRows } from '../services/lf-export'
+import * as rentRowsService from '../services/lease-rent-rows'
+import { lookupRentRows } from '../services/lease-rent-row-lookup'
+import * as leaseCache from '../../../common/lease-cache'
+import { archivedLeaseCache } from '../../../common/archived-lease-cache'
 import { z } from 'zod'
 import {
   getContacts,
@@ -11,8 +15,6 @@ import {
   logger,
   generateRouteMetadata,
   makeSuccessResponseBody,
-  buildPaginationLinks,
-  PaginatedResponse,
 } from '@onecore/utilities'
 
 import * as tenfastLeaseSearchAdapter from '../adapters/tenfast/tenfast-lease-search-adapter'
@@ -22,7 +24,7 @@ import { boundTenfastCalls } from '../adapters/tenfast/tenfast-api'
 import * as tenfastHelpers from '../helpers/tenfast'
 import * as endedLeaseAdapter from '../adapters/xpand/ended-lease-adapter'
 import { mergeTenfastFirst } from '../helpers/merge-tenfast-first'
-import config from '../../../common/config'
+import { resolveHomeInsuranceArticleId } from '../services/home-insurance-article'
 import {
   TenfastInvoiceRow,
   TenfastLease,
@@ -40,17 +42,10 @@ import {
   selectCurrentHomeInsuranceRow,
   toHomeInsuranceRow,
 } from '../services/home-insurance'
-import { homeInsuranceCache } from '../services/home-insurance-cache'
-import {
-  homeInsuranceListLinkParams,
-  listAllHomeInsuranceItems,
-  listHomeInsuranceItems,
-} from '../services/home-insurance-list'
 import { getLeaseStatuses } from '../services/lease-statuses'
 
-// Seconds a client waits before asking again while the home insurance list
-// or the lease cache loads for the first time.
-const HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS = '30'
+// Seconds a client waits before asking again while the lease cache loads
+// for the first time.
 const LEASE_CACHE_RETRY_AFTER_SECONDS = '30'
 
 /**
@@ -155,7 +150,6 @@ const writeHomeInsuranceRows = async (params: {
 
     const rowIds = new Set(lease.data.hyror.map((row) => row._id))
     if (rowsToDelete.some((rowId) => !rowIds.has(rowId))) {
-      homeInsuranceCache.replaceLease(lease.data)
       logger.warn(
         { leaseId, rowsToDelete },
         'home-insurance: a row to replace was changed by someone else'
@@ -178,39 +172,13 @@ const sendHomeInsuranceError = (
 }
 
 /**
- * The leases with home insurance from the list cache. Answers 503 itself
- * (cache-warming with Retry-After, or upstream-failed) and returns undefined
- * when they cannot be read.
- */
-const readHomeInsuranceListLeases = async (
-  ctx: {
-    status: number
-    body: unknown
-    set: (field: string, value: string) => void
-  },
-  metadata: object
-): Promise<TenfastLease[] | undefined> => {
-  const cached = await homeInsuranceCache.getLeases()
-  if (cached.ok) return cached.leases
-
-  const error: leasing.HomeInsuranceListErrorCode = cached.err
-  if (error === 'cache-warming') {
-    ctx.set('Retry-After', HOME_INSURANCE_LIST_RETRY_AFTER_SECONDS)
-  }
-  ctx.status = 503
-  ctx.body = { error, ...metadata }
-  return undefined
-}
-
-/**
- * Reads the lease again after a write to its home insurance rows, puts it in
- * the list cache, and checks that the rows are what the write meant to leave.
- * Tenfast has no conditional write, so this is how a write made at the same
- * time is found. When the lease cannot be read again, the list cache reloads
- * on its next read.
+ * Reads the lease again after a write to its home insurance rows and checks
+ * that the rows are what the write meant to leave. Tenfast has no conditional
+ * write, so this is how a write made at the same time is found.
  */
 const readBackHomeInsuranceWrite = async (params: {
   leaseId: string
+  articleId: string
   rowsBefore: TenfastInvoiceRow[]
   removedRowIds: string[]
   written: HomeInsuranceReplacementRow | null
@@ -218,18 +186,18 @@ const readBackHomeInsuranceWrite = async (params: {
   { ok: true; check: HomeInsuranceWriteCheck } | { ok: false; err: unknown }
 > => {
   const leaseAfter = await tenfastAdapter.getLeaseByExternalId(params.leaseId)
-  if (!leaseAfter.ok) {
-    homeInsuranceCache.invalidate()
-    return { ok: false, err: leaseAfter.err }
-  }
+  if (!leaseAfter.ok) return { ok: false, err: leaseAfter.err }
+  // Every home insurance write reads the lease back here, so this keeps the
+  // lease cache (and so Avtalsrader) current after any of them, without
+  // waiting for the next sync.
+  tenfastLeaseSearchAdapter.updateCachedLease(leaseAfter.data)
 
-  homeInsuranceCache.replaceLease(leaseAfter.data)
   return {
     ok: true,
     check: checkHomeInsuranceWrite({
       rowsBefore: params.rowsBefore,
       rowsAfter: leaseAfter.data.hyror,
-      articleId: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      articleId: params.articleId,
       removedRowIds: params.removedRowIds,
       written: params.written,
     }),
@@ -1221,7 +1189,8 @@ export const routes = (router: KoaRouter) => {
   router.get('(.*)/leases/lf-export', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const result = await tenfastAdapter.getLeasesWithHomeInsurance()
+    const articleId = await resolveHomeInsuranceArticleId()
+    const result = await tenfastAdapter.getLeasesWithHomeInsurance(articleId)
 
     if (!result.ok) {
       ctx.status = 500
@@ -1229,315 +1198,12 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
-    const rows = mapLeasesToLfExportRows(result.data, articleId)
+    const rows = articleId
+      ? mapLeasesToLfExportRows(result.data, articleId)
+      : []
 
     ctx.status = 200
     ctx.body = makeSuccessResponseBody(rows, metadata)
-  })
-
-  /**
-   * @swagger
-   * /leases/home-insurances:
-   *   get:
-   *     summary: List home insurance rows for staff
-   *     description: >
-   *       Lists home insurance rent rows on leases in states active, upcoming,
-   *       preTermination and terminationScheduled, filtered, sorted and paged.
-   *       rows=lf lists the rows of the Länsförsäkringar file, one per lease.
-   *       rows=all lists every home insurance row, including company tenants,
-   *       negative amounts and rows without a first day, for quality checks.
-   *       Items carry the tenant's contactCode only, never a name or personal
-   *       identity number. The leases are held in memory per pod for up to
-   *       five minutes; writes through this service show at once on the pod
-   *       that made them.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: Matches leaseId, rentalObjectCode, contactCode and the rental object's address, ignoring case.
-   *       - in: query
-   *         name: contactCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         style: form
-   *         explode: false
-   *         description: Only rows whose contactCode is one of these, comma-separated or repeated. Given but empty, it matches nothing.
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['G', 'K', '*']
-   *         style: form
-   *         explode: false
-   *         description: Only rows with one of these Länsförsäkringar statuses (G in force, K lease to come, * the row has an end date).
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *         description: Only rows whose first and last day are the same day. Meant for rows=all.
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseId, leaseStatus, leaseFromDate, leaseToDate, rentalObjectCode, address, rowFromDate, rowToDate, monthlyAmount, contactCode]
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *       - in: query
-   *         name: page
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           default: 1
-   *       - in: query
-   *         name: limit
-   *         schema:
-   *           type: integer
-   *           minimum: 1
-   *           maximum: 500
-   *           default: 50
-   *     responses:
-   *       200:
-   *         description: One page of the list. No match gives an empty content array. Empty values sort last; ties are ordered by leaseId and rowId.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *                     properties:
-   *                       leaseId:
-   *                         type: string
-   *                       leaseStatus:
-   *                         type: string
-   *                         enum: ['G', 'K', '*']
-   *                       leaseStage:
-   *                         type: integer
-   *                         description: The lease's LeaseStatus.
-   *                       leaseFromDate:
-   *                         type: string
-   *                         format: date
-   *                       leaseToDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       rentalObjectCode:
-   *                         type: string
-   *                         nullable: true
-   *                       numberOfRooms:
-   *                         type: number
-   *                         nullable: true
-   *                       squareMeters:
-   *                         type: number
-   *                         nullable: true
-   *                       address:
-   *                         type: string
-   *                         nullable: true
-   *                       postalCode:
-   *                         type: string
-   *                         nullable: true
-   *                       city:
-   *                         type: string
-   *                         nullable: true
-   *                       rowId:
-   *                         type: string
-   *                       rowFromDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       rowToDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       monthlyAmount:
-   *                         type: number
-   *                       articleText:
-   *                         type: string
-   *                       contactCode:
-   *                         type: string
-   *                         nullable: true
-   *                       isCompany:
-   *                         type: boolean
-   *                 _meta:
-   *                   type: object
-   *                   properties:
-   *                     totalRecords:
-   *                       type: integer
-   *                     page:
-   *                       type: integer
-   *                     limit:
-   *                       type: integer
-   *                     count:
-   *                       type: integer
-   *                 _links:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *       400:
-   *         description: Invalid query parameters (error invalid-query).
-   *       503:
-   *         description: >
-   *           The leases are loading from Tenfast for the first time (error
-   *           cache-warming, retry after the Retry-After header), or Tenfast
-   *           could not be read (error upstream-failed).
-   */
-  router.get('(.*)/leases/home-insurances', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const query = leasing.HomeInsuranceListQueryParamsSchema.safeParse(
-      ctx.query
-    )
-    if (!query.success) {
-      const error: leasing.HomeInsuranceListErrorCode = 'invalid-query'
-      ctx.status = 400
-      ctx.body = { error, details: query.error.issues, ...metadata }
-      return
-    }
-
-    const leases = await readHomeInsuranceListLeases(ctx, metadata)
-    if (!leases) return
-
-    const params = query.data
-    const { content, totalRecords } = listHomeInsuranceItems(
-      leases,
-      config.tenfast.leaseRentRows.homeInsurance.articleId,
-      params
-    )
-    const body: PaginatedResponse<leasing.HomeInsuranceListItem> = {
-      content,
-      _meta: {
-        totalRecords,
-        page: params.page,
-        limit: params.limit,
-        count: content.length,
-      },
-      _links: buildPaginationLinks(
-        ctx,
-        params.page,
-        params.limit,
-        Math.ceil(totalRecords / params.limit),
-        homeInsuranceListLinkParams(params)
-      ),
-    }
-
-    ctx.status = 200
-    ctx.body = body
-  })
-
-  /**
-   * @swagger
-   * /leases/home-insurances/all:
-   *   get:
-   *     summary: List every matching home insurance row for staff, unpaged
-   *     description: >
-   *       The items of GET /leases/home-insurances that match the query, all
-   *       of them and in the same order, from one read of the cache, for an
-   *       export. Takes the same query parameters except page and limit.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *       - in: query
-   *         name: contactCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['G', 'K', '*']
-   *       - in: query
-   *         name: rows
-   *         schema:
-   *           type: string
-   *           enum: [lf, all]
-   *           default: lf
-   *       - in: query
-   *         name: sameDate
-   *         schema:
-   *           type: boolean
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           default: leaseId
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: asc
-   *     responses:
-   *       200:
-   *         description: Every matching item, as in GET /leases/home-insurances. No match gives an empty content array.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *       400:
-   *         description: Invalid query parameters (error invalid-query).
-   *       503:
-   *         description: >
-   *           The leases are loading from Tenfast for the first time (error
-   *           cache-warming, retry after the Retry-After header), or Tenfast
-   *           could not be read (error upstream-failed).
-   */
-  router.get('(.*)/leases/home-insurances/all', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const query = leasing.HomeInsuranceListAllQueryParamsSchema.safeParse(
-      ctx.query
-    )
-    if (!query.success) {
-      const error: leasing.HomeInsuranceListErrorCode = 'invalid-query'
-      ctx.status = 400
-      ctx.body = { error, details: query.error.issues, ...metadata }
-      return
-    }
-
-    const leases = await readHomeInsuranceListLeases(ctx, metadata)
-    if (!leases) return
-
-    ctx.status = 200
-    ctx.body = makeSuccessResponseBody<leasing.HomeInsuranceListItem[]>(
-      listAllHomeInsuranceItems(
-        leases,
-        config.tenfast.leaseRentRows.homeInsurance.articleId,
-        query.data
-      ),
-      metadata
-    )
   })
 
   /**
@@ -1619,6 +1285,230 @@ export const routes = (router: KoaRouter) => {
       )
     }
   )
+
+  /**
+   * @swagger
+   * /leases/rent-rows:
+   *   get:
+   *     summary: List rent rows (avtalsrader) of all leases
+   *     description: |
+   *       One item per rent row, served from the lease cache. Without a
+   *       status filter, rows of signed leases that have not ended are
+   *       listed, including archived leases whose end date is today or later.
+   *       With a status filter, rows of leases with those statuses are
+   *       listed (archived leases that have not ended count as ended). Also
+   *       filter on free text (lease id, contact code, article code, label,
+   *       row id) or kind of row. Leave out page to get every matching row.
+   *     tags: [Leases]
+   *     parameters:
+   *       - in: query
+   *         name: q
+   *         schema: { type: string }
+   *       - in: query
+   *         name: status
+   *         schema: { type: array, items: { type: string } }
+   *       - in: query
+   *         name: filter
+   *         schema: { type: string, enum: [homeInsurance, sameDate] }
+   *       - in: query
+   *         name: category
+   *         schema:
+   *           type: array
+   *           items: { type: string, enum: [residence, parking, commercial, other] }
+   *       - in: query
+   *         name: sort
+   *         description: Column to sort on before paging. Rows without a value come last. Leave out to keep rows grouped by lease.
+   *         schema:
+   *           type: string
+   *           enum: [leaseId, contactCode, leaseStatus, category, address, articleCode, label, amount, vat, from, to, rowId]
+   *       - in: query
+   *         name: dir
+   *         schema: { type: string, enum: [asc, desc] }
+   *       - in: query
+   *         name: page
+   *         schema: { type: integer }
+   *       - in: query
+   *         name: limit
+   *         schema: { type: integer }
+   *     responses:
+   *       200:
+   *         description: Rent rows.
+   *       400:
+   *         description: Invalid query parameters.
+   *       503:
+   *         description: Lease cache or archived lease cache is warming up.
+   */
+  router.get('(.*)/leases/rent-rows', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, [
+      'q',
+      'status',
+      'filter',
+      'category',
+      'sort',
+      'dir',
+      'page',
+      'limit',
+    ])
+
+    const queryParams = leasing.v1.LeaseRentRowsQueryParamsSchema.safeParse(
+      ctx.query
+    )
+    if (!queryParams.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid query parameters',
+        details: queryParams.error.issues,
+        ...metadata,
+      }
+      return
+    }
+    const params = queryParams.data
+
+    const [activeLeases, archivedLeases] = await Promise.all([
+      tenfastLeaseSearchAdapter.readFreshLeaseCache(),
+      archivedLeaseCache.read(),
+    ])
+    if (!activeLeases || !archivedLeases) {
+      ctx.set('Retry-After', '30')
+      ctx.status = 503
+      ctx.body = {
+        error: 'Lease cache is warming up — retry shortly',
+        ...metadata,
+      }
+      return
+    }
+    const leases = rentRowsService.selectLeasesForRentRows(
+      activeLeases,
+      archivedLeases,
+      rentRowsService.toLeaseStatuses(params.status),
+      rentRowsService.todayInStockholm()
+    )
+
+    // Articles only add code and timestamps for display, so a failed
+    // lookup still returns the rows, with those fields empty.
+    const articles = await tenfastAdapter.getArticles().catch((error) => {
+      logger.warn({ error }, 'rent-rows: could not fetch articles')
+      return []
+    })
+
+    const homeInsuranceArticleId = await resolveHomeInsuranceArticleId()
+    const items = rentRowsService.sortRentRowListItems(
+      rentRowsService.filterRentRowListItems(
+        rentRowsService.toRentRowListItems(
+          leases,
+          articles,
+          homeInsuranceArticleId
+        ),
+        params
+      ),
+      params.sort,
+      params.dir
+    )
+
+    const cacheInfo = leaseCache.getCacheInfo()
+    const limit = params.limit ?? 100
+    const content = params.page
+      ? items.slice((params.page - 1) * limit, params.page * limit)
+      : items
+    const body: leasing.v1.LeaseRentRowsResponse = {
+      content,
+      _meta: {
+        totalRecords: items.length,
+        page: params.page ?? 1,
+        limit: params.page ? limit : items.length,
+        count: content.length,
+        syncedAt: cacheInfo.lastSyncedAt?.toISOString() ?? null,
+        refreshing: cacheInfo.refreshing,
+        progress: cacheInfo.progress,
+      },
+    }
+
+    ctx.status = 200
+    ctx.body = { ...body, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /leases/rent-rows/lookup:
+   *   get:
+   *     summary: Look up rent rows in Tenfast by lease id or contact code
+   *     description: |
+   *       Fetched straight from Tenfast, not the cache. A lease id returns
+   *       that lease's rent rows; otherwise q is taken as a contact code and
+   *       the rent rows of all the contact's leases are returned, in every
+   *       status including archived. q is trimmed and upper-cased.
+   *     tags: [Leases]
+   *     parameters:
+   *       - in: query
+   *         name: q
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: Rent rows, with kind (lease or contact) and lease count.
+   *       400:
+   *         description: q is missing or empty.
+   *       404:
+   *         description: Neither a lease nor a contact was found (error not-found).
+   *       502:
+   *         description: Tenfast failed (error upstream-failed).
+   */
+  router.get('(.*)/leases/rent-rows/lookup', async (ctx) => {
+    // q is not echoed in metadata or logs: it may be a contact code
+    const metadata = generateRouteMetadata(ctx)
+
+    const queryParams = leasing.v1.LeaseRentRowLookupQuerySchema.safeParse(
+      ctx.query
+    )
+    if (!queryParams.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid query parameters',
+        details: queryParams.error.issues,
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await lookupRentRows(queryParams.data.q)
+    if (!result.ok) {
+      if (result.err === 'not-found') {
+        logger.warn({ outcome: 'not-found' }, 'rent-row lookup: nothing found')
+      }
+      ctx.status = result.err === 'not-found' ? 404 : 502
+      ctx.body = { error: result.err, ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { ...result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /leases/rent-rows/refresh:
+   *   post:
+   *     summary: Refetch all leases from Tenfast in the background
+   *     description: |
+   *       Starts a full refetch of the lease cache and the archived lease
+   *       cache. Progress is reported in _meta of GET /leases/rent-rows.
+   *       Nothing is started (started false) while a sync is running or
+   *       when the previous refresh was started less than five minutes ago.
+   *     tags: [Leases]
+   *     responses:
+   *       202:
+   *         description: Whether a refresh was started, and whether one is running.
+   */
+  router.post('(.*)/leases/rent-rows/refresh', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { started } = leaseCache.requestFullRefresh()
+    const body: leasing.v1.LeaseRentRowsRefreshResponse = {
+      started,
+      refreshing: leaseCache.getCacheInfo().refreshing,
+    }
+    ctx.status = 202
+    ctx.body = { ...body, ...metadata }
+  })
 
   /**
    * @swagger
@@ -2010,7 +1900,16 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
+      const articleId = await resolveHomeInsuranceArticleId()
+      if (!articleId) {
+        // No article to write the row with
+        sendHomeInsuranceError(
+          ctx,
+          { status: 503, error: 'upstream-failed' },
+          metadata
+        )
+        return
+      }
 
       // Any open-ended row, or a row still to start, already insures the
       // lease, even when the row in force today has an end date.
@@ -2058,6 +1957,7 @@ export const routes = (router: KoaRouter) => {
       logMinaSidorHomeInsuranceReadBack(
         await readBackHomeInsuranceWrite({
           leaseId: ctx.params.leaseId,
+          articleId,
           rowsBefore: getCurrentLease.data.hyror,
           removedRowIds,
           written,
@@ -2130,10 +2030,10 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const homeInsuranceRow = selectCurrentHomeInsuranceRow(
-      getCurrentLease.data.hyror,
-      config.tenfast.leaseRentRows.homeInsurance.articleId
-    )
+    const articleId = await resolveHomeInsuranceArticleId()
+    const homeInsuranceRow = articleId
+      ? selectCurrentHomeInsuranceRow(getCurrentLease.data.hyror, articleId)
+      : undefined
 
     if (!homeInsuranceRow) {
       sendHomeInsuranceError(
@@ -2220,13 +2120,16 @@ export const routes = (router: KoaRouter) => {
       // day, and rows that would start after it are removed. One row is
       // always kept: Mina sidor shows a lease to come without a home
       // insurance row as insured. Days are compared as yyyy-mm-dd strings.
-      const plan = planHomeInsuranceCancel(
-        lease.data.hyror,
-        config.tenfast.leaseRentRows.homeInsurance.articleId,
-        toYearMonthDayString(ctx.request.body.endDate)
-      )
+      const articleId = await resolveHomeInsuranceArticleId()
+      const plan = articleId
+        ? planHomeInsuranceCancel(
+            lease.data.hyror,
+            articleId,
+            toYearMonthDayString(ctx.request.body.endDate)
+          )
+        : null
 
-      if (!plan) {
+      if (!plan || !articleId) {
         sendHomeInsuranceError(
           ctx,
           { status: 404, error: 'home-insurance-row-not-found' },
@@ -2253,6 +2156,7 @@ export const routes = (router: KoaRouter) => {
       logMinaSidorHomeInsuranceReadBack(
         await readBackHomeInsuranceWrite({
           leaseId: ctx.params.leaseId,
+          articleId,
           rowsBefore: lease.data.hyror,
           removedRowIds: plan.rowsToDelete,
           written: plan.written,
@@ -2367,7 +2271,7 @@ export const routes = (router: KoaRouter) => {
       // Only brands the day: parseRequestBody has already checked that
       // endDate is a yyyy-mm-dd date, so this parse cannot throw.
       const endDate = YearMonthDayStringSchema.parse(ctx.request.body.endDate)
-      const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
+      const articleId = await resolveHomeInsuranceArticleId()
 
       const lease = await tenfastAdapter.getLeaseByExternalId(leaseId)
       if (!lease.ok) {
@@ -2379,10 +2283,10 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const homeInsuranceRows = lease.data.hyror.filter(
-        (row) => row.article === articleId
-      )
-      if (homeInsuranceRows.length === 0) {
+      const homeInsuranceRows = articleId
+        ? lease.data.hyror.filter((row) => row.article === articleId)
+        : []
+      if (!articleId || homeInsuranceRows.length === 0) {
         sendHomeInsuranceError(
           ctx,
           { status: 404, error: 'home-insurance-row-not-found' },
@@ -2430,6 +2334,7 @@ export const routes = (router: KoaRouter) => {
       // make sure the rows are what this write meant to leave.
       const readBack = await readBackHomeInsuranceWrite({
         leaseId,
+        articleId,
         rowsBefore: lease.data.hyror,
         removedRowIds: [row._id],
         written,

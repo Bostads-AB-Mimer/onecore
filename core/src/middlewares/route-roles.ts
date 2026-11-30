@@ -60,21 +60,22 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
   }
 
   // Staff home insurance tools. Not api-access: every api-access holder
-  // would then see the tenants and their insurance, and could end rows.
-  // The list and its export carry tenant names and personal identity
-  // numbers. Matched on every method, so a route added later under these
-  // paths is gated too. The lease ID may hold an encoded slash, and an
-  // unencoded one must not slip past, hence .+ rather than [^/]+.
-  if (/^\/leases\/home-insurances(\/|$)/.test(path)) {
-    return ['home-insurance:read']
-  }
-
+  // could then end rows. Matched on every method, so a route added later
+  // under these paths is gated too. The lease ID may hold an encoded slash,
+  // and an unencoded one must not slip past, hence .+ rather than [^/]+.
   if (/^\/leases\/.+\/home-insurance\/rows(\/|$)/.test(path)) {
     return ['home-insurance:write']
   }
 
+  // The rent row list (Avtalsrader in property-tree) shows every lease's
+  // rent rows with tenant names, so it is staff only. Its T.o.m. changes go
+  // through the home insurance rows route above.
+  if (/^\/leases\/rent-rows(\/|$)/.test(path)) {
+    return ['home-insurance:read']
+  }
+
   // The list of open invoices names tenants next to what they owe. Not
-  // api-access, for the same reason as the home insurance list. Matched on
+  // api-access, for the same reason as the rent row list. Matched on
   // every method, so its export and a route added later are gated too.
   if (/^\/reports\/open-invoices(\/|$)/.test(path)) {
     return ['open-invoices:read']

@@ -1,27 +1,52 @@
-import { leasing } from '@onecore/types'
+import { leasing, LeaseRentRow } from '@onecore/types'
 import { logger } from '@onecore/utilities'
+
+import { archivedLeaseCache } from './archived-lease-cache'
 
 type CacheStatus = 'uninitialized' | 'syncing' | 'ready' | 'error'
 
 const DELTA_BUFFER_MS = 30_000
 const FULL_RESYNC_INTERVAL_MS = 24 * 60 * 60 * 1000
 const INITIAL_SYNC_RETRY_COOLDOWN_MS = 30_000
+export const REFRESH_COOLDOWN_MS = 300_000
 
-type FetchFn = () => Promise<leasing.v1.LeaseSearchResult[]>
+/**
+ * A lease as kept in the cache: the search result plus its rent rows, so the
+ * rent row list can be served from the cache too. Search responses strip
+ * rentRows and tenantNationalIds again (see tenfast-lease-search-adapter).
+ */
+export type CachedLease = leasing.v1.LeaseSearchResult & {
+  rentRows: LeaseRentRow[]
+  /**
+   * National ids (Tenfast idbeteckning) of the tenants that have one. Not
+   * aligned by index with contacts. Stripped from search responses.
+   */
+  tenantNationalIds: string[]
+}
+
+export type FetchProgress = { done: number; total: number }
+type FetchFn = (
+  onProgress?: (done: number, total: number) => void
+) => Promise<CachedLease[]>
 export type DeltaSyncResult = {
-  changed: leasing.v1.LeaseSearchResult[]
+  changed: CachedLease[]
   removedLeaseIds: string[]
+  /** Leases that got archived since the last sync, for the archived cache */
+  archived: CachedLease[]
 }
 type DeltaFetchFn = (since: Date) => Promise<DeltaSyncResult>
 
 const state: {
-  leases: leasing.v1.LeaseSearchResult[]
+  leases: CachedLease[]
   lastSyncedAt: Date | null
   status: CacheStatus
   fullFetchFn: FetchFn | null
   deltaFetchFn: DeltaFetchFn | null
   ongoingSync: Promise<void> | null
   lastInitialSyncAttemptAt: Date | null
+  lastRefreshStartedAt: Date | null
+  refreshing: boolean
+  progress: FetchProgress | null
 } = {
   leases: [],
   lastSyncedAt: null,
@@ -30,14 +55,29 @@ const state: {
   deltaFetchFn: null,
   ongoingSync: null,
   lastInitialSyncAttemptAt: null,
+  lastRefreshStartedAt: null,
+  refreshing: false,
+  progress: null,
 }
 
 export function isReady(): boolean {
   return state.status === 'ready'
 }
 
-export function getAll(): leasing.v1.LeaseSearchResult[] {
+export function getAll(): CachedLease[] {
   return state.leases
+}
+
+/**
+ * Replaces (or adds) one lease right away, e.g. after this service changed it
+ * in Tenfast, so readers don't have to wait for the next delta sync.
+ */
+export function upsert(lease: CachedLease): void {
+  const index = state.leases.findIndex((l) => l.leaseId === lease.leaseId)
+  state.leases =
+    index === -1
+      ? [...state.leases, lease]
+      : state.leases.map((l, i) => (i === index ? lease : l))
 }
 
 export function getCacheInfo() {
@@ -45,19 +85,67 @@ export function getCacheInfo() {
     status: state.status,
     count: state.leases.length,
     lastSyncedAt: state.lastSyncedAt,
+    refreshing: state.refreshing,
+    progress: state.progress,
   }
+}
+
+/**
+ * Starts a full refetch of the lease cache and the archived lease cache in the
+ * background. Refused while a sync is running, or when the previous refresh was
+ * started less than REFRESH_COOLDOWN_MS ago (measured from its start).
+ */
+export function requestFullRefresh(now: Date = new Date()): {
+  started: boolean
+} {
+  const { fullFetchFn, deltaFetchFn } = state
+  if (!fullFetchFn || !deltaFetchFn) return { started: false }
+  if (state.ongoingSync || state.refreshing) return { started: false }
+  if (
+    state.lastRefreshStartedAt &&
+    now.getTime() - state.lastRefreshStartedAt.getTime() < REFRESH_COOLDOWN_MS
+  ) {
+    return { started: false }
+  }
+
+  state.lastRefreshStartedAt = now
+  state.refreshing = true
+  logger.info('lease-cache: full refresh requested')
+
+  const leaseSync = doSync(fullFetchFn, deltaFetchFn, true).finally(() => {
+    state.ongoingSync = null
+  })
+  state.ongoingSync = leaseSync
+
+  Promise.all([
+    leaseSync,
+    archivedLeaseCache.refresh().catch((err: unknown) => {
+      logger.warn({ err }, 'lease-cache: archived lease refresh failed')
+    }),
+  ])
+    .catch((err: unknown) => {
+      logger.error({ err }, 'lease-cache: full refresh failed')
+    })
+    .finally(() => {
+      state.refreshing = false
+    })
+
+  return { started: true }
 }
 
 /**
  * If the cache is stale (older than thresholdMs), awaits a sync before returning.
  * Concurrent callers share the same sync promise — only one sync runs at a time.
- * Falls back to existing data if the sync exceeds timeoutMs.
+ * Falls back to existing data if the sync exceeds timeoutMs. While a
+ * user-requested full refresh runs, returns at once and serves the existing
+ * data, so readers don't wait for a fetch that takes minutes.
  */
 export async function refreshIfStale(
   thresholdMs: number,
   timeoutMs: number
 ): Promise<void> {
   if (!state.lastSyncedAt || !state.fullFetchFn || !state.deltaFetchFn) return
+  if (state.refreshing) return
 
   const ageMs = Date.now() - state.lastSyncedAt.getTime()
   if (ageMs < thresholdMs) return
@@ -159,7 +247,7 @@ async function doSync(
     if (!forceFull && hasData && lastSync) {
       const syncStartedAt = new Date()
       const since = new Date(lastSync.getTime() - DELTA_BUFFER_MS)
-      const { changed, removedLeaseIds } = await deltaFetchFn(since)
+      const { changed, removedLeaseIds, archived } = await deltaFetchFn(since)
       const idMap = new Map(state.leases.map((l) => [l.leaseId, l]))
       for (const lease of changed) {
         idMap.set(lease.leaseId, lease)
@@ -168,6 +256,7 @@ async function doSync(
         idMap.delete(leaseId)
       }
       state.leases = Array.from(idMap.values())
+      archivedLeaseCache.upsert(archived)
       state.lastSyncedAt = syncStartedAt
       state.status = 'ready'
       logger.info(
@@ -180,7 +269,9 @@ async function doSync(
       )
     } else {
       const syncStartedAt = new Date()
-      const leases = await fullFetchFn()
+      const leases = await fullFetchFn((done, total) => {
+        state.progress = { done, total }
+      })
       state.leases = leases
       state.lastSyncedAt = syncStartedAt
       state.status = 'ready'
@@ -194,6 +285,8 @@ async function doSync(
       state.status = 'error'
       logger.error({ err }, 'lease-cache: sync failed, no data available')
     }
+  } finally {
+    state.progress = null
   }
 }
 
@@ -203,6 +296,9 @@ async function scheduledFullSync(
 ): Promise<void> {
   if (state.ongoingSync) await state.ongoingSync.catch(() => {})
   logger.info('lease-cache: starting scheduled nightly full resync')
+  archivedLeaseCache.refresh().catch((err: unknown) => {
+    logger.warn({ err }, 'lease-cache: nightly archived lease refresh failed')
+  })
   state.ongoingSync = doSync(fullFetchFn, deltaFetchFn, true).finally(() => {
     state.ongoingSync = null
   })

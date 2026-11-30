@@ -2136,140 +2136,10 @@ export interface paths {
       }
     }
   }
-  '/leases/home-insurances': {
-    /**
-     * List home insurance rows (staff)
-     * @description The home insurance rows of all leases, with the tenant's name, personal identity number, phone and email from the contacts service. Those four fields are null when the contacts service fails, when the tenant has a protected identity, or when the contacts service has no record of the tenant. A personnummer in q is looked up in the contacts service; one with no contact gives an empty list. Requires the home-insurance:read role.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description A personnummer, or text matched against the lease ID, rental object code, contact code and address of the rental object, ignoring case. */
-          q?: string
-          /** @description Status as in the Länsförsäkringar file. G in force, K on a lease to come, * the row has an end date. */
-          status?: ('G' | 'K' | '*')[]
-          /** @description lf gives the rows of the Länsförsäkringar file, one per lease. all gives every home insurance row, for quality checks. */
-          rows?: 'lf' | 'all'
-          /** @description Only rows whose first and last day are the same day. */
-          sameDate?: boolean
-          sortBy?:
-            | 'leaseId'
-            | 'leaseStatus'
-            | 'leaseFromDate'
-            | 'leaseToDate'
-            | 'rentalObjectCode'
-            | 'address'
-            | 'rowFromDate'
-            | 'rowToDate'
-            | 'monthlyAmount'
-            | 'contactCode'
-          sortOrder?: 'asc' | 'desc'
-          page?: number
-          limit?: number
-        }
-      }
-      responses: {
-        /** @description One page of home insurance rows. A search without matches gives an empty list. */
-        200: {
-          content: {
-            'application/json': {
-              content: components['schemas']['HomeInsuranceListItem'][]
-              _meta: components['schemas']['PaginationMeta']
-              _links: components['schemas']['PaginationLinks'][]
-            }
-          }
-        }
-        /** @description Invalid query parameters (error invalid-query). */
-        400: {
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-        /** @description The caller lacks the home-insurance:read role. */
-        403: {
-          content: never
-        }
-        /** @description Unexpected answer from the leasing service (error unknown). */
-        500: {
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-        /** @description The list is loading from the leasing system for the first time (error cache-warming, retry after the Retry-After header), or the leasing system or the contacts service could not be read (error upstream-failed). */
-        503: {
-          headers: {
-            /** @description Seconds to wait, sent with cache-warming. */
-            'Retry-After'?: number
-          }
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-      }
-    }
-  }
-  '/leases/home-insurances/export': {
-    /**
-     * Export home insurance rows to Excel (staff)
-     * @description Every row of GET /leases/home-insurances that matches the filters, in the 18 columns of the Länsförsäkringar file. The person fields follow the same rules as the list: from the contacts service only, and empty for a protected identity or when the contacts service fails. Takes the same query parameters as the list, without page and limit. Requires the home-insurance:read role.
-     */
-    get: {
-      parameters: {
-        query?: {
-          q?: string
-          status?: ('G' | 'K' | '*')[]
-          rows?: 'lf' | 'all'
-          sameDate?: boolean
-          sortBy?:
-            | 'leaseId'
-            | 'leaseStatus'
-            | 'leaseFromDate'
-            | 'leaseToDate'
-            | 'rentalObjectCode'
-            | 'address'
-            | 'rowFromDate'
-            | 'rowToDate'
-            | 'monthlyAmount'
-            | 'contactCode'
-          sortOrder?: 'asc' | 'desc'
-        }
-      }
-      responses: {
-        /** @description Excel file download. */
-        200: {
-          content: {
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
-          }
-        }
-        /** @description Invalid query parameters (error invalid-query). */
-        400: {
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-        /** @description The caller lacks the home-insurance:read role. */
-        403: {
-          content: never
-        }
-        /** @description Unexpected answer from the leasing service (error unknown), or the file could not be built. */
-        500: {
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-        /** @description The list is loading from the leasing system for the first time (error cache-warming, with Retry-After), or the leasing system or the contacts service could not be read (error upstream-failed). */
-        503: {
-          content: {
-            'application/json': components['schemas']['HomeInsuranceListErrorResponse']
-          }
-        }
-      }
-    }
-  }
   '/leases/{leaseId}/home-insurance/rows/{rowId}': {
     /**
      * End or remove a home insurance row (staff)
-     * @description Ends the home insurance row on endDate. action cancel removes the row when endDate is on or before its first day, and otherwise ends it on endDate. action set-end ends it on endDate, which may not be before its first day. Ending a row gives it a new rowId. rowId is the row as last read from GET /leases/{leaseId}/home-insurance or the list; if someone else changed the rows, the answer is 409 and the row must be read again. Leasing's errors are passed on as they are. Requires the home-insurance:write role.
+     * @description Ends the home insurance row on endDate. action cancel removes the row when endDate is on or before its first day, and otherwise ends it on endDate. action set-end ends it on endDate, which may not be before its first day. Ending a row gives it a new rowId. rowId is the row as last read from GET /leases/{leaseId}/home-insurance; if someone else changed the rows, the answer is 409 and the row must be read again. Leasing's errors are passed on as they are. Requires the home-insurance:write role.
      */
     patch: {
       parameters: {
@@ -2336,6 +2206,212 @@ export interface paths {
         503: {
           content: {
             'application/json': components['schemas']['HomeInsuranceErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/leases/rent-rows': {
+    /**
+     * List rent rows (avtalsrader) of all leases
+     * @description One item per rent row. Search on lease id, contact code, article
+     * code, label or row id, or a whole personnummer (looked up in the
+     * contacts service), and filter on lease status or kind of row.
+     * Names and personal identity numbers come from the contacts
+     * service only; _meta.contactsUnavailable is true when it failed.
+     */
+    get: {
+      parameters: {
+        query?: {
+          q?: string
+          status?: (
+            | 'current'
+            | 'upcoming'
+            | 'about-to-end'
+            | 'ended'
+            | 'pending-signature'
+            | 'preliminary-terminated'
+            | 'not-sent'
+          )[]
+          filter?: 'homeInsurance' | 'sameDate'
+          category?: ('residence' | 'parking' | 'commercial' | 'other')[]
+          /** @description Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease. */
+          sort?:
+            | 'leaseId'
+            | 'contactCode'
+            | 'leaseStatus'
+            | 'category'
+            | 'address'
+            | 'articleCode'
+            | 'label'
+            | 'amount'
+            | 'vat'
+            | 'from'
+            | 'to'
+            | 'rowId'
+          dir?: 'asc' | 'desc'
+          /** @description Defaults to 1. Every matching row is only available through /leases/rent-rows/export. */
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Rent rows */
+        200: {
+          content: {
+            'application/json': components['schemas']['LeaseRentRowsResponse']
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description The lease list is still loading, retry shortly */
+        503: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/leases/rent-rows/lookup': {
+    /**
+     * Look up the rent rows of one lease or one contact
+     * @description Direct lookup outside the cached list, so archived leases are found
+     * too. q is a lease id or a contact code.
+     */
+    get: {
+      parameters: {
+        query: {
+          q: string
+        }
+      }
+      responses: {
+        /** @description The rent rows found */
+        200: {
+          content: {
+            'application/json': components['schemas']['LeaseRentRowLookupResponse']
+          }
+        }
+        /** @description Empty or missing q */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description No lease or contact found */
+        404: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description An upstream system failed */
+        502: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/leases/rent-rows/refresh': {
+    /**
+     * Refresh the lease list behind the rent rows
+     * @description Asks leasing to reload its lease cache. Leasing ignores the request
+     * when a refresh is running or was started recently.
+     */
+    post: {
+      responses: {
+        /** @description Whether a refresh was started, and whether one is running */
+        202: {
+          content: {
+            'application/json': components['schemas']['LeaseRentRowsRefreshResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/leases/rent-rows/export': {
+    /**
+     * Export rent rows (avtalsrader) to Excel
+     * @description Same filters as /leases/rent-rows, every matching row.
+     */
+    get: {
+      parameters: {
+        query?: {
+          q?: string
+          status?: (
+            | 'current'
+            | 'upcoming'
+            | 'about-to-end'
+            | 'ended'
+            | 'pending-signature'
+            | 'preliminary-terminated'
+            | 'not-sent'
+          )[]
+          filter?: 'homeInsurance' | 'sameDate'
+          category?: ('residence' | 'parking' | 'commercial' | 'other')[]
+          /** @description Column to sort on. Rows without a value come last. Leave out to keep rows grouped by lease. */
+          sort?:
+            | 'leaseId'
+            | 'contactCode'
+            | 'leaseStatus'
+            | 'category'
+            | 'address'
+            | 'articleCode'
+            | 'label'
+            | 'amount'
+            | 'vat'
+            | 'from'
+            | 'to'
+            | 'rowId'
+          dir?: 'asc' | 'desc'
+        }
+      }
+      responses: {
+        /** @description Excel file */
+        200: {
+          content: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description The lease list is still loading, retry shortly */
+        503: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
           }
         }
       }
@@ -13851,36 +13927,107 @@ export interface components {
         path: (string | number)[]
       }[]
     }
-    HomeInsuranceListItem: {
+    LeaseRentRowListItem: {
       leaseId: string
-      /** @enum {string} */
-      leaseStatus: 'G' | 'K' | '*'
       /** @enum {number} */
-      leaseStage: 0 | 1 | 2 | 3 | 4 | 5 | 6
-      leaseFromDate: string
-      leaseToDate: string | null
-      rentalObjectCode: string | null
-      numberOfRooms: number | null
-      squareMeters: number | null
-      address: string | null
-      postalCode: string | null
-      city: string | null
-      rowId: string
-      rowFromDate: string | null
-      rowToDate: string | null
-      monthlyAmount: number
-      articleText: string
-      contactCode: string | null
-      isCompany: boolean
-      fullName: string | null
-      nationalIdNumber: string | null
-      phoneNumber: string | null
-      email: string | null
-    }
-    HomeInsuranceListErrorResponse: {
+      leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+      contactCodes: string[]
       /** @enum {string} */
-      error: 'invalid-query' | 'cache-warming' | 'upstream-failed' | 'unknown'
-      details?: unknown[]
+      rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+      address: string | null
+      rowId: string
+      articleId: string | null
+      articleCode: string | null
+      label: string
+      amount: number
+      vat: number
+      from: string | null
+      to: string | null
+      isHomeInsurance: boolean
+      articleCreatedAt: string | null
+      articleUpdatedAt: string | null
+      articleFields: {
+        [key: string]: string | number | boolean | ('null' | null)
+      }
+      contactNames: string[]
+      nationalIds: string[]
+    }
+    LeaseRentRowsResponse: {
+      content: {
+        leaseId: string
+        /** @enum {number} */
+        leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+        contactCodes: string[]
+        /** @enum {string} */
+        rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+        address: string | null
+        rowId: string
+        articleId: string | null
+        articleCode: string | null
+        label: string
+        amount: number
+        vat: number
+        from: string | null
+        to: string | null
+        isHomeInsurance: boolean
+        articleCreatedAt: string | null
+        articleUpdatedAt: string | null
+        articleFields: {
+          [key: string]: string | number | boolean | ('null' | null)
+        }
+        contactNames: string[]
+        nationalIds: string[]
+      }[]
+      _meta: {
+        totalRecords: number
+        page: number
+        limit: number
+        count: number
+        syncedAt: string | null
+        refreshing: boolean
+        progress: {
+          done: number
+          total: number
+        } | null
+        contactsUnavailable: boolean
+      }
+    }
+    LeaseRentRowLookupResponse: {
+      /** @enum {string} */
+      kind: 'lease' | 'contact'
+      query: string
+      leaseCount: number
+      content: {
+        leaseId: string
+        /** @enum {number} */
+        leaseStatus: 0 | 1 | 2 | 3 | 4 | 5 | 6
+        contactCodes: string[]
+        /** @enum {string} */
+        rentalObjectCategory: 'residence' | 'parking' | 'commercial' | 'other'
+        address: string | null
+        rowId: string
+        articleId: string | null
+        articleCode: string | null
+        label: string
+        amount: number
+        vat: number
+        from: string | null
+        to: string | null
+        isHomeInsurance: boolean
+        articleCreatedAt: string | null
+        articleUpdatedAt: string | null
+        articleFields: {
+          [key: string]: string | number | boolean | ('null' | null)
+        }
+        contactNames: string[]
+        nationalIds: string[]
+      }[]
+      contactName: string | null
+      contactsUnavailable: boolean
+    }
+    LeaseRentRowsRefreshResponse: {
+      started: boolean
+      refreshing: boolean
     }
     OpenInvoiceReportRow: {
       invoiceNumber: string

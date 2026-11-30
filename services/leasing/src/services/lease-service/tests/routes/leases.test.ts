@@ -14,12 +14,9 @@ import {
   YearMonthDayStringSchema,
 } from '../../adapters/tenfast/schemas'
 import * as tenfastLeaseSearchAdapter from '../../adapters/tenfast/tenfast-lease-search-adapter'
-import {
-  homeInsuranceCache,
-  HomeInsuranceCacheRead,
-} from '../../services/home-insurance-cache'
 import * as factory from '../factories'
 import config from '../../../../common/config'
+import type { CachedLease } from '../../../../common/lease-cache'
 import { schemas } from '@onecore/types'
 
 jest.mock('../../adapters/xpand/ended-lease-adapter', () => ({
@@ -810,6 +807,30 @@ describe('PATCH /leases/:leaseId/home-insurance/rows/:rowId', () => {
       .patch(`/leases/123/home-insurance/rows/${rowId}`)
       .send(body)
 
+  it('puts the lease as read back after the write in the lease cache', async () => {
+    // Arrange
+    const written = { ...old, _id: 'new', to: day('2027-03-31') }
+    mockLeaseRead([old])
+    mockLeaseRead([written])
+    jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+    const cacheSpy = jest
+      .spyOn(tenfastLeaseSearchAdapter, 'updateCachedLease')
+      // The cache itself is not under test here
+      .mockReturnValue({} as CachedLease)
+
+    // Act
+    const result = await patch({ endDate: '2027-03-31', action: 'set-end' })
+
+    // Assert: the cache gets the new row, not the one the write removed
+    expect(result.status).toBe(200)
+    expect(cacheSpy).toHaveBeenCalledTimes(1)
+    expect(cacheSpy.mock.calls[0][0].hyror.map((row) => row._id)).toEqual([
+      'new',
+    ])
+  })
+
   it('ends the row on endDate and returns the new row', async () => {
     const written = { ...old, _id: 'new', to: day('2027-03-31') }
     mockLeaseRead([old])
@@ -1504,171 +1525,10 @@ describe('GET /leases/lf-export', () => {
   })
 })
 
-describe('GET /leases/home-insurances', () => {
-  const tenant = factory.tenfastTenant.build({
-    externalId: 'P000001',
-    idbeteckning: '199001011234',
-    name: { first: 'Anna', last: 'Svensson' },
-    phone: '0701234567',
-    invoiceEmail: 'anna@example.com',
-  })
-  const leaseWithRow = (externalId: string, address: string) =>
-    factory.tenfastLease.build({
-      externalId,
-      stage: 'active',
-      hyresgaster: [tenant],
-      hyresobjekt: [
-        factory.tenfastRentalObject.build({
-          externalId: `RO-${externalId}`,
-          postadress: address,
-        }),
-      ],
-      hyror: [homeInsuranceRow({ _id: `row-${externalId}`, to: null })],
-    })
-  const leases = [
-    leaseWithRow('L3', 'Ängsvägen 1'),
-    leaseWithRow('L1', 'Zetagatan 1'),
-    leaseWithRow('L2', 'Andgatan 1'),
-  ]
-
-  const mockCache = (read: HomeInsuranceCacheRead) =>
-    jest.spyOn(homeInsuranceCache, 'getLeases').mockResolvedValueOnce(read)
-
-  it('returns a page of items, sorted and filtered, with links that keep the query', async () => {
-    mockCache({ ok: true, leases })
-    const leaseByIdSpy = jest.spyOn(tenfastAdapter, 'getLeaseByLeaseId')
-
-    const res = await request(app.callback()).get(
-      '/leases/home-insurances?sortBy=address&sortOrder=asc&limit=2&status=G'
-    )
-
-    expect(res.status).toBe(200)
-    expect(res.body._meta).toEqual({
-      totalRecords: 3,
-      page: 1,
-      limit: 2,
-      count: 2,
-    })
-    expect(
-      res.body.content.map(
-        (item: unknown) =>
-          leasing.HomeInsuranceListItemSchema.parse(item).address
-      )
-    ).toEqual(['Andgatan 1', 'Zetagatan 1'])
-    const next = res.body._links.find(
-      (link: { rel: string }) => link.rel === 'next'
-    )
-    expect(next.href).toContain('page=2')
-    expect(next.href).toContain('sortBy=address')
-    expect(next.href).toContain('status=G')
-    // Not taken for GET /leases/:leaseId.
-    expect(leaseByIdSpy).not.toHaveBeenCalled()
-  })
-
-  it('carries the contactCode and no person data', async () => {
-    mockCache({ ok: true, leases })
-
-    const res = await request(app.callback()).get('/leases/home-insurances')
-
-    expect(res.status).toBe(200)
-    expect(res.body.content[0].contactCode).toBe('P000001')
-    const body = JSON.stringify(res.body)
-    expect(body).not.toContain('199001011234')
-    expect(body).not.toContain('Svensson')
-    expect(body).not.toContain('0701234567')
-    expect(body).not.toContain('anna@example.com')
-  })
-
-  it('returns 200 with an empty list when nothing matches', async () => {
-    mockCache({ ok: true, leases })
-
-    const res = await request(app.callback()).get(
-      '/leases/home-insurances?q=no-such-lease'
-    )
-
-    expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([])
-    expect(res.body._meta.totalRecords).toBe(0)
-  })
-
-  it('returns 400 invalid-query for a sort on a person field', async () => {
-    const cacheSpy = jest.spyOn(homeInsuranceCache, 'getLeases')
-
-    const res = await request(app.callback()).get(
-      '/leases/home-insurances?sortBy=fullName'
-    )
-
-    expect(res.status).toBe(400)
-    expect(res.body.error).toBe('invalid-query')
-    expect(cacheSpy).not.toHaveBeenCalled()
-  })
-
-  it('returns 503 cache-warming with Retry-After while the list loads', async () => {
-    mockCache({ ok: false, err: 'cache-warming' })
-
-    const res = await request(app.callback()).get('/leases/home-insurances')
-
-    expect(res.status).toBe(503)
-    expect(res.headers['retry-after']).toBe('30')
-    expect(res.body.error).toBe('cache-warming')
-  })
-})
-
-describe('GET /leases/home-insurances/all', () => {
-  const leaseWithRow = (externalId: string) =>
-    factory.tenfastLease.build({
-      externalId,
-      stage: 'active',
-      hyror: [homeInsuranceRow({ _id: `row-${externalId}`, to: null })],
-    })
-  const leases = Array.from({ length: 600 }, (_, index) =>
-    leaseWithRow(`L${String(index).padStart(3, '0')}`)
-  )
-
-  it('returns every matching item, sorted, from one read of the cache', async () => {
-    const cacheSpy = jest
-      .spyOn(homeInsuranceCache, 'getLeases')
-      .mockResolvedValueOnce({ ok: true, leases })
-
-    const res = await request(app.callback()).get(
-      '/leases/home-insurances/all?rows=all&sortOrder=desc'
-    )
-
-    expect(res.status).toBe(200)
-    // More than the list's largest page.
-    expect(res.body.content).toHaveLength(600)
-    expect(res.body.content[0].leaseId).toBe('L599')
-    expect(res.body._meta).toBeUndefined()
-    expect(cacheSpy).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns 400 invalid-query for an invalid query', async () => {
-    const res = await request(app.callback()).get(
-      '/leases/home-insurances/all?rows=some'
-    )
-
-    expect(res.status).toBe(400)
-    expect(res.body.error).toBe('invalid-query')
-  })
-
-  it('returns 503 cache-warming with Retry-After while the list loads', async () => {
-    jest
-      .spyOn(homeInsuranceCache, 'getLeases')
-      .mockResolvedValueOnce({ ok: false, err: 'cache-warming' })
-
-    const res = await request(app.callback()).get('/leases/home-insurances/all')
-
-    expect(res.status).toBe(503)
-    expect(res.headers['retry-after']).toBe('30')
-    expect(res.body.error).toBe('cache-warming')
-  })
-})
-
 describe('POST /leases/statuses', () => {
-  const cachedLease = (
-    leaseId: string,
-    status: LeaseStatus
-  ): leasing.v1.LeaseSearchResult => ({
+  const cachedLease = (leaseId: string, status: LeaseStatus): CachedLease => ({
+    rentRows: [],
+    tenantNationalIds: [],
     leaseId,
     objectTypeCode: 'Bostad',
     leaseType: LeaseType.HousingContract,
@@ -1741,8 +1601,8 @@ describe('POST /leases/statuses', () => {
   })
 })
 
-describe('home insurance list write-through', () => {
-  it('makes the list reload and still answers 200 when the lease cannot be read after a cancel', async () => {
+describe('home insurance read-back after a write', () => {
+  it('still answers 200 when the lease cannot be read after a cancel', async () => {
     mockLeaseRead([homeInsuranceRow({ from: day('2024-01-01'), to: null })])
     jest
       .spyOn(tenfastAdapter, 'getLeaseByExternalId')
@@ -1750,39 +1610,11 @@ describe('home insurance list write-through', () => {
     jest
       .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
       .mockResolvedValueOnce({ ok: true, data: null })
-    const invalidateSpy = jest.spyOn(homeInsuranceCache, 'invalidate')
 
     const result = await request(app.callback())
       .post('/leases/123/home-insurance/cancel')
       .send({ endDate: '2024-10-01T00:00:00' })
 
     expect(result.status).toBe(200)
-    expect(invalidateSpy).toHaveBeenCalled()
-  })
-
-  it('puts the lease as read after a PATCH in the list, also when the check fails', async () => {
-    const old = homeInsuranceRow({
-      _id: 'old',
-      from: day('2026-12-01'),
-      to: null,
-    })
-    const after = factory.tenfastLease.build({
-      hyror: [{ ...old, _id: 'other', to: day('2027-01-31') }],
-    })
-    mockLeaseRead([old])
-    jest
-      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
-      .mockResolvedValueOnce({ ok: true, data: after })
-    jest
-      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
-      .mockResolvedValueOnce({ ok: true, data: null })
-    const replaceSpy = jest.spyOn(homeInsuranceCache, 'replaceLease')
-
-    const result = await request(app.callback())
-      .patch('/leases/123/home-insurance/rows/old')
-      .send({ endDate: '2027-03-31', action: 'set-end' })
-
-    expect(result.status).toBe(409)
-    expect(replaceSpy).toHaveBeenCalledWith(after)
   })
 })

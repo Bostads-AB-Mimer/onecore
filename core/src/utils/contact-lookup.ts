@@ -18,11 +18,16 @@ const defaultDeps: ContactLookupDeps = { contacts: contactsAdapter }
 // contacts service finds 'P123456' for 'p123456 '. Match the same way here.
 const codeKey = (code: string): string => code.trim().toUpperCase()
 
-export type ContactFor = (
+export type ContactFor = ((
   contactCode: string | null | undefined
-) => Contact | undefined
+) => Contact | undefined) & {
+  // True when the contacts service could not be asked, so every contact is
+  // blank because of a failure rather than a protected identity.
+  lookupFailed: boolean
+}
 
-const noContact: ContactFor = () => undefined
+const noContact = (lookupFailed: boolean): ContactFor =>
+  Object.assign(() => undefined, { lookupFailed })
 
 /**
  * Looks every distinct contact code up in the contacts service in one batch,
@@ -48,7 +53,7 @@ export const lookUpContactsFailClosed = async (
   }
   const codes = [...byKey.values()]
 
-  if (codes.length === 0) return noContact
+  if (codes.length === 0) return noContact(false)
 
   let byCode: Map<string, Contact>
   try {
@@ -58,7 +63,7 @@ export const lookUpContactsFailClosed = async (
         { status: result.statusCode, error: result.err },
         `${logContext}: contact lookup failed, person fields left blank`
       )
-      return noContact
+      return noContact(true)
     }
     byCode = new Map(
       result.data.map((contact) => [codeKey(contact.contactCode), contact])
@@ -68,7 +73,7 @@ export const lookUpContactsFailClosed = async (
       errorLogFields(err),
       `${logContext}: contact lookup threw, person fields left blank`
     )
-    return noContact
+    return noContact(true)
   }
 
   const missing = codes.filter((code) => !byCode.has(codeKey(code)))
@@ -79,8 +84,9 @@ export const lookUpContactsFailClosed = async (
     )
   }
 
-  return (contactCode) => {
+  const contactFor = (contactCode: string | null | undefined) => {
     const contact = contactCode ? byCode.get(codeKey(contactCode)) : undefined
     return contact?.protectedIdentity ? undefined : contact
   }
+  return Object.assign(contactFor, { lookupFailed: false })
 }

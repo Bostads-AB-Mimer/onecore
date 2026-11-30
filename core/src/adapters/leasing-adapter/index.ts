@@ -964,13 +964,15 @@ export {
   getLeaseHomeInsurance,
   cancelLeaseHomeInsurance,
   updateLeaseHomeInsuranceRow,
-  listHomeInsurances,
-  listAllHomeInsurances,
   getLeaseStatuses,
   getBuildingManagers,
   searchLeases,
   getHomeInsuranceExport,
+  getLeaseRentRows,
+  lookupLeaseRentRows,
+  refreshLeaseRentRows,
 } from './leases'
+export type { GetLeaseRentRowsError, LookupLeaseRentRowsError } from './leases'
 
 export {
   applyForListing,

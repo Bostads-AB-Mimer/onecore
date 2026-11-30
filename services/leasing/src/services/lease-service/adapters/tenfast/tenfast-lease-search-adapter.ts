@@ -11,7 +11,10 @@ import * as tenfastAdapter from './tenfast-adapter'
 import * as leaseCache from '../../../../common/lease-cache'
 import * as xpandEndedLeaseCache from '../../../../common/xpand-ended-lease-cache'
 import { mergeTenfastFirst } from '../../helpers/merge-tenfast-first'
-import type { DeltaSyncResult } from '../../../../common/lease-cache'
+import type {
+  CachedLease,
+  DeltaSyncResult,
+} from '../../../../common/lease-cache'
 import {
   mapTenfastTypToLeaseType,
   calculateLeaseStatus,
@@ -20,6 +23,7 @@ import {
   deriveTenfastLeaseType,
   normaliseRentalObjectCode,
   GARAGE_PARKING_SPACE_TYPE_CODES,
+  mapToOnecoreRentRow,
 } from '../../helpers/tenfast'
 import {
   getRentalObjectCodesByBuildingManager,
@@ -90,6 +94,36 @@ function mapTenfastLeaseToSearchResult(
     status: calculateLeaseStatus(lease),
   }
 }
+
+/** Search result plus rent rows, as kept in the lease cache. */
+export function mapTenfastLeaseToCachedLease(lease: TenfastLease): CachedLease {
+  return {
+    ...mapTenfastLeaseToSearchResult(lease),
+    rentRows: lease.hyror.map(mapToOnecoreRentRow),
+    tenantNationalIds: lease.hyresgaster.flatMap((t) =>
+      t.idbeteckning ? [t.idbeteckning] : []
+    ),
+  }
+}
+
+/** Puts a lease just fetched from Tenfast into the cache right away. */
+export function updateCachedLease(lease: TenfastLease): CachedLease {
+  const cached = mapTenfastLeaseToCachedLease(lease)
+  leaseCache.upsert(cached)
+  return cached
+}
+
+// Search and export return only the search result, not the rent rows and
+// national ids the cache keeps on Tenfast leases (personnummer must never
+// leave through search). Xpand rows have neither, hence optional.
+const toSearchResult = ({
+  rentRows: _rentRows,
+  tenantNationalIds: _tenantNationalIds,
+  ...searchResult
+}: leasing.v1.LeaseSearchResult & {
+  rentRows?: CachedLease['rentRows']
+  tenantNationalIds?: CachedLease['tenantNationalIds']
+}): leasing.v1.LeaseSearchResult => searchResult
 
 // objectTypeCode label → UI objectType param; any other label counts as 'ovrigt'.
 const OBJECT_TYPE_LABEL_TO_PARAM: Record<string, string> = {
@@ -321,7 +355,7 @@ function buildSearchPool(
  * Undefined while the cache loads for the first time.
  */
 export async function readFreshLeaseCache(): Promise<
-  leasing.v1.LeaseSearchResult[] | undefined
+  CachedLease[] | undefined
 > {
   if (leaseCache.getAll().length === 0) {
     const ready = await leaseCache.ensureReady(STALE_SYNC_TIMEOUT_MS)
@@ -363,9 +397,10 @@ export async function fetchAllLeasesForExport(
   )
 
   const parkingSpaceTypesByCode = await parkingSpaceTypesPromise
-  if (!parkingSpaceTypesByCode) return rows
+  const searchResults = rows.map(toSearchResult)
+  if (!parkingSpaceTypesByCode) return searchResults
 
-  return rows.map((row) => {
+  return searchResults.map((row) => {
     const typeName = row.rentalObjectCode
       ? parkingSpaceTypesByCode.get(row.rentalObjectCode)
       : undefined
@@ -407,16 +442,16 @@ export async function fetchContactsForLeaseSearch(
  * Fetches all leases for the in-memory cache using full cursor pagination.
  * Uses getAllLeases() which follows the `next` cursor across all pages.
  */
-export async function fetchAllLeasesForCache(): Promise<
-  leasing.v1.LeaseSearchResult[]
-> {
-  const result = await tenfastAdapter.getAllLeases()
+export async function fetchAllLeasesForCache(
+  onProgress?: (done: number, total: number) => void
+): Promise<CachedLease[]> {
+  const result = await tenfastAdapter.getAllLeases(onProgress)
   if (!result.ok) {
     throw new Error(
       `fetchAllLeasesForCache: failed to fetch leases — ${result.err}`
     )
   }
-  return result.data.map((l) => mapTenfastLeaseToSearchResult(l))
+  return result.data.map(mapTenfastLeaseToCachedLease)
 }
 
 /**
@@ -436,13 +471,15 @@ export async function fetchLeasesUpdatedSinceForCache(
 
   // The list endpoint (unlike search) can't filter isArchived, so a lease
   // that got archived since the last sync comes back here rather than
-  // being excluded like it would be from a full sync — remove it instead.
+  // being excluded like it would be from a full sync — remove it instead,
+  // and hand it to the archived lease cache.
   const archived = result.data.filter((l) => l.stage === 'archived')
   const rest = result.data.filter((l) => l.stage !== 'archived')
 
   return {
-    changed: rest.map((l) => mapTenfastLeaseToSearchResult(l)),
+    changed: rest.map(mapTenfastLeaseToCachedLease),
     removedLeaseIds: archived.map((l) => l.externalId),
+    archived: archived.map(mapTenfastLeaseToCachedLease),
   }
 }
 
@@ -805,7 +842,7 @@ export const searchLeases = async (
   )
 
   return {
-    content: pageSlice,
+    content: pageSlice.map(toSearchResult),
     _meta: { totalRecords: totalCount, page, limit, count: pageSlice.length },
     _links: buildPaginationLinks(ctx, page, limit, totalPages),
   }

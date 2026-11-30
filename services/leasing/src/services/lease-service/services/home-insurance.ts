@@ -9,7 +9,6 @@ import {
   isRentRowInForceOn,
   toSwedishDay,
 } from '../adapters/tenfast/tenfast-rental-object-helpers'
-import { calculateLeaseStatus } from '../helpers/tenfast'
 
 // A row whose last day is before its first day is never in force. Cancelling
 // before the start used to leave such rows behind; they count as ended.
@@ -319,37 +318,3 @@ export const findInsuredTenant = (
     (tenant): tenant is TenfastTenant & { idbeteckning: string } =>
       !tenant.isCompany && !!tenant.idbeteckning
   )
-
-/**
- * A home insurance row as an item of the staff list. tenant is the tenant to
- * show; only its contactCode and whether it is a company are carried, never
- * its name or personal identity number.
- */
-export const toHomeInsuranceListItem = (
-  lease: TenfastLease,
-  row: TenfastInvoiceRow,
-  tenant: TenfastTenant | undefined
-): leasing.HomeInsuranceListItem => {
-  const rentalObject = lease.hyresobjekt[0]
-  return {
-    leaseId: lease.externalId,
-    leaseStatus: homeInsuranceLfStatus(row, lease),
-    leaseStage: calculateLeaseStatus(lease),
-    leaseFromDate: toSwedishDay(lease.startDate),
-    leaseToDate: lease.endDate ? toSwedishDay(lease.endDate) : null,
-    rentalObjectCode: rentalObject?.externalId ?? null,
-    numberOfRooms: rentalObject?.roomCount ?? null,
-    squareMeters:
-      rentalObject?.kvm != null ? Math.round(rentalObject.kvm) : null,
-    address: rentalObject?.postadress ?? null,
-    postalCode: rentalObject?.postnummer ?? null,
-    city: rentalObject?.stad ?? null,
-    rowId: row._id,
-    rowFromDate: row.from ?? null,
-    rowToDate: row.to ?? null,
-    monthlyAmount: row.amount,
-    articleText: row.label ?? '',
-    contactCode: tenant?.externalId ?? null,
-    isCompany: tenant?.isCompany ?? false,
-  }
-}

@@ -346,150 +346,6 @@ export async function updateLeaseHomeInsuranceRow(
   }
 }
 
-export type HomeInsuranceListAdapterError =
-  leasing.HomeInsuranceListErrorCode | 'unknown'
-
-export type HomeInsuranceListFailure = {
-  ok: false
-  err: HomeInsuranceListAdapterError
-  statusCode?: number
-  detail?: string
-  // Leasing's Retry-After header, sent with cache-warming.
-  retryAfter?: string
-}
-
-export type HomeInsuranceListResult =
-  | {
-      ok: true
-      data: PaginatedResponse<leasing.HomeInsuranceListItem>
-    }
-  | HomeInsuranceListFailure
-
-const HomeInsuranceListErrorBodySchema = z.object({
-  error: leasing.HomeInsuranceListErrorCodeSchema,
-})
-
-const HomeInsuranceListResponseSchema = schemas.paginatedResponseSchema(
-  leasing.HomeInsuranceListItemSchema
-)
-
-const HomeInsuranceListAllResponseSchema = z.object({
-  content: z.array(leasing.HomeInsuranceListItemSchema),
-})
-
-// The list query as leasing reads it.
-const homeInsuranceListParams = (
-  query: leasing.HomeInsuranceListAllQueryParams
-) => ({
-  q: query.q,
-  // Joined rather than repeated: axios leaves out an empty array, but an
-  // empty contactCodes must still reach leasing, where it matches nothing
-  // instead of everything.
-  contactCodes: query.contactCodes?.join(','),
-  status: query.status?.join(','),
-  rows: query.rows,
-  sameDate: query.sameDate === undefined ? undefined : String(query.sameDate),
-  sortBy: query.sortBy,
-  sortOrder: query.sortOrder,
-})
-
-/** Maps a non-200 answer from a home insurance list route to its error. */
-const toHomeInsuranceListFailure = (
-  response: {
-    status: number
-    data: unknown
-    headers: { [key: string]: unknown }
-  },
-  context: string
-): HomeInsuranceListFailure => {
-  const known = HomeInsuranceListErrorBodySchema.safeParse(response.data)
-  if (known.success) {
-    const retryAfter = response.headers['retry-after']
-    if (known.data.error === 'upstream-failed') {
-      // Leasing has already logged the Tenfast failure as an error.
-      logger.warn({ status: response.status, error: known.data.error }, context)
-    }
-    return {
-      ok: false,
-      err: known.data.error,
-      statusCode: response.status,
-      retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined,
-    }
-  }
-
-  logger.error({ status: response.status }, context)
-  return { ok: false, err: 'unknown', statusCode: response.status }
-}
-
-/**
- * One page of leasing's home insurance list. The list holds no person data:
- * the tenant is only a contactCode.
- */
-export async function listHomeInsurances(
-  query: leasing.HomeInsuranceListQueryParams
-): Promise<HomeInsuranceListResult> {
-  try {
-    const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/leases/home-insurances`,
-      {
-        params: {
-          ...homeInsuranceListParams(query),
-          page: query.page,
-          limit: query.limit,
-        },
-        validateStatus: () => true,
-      }
-    )
-
-    if (response.status === 200) {
-      return {
-        ok: true,
-        data: HomeInsuranceListResponseSchema.parse(response.data),
-      }
-    }
-
-    return toHomeInsuranceListFailure(
-      response,
-      'leasing-adapter.listHomeInsurances'
-    )
-  } catch (err: unknown) {
-    logger.error(errorLogFields(err), 'leasing-adapter.listHomeInsurances')
-    return { ok: false, err: 'unknown' }
-  }
-}
-
-/**
- * Every item of leasing's home insurance list that matches the query, in its
- * order, from one read of leasing's cache, for the Excel export.
- */
-export async function listAllHomeInsurances(
-  query: leasing.HomeInsuranceListAllQueryParams
-): Promise<
-  { ok: true; data: leasing.HomeInsuranceListItem[] } | HomeInsuranceListFailure
-> {
-  try {
-    const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/leases/home-insurances/all`,
-      { params: homeInsuranceListParams(query), validateStatus: () => true }
-    )
-
-    if (response.status === 200) {
-      return {
-        ok: true,
-        data: HomeInsuranceListAllResponseSchema.parse(response.data).content,
-      }
-    }
-
-    return toHomeInsuranceListFailure(
-      response,
-      'leasing-adapter.listAllHomeInsurances'
-    )
-  } catch (err: unknown) {
-    logger.error(errorLogFields(err), 'leasing-adapter.listAllHomeInsurances')
-    return { ok: false, err: 'unknown' }
-  }
-}
-
 export type LeaseStatusesAdapterError =
   leasing.LeaseStatusesErrorCode | 'unknown'
 
@@ -607,6 +463,136 @@ export const getHomeInsuranceExport = async (): Promise<
     return { ok: true, data: parsed.data.content }
   } catch (err) {
     logger.error({ err }, 'leases/lf-export failed')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+// Leasing answers 503 while its lease cache is warming up after a restart.
+export type GetLeaseRentRowsError = 'warming-up' | 'bad-request' | 'unknown'
+
+/** Rent rows (avtalsrader) of all leases, filtered and paginated by leasing. */
+export const getLeaseRentRows = async (
+  queryParams: leasing.v1.LeaseRentRowsQueryParamsInput
+): Promise<
+  AdapterResult<leasing.v1.LeaseRentRowsResponse, GetLeaseRentRowsError>
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/leases/rent-rows`,
+      {
+        params: queryParams,
+        // Repeat array params (status=a&status=b), which leasing parses
+        paramsSerializer: { indexes: null },
+        // Set explicitly: the legacy defaults treat every status < 500 as OK
+        validateStatus: () => true,
+      }
+    )
+
+    if (response.status === 503) return { ok: false, err: 'warming-up' }
+    if (response.status === 400) {
+      logger.warn(
+        { status: response.status, error: response.data?.error },
+        'leases/rent-rows rejected the query'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+    if (response.status !== 200) {
+      logger.error(
+        { status: response.status, error: response.data?.error },
+        'leases/rent-rows returned unexpected status'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+
+    return {
+      ok: true,
+      data: leasing.v1.LeaseRentRowsResponseSchema.parse(response.data),
+    }
+  } catch (err: unknown) {
+    logger.error({ err }, 'leasingAdapter.getLeaseRentRows')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+export type LookupLeaseRentRowsError =
+  leasing.v1.LeaseRentRowLookupError | 'unknown'
+
+/**
+ * Direct lookup of one lease or one contact outside leasing's cached list.
+ * The query can be a national id, so it is never logged.
+ */
+export const lookupLeaseRentRows = async (
+  q: string
+): Promise<
+  AdapterResult<leasing.v1.LeaseRentRowLookupResponse, LookupLeaseRentRowsError>
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/leases/rent-rows/lookup`,
+      {
+        params: { q },
+        // Set explicitly: the legacy defaults treat every status < 500 as OK
+        validateStatus: () => true,
+      }
+    )
+
+    if (response.status === 200) {
+      return {
+        ok: true,
+        data: leasing.v1.LeaseRentRowLookupResponseSchema.parse(response.data),
+      }
+    }
+
+    const reason = leasing.v1.LeaseRentRowLookupErrorSchema.safeParse(
+      response.data?.error
+    )
+    if (reason.success) {
+      if (reason.data === 'upstream-failed') {
+        logger.error(
+          { status: response.status },
+          'leases/rent-rows/lookup upstream failed'
+        )
+      }
+      return { ok: false, err: reason.data }
+    }
+
+    logger.error(
+      { status: response.status },
+      'leases/rent-rows/lookup returned unexpected status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    logger.error({ err }, 'leasingAdapter.lookupLeaseRentRows')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+/** Asks leasing to refresh its lease cache; it answers 202. */
+export const refreshLeaseRentRows = async (): Promise<
+  AdapterResult<leasing.v1.LeaseRentRowsRefreshResponse, 'unknown'>
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/leases/rent-rows/refresh`,
+      undefined,
+      // Set explicitly: the legacy defaults treat every status < 500 as OK
+      { validateStatus: () => true }
+    )
+
+    if (response.status !== 202) {
+      logger.error(
+        { status: response.status },
+        'leases/rent-rows/refresh returned unexpected status'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+
+    return {
+      ok: true,
+      data: leasing.v1.LeaseRentRowsRefreshResponseSchema.parse(response.data),
+    }
+  } catch (err: unknown) {
+    logger.error({ err }, 'leasingAdapter.refreshLeaseRentRows')
     return { ok: false, err: 'unknown' }
   }
 }

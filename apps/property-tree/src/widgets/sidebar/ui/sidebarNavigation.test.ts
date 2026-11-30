@@ -47,6 +47,9 @@ const renderAt = (pathname: string) =>
 const propertyAreasLink = (html: string) =>
   html.match(/<a[^>]*href="\/forvaltningsomraden"[^>]*>.*?<\/a>/)?.[0]
 
+const rentRowsLink = (html: string) =>
+  html.match(/<a[^>]*href="\/avtalsrader"[^>]*>.*?<\/a>/)?.[0]
+
 describe('SidebarNavigation', () => {
   it('links to the property areas page', () => {
     const link = propertyAreasLink(renderAt(routes.dashboard))
@@ -61,6 +64,22 @@ describe('SidebarNavigation', () => {
 
     expect(link).toContain('data-active="true"')
     expect(propertyAreasLink(renderAt(routes.dashboard))).toContain(
+      'data-active="false"'
+    )
+  })
+
+  it('links to Avtalsrader in place of the old Hemförsäkringar page', () => {
+    const html = renderAt(routes.dashboard)
+
+    expect(rentRowsLink(html)).toContain('Avtalsrader')
+    expect(html).not.toContain('Hemförsäkringar')
+  })
+
+  it('marks the Avtalsrader link active on its page, with a search kept', () => {
+    expect(rentRowsLink(renderAt(`${routes.rentRows}?vy=tabell`))).toContain(
+      'data-active="true"'
+    )
+    expect(rentRowsLink(renderAt(routes.dashboard))).toContain(
       'data-active="false"'
     )
   })

@@ -248,7 +248,10 @@ Rules and examples: `core/src/processes/invoicedistribution/DOCS_Co_Invoicing.md
 ## Home insurance rows: pick the current one, and verify every write
 
 Home insurance is a rent row in the lease's `hyror` with the article
-`config.tenfast.leaseRentRows.homeInsurance.articleId`. A lease can hold
+from `resolveHomeInsuranceArticleId` (`services/home-insurance-article.ts`):
+`config.tenfast.leaseRentRows.homeInsurance.articleId` when set, otherwise
+the article with code `HEMFÖR`; null when there is none, and then no row is
+home insurance. A lease can hold
 several such rows (an ended one and a new one, or a row that ends before it
 starts, left behind by cancels before AVTAL-526). Leases imported from Xpand
 can also hold a second row of the article with a negative amount, which Xpand
@@ -290,40 +293,11 @@ PATCH, Mina sidor cancel and add alike), with nothing written; otherwise the
 adapter logs a 400 as a warning only, so a race is not logged as an error.
 
 After a successful write the routes still read the lease again
-(`checkHomeInsuranceWrite`): it puts the lease in the list cache, gives the
-new `rowId`, and catches rows someone else added at the same time. The staff
-PATCH answers 409 on a mismatch (503 when the read fails), never 200; Mina
+(`checkHomeInsuranceWrite`): it gives the new `rowId`, and catches rows
+someone else added at the same time. The staff PATCH answers 409 on a mismatch (503 when the read fails), never 200; Mina
 sidor cancel and add log it with `addedRowIds` and still answer 200/201. The
 one race Tenfast cannot refuse is two adds on a lease with no home insurance
 row (nothing in `rowsToDelete`); the log names the rows to remove.
-
-### The staff list holds the leases in memory
-
-`GET /leases/home-insurances` (leasing) lists home insurance rows for staff.
-Tenfast's articles endpoint (`getLeasesWithHomeInsurance`) can neither
-search, sort nor page, so `services/home-insurance-cache.ts` holds every
-lease it returns in memory, and leasing filters, sorts and pages:
-
-- The first read loads (one load shared by everyone asking) and waits up to
-  10 s, then answers 503 `cache-warming` with `Retry-After: 30`. A failed
-  load answers 503 `upstream-failed` and is not retried for 30 s.
-- After five minutes a read is answered from memory while a load refreshes
-  it in the background. A failed refresh keeps the old data.
-- Writes go through: the staff PATCH, add and cancel put the lease they read
-  after the write (for the check above) in place. A lease written during a
-  load is put in place again on top of it. When the lease can't be read
-  after a write, the next read reloads.
-- Each pod has its own copy: a write shows at once on the pod that made it,
-  and on the others at their next load, at most five minutes later.
-- The LF export (`GET /leases/lf-export`) never uses the cache.
-- Core's Excel export reads `GET /leases/home-insurances/all`: every matching
-  item from one read of the cache, unpaged. Paging through
-  `/leases/home-insurances` could mix pods or loads.
-
-`rows=lf` uses the LF file's selection (`mapLeasesToLfListItems`), `rows=all`
-lists every home insurance row (`mapHomeInsuranceRows`). Items carry the
-tenant's `contactCode` only; names and personal identity numbers come from
-contacts, in core.
 
 ## `cancellation.requested` vs `cancellation.cancelled` — easy to get backwards
 
@@ -410,6 +384,31 @@ own range/glob syntax and fails with `bad range in URL` — this is a
 client-side curl quirk, unrelated to whether Tenfast's server or axios
 (Node) accepts raw brackets (they do). Use `curl -g` or
 `--data-urlencode` when testing these URLs by hand.
+
+## The lease cache holds every lease's rent rows (and personnummer)
+
+`common/lease-cache.ts` keeps every non-archived Tenfast lease as a
+`CachedLease`: the search result plus `rentRows` (the lease's `hyror`) and
+`tenantNationalIds` (the tenants' `idbeteckning`), built by
+`mapTenfastLeaseToCachedLease` in `tenfast-lease-search-adapter.ts`. The
+rent row list (`GET /leases/rent-rows`, Avtalsrader) is served from it, plus
+`common/archived-lease-cache.ts` for archived leases that have not ended.
+
+- **Search and export must strip both fields.** `toSearchResult` removes
+  `rentRows` and `tenantNationalIds` before a lease leaves through search;
+  personnummer must never leave that way. A new response built from
+  `CachedLease` needs the same treatment.
+- **Every write updates the cache right away.** After this service changes
+  a lease in Tenfast, call `updateCachedLease` with the lease read back from
+  Tenfast (it upserts into the cache), so readers don't show a replaced
+  row with a dead row id until the next delta sync. For home insurance this
+  happens in `readBackHomeInsuranceWrite`, which covers every home
+  insurance write route.
+- **Memory:** the cache now holds every row of every lease. Filter and page
+  in leasing; core's list route always asks for one page, and only the
+  Excel export reads every row.
+- While the cache has no data yet, the rent row list answers 503 with
+  `Retry-After: 30`; core passes it on as 503 `cache-warming`.
 
 ## Tag cache
 
