@@ -1062,7 +1062,7 @@ describe('Tenfast Adapter', () => {
       })
     })
 
-    it('ignores a voided lease in the period', async () => {
+    it('enriches the lease covering the full period over one that only partly overlaps it', async () => {
       makeBatchResponse([
         {
           _id: 'obj-1',
@@ -1070,7 +1070,44 @@ describe('Tenfast Adapter', () => {
           avtal: [
             TenfastLeaseFactory.build({
               externalId: '306-008-01-0201/01',
-              startDate: new Date('2026-01-01'),
+              startDate: new Date('2025-01-01'),
+              endDate: new Date('2026-01-10'),
+              stage: 'terminated',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/02',
+              startDate: new Date('2025-06-01'),
+              endDate: null,
+              stage: 'active',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+          ],
+        },
+      ])
+
+      const result = await getActiveLeasesByRentalObjectCodes({
+        rentalObjectCodes: ['306-008-01-0201'],
+        periodStart,
+        periodEnd,
+      })
+
+      expect(result.get('306-008-01-0201')).toMatchObject({
+        leaseId: '306-008-01-0201/02',
+      })
+    })
+
+    it('ignores a voided lease that starts during the period', async () => {
+      makeBatchResponse([
+        {
+          _id: 'obj-1',
+          externalId: '306-008-01-0201',
+          avtal: [
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/01',
+              startDate: new Date('2026-01-05'),
               endDate: null,
               stage: 'voided',
               hyresgaster: [],

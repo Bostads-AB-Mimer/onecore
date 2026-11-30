@@ -925,23 +925,33 @@ export type MultipleLeaseMatch = {
 
 const BATCH_SIZE = 500
 
-// Stages that represent leases that never took effect
-const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress', 'voided'])
+// Stages that represent leases that were never fully activated
+const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress'])
 
-// Returns every lease in the period when there are several, so the row is
-// left for manual handling: the consumption has to be split between them.
-// A single lease that starts during the period is returned, and the caller
-// decides from its start date whether it gets the row. A single lease that
-// ends during the period matches nothing, as there is no lease to bill the
-// rest of the period on.
+// Leases that cover the whole period decide the match. Only when there are
+// none can a single lease that starts during the period take the row, and the
+// caller decides from its start date whether it does. Several leases in the
+// period are all returned, so the row is left for manual handling. A single
+// lease that ends during the period matches nothing.
 function findMatchingLeases(
   leases: TenfastBatchGetLease[],
   periodStart: Date,
   periodEnd: Date
 ): TenfastBatchGetLease[] {
-  const inPeriod = leases.filter(
+  const candidates = leases.filter((lease) => !EXCLUDED_STAGES.has(lease.stage))
+
+  const coveringPeriod = candidates.filter(
     (lease) =>
-      !EXCLUDED_STAGES.has(lease.stage) &&
+      lease.startDate <= periodStart &&
+      (lease.endDate === null || lease.endDate >= periodEnd)
+  )
+  if (coveringPeriod.length > 0) return coveringPeriod
+
+  // A voided lease never took effect, so it neither takes the row nor counts
+  // as a second lease in the period.
+  const inPeriod = candidates.filter(
+    (lease) =>
+      lease.stage !== 'voided' &&
       lease.startDate <= periodEnd &&
       (lease.endDate === null || lease.endDate >= periodStart)
   )
