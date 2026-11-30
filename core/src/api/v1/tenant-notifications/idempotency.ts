@@ -26,20 +26,25 @@ export type IdempotencyStore = {
   clear: () => void
 }
 
+/** Stable hash of a flat payload: key order does not change it. */
+export const hashPayload = (payload: Record<string, unknown>): string => {
+  const canonical = JSON.stringify(
+    Object.keys(payload)
+      .sort()
+      .reduce<Record<string, unknown>>((acc, key) => {
+        acc[key] = payload[key]
+        return acc
+      }, {})
+  )
+  return createHash('sha256').update(canonical).digest('hex')
+}
+
 /** Stable hash of the integration payload (excludes server-added attribution). */
 export const hashNotificationPayload = (
   notification: LeaseTerminationNotification
 ): string => {
   const { triggeredByUser: _triggeredByUser, ...dedupeFields } = notification
-  const canonical = JSON.stringify(
-    Object.keys(dedupeFields)
-      .sort()
-      .reduce<Record<string, unknown>>((acc, key) => {
-        acc[key] = dedupeFields[key as keyof typeof dedupeFields]
-        return acc
-      }, {})
-  )
-  return createHash('sha256').update(canonical).digest('hex')
+  return hashPayload(dedupeFields)
 }
 
 type IdempotencyRecord = {
@@ -128,7 +133,7 @@ export const createInMemoryIdempotencyStore = (
   }
 }
 
-const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
+export const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
 
 export const tenantNotificationIdempotencyStore =
   createInMemoryIdempotencyStore(DEFAULT_TTL_MS)

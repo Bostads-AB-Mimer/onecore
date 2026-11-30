@@ -1,0 +1,108 @@
+import { OkapiRouter } from 'koa-okapi-router'
+import { z } from 'zod'
+import {
+  generateRouteMetadata,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
+
+import { Config } from '@/common/config'
+import {
+  SendInvoiceEmailErrorResponseBodySchemas_APIv1 as ErrorBody,
+  SendInvoiceEmailRequestBodySchema_APIv1,
+  SendInvoiceEmailResponseBodySchema_APIv1,
+} from './schema'
+import { sendInvoiceEmailOnce } from './send-invoice-email'
+
+const IDEMPOTENCY_HEADER = 'idempotency-key'
+
+export const routes = (router: OkapiRouter, _config: Config) => {
+  router.post(
+    '/v1/invoices/:invoiceId/send',
+    {
+      summary: 'Email an invoice to the tenant',
+      description:
+        'Emails a rent notice to a tenant on its lease, with the rent notice ' +
+        'PDF attached, on behalf of an integration (e.g. Tenfast). ' +
+        '`invoiceId` is the invoice number (the OCR number). `contactCode` ' +
+        'picks the tenant on a lease with several tenants; it must be a ' +
+        'tenant on the lease. Without it the first tenant is emailed. ' +
+        'The address comes from the contacts service; a protected identity ' +
+        'that is not revealed is not emailed (422 no-recipient). Outside ' +
+        'production the email goes to the test inbox. ' +
+        'Requires `Idempotency-Key`: a retry with the same key after a 200 ' +
+        'answers 200 without sending again. 4xx errors are permanent. After ' +
+        '502 lookup-failed nothing was sent and the same key may be retried. ' +
+        '502 send-failed is an unknown outcome: the email may have gone out, ' +
+        'so a retry can send it twice. ' +
+        'Requires `invoices:send-email` or `api-access`.',
+      tags: ['Invoices'],
+      params: {
+        invoiceId: {
+          description: 'The invoice number (the OCR number)',
+          schema: z.string(),
+        },
+      },
+      body: {
+        name: 'SendInvoiceEmailRequest',
+        schema: SendInvoiceEmailRequestBodySchema_APIv1,
+      },
+      response: {
+        200: SendInvoiceEmailResponseBodySchema_APIv1,
+        400: ErrorBody[400],
+        404: ErrorBody[404],
+        409: ErrorBody[409],
+        422: ErrorBody[422],
+        502: ErrorBody[502],
+      },
+    },
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      const invoiceId = ctx.params.invoiceId.trim()
+
+      const idempotencyKey = ctx.get(IDEMPOTENCY_HEADER)?.trim()
+      if (!idempotencyKey) {
+        ctx.status = 400
+        ctx.body = {
+          error: 'missing-idempotency-key',
+          detail: `${IDEMPOTENCY_HEADER} header is required`,
+          ...metadata,
+        }
+        return
+      }
+
+      // The router does no runtime validation; an empty body means no
+      // contactCode.
+      const parsed = SendInvoiceEmailRequestBodySchema_APIv1.safeParse(
+        ctx.request.body ?? {}
+      )
+      if (!parsed.success || !invoiceId) {
+        ctx.status = 400
+        ctx.body = {
+          error: 'invalid-request',
+          detail: parsed.success
+            ? 'invoiceId: must not be empty'
+            : parsed.error.issues
+                .map((i) => `${i.path.join('.')}: ${i.message}`)
+                .join('; '),
+          ...metadata,
+        }
+        return
+      }
+
+      const result = await sendInvoiceEmailOnce(
+        invoiceId,
+        parsed.data.contactCode,
+        idempotencyKey
+      )
+
+      if (!result.ok) {
+        ctx.status = result.status
+        ctx.body = { error: result.error, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = makeSuccessResponseBody({ sent: true as const }, metadata)
+    }
+  )
+}

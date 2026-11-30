@@ -29,6 +29,12 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['tenant-notifications:lease-termination', 'api-access']
   }
 
+  // Lets an integration (Tenfast) email an invoice without the broad
+  // api-access role. Exact match, so no other /v1/invoices route opens up.
+  if (/^\/v1\/invoices\/[^/]+\/send$/.test(path) && method === 'POST') {
+    return ['invoices:send-email', 'api-access']
+  }
+
   // Infobip email delivery-report webhook — authenticated via a Keycloak
   // service account (client_credentials) holding the infobip-webhook role.
   if (path.startsWith('/webhooks/infobip')) return ['infobip-webhook']

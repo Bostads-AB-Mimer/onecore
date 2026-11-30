@@ -1,0 +1,41 @@
+import { z } from 'zod'
+import { economy } from '@onecore/types'
+
+// An integration only ever sends rent notices, so the internal route's
+// invoiceType shortcut is left out.
+export const SendInvoiceEmailRequestBodySchema_APIv1 =
+  economy.SendInvoiceEmailRequestSchema.pick({ contactCode: true })
+
+export const SendInvoiceEmailResponseBodySchema_APIv1 = z
+  .object({
+    _links: z.any(),
+  })
+  .extend({
+    content: z.object({
+      sent: z.literal(true),
+    }),
+  })
+
+// Error codes per status, so the integration can tell permanent (4xx) from
+// retryable (502) failures from the spec alone.
+export const SendInvoiceEmailErrorCodes_APIv1 = {
+  400: z.enum(['missing-idempotency-key', 'invalid-request']),
+  404: z.enum(['invoice-not-found', 'pdf-not-found']),
+  409: z.enum(['idempotency-conflict', 'request-in-progress']),
+  422: z.enum(['no-recipient', 'no-email', 'missing-due-date']),
+  502: z.enum(['lookup-failed', 'send-failed']),
+}
+
+const errorResponseBody = <T extends z.ZodTypeAny>(error: T) =>
+  z.object({
+    error,
+    detail: z.string().optional(),
+  })
+
+export const SendInvoiceEmailErrorResponseBodySchemas_APIv1 = {
+  400: errorResponseBody(SendInvoiceEmailErrorCodes_APIv1[400]),
+  404: errorResponseBody(SendInvoiceEmailErrorCodes_APIv1[404]),
+  409: errorResponseBody(SendInvoiceEmailErrorCodes_APIv1[409]),
+  422: errorResponseBody(SendInvoiceEmailErrorCodes_APIv1[422]),
+  502: errorResponseBody(SendInvoiceEmailErrorCodes_APIv1[502]),
+}
