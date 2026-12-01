@@ -92,15 +92,6 @@ export const createOfferForInternalParkingSpace = async (
       )
     }
 
-    if (!listing.rentalObject.availabilityInfo?.vacantFrom) {
-      return endFailingProcess(
-        log,
-        CreateOfferErrorCodes.RentalObjectNotVacant,
-        500,
-        `Listing with id ${listingId} has no vacantFrom date`
-      )
-    }
-
     const allApplicants =
       await leasingAdapter.getDetailedApplicantsByListingId(listingId)
 
@@ -110,6 +101,22 @@ export const createOfferForInternalParkingSpace = async (
         CreateOfferErrorCodes.Unknown,
         500,
         `Could not get applicants for listing with id ${listingId} - ${allApplicants.err}`
+      )
+    }
+
+    // Without anyone to offer the parking space to, the listing is closed
+    // whether or not the space is vacant. Checked before vacantFrom, or a
+    // listing whose space is not vacant would stay expired and fail every run.
+    if (!allApplicants.data.some(isOfferCandidate)) {
+      return closeListingWithoutApplicants(listing.id, 'no-candidates', log)
+    }
+
+    if (!listing.rentalObject.availabilityInfo?.vacantFrom) {
+      return endFailingProcess(
+        log,
+        CreateOfferErrorCodes.RentalObjectNotVacant,
+        500,
+        `Listing with id ${listingId} has no vacantFrom date`
       )
     }
 
@@ -127,27 +134,7 @@ export const createOfferForInternalParkingSpace = async (
     )
 
     if (!eligibleApplicant) {
-      const updateListingStatus = await leasingAdapter.updateListingStatus(
-        listing.id,
-        ListingStatus.Closed
-      )
-
-      if (!updateListingStatus.ok) {
-        return endFailingProcess(
-          log,
-          CreateOfferErrorCodes.UpdateListingStatusFailure,
-          500,
-          `Error updating listing status to Closed.`
-        )
-      }
-
-      logger.info(
-        { listingId: listing.id },
-        'No eligible applicant found, no offer created.'
-      )
-      return makeProcessError(CreateOfferErrorCodes.NoApplicants, 404, {
-        message: 'No eligible applicant found, no offer created.',
-      })
+      return closeListingWithoutApplicants(listing.id, 'none-eligible', log)
     }
 
     const getContact = await leasingAdapter.getContactByContactCode(
@@ -335,6 +322,42 @@ export async function validateEligibilityAndDisqualifyIfNot(
   return true
 }
 
+// An applicant who can get the offer if they pass the rental rules: active and
+// with a priority.
+const isOfferCandidate = (a: DetailedApplicant) =>
+  a.priority !== null && a.status === ApplicantStatus.Active
+
+// Closes a listing that has no one to offer the parking space to. The reason
+// is logged to tell the two paths apart: no active applicant with a priority
+// at all (checked before vacantFrom), or none that passed the rental rules.
+async function closeListingWithoutApplicants(
+  listingId: number,
+  reason: 'no-candidates' | 'none-eligible',
+  log: string[]
+): Promise<ProcessError> {
+  const updateListingStatus = await leasingAdapter.updateListingStatus(
+    listingId,
+    ListingStatus.Closed
+  )
+
+  if (!updateListingStatus.ok) {
+    return endFailingProcess(
+      log,
+      CreateOfferErrorCodes.UpdateListingStatusFailure,
+      500,
+      `Error updating listing status to Closed.`
+    )
+  }
+
+  logger.info(
+    { listingId, reason },
+    'No eligible applicant found, no offer created.'
+  )
+  return makeProcessError(CreateOfferErrorCodes.NoApplicants, 404, {
+    message: 'No eligible applicant found, no offer created.',
+  })
+}
+
 // Finds the first applicant who has a priority and is active and is also eligible for offer based on rental rules validation
 async function findAndDisqualifyIneligibleApplicant(
   listing: Listing,
@@ -346,7 +369,7 @@ async function findAndDisqualifyIneligibleApplicant(
 }> {
   const disqualifiedIds: number[] = []
   for (const a of applicants) {
-    if (a.priority !== null && a.status === ApplicantStatus.Active) {
+    if (isOfferCandidate(a)) {
       if (await validateEligibilityAndDisqualifyIfNot(listing, a, log)) {
         return { eligibleApplicant: a, disqualifiedIds }
       }

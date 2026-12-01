@@ -761,32 +761,138 @@ describe('createOfferForInternalParkingSpace', () => {
     expect(expiresAt.getUTCMinutes()).toBe(59)
   })
 
-  it('should fail on attempting to create listing on rental object with no vacantFrom date', async () => {
-    const listing = factory.listing.build({ status: ListingStatus.Expired })
-    jest
-      .spyOn(leasingAdapter, 'getListingByListingId')
-      .mockResolvedValue(listing)
+  describe('when the rental object has no vacantFrom date', () => {
+    const mockNotVacantListing = () => {
+      const listing = factory.listing.build({ status: ListingStatus.Expired })
+      jest
+        .spyOn(leasingAdapter, 'getListingByListingId')
+        .mockResolvedValue(listing)
 
-    jest.spyOn(leasingAdapter, 'getParkingSpaceByCode').mockResolvedValue({
-      ok: true,
-      data: factory.vacantParkingSpace
-        .params({
-          rentalObjectCode: listing.rentalObjectCode,
-          availabilityInfo: factory.rentalObjectAvailabilityInfo.build({
-            vacantFrom: undefined,
-          }),
+      jest.spyOn(leasingAdapter, 'getParkingSpaceByCode').mockResolvedValue({
+        ok: true,
+        data: factory.vacantParkingSpace
+          .params({
+            rentalObjectCode: listing.rentalObjectCode,
+            availabilityInfo: factory.rentalObjectAvailabilityInfo.build({
+              vacantFrom: undefined,
+            }),
+          })
+          .build(),
+      })
+
+      return listing
+    }
+
+    it('fails without creating an offer if there are applicants', async () => {
+      mockNotVacantListing()
+      jest
+        .spyOn(leasingAdapter, 'getDetailedApplicantsByListingId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.detailedApplicant.buildList(1),
         })
-        .build(),
+      // Mocked so a regression fails on the assertions below, not on a
+      // network call
+      const updateListingStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateListingStatus')
+        .mockResolvedValue({ ok: true, data: null })
+      const createOfferSpy = jest
+        .spyOn(leasingAdapter, 'createOffer')
+        .mockResolvedValue({ ok: true, data: factory.offer.build() })
+      const validateAreaSpy = jest
+        .spyOn(leasingAdapter, 'validateResidentialAreaRentalRules')
+        .mockResolvedValue({
+          ok: true,
+          data: { reason: '', applicationType: 'Additional' },
+        })
+      const validatePropertySpy = jest
+        .spyOn(leasingAdapter, 'validatePropertyRentalRules')
+        .mockResolvedValue({
+          ok: true,
+          data: { reason: '', applicationType: 'Additional' },
+        })
+      const updateApplicantStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateApplicantStatus')
+        .mockResolvedValue(null)
+
+      const result = await createOfferForInternalParkingSpace(123)
+
+      expect(result).toMatchObject({
+        processStatus: ProcessStatus.failed,
+        httpStatus: 500,
+        response: {
+          errorCode: CreateOfferErrorCodes.RentalObjectNotVacant,
+        },
+      })
+      // No rental rules are checked and no applicant is disqualified for a
+      // space that can't be offered
+      expect(validateAreaSpy).not.toHaveBeenCalled()
+      expect(validatePropertySpy).not.toHaveBeenCalled()
+      expect(updateApplicantStatusSpy).not.toHaveBeenCalled()
+      expect(updateListingStatusSpy).not.toHaveBeenCalled()
+      expect(createOfferSpy).not.toHaveBeenCalled()
     })
 
-    const result = await createOfferForInternalParkingSpace(123)
+    it('closes the listing if there are no applicants', async () => {
+      const listing = mockNotVacantListing()
+      jest
+        .spyOn(leasingAdapter, 'getDetailedApplicantsByListingId')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      const updateListingStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateListingStatus')
+        .mockResolvedValueOnce({ ok: true, data: null })
 
-    expect(result).toMatchObject({
-      processStatus: ProcessStatus.failed,
-      httpStatus: 500,
-      response: {
-        errorCode: 'rental-object-not-vacant',
-      },
+      const result = await createOfferForInternalParkingSpace(123)
+
+      expect(result).toEqual({
+        processStatus: ProcessStatus.failed,
+        error: CreateOfferErrorCodes.NoApplicants,
+        httpStatus: 404,
+        response: {
+          message: 'No eligible applicant found, no offer created.',
+          errorCode: CreateOfferErrorCodes.NoApplicants,
+        },
+      })
+      expect(updateListingStatusSpy).toHaveBeenCalledWith(
+        listing.id,
+        ListingStatus.Closed
+      )
+      expect(communicationAdapter.sendNotificationToRole).not.toHaveBeenCalled()
+    })
+
+    it('closes the listing if no applicant is active with a priority', async () => {
+      const listing = mockNotVacantListing()
+      jest
+        .spyOn(leasingAdapter, 'getDetailedApplicantsByListingId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [
+            factory.detailedApplicant.build({
+              id: 1,
+              status: ApplicantStatus.WithdrawnByUser,
+            }),
+            factory.detailedApplicant.build({ id: 2, priority: null }),
+          ],
+        })
+      const updateListingStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateListingStatus')
+        .mockResolvedValueOnce({ ok: true, data: null })
+      const validatePropertySpy = jest.spyOn(
+        leasingAdapter,
+        'validatePropertyRentalRules'
+      )
+
+      const result = await createOfferForInternalParkingSpace(123)
+
+      expect(result).toMatchObject({
+        error: CreateOfferErrorCodes.NoApplicants,
+        httpStatus: 404,
+      })
+      expect(updateListingStatusSpy).toHaveBeenCalledWith(
+        listing.id,
+        ListingStatus.Closed
+      )
+      expect(validatePropertySpy).not.toHaveBeenCalled()
     })
   })
 })
