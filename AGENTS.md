@@ -72,6 +72,7 @@ Always use `pnpm` — never `npm` or `yarn`.
 - Authorize on the backend — hiding a button is not access control.
 - Never interpolate input into SQL, LIKE patterns or GraphQL.
 - No secrets in query strings. Never log a raw AxiosError; log `{ status, error }`.
+- Files from Odoo go to a tenant only when linked to a message the tenant may see, on a work order not hidden from Mina sidor (`hidden_from_my_pages`).
 - Protected identity (skyddad identitet): contact data comes only from the contacts service, and that path fails closed.
 - Environment behaviour keys off its own setting (e.g. `CONTACT_DETAILS__MODE`), never off `NODE_ENV === 'production'` in a non-production environment: core treats production as real mail to real people.
 
