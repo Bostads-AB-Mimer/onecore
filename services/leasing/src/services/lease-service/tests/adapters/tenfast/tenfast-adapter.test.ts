@@ -239,6 +239,22 @@ describe(tenfastAdapter.getAvailabilityForVacantRentalObjects, () => {
     })
   }
 
+  it('asks Tenfast for 500 records per page', async () => {
+    // Arrange
+    mockTenfastResponses({ vacantOrSoonVacant: [] })
+
+    // Act
+    await tenfastAdapter.getAvailabilityForVacantRentalObjects(
+      tenfastAdapter.RentalObjectType.ParkingSpace
+    )
+
+    // Assert
+    const vacantOrSoonVacantCall = (request as jest.Mock).mock.calls.find(
+      ([{ url }]) => url.includes('/hyresvard/hyresobjekt?')
+    )
+    expect(vacantOrSoonVacantCall?.[0].url).toContain('limit=500')
+  })
+
   it('should return availability info for rental objects without upcoming leases', async () => {
     // Arrange
     const rentalObject = factory.tenfastRentalObject.build({
@@ -3262,6 +3278,21 @@ describe(tenfastAdapter.getLeasesByTenantId, () => {
         url: expect.stringContaining(
           '/v1/hyresvard/avtal?hyresgast=tenant-1&populate=hyresobjekt%2Chyresgaster'
         ),
+      })
+    )
+  })
+
+  it('asks Tenfast for 500 records per page', async () => {
+    ;(request as jest.Mock).mockResolvedValue({
+      status: 200,
+      data: { records: [], next: null, prev: null, totalCount: 0 },
+    })
+
+    await tenfastAdapter.getLeasesByTenantId('tenant-1')
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining('limit=500'),
       })
     )
   })
