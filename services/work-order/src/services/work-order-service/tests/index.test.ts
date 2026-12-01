@@ -30,7 +30,9 @@ jest.mock('@onecore/utilities', () => {
 const app = new Koa()
 const router = new KoaRouter()
 routes(router)
-app.use(bodyParser())
+// Large enough for a message image of the maximum size plus one byte, base64
+// encoded, so the route (not the body parser) decides on oversized files.
+app.use(bodyParser({ jsonLimit: '50mb' }))
 app.use(router.routes())
 
 describe('work-order-service index', () => {
@@ -337,7 +339,8 @@ describe('work-order-service index', () => {
       expect(res.body.message).toBeDefined()
       expect(addMessageToWorkOrderSpy).toHaveBeenCalledWith(
         workOrderId,
-        message
+        message,
+        []
       )
     })
 
@@ -350,6 +353,98 @@ describe('work-order-service index', () => {
       expect(res.body.reason).toBe('Message is missing from the request body')
       expect(addMessageToWorkOrderSpy).not.toHaveBeenCalled()
     })
+
+    // Kept local rather than imported so these tests fail on their assertions,
+    // not on a missing export, until the limits exist in @onecore/types.
+    const MAX_FILE_BYTES = 10 * 1024 * 1024
+    const jpegBytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    ])
+    const jpegImage = (Filename = 'a.jpg', content = jpegBytes) => ({
+      Filename,
+      ImageType: 1,
+      Base64String: content.toString('base64'),
+    })
+
+    it('posts the message with an attached JPEG', async () => {
+      const res = await request(app.callback())
+        .post(`/api/workOrders/${workOrderId}/update`)
+        .send({ message: 'hej', images: [jpegImage()] })
+
+      expect(res.status).toBe(200)
+      expect(addMessageToWorkOrderSpy).toHaveBeenCalledTimes(1)
+      expect(addMessageToWorkOrderSpy).toHaveBeenCalledWith(
+        workOrderId,
+        'hej',
+        [{ name: 'a.jpg', content: jpegBytes, mimeType: 'image/jpeg' }]
+      )
+    })
+
+    it('posts an image without text', async () => {
+      const res = await request(app.callback())
+        .post(`/api/workOrders/${workOrderId}/update`)
+        .send({ message: '', images: [jpegImage()] })
+
+      expect(res.status).toBe(200)
+      expect(addMessageToWorkOrderSpy).toHaveBeenCalledWith(workOrderId, '', [
+        { name: 'a.jpg', content: jpegBytes, mimeType: 'image/jpeg' },
+      ])
+    })
+
+    it('returns 400 for a blank message without images', async () => {
+      const res = await request(app.callback())
+        .post(`/api/workOrders/${workOrderId}/update`)
+        .send({ message: '  ' })
+
+      expect(res.status).toBe(400)
+      expect(addMessageToWorkOrderSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 400 too-many-files for six images', async () => {
+      const images = Array.from({ length: 6 }, (_, i) => jpegImage(`${i}.jpg`))
+
+      const res = await request(app.callback())
+        .post(`/api/workOrders/${workOrderId}/update`)
+        .send({ message: 'hej', images })
+
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('invalid-attachment')
+      expect(res.body.reason).toBe('too-many-files')
+      expect(addMessageToWorkOrderSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 400 file-too-large naming the file one byte over the limit', async () => {
+      const tooLarge = Buffer.alloc(MAX_FILE_BYTES + 1)
+      jpegBytes.copy(tooLarge)
+
+      const res = await request(app.callback())
+        .post(`/api/workOrders/${workOrderId}/update`)
+        .send({ message: 'hej', images: [jpegImage('big.jpg', tooLarge)] })
+
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('invalid-attachment')
+      expect(res.body.reason).toBe('file-too-large')
+      expect(res.body.filename).toBe('big.jpg')
+      expect(addMessageToWorkOrderSpy).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an executable', 'virus.jpg', Buffer.from('MZ\x90\x00rest', 'latin1')],
+      ['a PDF', 'doc.jpg', Buffer.from('%PDF-1.7\n', 'latin1')],
+    ])(
+      'returns 400 file-type-not-allowed for %s',
+      async (_kind, filename, content) => {
+        const res = await request(app.callback())
+          .post(`/api/workOrders/${workOrderId}/update`)
+          .send({ message: 'hej', images: [jpegImage(filename, content)] })
+
+        expect(res.status).toBe(400)
+        expect(res.body.error).toBe('invalid-attachment')
+        expect(res.body.reason).toBe('file-type-not-allowed')
+        expect(res.body.filename).toBe(filename)
+        expect(addMessageToWorkOrderSpy).not.toHaveBeenCalled()
+      }
+    )
   })
 
   describe('POST /workOrders/:workOrderId/close', () => {

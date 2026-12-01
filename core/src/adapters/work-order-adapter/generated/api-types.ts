@@ -764,7 +764,10 @@ export interface paths {
   '/workOrders/{workOrderId}/update': {
     /**
      * Add a message to a work order
-     * @description Adds a message to a work order based on the provided work order ID.
+     * @description Adds a tenant's message, optionally with images, to the work order's
+     * log in one call. At most 5 images of at most 10 MB each. A file's type
+     * is decided from its content (JPEG, PNG or HEIC); ImageType is ignored.
+     * A message needs text or at least one image.
      */
     post: {
       parameters: {
@@ -775,13 +778,7 @@ export interface paths {
       }
       requestBody: {
         content: {
-          'application/json': {
-            /**
-             * @description The message to be added to the work order.
-             * @example This is a new message for the work order.
-             */
-            message?: string
-          }
+          'application/json': components['schemas']['AddWorkOrderMessageRequest']
         }
       }
       responses: {
@@ -789,21 +786,28 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: {
-                /** @example Message added to work order with ID {workOrderId} */
-                message?: string
-              }
+              /** @example Message added to work order with ID {workOrderId} */
+              message?: string
               /** @description Route metadata */
               metadata?: Record<string, never>
             }
           }
         }
-        /** @description Bad request. Message is missing from the request body. */
+        /**
+         * @description The request body is malformed (no text and no images, or a
+         * malformed image), or an image was refused. A refused image gives
+         * error invalid-attachment with a reason and, when the reason
+         * concerns one file, its filename.
+         */
         400: {
           content: {
             'application/json': {
-              /** @example Message is missing from the request body */
-              reason?: string
+              error?: 'invalid-attachment' | Record<string, never>[]
+              reason?:
+                | components['schemas']['WorkOrderInvalidAttachmentReason']
+                | string
+              /** @description The refused file, when the reason concerns one file. */
+              filename?: string
               /** @description Route metadata */
               metadata?: Record<string, never>
             }
@@ -1208,6 +1212,17 @@ export interface components {
         err?: string
       }[]
     }
+    AddWorkOrderMessageRequest: {
+      message: string
+      images?: {
+        Filename: string
+        ImageType: number
+        Base64String: string
+      }[]
+    }
+    /** @enum {string} */
+    WorkOrderInvalidAttachmentReason:
+      'too-many-files' | 'file-too-large' | 'file-type-not-allowed'
   }
   responses: never
   parameters: never

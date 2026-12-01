@@ -1,5 +1,11 @@
 import KoaRouter from '@koa/router'
-import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
+import {
+  AddWorkOrderMessageRequestSchema,
+  ApartmentInfo,
+  Lease,
+  RentalPropertyInfo,
+  WorkOrderInvalidAttachmentReasonSchema,
+} from '@onecore/types'
 import { logger, generateRouteMetadata } from '@onecore/utilities'
 import { z } from 'zod'
 
@@ -53,6 +59,11 @@ export const routes = (router: KoaRouter) => {
   registerSchema(
     'CreateInspectionWorkOrdersResponse',
     schemas.CreateInspectionWorkOrdersResponseSchema
+  )
+  registerSchema('AddWorkOrderMessageRequest', AddWorkOrderMessageRequestSchema)
+  registerSchema(
+    'WorkOrderInvalidAttachmentReason',
+    WorkOrderInvalidAttachmentReasonSchema
   )
 
   /**
@@ -1918,7 +1929,11 @@ export const routes = (router: KoaRouter) => {
    *     summary: Update a work order with a message
    *     tags:
    *       - Work Order Service
-   *     description: Adds a message to the specified work order.
+   *     description: |
+   *       Adds a tenant's message, optionally with images, to the specified work
+   *       order. At most 5 images of at most 10 MB each, JPEG, PNG or HEIC (the
+   *       type is read from the file content; ImageType is ignored). A message
+   *       needs text or at least one image.
    *     parameters:
    *       - in: path
    *         name: workOrderId
@@ -1931,11 +1946,7 @@ export const routes = (router: KoaRouter) => {
    *       content:
    *         application/json:
    *           schema:
-   *             type: object
-   *             properties:
-   *               message:
-   *                 type: string
-   *                 description: The message to be added to the work order.
+   *             $ref: '#/components/schemas/AddWorkOrderMessageRequest'
    *     responses:
    *       '200':
    *         description: Successfully added the message to the work order.
@@ -1948,17 +1959,33 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                   example: Message added to work order with ID {workOrderId}
    *       '400':
-   *         description: Bad request. Missing or invalid parameters.
+   *         description: |
+   *           The request body is malformed (no text and no images, or a
+   *           malformed image), or an image was refused. A refused image gives
+   *           error invalid-attachment with a reason and, when the reason
+   *           concerns one file, its filename.
    *         content:
    *           application/json:
    *             schema:
    *               type: object
    *               properties:
+   *                 error:
+   *                   oneOf:
+   *                     - type: string
+   *                       enum: [invalid-attachment]
+   *                     - type: array
+   *                       items:
+   *                         type: object
    *                 reason:
+   *                   oneOf:
+   *                     - $ref: '#/components/schemas/WorkOrderInvalidAttachmentReason'
+   *                     - type: string
+   *                       example: Message is missing from the request body
+   *                 filename:
    *                   type: string
-   *                   example: Message is missing from the request body
+   *                   description: The refused file, when the reason concerns one file.
    *       '500':
-   *         description: Internal server error. Failed to add the message to the work order.
+   *         description: Internal server error. The message may or may not have been added; it is never reported as success.
    *         content:
    *           application/json:
    *             schema:
@@ -1973,33 +2000,58 @@ export const routes = (router: KoaRouter) => {
   router.post('/work-orders/:workOrderId/update', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { workOrderId } = ctx.params
-    const { message } = ctx.request.body
 
-    if (!message) {
+    const body = AddWorkOrderMessageRequestSchema.safeParse(
+      ctx.request.body ?? {}
+    )
+    if (!body.success) {
       ctx.status = 400
       ctx.body = {
-        reason: 'Message is missing from the request body',
+        // The schema reports both a missing message and a message without
+        // text or images on the message path.
+        reason: body.error.issues.some(({ path }) => path[0] === 'message')
+          ? 'Message is missing from the request body'
+          : 'Invalid request body',
+        error: body.error.issues.map(({ message, path }) => ({
+          message,
+          path,
+        })),
         ...metadata,
       }
       return
     }
 
-    try {
-      await workOrderAdapter.updateWorkOrder(workOrderId, message)
+    const result = await workOrderAdapter.updateWorkOrder(
+      workOrderId,
+      body.data
+    )
 
+    if (result.ok) {
       ctx.status = 200
       ctx.body = {
         message: `Message added to work order with ID ${workOrderId}`,
         ...metadata,
       }
-    } catch (error) {
-      logger.error(error, 'Error adding message to work order')
+      return
+    }
 
-      ctx.status = 500
+    if (result.err === 'invalid-attachment') {
+      ctx.status = 400
       ctx.body = {
-        message: `Failed to add message to work order with ID ${workOrderId}`,
+        error: 'invalid-attachment',
+        reason: result.reason,
+        ...(result.filename && { filename: result.filename }),
         ...metadata,
       }
+      return
+    }
+
+    // The adapter has logged the failure. The outcome is unknown, so it is
+    // never reported as success.
+    ctx.status = 500
+    ctx.body = {
+      message: `Failed to add message to work order with ID ${workOrderId}`,
+      ...metadata,
     }
   })
 

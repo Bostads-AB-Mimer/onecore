@@ -774,10 +774,11 @@ describe('work-order-service index', () => {
     const message = 'test'
     const updateWorkOrderSpy = jest
       .spyOn(workOrderAdapter, 'updateWorkOrder')
-      .mockResolvedValue({ ok: true, data: 'Work order updated successfully' })
+      .mockResolvedValue({ ok: true, data: null })
 
     beforeEach(() => {
-      updateWorkOrderSpy.mockClear()
+      updateWorkOrderSpy.mockReset()
+      updateWorkOrderSpy.mockResolvedValue({ ok: true, data: null })
     })
 
     it('should update work order', async () => {
@@ -787,7 +788,7 @@ describe('work-order-service index', () => {
 
       expect(res.status).toBe(200)
       expect(res.body.message).toBeDefined()
-      expect(updateWorkOrderSpy).toHaveBeenCalledWith(workOrderId, message)
+      expect(updateWorkOrderSpy).toHaveBeenCalledWith(workOrderId, { message })
     })
 
     it('should return 400 if message body is missing', async () => {
@@ -798,6 +799,56 @@ describe('work-order-service index', () => {
       expect(res.status).toBe(400)
       expect(res.body.reason).toBe('Message is missing from the request body')
       expect(updateWorkOrderSpy).not.toHaveBeenCalled()
+    })
+
+    it('passes images through to the adapter unchanged', async () => {
+      const images = [
+        { Filename: 'a.jpg', ImageType: 1, Base64String: '/9j/4AAQ' },
+      ]
+
+      const res = await request(app.callback())
+        .post(`/work-orders/${workOrderId}/update`)
+        .send({ message: '', images })
+
+      expect(res.status).toBe(200)
+      expect(updateWorkOrderSpy).toHaveBeenCalledWith(workOrderId, {
+        message: '',
+        images,
+      })
+    })
+
+    it('returns 400 with the reason when an attachment is refused', async () => {
+      updateWorkOrderSpy.mockResolvedValue({
+        ok: false,
+        err: 'invalid-attachment',
+        reason: 'file-too-large',
+        filename: 'a.jpg',
+      })
+
+      const res = await request(app.callback())
+        .post(`/work-orders/${workOrderId}/update`)
+        .send({
+          message,
+          images: [
+            { Filename: 'a.jpg', ImageType: 1, Base64String: '/9j/4AAQ' },
+          ],
+        })
+
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('invalid-attachment')
+      expect(res.body.reason).toBe('file-too-large')
+      expect(res.body.filename).toBe('a.jpg')
+    })
+
+    it('returns 500 when the outcome is unknown', async () => {
+      updateWorkOrderSpy.mockResolvedValue({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback())
+        .post(`/work-orders/${workOrderId}/update`)
+        .send({ message })
+
+      expect(res.status).toBe(500)
+      expect(updateWorkOrderSpy).toHaveBeenCalledTimes(1)
     })
   })
 

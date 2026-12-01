@@ -284,29 +284,80 @@ describe('work-order-adapter', () => {
         )
       )
 
-      const result = await workOrderAdapter.updateWorkOrder('1', 'Test message')
+      const result = await workOrderAdapter.updateWorkOrder('1', {
+        message: 'Test message',
+      })
 
-      expect(result.ok).toBe(false)
-      if (!result.ok) expect(result.err).toBe('unknown')
+      expect(result).toEqual({ ok: false, err: 'unknown' })
     })
 
-    it('returns updated work order data', async () => {
+    it('returns ok when the service answers 200', async () => {
+      // The service answers with the message at the top level, not in content.
       mockServer.use(
         http.post(`${config.workOrderService.url}/workOrders/1/update`, () =>
           HttpResponse.json(
-            {
-              content: { message: 'Message added to work order with ID 1' },
-            },
+            { message: 'Message added to work order with ID 1' },
             { status: 200 }
           )
         )
       )
 
-      const result = await workOrderAdapter.updateWorkOrder('1', 'Test message')
+      const result = await workOrderAdapter.updateWorkOrder('1', {
+        message: 'Test message',
+      })
 
-      expect(result.ok).toBe(true)
-      if (result.ok)
-        expect(result.data).toEqual('Message added to work order with ID 1')
+      expect(result).toEqual({ ok: true, data: null })
+    })
+
+    it('returns the invalid-attachment reason and filename on 400', async () => {
+      mockServer.use(
+        http.post(`${config.workOrderService.url}/workOrders/1/update`, () =>
+          HttpResponse.json(
+            {
+              error: 'invalid-attachment',
+              reason: 'file-too-large',
+              filename: 'a.jpg',
+            },
+            { status: 400 }
+          )
+        )
+      )
+
+      const result = await workOrderAdapter.updateWorkOrder('1', {
+        message: 'Test message',
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'invalid-attachment',
+        reason: 'file-too-large',
+        filename: 'a.jpg',
+      })
+    })
+
+    it('sends the message and images unchanged', async () => {
+      let receivedBody: unknown
+      mockServer.use(
+        http.post(
+          `${config.workOrderService.url}/workOrders/1/update`,
+          async ({ request }) => {
+            receivedBody = await request.json()
+            return HttpResponse.json(
+              { message: 'Message added to work order with ID 1' },
+              { status: 200 }
+            )
+          }
+        )
+      )
+      const body = {
+        message: 'Test message',
+        images: [{ Filename: 'a.jpg', ImageType: 1, Base64String: '/9j/4AAQ' }],
+      }
+
+      const result = await workOrderAdapter.updateWorkOrder('1', body)
+
+      expect(result).toEqual({ ok: true, data: null })
+      expect(receivedBody).toEqual(body)
     })
   })
 

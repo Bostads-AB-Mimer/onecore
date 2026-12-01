@@ -9,8 +9,11 @@ import {
 import {
   SyncContactToWorkOrderSchema,
   SyncContactToWorkOrderUndoSchema,
+  AddWorkOrderMessageRequestSchema,
+  WorkOrderInvalidAttachmentReasonSchema,
 } from '@onecore/types'
 import * as odooAdapter from './adapters/odoo-adapter'
+import { checkMessageFiles } from './message-files'
 import {
   CloseWorkOrderRequestSchema,
   CreateInspectionWorkOrdersBodySchema,
@@ -63,6 +66,11 @@ export const routes = (router: KoaRouter) => {
   registerSchema(
     'CreateInspectionWorkOrdersResponse',
     CreateInspectionWorkOrdersResponseSchema
+  )
+  registerSchema('AddWorkOrderMessageRequest', AddWorkOrderMessageRequestSchema)
+  registerSchema(
+    'WorkOrderInvalidAttachmentReason',
+    WorkOrderInvalidAttachmentReasonSchema
   )
 
   /**
@@ -1564,7 +1572,11 @@ export const routes = (router: KoaRouter) => {
    *     summary: Add a message to a work order
    *     tags:
    *       - Work Order Service
-   *     description: Adds a message to a work order based on the provided work order ID.
+   *     description: |
+   *       Adds a tenant's message, optionally with images, to the work order's
+   *       log in one call. At most 5 images of at most 10 MB each. A file's type
+   *       is decided from its content (JPEG, PNG or HEIC); ImageType is ignored.
+   *       A message needs text or at least one image.
    *     parameters:
    *       - in: path
    *         name: workOrderId
@@ -1577,12 +1589,7 @@ export const routes = (router: KoaRouter) => {
    *       content:
    *         application/json:
    *           schema:
-   *             type: object
-   *             properties:
-   *               message:
-   *                 type: string
-   *                 description: The message to be added to the work order.
-   *                 example: "This is a new message for the work order."
+   *             $ref: '#/components/schemas/AddWorkOrderMessageRequest'
    *     responses:
    *       '200':
    *         description: Message added to the work order successfully
@@ -1591,25 +1598,38 @@ export const routes = (router: KoaRouter) => {
    *             schema:
    *               type: object
    *               properties:
-   *                 content:
-   *                   type: object
-   *                   properties:
-   *                     message:
-   *                       type: string
-   *                       example: Message added to work order with ID {workOrderId}
+   *                 message:
+   *                   type: string
+   *                   example: Message added to work order with ID {workOrderId}
    *                 metadata:
    *                   type: object
    *                   description: Route metadata
    *       '400':
-   *         description: Bad request. Message is missing from the request body.
+   *         description: |
+   *           The request body is malformed (no text and no images, or a
+   *           malformed image), or an image was refused. A refused image gives
+   *           error invalid-attachment with a reason and, when the reason
+   *           concerns one file, its filename.
    *         content:
    *           application/json:
    *             schema:
    *               type: object
    *               properties:
+   *                 error:
+   *                   oneOf:
+   *                     - type: string
+   *                       enum: [invalid-attachment]
+   *                     - type: array
+   *                       items:
+   *                         type: object
    *                 reason:
+   *                   oneOf:
+   *                     - $ref: '#/components/schemas/WorkOrderInvalidAttachmentReason'
+   *                     - type: string
+   *                       example: Message is missing from the request body
+   *                 filename:
    *                   type: string
-   *                   example: Message is missing from the request body
+   *                   description: The refused file, when the reason concerns one file.
    *                 metadata:
    *                   type: object
    *                   description: Route metadata
@@ -1632,19 +1652,29 @@ export const routes = (router: KoaRouter) => {
   router.post('(.*)/workOrders/:workOrderId/update', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { workOrderId } = ctx.params
-    const { message } = ctx.request.body as any
-
-    if (!message) {
-      ctx.status = 400
-      ctx.body = {
-        reason: 'Message is missing from the request body',
-        ...metadata,
-      }
-      return
-    }
 
     try {
-      await odooAdapter.addMessageToWorkOrder(parseInt(workOrderId), message)
+      const { message, images = [] } = AddWorkOrderMessageRequestSchema.parse(
+        ctx.request.body ?? {}
+      )
+
+      const checked = checkMessageFiles(images)
+      if (!checked.ok) {
+        ctx.status = 400
+        ctx.body = {
+          error: 'invalid-attachment',
+          reason: checked.err,
+          ...(checked.filename && { filename: checked.filename }),
+          ...metadata,
+        }
+        return
+      }
+
+      await odooAdapter.addMessageToWorkOrder(
+        parseInt(workOrderId, 10),
+        message,
+        checked.files
+      )
 
       ctx.status = 200
       ctx.body = {
@@ -1652,13 +1682,26 @@ export const routes = (router: KoaRouter) => {
         ...metadata,
       }
     } catch (error: unknown) {
-      ctx.status = 500
-
-      if (error instanceof Error) {
+      if (error instanceof z.ZodError) {
+        ctx.status = 400
         ctx.body = {
-          error: error.message,
+          // The schema reports both a missing message and a message without
+          // text or images on the message path.
+          reason: error.issues.some(({ path }) => path[0] === 'message')
+            ? 'Message is missing from the request body'
+            : 'Invalid request body',
+          error: error.issues.map(({ message, path }) => ({ message, path })),
           ...metadata,
         }
+        return
+      }
+
+      // The adapter has logged the failure. The message may or may not have
+      // been stored, so this is never reported as success.
+      ctx.status = 500
+      ctx.body = {
+        error: error instanceof Error ? error.message : 'Internal server error',
+        ...metadata,
       }
     }
   })

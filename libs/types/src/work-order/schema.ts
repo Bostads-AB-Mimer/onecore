@@ -48,3 +48,42 @@ export const CLOSE_WORK_ORDER_REASON_MAX_LENGTH = 1000
 export const CloseWorkOrderRequestSchema = z.object({
   reason: z.string().max(CLOSE_WORK_ORDER_REASON_MAX_LENGTH).optional(),
 })
+
+// Tenant → Odoo, via core and the work-order service: a message on an ongoing
+// work order, optionally with images. The work-order service decides a file's
+// type from its content (magic bytes), so ImageType is accepted but ignored.
+export const WORK_ORDER_MESSAGE_MAX_FILES = 5
+export const WORK_ORDER_MESSAGE_MAX_FILE_BYTES = 10 * 1024 * 1024
+export const WORK_ORDER_MESSAGE_ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/heic',
+] as const
+
+export const WorkOrderMessageImageSchema = z.object({
+  Filename: z.string().min(1),
+  ImageType: z.number(),
+  Base64String: z.string().min(1),
+})
+
+// An image without text is a valid message, so a blank message is only
+// rejected when there are no images. The message is passed on untrimmed.
+export const AddWorkOrderMessageRequestSchema = z
+  .object({
+    message: z.string(),
+    images: z.array(WorkOrderMessageImageSchema).optional(),
+  })
+  .refine(
+    ({ message, images }) =>
+      message.trim().length > 0 || (images !== undefined && images.length > 0),
+    {
+      message: 'A message needs text or at least one image',
+      path: ['message'],
+    }
+  )
+
+export const WorkOrderInvalidAttachmentReasonSchema = z.enum([
+  'too-many-files',
+  'file-too-large',
+  'file-type-not-allowed',
+])
