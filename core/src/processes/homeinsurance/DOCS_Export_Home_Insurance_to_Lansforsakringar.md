@@ -51,7 +51,7 @@ sequenceDiagram
     alt LOCAL_OUTPUT is set
         Core ->> Core: Write File to Local Disk
     else
-        Core ->> SFTP: Upload "NyMimer_Hemforsakring.xlsx"<br/>(overwrites previous day's file)
+        Core ->> SFTP: Upload "NyMimer_Hemforsakring_YYYY-MM-DD.xlsx"<br/>(UTC date of the run)
         SFTP -->> Core: Uploaded
     end
 
