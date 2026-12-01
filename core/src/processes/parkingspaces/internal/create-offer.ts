@@ -100,7 +100,7 @@ export const createOfferForInternalParkingSpace = async (
     // whether or not the space is vacant. Checked before vacantFrom, or a
     // listing whose space is not vacant would stay expired and fail every run.
     if (!allApplicants.data.some(isOfferCandidate)) {
-      return closeListingWithoutApplicants(listing.id, log)
+      return closeListingWithoutApplicants(listing.id, 'no-candidates', log)
     }
 
     if (!listing.rentalObject.availabilityInfo?.vacantFrom) {
@@ -126,7 +126,7 @@ export const createOfferForInternalParkingSpace = async (
     )
 
     if (!eligibleApplicant) {
-      return closeListingWithoutApplicants(listing.id, log)
+      return closeListingWithoutApplicants(listing.id, 'none-eligible', log)
     }
 
     const getContact = await leasingAdapter.getContactByContactCode(
@@ -319,9 +319,12 @@ export async function validateEligibilityAndDisqualifyIfNot(
 const isOfferCandidate = (a: DetailedApplicant) =>
   a.priority !== null && a.status === ApplicantStatus.Active
 
-// Closes a listing that has no one to offer the parking space to.
+// Closes a listing that has no one to offer the parking space to. The reason
+// is logged to tell the two paths apart: no active applicant with a priority
+// at all (checked before vacantFrom), or none that passed the rental rules.
 async function closeListingWithoutApplicants(
   listingId: number,
+  reason: 'no-candidates' | 'none-eligible',
   log: string[]
 ): Promise<ProcessError> {
   const updateListingStatus = await leasingAdapter.updateListingStatus(
@@ -338,7 +341,10 @@ async function closeListingWithoutApplicants(
     )
   }
 
-  logger.info({ listingId }, 'No eligible applicant found, no offer created.')
+  logger.info(
+    { listingId, reason },
+    'No eligible applicant found, no offer created.'
+  )
   return makeProcessError(CreateOfferErrorCodes.NoApplicants, 404, {
     message: 'No eligible applicant found, no offer created.',
   })

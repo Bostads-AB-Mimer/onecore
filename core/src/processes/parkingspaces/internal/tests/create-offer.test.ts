@@ -753,11 +753,29 @@ describe('createOfferForInternalParkingSpace', () => {
           ok: true,
           data: factory.detailedApplicant.buildList(1),
         })
-      const updateListingStatusSpy = jest.spyOn(
-        leasingAdapter,
-        'updateListingStatus'
-      )
-      const createOfferSpy = jest.spyOn(leasingAdapter, 'createOffer')
+      // Mocked so a regression fails on the assertions below, not on a
+      // network call
+      const updateListingStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateListingStatus')
+        .mockResolvedValue({ ok: true, data: null })
+      const createOfferSpy = jest
+        .spyOn(leasingAdapter, 'createOffer')
+        .mockResolvedValue({ ok: true, data: factory.offer.build() })
+      const validateAreaSpy = jest
+        .spyOn(leasingAdapter, 'validateResidentialAreaRentalRules')
+        .mockResolvedValue({
+          ok: true,
+          data: { reason: '', applicationType: 'Additional' },
+        })
+      const validatePropertySpy = jest
+        .spyOn(leasingAdapter, 'validatePropertyRentalRules')
+        .mockResolvedValue({
+          ok: true,
+          data: { reason: '', applicationType: 'Additional' },
+        })
+      const updateApplicantStatusSpy = jest
+        .spyOn(leasingAdapter, 'updateApplicantStatus')
+        .mockResolvedValue(null)
 
       const result = await createOfferForInternalParkingSpace(123)
 
@@ -768,6 +786,11 @@ describe('createOfferForInternalParkingSpace', () => {
           errorCode: CreateOfferErrorCodes.RentalObjectNotVacant,
         },
       })
+      // No rental rules are checked and no applicant is disqualified for a
+      // space that can't be offered
+      expect(validateAreaSpy).not.toHaveBeenCalled()
+      expect(validatePropertySpy).not.toHaveBeenCalled()
+      expect(updateApplicantStatusSpy).not.toHaveBeenCalled()
       expect(updateListingStatusSpy).not.toHaveBeenCalled()
       expect(createOfferSpy).not.toHaveBeenCalled()
     })

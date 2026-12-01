@@ -11,7 +11,7 @@ Ett erbjudande om en poängsatt bilplats skapas till nästa berättigade sökand
 
 Oavsett hur den startar går processen igenom kölistan i prioritetsordning och diskvalificerar sökande som inte uppfyller områdes- eller fastighetsspecifika uthyrningsregler, tills en berättigad sökande hittas. Den sökanden får ett erbjudande via e-post, som kan [accepteras](./DOCS_Accept_Offer.md) eller [nekas](./DOCS_Deny_Offer.md). Hittas ingen berättigad sökande stängs annonsen.
 
-Har annonsen ingen aktiv sökande med prioritet stängs den direkt, även om bilplatsen saknar ledig från-datum (till exempel på grund av en spärr i Xpand utan slutdatum). Annars skulle annonsen bli kvar som utgången och processen misslyckas vid varje körning. Finns det sökande men inget ledig från-datum avbryts processen utan erbjudande.
+Har annonsen ingen aktiv sökande med prioritet stängs den direkt, även om bilplatsen saknar ledig från-datum (till exempel på grund av en spärr i Xpand utan slutdatum). Annars skulle annonsen bli kvar som utgången och processen misslyckas vid varje körning. Finns det aktiva sökande med prioritet men inget ledig från-datum avbryts processen utan erbjudande, innan några sökande diskvalificeras.
 
 Sökande utan prioritet hoppas över. Det gäller bland annat den som har en undertecknad uppsägning på sitt enda bostadskontrakt och saknar kommande bostadskontrakt, även om uppsägningen kom efter ansökan. Ansökan ligger kvar men leder aldrig till ett erbjudande.
 
@@ -139,7 +139,7 @@ sequenceDiagram
         end
 
         Core-->LeasingTeam: show error message (no eligible applicant found)
-        note over Core: Known issue: this is an expected business<br/>outcome (the listing simply had no eligible<br/>applicant, and was correctly closed above) —<br/>not a technical failure — but it is currently<br/>returned with the same httpStatus 500 as a<br/>genuine error. To be revisited in a follow-up.
+        note over Core: An expected business outcome, not a<br/>technical failure: returned as NoApplicants<br/>with httpStatus 404, and no error mail is sent.
     else Eligible Applicant Found
         Core ->> Leasing: Get Contact
         Leasing ->> XPandDB: Get Contact
