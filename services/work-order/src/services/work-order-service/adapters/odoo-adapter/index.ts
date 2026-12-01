@@ -10,6 +10,7 @@ import {
   transformEquipmentCode,
 } from './utils'
 import { AdapterResult } from '../../types'
+import type { MessageFile } from '../../message-files'
 import {
   CreateInspectionWorkOrderGroup,
   CreateInspectionWorkOrderResult,
@@ -874,22 +875,48 @@ export const requestCloseWorkOrder = async (
   }
 }
 
+/**
+ * Posts a tenant's message to the work order's log and returns the message id.
+ * With files, message and files go in one call to the addon method
+ * post_message_from_tenant (onecore_maintenance_extension), since raw bytes
+ * passed as message_post attachments do not survive XML-RPC. Never retried: a
+ * failed call may still have been applied in Odoo.
+ */
 export const addMessageToWorkOrder = async (
   workOrderId: number,
-  message: string
+  message: string,
+  files: MessageFile[]
 ): Promise<number> => {
   try {
     await odoo.connect()
 
+    const body = striptags(message).replaceAll('\n', '<br>')
+
+    if (files.length > 0) {
+      return await odoo.execute_kw(
+        'maintenance.request',
+        'post_message_from_tenant',
+        [
+          [workOrderId],
+          body,
+          files.map(({ name, content, mimeType }) => ({
+            name,
+            datas: content.toString('base64'),
+            mimetype: mimeType,
+          })),
+        ]
+      )
+    }
+
     return await odoo.execute_kw('maintenance.request', 'message_post', [
       [workOrderId],
       {
-        body: striptags(message).replaceAll('\n', '<br>'),
+        body,
         message_type: 'from_tenant',
         body_is_html: true,
       },
     ])
-  } catch (err) {
+  } catch (err: unknown) {
     logger.error({ err }, 'odoo-adapter.addMessageToWorkOrder')
     throw err
   }

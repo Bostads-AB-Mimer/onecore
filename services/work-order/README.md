@@ -20,7 +20,11 @@ JSDoc comments and tags for comprehensive documentation. The Swagger document is
   - Creates a new work order based on the provided request body.
 
 - **POST /workOrders/{workOrderId}/update**
-  - Adds a message to a work order based on the provided work order ID.
+  - Adds a tenant's message, optionally with images, to the work order's log.
+  - Body: `{ message, images? }`. A message needs text or at least one image.
+  - At most 5 images of at most 10 MB each (limits in `@onecore/types`). The type is read from the file content: JPEG, PNG or HEIC. `ImageType` is ignored.
+  - A refused image gives 400 `{ error: 'invalid-attachment', reason, filename? }` with reason `too-many-files`, `file-too-large` or `file-type-not-allowed`.
+  - With images, message and files are stored in one call to the Odoo addon method `post_message_from_tenant`; without images, `message_post` is used. A failed call is never retried and answers 500.
 
 - **POST /workOrders/{workOrderId}/close**
   - Closes a work order based on the provided work order ID.

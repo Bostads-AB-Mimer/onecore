@@ -33,6 +33,7 @@ jest.mock('@onecore/utilities', () => {
 
 import { logger } from '@onecore/utilities'
 import {
+  addMessageToWorkOrder,
   CloseRequestConflictError,
   createInspectionWorkOrders,
   createWorkOrder,
@@ -858,5 +859,74 @@ describe('odoo-adapter requestCloseWorkOrder', () => {
 
     await expect(requestCloseWorkOrder(13)).rejects.toBe(connectionError)
     expect(odooMock.execute_kw).not.toHaveBeenCalled()
+  })
+})
+
+describe('odoo-adapter addMessageToWorkOrder', () => {
+  const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+  const file = { name: 'x.jpg', content: jpegBytes, mimeType: 'image/jpeg' }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    odooMock.connect.mockResolvedValue(undefined)
+    odooMock.execute_kw.mockResolvedValue(77)
+  })
+
+  it('posts message and files in one call to post_message_from_tenant', async () => {
+    const result = await addMessageToWorkOrder(13, 'a\nb', [file])
+
+    expect(result).toBe(77)
+    expect(odooMock.execute_kw).toHaveBeenCalledTimes(1)
+    expect(odooMock.execute_kw).toHaveBeenCalledWith(
+      'maintenance.request',
+      'post_message_from_tenant',
+      [
+        [13],
+        'a<br>b',
+        [
+          {
+            name: 'x.jpg',
+            datas: jpegBytes.toString('base64'),
+            mimetype: 'image/jpeg',
+          },
+        ],
+      ]
+    )
+  })
+
+  it('keeps the message_post call when there are no files', async () => {
+    await addMessageToWorkOrder(13, 'a\nb', [])
+
+    expect(odooMock.execute_kw).toHaveBeenCalledTimes(1)
+    expect(odooMock.execute_kw).toHaveBeenCalledWith(
+      'maintenance.request',
+      'message_post',
+      [
+        [13],
+        {
+          body: 'a<br>b',
+          message_type: 'from_tenant',
+          body_is_html: true,
+        },
+      ]
+    )
+  })
+
+  it('rethrows a failed post once, without retrying, and logs it once', async () => {
+    const fault = new Error('XML-RPC fault: something broke')
+    // Only the files path fails, so the test exercises the new Odoo method.
+    odooMock.execute_kw.mockImplementation(async (_model, method) => {
+      if (method === 'post_message_from_tenant') throw fault
+      return 77
+    })
+
+    await expect(addMessageToWorkOrder(13, 'hej', [file])).rejects.toBe(fault)
+
+    expect(odooMock.execute_kw).toHaveBeenCalledTimes(1)
+    expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: fault },
+      'odoo-adapter.addMessageToWorkOrder'
+    )
   })
 })

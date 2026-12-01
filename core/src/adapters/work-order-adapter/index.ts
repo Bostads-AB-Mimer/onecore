@@ -3,8 +3,11 @@ import { z } from 'zod'
 import { errorMessage, errorName, logger } from '@onecore/utilities'
 import {
   SyncContactToWorkOrderUndoSchema,
+  WorkOrderInvalidAttachmentReasonSchema,
+  type AddWorkOrderMessageRequest,
   type SyncContactToWorkOrderPayload,
   type SyncContactToWorkOrderUndo,
+  type WorkOrderInvalidAttachmentReason,
 } from '@onecore/types'
 import config from '../../common/config'
 import { AdapterResult } from '../types'
@@ -578,30 +581,66 @@ export const createInspectionWorkOrders = async (
   }
 }
 
+// The service's answer when it refuses an image. Any other 400 means core
+// sent a body the service does not accept, which is a failure, not a refusal.
+const InvalidAttachmentResponseSchema = z.object({
+  error: z.literal('invalid-attachment'),
+  reason: WorkOrderInvalidAttachmentReasonSchema,
+  filename: z.string().optional(),
+})
+
+/**
+ * Adds a tenant's message, with any images, to a work order. Decides on the
+ * response status: only a 2xx is success. The service is not retried, since a
+ * failed call may still have stored the message.
+ */
 export const updateWorkOrder = async (
   workOrderId: string,
-  message: string
-): Promise<AdapterResult<string, string>> => {
+  body: AddWorkOrderMessageRequest
+): Promise<
+  | AdapterResult<null, 'unknown'>
+  | {
+      ok: false
+      err: 'invalid-attachment'
+      reason: WorkOrderInvalidAttachmentReason
+      filename?: string
+    }
+> => {
   try {
     const fetchResponse = await client().POST(
       '/workOrders/{workOrderId}/update',
       {
-        body: { message },
+        body,
         params: { path: { workOrderId } },
       }
     )
-    if (fetchResponse.data?.content?.message) {
-      return {
-        ok: true,
-        data: fetchResponse.data.content.message,
+
+    if (fetchResponse.response.ok) {
+      return { ok: true, data: null }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      const refused = InvalidAttachmentResponseSchema.safeParse(
+        fetchResponse.error
+      )
+      if (refused.success) {
+        return {
+          ok: false,
+          err: 'invalid-attachment',
+          reason: refused.data.reason,
+          ...(refused.data.filename && { filename: refused.data.filename }),
+        }
       }
     }
 
+    logger.error(
+      { status: fetchResponse.response.status, error: fetchResponse.error },
+      'work-order-adapter.updateWorkOrder'
+    )
     return { ok: false, err: 'unknown' }
-  } catch (error) {
+  } catch (error: unknown) {
     logger.error({ error }, 'work-order-adapter.updateWorkOrder')
-    const errorMessage = error instanceof Error ? error.message : 'unknown'
-    return { ok: false, err: errorMessage }
+    return { ok: false, err: 'unknown' }
   }
 }
 
