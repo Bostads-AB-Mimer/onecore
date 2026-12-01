@@ -6,10 +6,14 @@ import { getHomeInsuranceExport } from '../adapters/leasing-adapter'
 import { convertHomeInsuranceToXlsx } from '../processes/reports/converters/excelConverter'
 import * as sftpAdapter from '../adapters/sftp-adapter'
 
+// Länsförsäkringar expects the file name to carry the date the export covers.
+// The CronJob runs at 23:59 UTC, after midnight in Sweden, so the UTC date
+// (not the Swedish one) is the day that just ended.
+export const homeInsuranceExportFileName = (now: Date) =>
+  `NyMimer_Hemforsakring_${now.toISOString().slice(0, 10)}.xlsx`
+
 export async function handleHomeInsuranceExport() {
-  // Länsförsäkringar expects this exact file name. The daily upload replaces
-  // the previous day's file on the SFTP server.
-  const fileName = 'NyMimer_Hemforsakring.xlsx'
+  const fileName = homeInsuranceExportFileName(new Date())
 
   logger.info('Starting home insurance export')
 
