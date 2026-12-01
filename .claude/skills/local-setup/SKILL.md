@@ -38,12 +38,12 @@ Each service's Swagger UI is at `http://localhost:<port>/swagger`.
 
 ## Related Repositories
 
-| Repo                                            | Where                               | What                                                                                                                                               |
-| ----------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onecore` (this, **public**)                    | GitHub `Bostads-AB-Mimer`           | Core, services, apps                                                                                                                               |
-| `onecore-odoo` (public)                         | GitHub                              | Odoo case management; calls core                                                                                                                   |
-| `mimer-onecore-operations` (private)            | GitHub                              | Flux/Kustomize config for the dev cluster (one environment per epic, e.g. `epic-avtal-49`) and the test cluster (stage). PRs go to `refactor/dev`. |
-| `mimer-onecore-operations-production` (private) | GitHub                              | Same for production                                                                                                                                |
-| `API`, `Webbappar` (mimer.nu)                   | Azure DevOps `mimeronline/Mimer.nu` | mimer.nu's .NET API and the Vue apps Sök ledigt and Mina sidor. Maintained by another vendor.                                                      |
+| Repo                                            | Where                     | What                                                                                                                                                  |
+| ----------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onecore` (this, **public**)                    | GitHub `Bostads-AB-Mimer` | Core, services, apps                                                                                                                                  |
+| `onecore-odoo` (public)                         | GitHub                    | Odoo case management; calls core                                                                                                                      |
+| `mimer-onecore-operations` (private)            | GitHub                    | Flux/Kustomize config for the dev cluster (one environment per epic, e.g. `epic-avtal-49`) and the test cluster (stage). PRs go to `refactor/dev`.    |
+| `mimer-onecore-operations-production` (private) | GitHub                    | Same for production                                                                                                                                   |
+| `API`, `Webbappar` (mimer.nu)                   | Azure DevOps              | mimer.nu's .NET API and the Vue apps Sök ledigt and Mina sidor. Maintained by another vendor. In a local clone, `git remote -v` shows where it lives. |
 
 A feature that spans repos uses the same epic name in each (e.g. `epic/avtal-49-…` in onecore and onecore-odoo, `epic/avtal-49-start-using-tenfast` in mimer.nu), and they are released together.
