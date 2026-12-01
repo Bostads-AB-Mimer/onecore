@@ -13,7 +13,10 @@ description: >
 
 ## Running Locally
 
-`pnpm dev` (Turborepo) starts everything; filter with `pnpm dev -- --filter='@onecore/leasing'`. Infrastructure (SQL Server, Elasticsearch, Kibana, MinIO) runs from `docker-compose.yaml` — start Docker first.
+How to start Docker, create the databases and run the packages is in the README ("Getting started" → "Dockerized services" and "Local development"). Two things that are easy to get wrong:
+
+- `pnpm dev` does not start the infrastructure (SQL Server, Elasticsearch, Kibana, SeaweedFS for S3). Run `docker compose up -d` first, or the services' migrations fail.
+- Filter without `--`: `pnpm dev --filter='@onecore/leasing'`. With `--`, pnpm hands `--filter` to the tasks instead of to Turborepo, and everything starts.
 
 Default ports:
 

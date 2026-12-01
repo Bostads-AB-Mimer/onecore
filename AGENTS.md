@@ -46,7 +46,7 @@ Always use `pnpm` — never `npm` or `yarn`.
 
 ## Running Locally
 
-`pnpm dev` starts everything (start Docker first). Default ports, Swagger URLs and the related repositories (onecore-odoo, the ops repos, mimer.nu) are in the `local-setup` skill (`.claude/skills/local-setup/SKILL.md`).
+Follow the README ("Getting started" → "Dockerized services" and "Local development"). `pnpm dev` does not start the Docker containers: run `docker compose up -d` first, or the services' migrations fail. Default ports, Swagger URLs and the related repositories (onecore-odoo, the ops repos, mimer.nu) are in the `local-setup` skill (`.claude/skills/local-setup/SKILL.md`).
 
 ## Git & Pull Requests
 

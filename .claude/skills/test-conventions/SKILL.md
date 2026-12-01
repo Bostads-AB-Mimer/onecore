@@ -4,7 +4,8 @@ description: >
   Use when writing or reviewing Jest tests anywhere in the onecore monorepo
   (core, services, libs) — covers test-data construction (fishery
   factories), AdapterResult assertions, how to mock at each layer (nock for
-  core adapters, jest.spyOn above that), resetting mocks, fake timers and
+  axios core adapters, msw for openapi-fetch ones, jest.spyOn above that),
+  resetting mocks, fake timers and
   TTL-cache busting, and which stylistic choices are real conventions vs.
   mixed per-file preference. Use before writing a new test file or deciding
   how to structure mocks and assertions, so new tests match real patterns
@@ -109,13 +110,20 @@ or raw DB rows with no domain type are the accepted exception.
 
 | Test of                               | Mock                                                        |
 | ------------------------------------- | ----------------------------------------------------------- |
-| core adapter (`core/src/adapters/`)   | HTTP with **nock** against the service's base URL           |
+| core adapter using axios (legacy)     | HTTP with **nock** against the service's base URL           |
+| core adapter using `openapi-fetch`    | see below: nock can't see these requests                    |
 | core route or process                 | the adapter functions with `jest.spyOn(adapter, 'fn')`      |
 | service route                         | the service's adapters with `jest.spyOn` (or `jest.mock`)   |
 | service adapter to an external system | the HTTP client (`request`/axios) or the DB via the test DB |
 
 Never mock the code under test. nock is used almost only in core adapter
 tests (also economy's Xledger adapter test and one leasing test).
+
+nock 13 only intercepts Node's `http` module, and `openapi-fetch` uses the
+native `fetch`. A nock interceptor never matches a request from an
+`openapi-fetch` adapter, so the test calls the real URL instead. New core
+adapters must use `openapi-fetch` (AGENTS.md), so their tests mock it another
+way (see "Mocking `openapi-fetch` adapters" under Mixed).
 
 With nock, clean up after each test so an unused interceptor can't answer
 the next test's request. When the call itself is the behaviour, also check
@@ -208,9 +216,24 @@ the jest config so nobody has to do it by hand; until then:
   call counts and implementations leak between tests.
 - leasing adopted `beforeEach(jest.restoreAllMocks)` in 2026-10; core most
   often uses `beforeEach(jest.resetAllMocks)`. Match the file you are in.
-- In Jest 29.7, `restoreAllMocks` only restores `jest.spyOn` mocks; it does
-  not clear call data on plain `jest.fn()`. If the file asserts on calls to
-  a `jest.fn()`, also clear it (`jest.clearAllMocks()`).
+- In Jest 29.7, `restoreAllMocks` only restores `jest.spyOn` mocks. On a
+  plain `jest.fn()` or a `jest.mock`'d function it does nothing, and
+  `clearAllMocks` only clears the call data: a `mockResolvedValue` from an
+  earlier test survives both. Reset those with `mockReset()` or
+  `jest.resetAllMocks()`, as leasing's
+  `tests/adapters/tenfast/tenfast-adapter.test.ts` does for `request`.
+
+### Mocking `openapi-fetch` adapters
+
+nock doesn't work for these (see "Mock the layer below, per layer"). Core
+does it two ways today:
+
+- **msw `setupServer`** (most): `inspection-adapter`, `keys-adapter/*`,
+  `property-base-adapter`, `work-order-adapter`.
+- **`jest.spyOn(client, 'GET')`** (once): `communication-guides-adapter`.
+
+Until the team picks one, follow the file you are in, and use msw for a new
+file.
 
 ### `describe()` naming in adapter tests
 
