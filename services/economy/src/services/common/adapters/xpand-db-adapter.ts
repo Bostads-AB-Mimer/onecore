@@ -191,7 +191,7 @@ export const getRentalProperties = async (
       ...residences.map((r) => toRentalProperty(r, 'bostad')),
       ...parkingSpaces.map((p) => toRentalProperty(p, 'parkering')),
       ...facilities.map((f) => toRentalProperty(f, 'lokal')),
-      ...other.map((o) => toRentalProperty({ ...o, areaSize: null }, 'övrigt')),
+      ...other.map((o) => toRentalProperty(o, 'övrigt')),
     ]
   } catch (err: unknown) {
     logger.error({ err }, 'xpand-db-adapter.getRentalProperties')

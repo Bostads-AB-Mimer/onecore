@@ -447,10 +447,6 @@ export const getRentalProperty = async (
       return { ok: true, data: null }
     }
 
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
-    }
-
     const parsed = TenfastRentalPropertySchema.safeParse(result.data)
     if (!parsed.success) {
       logger.warn(JSON.stringify(parsed.error, null, 2))
@@ -504,10 +500,6 @@ export const getLease = async (
 
     if (result.status === 404) {
       return { ok: true, data: null }
-    }
-
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
     }
 
     const parsed = TenfastLeaseSchema.safeParse(result.data)

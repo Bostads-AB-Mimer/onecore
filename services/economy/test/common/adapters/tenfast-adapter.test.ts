@@ -196,15 +196,39 @@ describe('Tenfast Adapter', () => {
       expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('should return error when request fails with non-200 status', async () => {
-      mockAxios.request.mockResolvedValue({
-        status: 500,
-        statusText: 'Internal Server Error',
-      })
+    it('only accepts 200 and 404 as answers', async () => {
+      // Arrange
+      mockAxios.request.mockResolvedValue({ status: 404, data: {} })
 
+      // Act
+      await getRentalProperty('CODE')
+
+      // Assert
+      const { validateStatus } = mockAxios.request.mock.calls[0][0]
+      assert(validateStatus)
+      expect([200, 404, 500].map((status) => validateStatus(status))).toEqual([
+        true,
+        true,
+        false,
+      ])
+    })
+
+    it('should return error when request fails with another status', async () => {
+      // Arrange: axios rejects statuses validateStatus doesn't accept
+      mockAxios.request.mockRejectedValue(
+        Object.assign(new Error('Request failed with status code 500'), {
+          response: { status: 500 },
+        })
+      )
+
+      // Act
       const result = await getRentalProperty('CODE')
 
-      expect(result).toEqual({ ok: false, err: 'Internal Server Error' })
+      // Assert
+      expect(result).toEqual({
+        ok: false,
+        err: 'Request failed with status code 500',
+      })
     })
 
     it('should return schema-error when response format is invalid', async () => {
@@ -293,15 +317,39 @@ describe('Tenfast Adapter', () => {
       expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('should return error when request fails with non-200 status', async () => {
-      mockAxios.request.mockResolvedValue({
-        status: 500,
-        statusText: 'Internal Server Error',
-      })
+    it('only accepts 200 and 404 as answers', async () => {
+      // Arrange
+      mockAxios.request.mockResolvedValue({ status: 404, data: {} })
 
+      // Act
+      await getLease('LEASE-ID')
+
+      // Assert
+      const { validateStatus } = mockAxios.request.mock.calls[0][0]
+      assert(validateStatus)
+      expect([200, 404, 500].map((status) => validateStatus(status))).toEqual([
+        true,
+        true,
+        false,
+      ])
+    })
+
+    it('should return error when request fails with another status', async () => {
+      // Arrange: axios rejects statuses validateStatus doesn't accept
+      mockAxios.request.mockRejectedValue(
+        Object.assign(new Error('Request failed with status code 500'), {
+          response: { status: 500 },
+        })
+      )
+
+      // Act
       const result = await getLease('LEASE-ID')
 
-      expect(result).toEqual({ ok: false, err: 'Internal Server Error' })
+      // Assert
+      expect(result).toEqual({
+        ok: false,
+        err: 'Request failed with status code 500',
+      })
     })
 
     it('should return schema-error when response format is invalid', async () => {

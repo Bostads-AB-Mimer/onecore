@@ -54,9 +54,12 @@ The script downloads any new files from the Xledger SFTP server, processes them,
 
 ### Data sources
 
-While Mimer moves from Xpand to Tenfast, contacts, invoices, leases and rental properties can be in either system.
+While Mimer moves from Xpand to Tenfast, contacts, invoices and rental properties can be in either system.
 Each one is looked up in Tenfast first; only what Tenfast doesn't have (404) is looked up in Xpand.
 A failed Tenfast lookup fails the whole file instead of falling back to Xpand.
+
+Leases are only looked up in Tenfast. An Xpand invoice doesn't need one: it takes its lease ids from its invoice rows and its last debit date from Xpand.
+A Tenfast invoice whose lease is missing in Tenfast is still sent, without a last debit date.
 
 ### Local testing
 
