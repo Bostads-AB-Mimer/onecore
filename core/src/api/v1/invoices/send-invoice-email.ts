@@ -29,6 +29,9 @@ export type SendInvoiceEmailApiError =
 export type SendInvoiceEmailApiResult =
   { ok: true } | ({ ok: false } & SendInvoiceEmailApiError)
 
+// Held in this process's memory: a restart, a deploy or another core instance
+// does not know the key, so a retry there sends again. The route's OpenAPI
+// description and DOCS_Send_Invoice_Email.md tell the integration.
 export const invoiceEmailIdempotencyStore =
   createInMemoryIdempotencyStore(DEFAULT_TTL_MS)
 

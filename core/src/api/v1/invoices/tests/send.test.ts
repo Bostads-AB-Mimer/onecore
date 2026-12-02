@@ -102,6 +102,23 @@ describe('POST /v1/invoices/:invoiceId/send', () => {
     expect(sendMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a path traversal', '..%2F..%2Fx'],
+    ['an encoded slash after digits', '55123456%2Fpdf'],
+    ['letters', '55123456a'],
+    ['a query-like suffix', '55123456%3Fx=1'],
+  ])('returns 400 for an invoiceId with %s', async (_name, invoiceId) => {
+    const res = await post(
+      {},
+      IDEMPOTENCY_KEY,
+      `/v1/invoices/${invoiceId}/send`
+    )
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('invalid-request')
+    expect(sendMock).not.toHaveBeenCalled()
+  })
+
   it('returns 400 for an invalid body', async () => {
     const res = await post({ contactCode: '  ' })
 

@@ -61,13 +61,17 @@ A miscellaneous invoice is never in the rent system. The app knows the invoice's
 
 `POST /v1/invoices/{invoiceId}/send` (`core/src/api/v1/invoices`) runs `sendRentNoticeEmail` for an integration. It sends rent notices only: the ledger fallback for miscellaneous invoices is not reachable from it, so any other invoice number answers 404. It takes only `contactCode` and needs the Keycloak role `invoices:send-email` or `api-access`. The role opens only this route; the internal `POST /invoices/{invoiceId}/send` keeps plain `api-access`.
 
+`invoiceId` must be digits only (400 `invalid-request` otherwise). It is checked before any lookup, and the economy adapter URL-encodes it, so it cannot address another path on the economy service.
+
 Every request carries an `Idempotency-Key`, so a retry does not email the tenant twice. The key is held in memory for 24 hours, like the lease termination confirmation's.
+
+The key lives in one core process, so the guarantee only holds while retries reach that same running process. After a restart or a deploy, or on another core instance, the key is unknown: a retry with it is treated as a new request and sends the email again, also after a 502 `send-failed`. Core has no database of its own to keep the keys in.
 
 ```mermaid
 flowchart TD
     A[POST /v1/invoices/:invoiceId/send] --> K{Idempotency-Key}
     K -- missing --> E400[400 missing-idempotency-key]
-    K --> B{body valid?}
+    K --> B{body valid and invoiceId digits only?}
     B -- no --> E400b[400 invalid-request]
     B --> C{claim key for invoiceId + contactCode}
     C -- already succeeded --> OK[200 sent, nothing sent again]

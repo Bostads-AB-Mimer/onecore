@@ -15,6 +15,11 @@ import { sendInvoiceEmailOnce } from './send-invoice-email'
 
 const IDEMPOTENCY_HEADER = 'idempotency-key'
 
+// An invoice number is digits only. Anything else is refused before it can
+// reach an upstream URL: the router decodes %2F, so a free-form id could
+// otherwise address another path on the economy service.
+const INVOICE_ID_PATTERN = /^\d+$/
+
 export const routes = (router: OkapiRouter, _config: Config) => {
   router.post(
     '/v1/invoices/:invoiceId/send',
@@ -39,11 +44,16 @@ export const routes = (router: OkapiRouter, _config: Config) => {
         'The key is then kept, and a retry with it answers 409 ' +
         'outcome-unknown without sending; send again with a new key if a ' +
         'possible second email is acceptable. ' +
+        'Keys are held in memory by one OneCore process for 24 hours, so ' +
+        'these guarantees only hold while retries reach the same running ' +
+        'process: after a restart or deploy, or on another instance, the ' +
+        'key is unknown and a retry with it sends the email again, also ' +
+        'after 502 send-failed. ' +
         'Requires `invoices:send-email` or `api-access`.',
       tags: ['Invoices'],
       params: {
         invoiceId: {
-          description: 'The invoice number (the OCR number)',
+          description: 'The invoice number (the OCR number), digits only',
           schema: z.string(),
         },
       },
@@ -80,12 +90,12 @@ export const routes = (router: OkapiRouter, _config: Config) => {
       const parsed = SendInvoiceEmailRequestBodySchema_APIv1.safeParse(
         ctx.request.body ?? {}
       )
-      if (!parsed.success || !invoiceId) {
+      if (!parsed.success || !INVOICE_ID_PATTERN.test(invoiceId)) {
         ctx.status = 400
         ctx.body = {
           error: 'invalid-request',
           detail: parsed.success
-            ? 'invoiceId: must not be empty'
+            ? 'invoiceId: must be digits only'
             : parsed.error.issues
                 .map((i) => `${i.path.join('.')}: ${i.message}`)
                 .join('; '),
