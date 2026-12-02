@@ -2,6 +2,8 @@ import { Component, ComponentEvent, ComponentSubtype } from '../../types'
 import { GET, POST, PUT, toApiError } from './baseApi'
 import type { components } from './generated/api-types'
 
+type ComponentActions = components['schemas']['ComponentActions']
+
 type ComponentInput = Omit<
   components['schemas']['CreateComponentRequest'],
   'files'
@@ -228,5 +230,17 @@ export const componentService = {
       subtypes.push(...(data?.content ?? []))
       if (page >= (data?.pagination?.totalPages ?? 1)) return subtypes
     }
+  },
+
+  async getActionsByComponentIds(
+    componentIds: string[]
+  ): Promise<ComponentActions[]> {
+    if (componentIds.length === 0) return []
+
+    const { data, error } = await GET('/component-actions', {
+      params: { query: { componentIds: componentIds.join(',') } },
+    })
+    if (error) throw error
+    return data?.content ?? []
   },
 }

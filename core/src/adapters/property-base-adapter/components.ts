@@ -911,6 +911,60 @@ async function createComponentEvent(
   }
 }
 
+type RenewComponentResponse = property.RenewComponentResponse
+
+// statusCode tells a new renewal (201) from one that already existed (200)
+async function renewComponent(
+  componentId: string,
+  data: property.RenewComponentRequest
+): Promise<
+  AdapterResult<
+    RenewComponentResponse,
+    'upstream_error' | 'not_found' | 'bad_request'
+  >
+> {
+  try {
+    const response = await client().POST('/components/{id}/renewals', {
+      params: { path: { id: componentId } },
+      body: data,
+    })
+
+    if (response.data?.content) {
+      return {
+        ok: true,
+        data: response.data.content,
+        statusCode: response.response.status,
+      }
+    }
+
+    if (response.response.status === 404) {
+      return { ok: false, err: 'not_found' }
+    }
+
+    if (response.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad_request',
+        message: upstreamErrorMessage(response.error),
+      }
+    }
+
+    logger.error(
+      {
+        status: response.response?.status,
+        error: response.error,
+        componentId,
+      },
+      'property-base-adapter.renewComponent failed'
+    )
+
+    return { ok: false, err: 'upstream_error' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.renewComponent')
+    return { ok: false, err: 'upstream_error' }
+  }
+}
+
 async function getComponentEvents(
   componentId: string
 ): Promise<
@@ -992,6 +1046,46 @@ async function getComponentEventsBySource(
     return { ok: false, err: 'upstream_error' }
   } catch (err) {
     logger.error({ err }, 'property-base-adapter.getComponentEventsBySource')
+    return { ok: false, err: 'upstream_error' }
+  }
+}
+
+// ==================== COMPONENT ACTIONS ====================
+
+async function getComponentActions(
+  componentIds: string[]
+): Promise<
+  AdapterResult<property.ComponentActions[], 'bad_request' | 'upstream_error'>
+> {
+  try {
+    const response = await client().GET('/component-actions', {
+      params: { query: { componentIds: componentIds.join(',') } },
+    })
+
+    if (response.data?.content) {
+      return { ok: true, data: response.data.content }
+    }
+
+    if (response.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad_request',
+        message: upstreamErrorMessage(response.error),
+      }
+    }
+
+    logger.error(
+      {
+        status: response.response?.status,
+        error: response.error,
+        componentIds,
+      },
+      'property-base-adapter.getComponentActions failed'
+    )
+
+    return { ok: false, err: 'upstream_error' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getComponentActions')
     return { ok: false, err: 'upstream_error' }
   }
 }
@@ -1640,8 +1734,11 @@ export {
   updateComponentInspectionState,
   // Component Events
   createComponentEvent,
+  renewComponent,
   getComponentEvents,
   getComponentEventsBySource,
+  // Component Actions
+  getComponentActions,
   // Component Installations
   getComponentInstallations,
   getComponentInstallationById,

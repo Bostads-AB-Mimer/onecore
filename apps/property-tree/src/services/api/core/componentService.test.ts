@@ -185,3 +185,35 @@ describe('getSurfaceSubtypes', () => {
     await expect(componentService.getSurfaceSubtypes()).resolves.toEqual([])
   })
 })
+
+describe('getActionsByComponentIds', () => {
+  const kylId = '00000000-0000-0000-0004-000000000011'
+  const doorId = '00000000-0000-0000-0004-000000000012'
+
+  it('asks for the ids comma-separated and returns the content', async () => {
+    const content = [
+      { componentId: kylId, actions: ['Byte', 'Installation', 'Reparation'] },
+      { componentId: doorId, actions: ['Byte', 'Reparation'] },
+    ]
+    vi.mocked(GET).mockResolvedValueOnce({
+      data: { content },
+      error: undefined,
+    } as never)
+
+    await expect(
+      componentService.getActionsByComponentIds([kylId, doorId])
+    ).resolves.toEqual(content)
+    expect(GET).toHaveBeenCalledWith('/component-actions', {
+      params: { query: { componentIds: `${kylId},${doorId}` } },
+    })
+  })
+
+  it('returns an empty list without a request when there are no ids', async () => {
+    vi.mocked(GET).mockClear()
+
+    await expect(
+      componentService.getActionsByComponentIds([])
+    ).resolves.toEqual([])
+    expect(GET).not.toHaveBeenCalled()
+  })
+})

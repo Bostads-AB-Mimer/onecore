@@ -1263,4 +1263,134 @@ describe('@onecore/property-adapter', () => {
       expect(query?.get('sourceId')).toBe('abc-123')
     })
   })
+
+  describe('renewComponent', () => {
+    const componentId = '00000000-0000-0000-0004-000000000001'
+    const renewalsUrl = `${config.propertyBaseService.url}/components/${componentId}/renewals`
+    const installationId = '00000000-0000-0000-0007-000000000001'
+    const body = {
+      occurredAt: '2026-11-20',
+      sourceType: 'WORK_ORDER' as const,
+      sourceId: 'od-1',
+      actor: 'jdoe',
+      ncsCode: 'S 1002-Y',
+      subtypeId: null,
+    }
+
+    it.each([201, 200])(
+      'passes on status %i from property with the event and installation id',
+      async (status) => {
+        const event = factory.componentEvent.build({ eventType: 'REPLACED' })
+        let sent: unknown
+        mockServer.use(
+          http.post(renewalsUrl, async ({ request }) => {
+            sent = await request.json()
+            return HttpResponse.json(
+              { content: { event, installationId } },
+              { status }
+            )
+          })
+        )
+
+        const result = await propertyBaseAdapter.renewComponent(
+          componentId,
+          body
+        )
+        expect(result).toEqual({
+          ok: true,
+          data: { event, installationId },
+          statusCode: status,
+        })
+        expect(sent).toEqual(body)
+      }
+    )
+
+    it('returns not_found when the component does not exist', async () => {
+      mockServer.use(
+        http.post(renewalsUrl, () =>
+          HttpResponse.json({ error: 'Component not found' }, { status: 404 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.renewComponent(componentId, body)
+      expect(result).toEqual({ ok: false, err: 'not_found' })
+    })
+
+    it("returns property's message when it refuses the renewal", async () => {
+      const reason = 'subtype-other-type'
+      mockServer.use(
+        http.post(renewalsUrl, () =>
+          HttpResponse.json({ error: reason }, { status: 400 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.renewComponent(componentId, body)
+      expect(result).toEqual({
+        ok: false,
+        err: 'bad_request',
+        message: reason,
+      })
+    })
+
+    it('returns upstream_error when property fails', async () => {
+      mockServer.use(
+        http.post(renewalsUrl, () =>
+          HttpResponse.json({ error: 'boom' }, { status: 500 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.renewComponent(componentId, body)
+      expect(result).toEqual({ ok: false, err: 'upstream_error' })
+    })
+  })
+
+  describe('getComponentActions', () => {
+    const actionsUrl = `${config.propertyBaseService.url}/component-actions`
+    const kylId = '00000000-0000-0000-0004-000000000011'
+    const doorId = '00000000-0000-0000-0004-000000000012'
+
+    it('returns the action lists and sends the ids comma-separated', async () => {
+      const content = [
+        { componentId: kylId, actions: ['Byte', 'Installation', 'Reparation'] },
+        { componentId: doorId, actions: [] },
+      ]
+      let query: URLSearchParams | undefined
+      mockServer.use(
+        http.get(actionsUrl, ({ request }) => {
+          query = new URL(request.url).searchParams
+          return HttpResponse.json({ content })
+        })
+      )
+
+      const result = await propertyBaseAdapter.getComponentActions([
+        kylId,
+        doorId,
+      ])
+      expect(result).toEqual({ ok: true, data: content })
+      expect(query?.get('componentIds')).toBe(`${kylId},${doorId}`)
+    })
+
+    it("returns property's message when it refuses the ids", async () => {
+      const reason = 'Invalid UUID format'
+      mockServer.use(
+        http.get(actionsUrl, () =>
+          HttpResponse.json({ error: reason }, { status: 400 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.getComponentActions([kylId])
+      expect(result).toEqual({ ok: false, err: 'bad_request', message: reason })
+    })
+
+    it('returns upstream_error when property fails', async () => {
+      mockServer.use(
+        http.get(actionsUrl, () =>
+          HttpResponse.json({ error: 'boom' }, { status: 500 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.getComponentActions([kylId])
+      expect(result).toEqual({ ok: false, err: 'upstream_error' })
+    })
+  })
 })

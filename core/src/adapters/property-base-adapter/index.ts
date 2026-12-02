@@ -1401,8 +1401,11 @@ export {
   updateComponentInspectionState,
   // Component Events
   createComponentEvent,
+  renewComponent,
   getComponentEvents,
   getComponentEventsBySource,
+  // Component Actions
+  getComponentActions,
   // Component Installations
   getComponentInstallations,
   getComponentInstallationById,

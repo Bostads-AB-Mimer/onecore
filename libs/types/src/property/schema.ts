@@ -86,9 +86,61 @@ export const CreateComponentEventSchema = z
     path: ['sourceId'],
   })
 
+// A renewed surface (Förnyad): REPLACED event plus a new installation on the
+// same component. ncsCode and subtypeId left out or null keep the current value.
+export const RenewComponentRequestSchema = z
+  .object({
+    occurredAt: z.string().date(),
+    sourceType: ComponentEventSourceTypeSchema,
+    sourceId: z.string().trim().min(1).max(100).nullable().optional(),
+    actor: z.string().trim().min(1).max(255),
+    note: z.string().nullable().optional(),
+    ncsCode: z
+      .string()
+      .trim()
+      .max(15)
+      .nullable()
+      .optional()
+      .transform((val) => (val === '' ? null : val)),
+    subtypeId: z.string().uuid().nullable().optional(),
+  })
+  .refine((body) => body.sourceType === 'MANUAL' || body.sourceId, {
+    message: 'sourceId is required unless sourceType is MANUAL',
+    path: ['sourceId'],
+  })
+
+export type RenewComponentRequest = z.infer<typeof RenewComponentRequestSchema>
+
+export const RenewComponentResponseSchema = z.object({
+  event: ComponentEventSchema,
+  installationId: z.string().uuid(),
+})
+
+export type RenewComponentResponse = z.infer<
+  typeof RenewComponentResponseSchema
+>
+
 export const ComponentEventsBySourceQuerySchema = z.object({
   sourceType: ComponentEventSourceTypeSchema,
   sourceId: z.string().trim().min(1).max(100),
+})
+
+// ---- Component actions: what an inspector can pick for a component ----
+export const ComponentActionsQuerySchema = z.object({
+  componentIds: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0)
+    )
+    .pipe(z.array(z.string().uuid()).min(1).max(100)),
+})
+
+export const ComponentActionsSchema = z.object({
+  componentId: z.string().uuid(),
+  actions: z.array(z.string()),
 })
 
 // ---- Residence: Mälarenergi facility id ("Anläggnings ID Mälarenergi") ----

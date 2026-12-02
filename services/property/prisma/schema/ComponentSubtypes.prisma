@@ -12,9 +12,10 @@ model ComponentSubtypes {
   updatedAt                 DateTime @default(now()) @updatedAt @db.DateTime
 
   // Relations
-  componentType   ComponentTypes    @relation(fields: [typeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  componentType   ComponentTypes            @relation(fields: [typeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   componentModels ComponentModels[]
   components      Components[]
+  actions         ComponentSubtypeActions[]
 
   @@index([typeId])
   @@map("component_subtypes")

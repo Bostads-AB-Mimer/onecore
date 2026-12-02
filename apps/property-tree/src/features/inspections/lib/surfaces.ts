@@ -1,7 +1,6 @@
 import type { components as apiTypes } from '@/services/api/core/generated/api-types'
 import type { ComponentSubtype } from '@/services/types'
 
-import type { ComponentType as ActionComponentType } from '../constants/actions'
 import {
   SURFACE_CODES,
   SURFACE_LABELS,
@@ -28,21 +27,6 @@ export const getSurfaceCode = (
 ): SurfaceCode | undefined => {
   const code = component.subtype?.componentType?.code
   return isSurfaceCode(code) ? code : undefined
-}
-
-export const toActionComponentType = (
-  code: string | null | undefined
-): ActionComponentType => {
-  switch (code) {
-    case 'WALL':
-      return 'walls'
-    case 'FLOOR':
-      return 'floor'
-    case 'CEILING':
-      return 'ceiling'
-    default:
-      return 'details'
-  }
 }
 
 export const findMissingSurfaces = (

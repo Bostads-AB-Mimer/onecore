@@ -6506,6 +6506,91 @@ export interface paths {
       }
     }
   }
+  '/components/{id}/renewals': {
+    /**
+     * Renew a component (a surface marked Förnyad)
+     * @description Records a REPLACED event, closes the active installation on occurredAt and
+     * opens a new one in the same space from occurredAt (orderNumber = sourceId, cost 0).
+     * ncsCode sets the colour code; subtypeId moves the component to another subtype of
+     * the same type and drops a model that belongs to the old subtype. Left out, null or
+     * empty, both keep the current value.
+     * Idempotent on (sourceType, sourceId, componentId) when sourceId is set:
+     * a repeated request returns the stored event and the active installation with 200.
+     * sourceId is required unless sourceType is MANUAL.
+     */
+    post: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: date */
+            occurredAt: string
+            /** @enum {string} */
+            sourceType: 'WORK_ORDER' | 'INSPECTION' | 'MANUAL'
+            sourceId?: string | null
+            actor: string
+            note?: string | null
+            ncsCode?: string | null
+            /** Format: uuid */
+            subtypeId?: string | null
+          }
+        }
+      }
+      responses: {
+        /** @description The renewal already existed and is returned unchanged */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                event?: components['schemas']['ComponentEvent']
+                /** Format: uuid */
+                installationId?: string
+              }
+            }
+          }
+        }
+        /** @description Component renewed */
+        201: {
+          content: {
+            'application/json': {
+              content?: {
+                event?: components['schemas']['ComponentEvent']
+                /** Format: uuid */
+                installationId?: string
+              }
+            }
+          }
+        }
+        /**
+         * @description Invalid request, or the renewal is refused. error starts with
+         * no-active-installation, date-before-installation or subtype-other-type.
+         */
+        400: {
+          content: {
+            'application/json': {
+              error?: unknown
+            }
+          }
+        }
+        /** @description Component not found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/component-events': {
     /**
      * List the component events of one work order or inspection
@@ -6525,6 +6610,39 @@ export interface paths {
           content: {
             'application/json': {
               content?: components['schemas']['ComponentEvent'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-actions': {
+    /**
+     * List the actions available for each of the given components
+     * @description The subtype's action list when it has one, otherwise the type's, sorted by name.
+     * One entry per distinct id, in request order. An unknown id gets an empty list.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Comma-separated component ids (uuid), at most 100 */
+          componentIds: string
+        }
+      }
+      responses: {
+        /** @description The actions per component */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ComponentActions'][]
             }
           }
         }
@@ -12729,6 +12847,11 @@ export interface components {
       actor: string
       note: string | null
       createdAt: string
+    }
+    ComponentActions: {
+      /** Format: uuid */
+      componentId: string
+      actions: string[]
     }
     CreateComponentEventRequest: {
       /** @enum {string} */

@@ -119,7 +119,9 @@ const escapeHtml = (value: string): string =>
 const formatLine = (component: DamagedComponent): string => {
   let line = escapeHtml(component.label)
   if (component.actions.length > 0)
-    line += ` – ${component.actions.map(getActionLabel).join(', ')}`
+    line += ` – ${component.actions
+      .map((action) => escapeHtml(getActionLabel(action)))
+      .join(', ')}`
   if (component.note.trim()) line += `: ${escapeHtml(component.note.trim())}`
 
   if (component.cost > 0) {
