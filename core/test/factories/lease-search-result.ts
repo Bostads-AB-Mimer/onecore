@@ -22,6 +22,7 @@ export const LeaseSearchResultFactory =
     endDate: null,
     lastDebitDate: null,
     signedAt: null,
+    createdAt: null,
     status: LeaseStatus.Current,
     rentalObjectCode: `705-001-01-${String(sequence).padStart(4, '0')}`,
   }))
