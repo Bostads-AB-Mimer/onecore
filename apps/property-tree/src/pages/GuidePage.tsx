@@ -19,7 +19,7 @@ import {
   BreadcrumbSeparator,
 } from '@/shared/ui/Breadcrumb'
 import { Button } from '@/shared/ui/Button'
-import { EmptyState } from '@/shared/ui/EmptyState'
+import { EmptyState } from '@onecore/ui'
 import { ViewLayout } from '@/shared/ui/layout'
 import { Skeleton } from '@/shared/ui/Skeleton'
 

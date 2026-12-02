@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useToast } from '@onecore/ui'
+import { EmptyState, useToast } from '@onecore/ui'
 import {
   AlertTriangle,
   Ban,
@@ -38,7 +38,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/shared/ui/Collapsible'
-import { EmptyState } from '@/shared/ui/EmptyState'
 import { Input } from '@/shared/ui/Input'
 import { TabLayout } from '@/shared/ui/layout/TabLayout'
 import { ScheduleDateTimePicker } from '@/shared/ui/ScheduleDateTimePicker'

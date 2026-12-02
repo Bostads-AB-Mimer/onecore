@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { ExternalLink, Printer } from 'lucide-react'
 
-import { getFloorplanUrl } from '@/shared/lib/floorplan'
+import { FloorplanImage, getFloorplanUrl } from '@onecore/ui'
+
 import { printElement } from '@/shared/lib/print'
 import { Button } from '@/shared/ui/Button'
-import { FloorplanImage } from '@/shared/ui/FloorplanImage'
 import { TabLayout } from '@/shared/ui/layout/TabLayout'
 
 export const ResidenceFloorplanTabsContent = ({

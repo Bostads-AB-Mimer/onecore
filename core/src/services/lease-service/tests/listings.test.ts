@@ -473,18 +473,34 @@ describe('listings for apartments', () => {
     expect(parkingSpy).not.toHaveBeenCalled()
   })
 
+  it('GET /listings/:id responds with 404 when the listing does not exist', async () => {
+    jest
+      .spyOn(tenantLeaseAdapter, 'getListingByListingId')
+      .mockResolvedValueOnce(undefined)
+    const apartmentsSpy = jest.spyOn(apartmentRentalObjects, 'getApartments')
+
+    const res = await request(app.callback()).get('/listings/2')
+
+    expect(res.status).toBe(404)
+    expect(apartmentsSpy).not.toHaveBeenCalled()
+  })
+
   it.each<
     [
       string,
       Awaited<ReturnType<typeof apartmentRentalObjects.getApartments>>,
-      number,
+      string,
     ]
   >([
-    ['is not a listable apartment', { ok: true, data: [] }, 404],
-    ['lookup fails', { ok: false, err: 'unknown' }, 500],
+    ['is not found', { ok: true, data: [] }, 'rental-object-not-found'],
+    [
+      'lookup fails',
+      { ok: false, err: 'unknown' },
+      'Error getting rental object for listing',
+    ],
   ])(
-    'GET /listings/:id responds when the apartment %s',
-    async (_, result, status) => {
+    'GET /listings/:id responds with 500 when the apartment of an existing listing %s',
+    async (_, result, error) => {
       jest
         .spyOn(tenantLeaseAdapter, 'getListingByListingId')
         .mockResolvedValueOnce(apartmentListing(2, 'A1'))
@@ -494,7 +510,8 @@ describe('listings for apartments', () => {
 
       const res = await request(app.callback()).get('/listings/2')
 
-      expect(res.status).toBe(status)
+      expect(res.status).toBe(500)
+      expect(res.body.error).toBe(error)
     }
   )
 
