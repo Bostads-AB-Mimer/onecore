@@ -19,6 +19,7 @@ import { z } from 'zod'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as internalParkingSpaceProcesses from '../../processes/parkingspaces/internal'
 import { ProcessStatus } from '../../common/types'
+import { statusByParkingSpaceError } from './helpers/parking-space'
 
 export const routes = (router: KoaRouter) => {
   /**
@@ -412,6 +413,8 @@ export const routes = (router: KoaRouter) => {
    *         description: No eligible applicant found for the listing.
    *       '500':
    *         description: Internal server error. Failed to create the offer.
+   *       '503':
+   *         description: The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -523,9 +526,7 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!parkingSpacesResult.ok) {
-      parkingSpacesResult.err === 'not-found'
-        ? (ctx.status = 404)
-        : (ctx.status = 500)
+      ctx.status = statusByParkingSpaceError[parkingSpacesResult.err]
       ctx.body = {
         error: 'Error getting parking spaces from leasing',
         ...metadata,
