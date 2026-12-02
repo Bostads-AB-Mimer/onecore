@@ -43,6 +43,8 @@ import { routes as keysExportRoutes } from './keys-export'
 
 import { registerSchema } from '../../utils/openapi'
 import { Contact, Lease, RentalObjectRentInfo } from './schemas/lease'
+import { ContactSearchResult } from './schemas/contact-search'
+import { addAddressesToSearchHits } from './helpers/contact-search'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
   resolvePersonnummerInQuery,
@@ -77,6 +79,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PaginationMeta', typesSchemas.PaginationMetaSchema)
   registerSchema('PaginationLinks', typesSchemas.PaginationLinksSchema)
   registerSchema('Contact', Contact)
+  registerSchema('ContactSearchResult', ContactSearchResult)
   registerSchema('RentalObjectRentInfo', RentalObjectRentInfo)
 
   // TODO: Remove this once all routes are migrated to the new application
@@ -967,7 +970,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Search contacts by name, PNR, contact code, or email
    *     tags:
    *       - Lease service
-   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
+   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@". Returns at most 10 hits, each with its roles and its current invoice address from the contacts service. The address is null for a protected identity, for a contact without an address, and when the contacts service cannot be reached.
    *     parameters:
    *       - in: query
    *         name: q
@@ -986,9 +989,9 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Contact'
+   *                     $ref: '#/components/schemas/ContactSearchResult'
    *       '400':
-   *         description: Bad request. The query parameter 'q' must be a string.
+   *         description: Bad request (error invalid-request). The query parameter 'q' must be a string and 'contactType' must be "company" or "person"; reason says which check failed.
    *       '500':
    *         description: Internal server error. Failed to retrieve contacts.
    *     security:
@@ -1019,12 +1022,23 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!res.ok) {
+      if (res.err === 'invalid-request') {
+        ctx.status = 400
+        ctx.body = {
+          error: res.err,
+          reason: res.detail ?? 'Invalid search query',
+          ...metadata,
+        }
+        return
+      }
       ctx.status = 500
       ctx.body = { error: res.err, ...metadata }
-    } else {
-      ctx.status = 200
-      ctx.body = { content: res.data, ...metadata }
+      return
     }
+
+    const hits = await addAddressesToSearchHits(res.data)
+    ctx.status = 200
+    ctx.body = makeSuccessResponseBody(hits, metadata)
   })
 
   /**

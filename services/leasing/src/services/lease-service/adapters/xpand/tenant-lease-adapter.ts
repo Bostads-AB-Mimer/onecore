@@ -1,7 +1,14 @@
-import { Lease, Contact, WaitingList, WaitingListType } from '@onecore/types'
+import {
+  Lease,
+  Contact,
+  WaitingList,
+  WaitingListType,
+  leasing,
+} from '@onecore/types'
 
 import {
   contactDetailsMode,
+  escapeLike,
   logger,
   paginateKnex,
   PaginatedResponse,
@@ -30,6 +37,11 @@ type PartialLease = {
   terminationDate: Lease['terminationDate']
 }
 
+// Xpand queue (bkkty.bkktyben) for the internal parking space queue.
+const PARKING_SPACE_QUEUE_NAME = 'Bilplats (intern)'
+// Xpand lease contact type (hyavk.keyhyakt) for the lease holder.
+const LEASE_HOLDER_CONTACT_TYPE = 'INNEHAVARE'
+
 const calculateQueuePoints = (queueTime: Date): number => {
   const stripDate = (date: Date): Date => {
     return new Date(
@@ -48,7 +60,7 @@ const getParkingSpaceWaitingList = (
 ): WaitingList | undefined => {
   const parkingSpaceQueueTime =
     rows
-      .filter((r) => r.queueName == 'Bilplats (intern)')
+      .filter((r) => r.queueName == PARKING_SPACE_QUEUE_NAME)
       .map((r) => r.queueTime)
       .shift() ?? undefined
 
@@ -228,96 +240,129 @@ const applyContactTypeFilter = (
   }
 }
 
+// Adds the role flags of each hit as EXISTS subqueries, so the roles come
+// back in the same query as the hits instead of one lookup per contact.
+// SQL Server compares the space-padded char codes ignoring trailing blanks.
+const selectContactSearchRoles = (qb: Knex.QueryBuilder) =>
+  qb.select(
+    xpandDb.raw(
+      `CASE WHEN EXISTS (
+        SELECT 1 FROM hyavk
+        WHERE hyavk.keycmctc = cmctc.keycmctc AND hyavk.keyhyakt = ?
+      ) THEN 1 ELSE 0 END as isTenant`,
+      [LEASE_HOLDER_CONTACT_TYPE]
+    ),
+    xpandDb.raw(
+      `CASE WHEN EXISTS (
+        SELECT 1 FROM bkqte
+        INNER JOIN bkkty ON bkkty.keybkkty = bkqte.keybkkty
+        WHERE bkqte.keycmctc = cmctc.keycmctc AND bkkty.bkktyben = ?
+      ) THEN 1 ELSE 0 END as isParkingSpaceApplicant`,
+      [PARKING_SPACE_QUEUE_NAME]
+    )
+  )
+
+type ContactSearchHit = leasing.v1.ContactSearchHit
+
+type ContactSearchRow = {
+  contactCode: string
+  fullName: string | null
+  isTenant: number
+  isParkingSpaceApplicant: number
+  // Only selected by the phone number search; NULL in Xpand comes as null.
+  nationalRegistrationNumber?: string | null
+  // cmctc.lagsokt: set (not NULL) for a protected identity.
+  protectedIdentity: unknown
+}
+
+const toContactSearchHit = (row: ContactSearchRow): ContactSearchHit => {
+  // As in transformFromDbContact: a protected identity never shows its
+  // name or national registration number.
+  const protectedIdentity = row.protectedIdentity !== null
+  return {
+    contactCode: row.contactCode,
+    // Core validates the response, so a NULL name must not fail the search.
+    fullName: protectedIdentity ? '' : (row.fullName ?? ''),
+    isTenant: row.isTenant === 1,
+    isParkingSpaceApplicant: row.isParkingSpaceApplicant === 1,
+    ...(!protectedIdentity &&
+      row.nationalRegistrationNumber != null && {
+        nationalRegistrationNumber: row.nationalRegistrationNumber,
+      }),
+  }
+}
+
+// A LIKE pattern for values that start with the user's input, which is
+// escaped so %, _ and [ match literally. Use with `ESCAPE '\'`.
+const startsWithPattern = (q: string) => `${escapeLike(q)}%`
+
 const getContactsDataBySearchQuery = async (
   q: string,
   contactType?: 'company' | 'person'
-): Promise<
-  AdapterResult<
-    Array<{
-      contactCode: string
-      fullName: string
-      nationalRegistrationNumber: string
-    }>,
-    'internal-error'
-  >
-> => {
+): Promise<AdapterResult<ContactSearchHit[], 'internal-error'>> => {
   try {
     const isEmailSearch = q.includes('@')
     const isPhoneNumberSearch = /^[0+][\d\-+]*$/.test(q)
 
+    const query = xpandDb
+      .from('cmctc')
+      .select(
+        'cmctc.cmctckod as contactCode',
+        'cmctc.cmctcben as fullName',
+        'cmctc.lagsokt as protectedIdentity'
+      )
+      .modify(selectContactSearchRoles)
+      .modify((qb) => applyContactTypeFilter(qb, contactType))
+      // Never return contacts marked as deleted, whatever the search type.
+      .where('cmctc.deletemark', '=', '0')
+      .limit(10)
+
     if (isEmailSearch) {
       // Email search only
-      const rows = await xpandDb
-        .from('cmctc')
-        .select('cmctc.cmctckod as contactCode', 'cmctc.cmctcben as fullName')
-        .where(
-          'cmctc.keycmobj',
-          'in',
-          xpandDb
-            .select('keycmobj')
-            .from('cmeml')
-            .where('cmemlben', 'like', `${q}%`)
-        )
-        .modify((qb) => applyContactTypeFilter(qb, contactType))
-        .limit(10)
+      query.where(
+        'cmctc.keycmobj',
+        'in',
+        xpandDb
+          .select('keycmobj')
+          .from('cmeml')
+          .whereRaw("cmemlben LIKE ? ESCAPE '\\'", [startsWithPattern(q)])
+      )
+    } else if (isPhoneNumberSearch) {
+      query.select('cmctc.persorgnr as nationalRegistrationNumber').where(
+        'cmctc.keycmobj',
+        'in',
+        xpandDb
+          .select('keycmobj')
+          .from('cmtel')
+          .whereRaw("cmtelben LIKE ? ESCAPE '\\'", [startsWithPattern(q)])
+      )
+    } else {
+      // Name/code/PNR search
+      const searchTerms = q
+        .trim()
+        .split(/\s+/)
+        .filter((word) => word.length > 0)
+        .map((word) => `"${word}*"`)
+        .join(' AND ')
 
-      return {
-        ok: true,
-        data: rows,
-      }
-    }
-
-    if (isPhoneNumberSearch) {
-      const rows = await xpandDb
-        .from('cmctc')
-        .select(
-          'cmctc.cmctckod as contactCode',
-          'cmctc.cmctcben as fullName',
-          'cmctc.persorgnr as nationalRegistrationNumber'
-        )
-        .where(
-          'cmctc.keycmobj',
-          'in',
-          xpandDb
-            .select('keycmobj')
-            .from('cmtel')
-            .where('cmtelben', 'like', `${q}%`)
-        )
-        .where('cmctc.deletemark', '=', '0')
-        .modify((qb) => applyContactTypeFilter(qb, contactType))
-        .limit(10)
-
-      return {
-        ok: true,
-        data: rows,
-      }
-    }
-
-    // Name/code/PNR search
-    const searchTerms = q
-      .trim()
-      .split(/\s+/)
-      .filter((word) => word.length > 0)
-      .map((word) => `"${word}*"`)
-      .join(' AND ')
-
-    const rows = await xpandDb
-      .from('cmctc')
-      .select('cmctc.cmctckod as contactCode', 'cmctc.cmctcben as fullName')
-      .where('cmctc.deletemark', '=', '0')
-      .where((builder) => {
-        builder.where('cmctc.cmctckod', 'like', `${q}%`)
-        builder.orWhere('cmctc.persorgnr', 'like', `${q}%`)
+      query.where((builder) => {
+        builder.whereRaw("cmctc.cmctckod LIKE ? ESCAPE '\\'", [
+          startsWithPattern(q),
+        ])
+        builder.orWhereRaw("cmctc.persorgnr LIKE ? ESCAPE '\\'", [
+          startsWithPattern(q),
+        ])
         if (searchTerms) {
           builder.orWhereRaw('CONTAINS(cmctc.cmctcben, ?)', [searchTerms])
         }
       })
-      .modify((qb) => applyContactTypeFilter(qb, contactType))
-      .limit(10)
+    }
+
+    const rows: ContactSearchRow[] = await query
 
     return {
       ok: true,
-      data: rows,
+      data: rows.map(toContactSearchHit),
     }
   } catch (err) {
     logger.error({ err }, 'tenant-lease-adapter.getContactsDataBySearchQuery')
@@ -835,7 +880,7 @@ const filterLeasesByOptions = (
 }
 
 const isLeaseHolderRelation = (x: { leaseContactType: unknown }) =>
-  (x.leaseContactType as string)?.trim() === 'INNEHAVARE'
+  (x.leaseContactType as string)?.trim() === LEASE_HOLDER_CONTACT_TYPE
 
 const isLeaseActive = (lease: Lease | PartialLease): boolean => {
   return !isLeaseUpcoming(lease) && !isLeaseTerminated(lease)

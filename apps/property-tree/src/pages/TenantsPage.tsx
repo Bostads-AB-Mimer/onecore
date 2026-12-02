@@ -2,7 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 
-import { useTenantSearch } from '@/entities/tenant'
+import {
+  formatContactSearchAddress,
+  formatTenantName,
+  getContactSearchRoles,
+  useTenantSearch,
+} from '@/entities/tenant'
 import { CONTACTS_WRITE_ROLE, RequireRole } from '@/entities/user'
 
 import { CreateContactDialog } from '@/features/tenants'
@@ -28,6 +33,7 @@ export function TenantsPage() {
     searchResults,
     showSearchResults,
     isSearching,
+    isSearchError,
   } = useTenantSearch()
 
   return (
@@ -99,6 +105,10 @@ export function TenantsPage() {
               <div className="text-center py-8 text-muted-foreground">
                 Söker...
               </div>
+            ) : isSearchError ? (
+              <div className="text-center py-8 text-destructive">
+                Sökningen misslyckades. Försök igen.
+              </div>
             ) : searchResults.length > 0 ? (
               <ResponsiveTable
                 data={searchResults}
@@ -107,13 +117,29 @@ export function TenantsPage() {
                     key: 'name',
                     label: 'Namn',
                     render: (contact) => (
-                      <span className="font-medium">{contact.fullName}</span>
+                      <span className="font-medium">
+                        {/* Empty for a protected identity, shown as '-'. */}
+                        {formatTenantName(contact)}
+                      </span>
                     ),
                   },
                   {
                     key: 'contactCode',
                     label: 'Kontaktkod',
                     render: (contact) => contact.contactCode,
+                    hideOnMobile: true,
+                  },
+                  {
+                    key: 'address',
+                    label: 'Adress',
+                    render: (contact) =>
+                      formatContactSearchAddress(contact.address),
+                    hideOnMobile: true,
+                  },
+                  {
+                    key: 'role',
+                    label: 'Roll',
+                    render: (contact) => getContactSearchRoles(contact),
                     hideOnMobile: true,
                   },
                   {
@@ -135,9 +161,17 @@ export function TenantsPage() {
                   <div className="space-y-2 w-full">
                     <div className="flex justify-between items-start">
                       <div>
-                        <div className="font-medium">{contact.fullName}</div>
+                        <div className="font-medium">
+                          {formatTenantName(contact)}
+                        </div>
                         <div className="text-sm text-muted-foreground">
                           {contact.contactCode}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {formatContactSearchAddress(contact.address)}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {getContactSearchRoles(contact)}
                         </div>
                       </div>
                     </div>

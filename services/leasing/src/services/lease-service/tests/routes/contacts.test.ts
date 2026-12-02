@@ -48,7 +48,8 @@ describe('GET /contacts/search', () => {
           {
             contactCode: 'foo',
             fullName: 'Foo Bar',
-            nationalRegistrationNumber: '123456789',
+            isTenant: true,
+            isParkingSpaceApplicant: false,
           },
         ],
       })
@@ -61,7 +62,8 @@ describe('GET /contacts/search', () => {
         expect.objectContaining({
           contactCode: 'foo',
           fullName: 'Foo Bar',
-          nationalRegistrationNumber: '123456789',
+          isTenant: true,
+          isParkingSpaceApplicant: false,
         }),
       ]),
     })

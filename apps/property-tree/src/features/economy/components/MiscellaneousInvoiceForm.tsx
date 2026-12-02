@@ -53,6 +53,10 @@ import {
 import { TenantSearchSection } from './TenantSearchSection'
 import { UnknownSubmitOutcomeAlert } from './UnknownSubmitOutcomeAlert'
 
+// The customer is picked in the search or comes from the URL as a full
+// tenant; the form only needs the code and the name.
+type SelectedCustomer = Pick<TenantSearchResult, 'contactCode' | 'fullName'>
+
 interface FormErrors {
   reference?: string
   contactCode?: string
@@ -148,8 +152,9 @@ export function MiscellaneousInvoiceForm() {
 
   // Form state
   const [invoiceDate, setInvoiceDate] = useState<Date>(new Date())
-  const [selectedTenant, setSelectedTenant] =
-    useState<TenantSearchResult | null>(null)
+  const [selectedTenant, setSelectedTenant] = useState<SelectedCustomer | null>(
+    null
+  )
   const { data: leases } = useLeasesByContactCode(selectedTenant?.contactCode)
 
   const { data: rentalProperties } = useRentalProperties(
@@ -198,7 +203,7 @@ export function MiscellaneousInvoiceForm() {
   )
 
   const handleSelectTenant = useCallback(
-    (tenant: TenantSearchResult | null) => {
+    (tenant: SelectedCustomer | null) => {
       setSelectedTenant(tenant)
       setLeaseId(null)
       setCostCentre(undefined)

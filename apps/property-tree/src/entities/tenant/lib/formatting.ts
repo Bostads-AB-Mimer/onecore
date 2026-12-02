@@ -1,3 +1,4 @@
+import type { ContactSearchResult } from '@/services/api/core/tenantService'
 import type { Tenant } from '@/services/types'
 
 export function formatTenantAddress(address: NonNullable<Tenant['address']>) {
@@ -15,4 +16,18 @@ export function formatTenantName(tenant: {
   return tenant.firstName && tenant.lastName
     ? `${tenant.firstName} ${tenant.lastName}`
     : tenant.fullName || '-'
+}
+
+// One line for a search hit, e.g. "Testgatan 1, 72345 Västerås". Any part
+// can be missing in Xpand, so only the parts that exist are shown.
+export function formatContactSearchAddress(
+  address: ContactSearchResult['address']
+) {
+  if (!address) return '-'
+  const postalTown = [address.postalCode, address.city]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ')
+  const line = [address.street?.trim(), postalTown].filter(Boolean).join(', ')
+  return line || '-'
 }

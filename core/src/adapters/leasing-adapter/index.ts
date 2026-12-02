@@ -25,6 +25,7 @@ import {
   type SyncRentalObjectTypeResponse,
 } from '@onecore/types'
 import config from '../../common/config'
+import { errorLogFields } from '../../utils/error-log'
 
 //todo: move to global config or handle error statuses in middleware
 // Accept 2xx–4xx as resolved responses so adapters can inspect the status code directly.
@@ -192,29 +193,52 @@ const getContactsDataBySearchQuery = async (
   q: string,
   contactType?: 'company' | 'person'
 ): Promise<
-  AdapterResult<
-    Array<
-      Pick<Contact, 'fullName' | 'contactCode' | 'nationalRegistrationNumber'>
-    >,
-    unknown
-  >
+  AdapterResult<leasing.v1.ContactSearchHit[], 'invalid-request' | 'unknown'>
 > => {
   try {
-    let url = `${tenantsLeasesServiceUrl}/contacts/search?q=${q}`
-    if (contactType) {
-      url += `&contactType=${contactType}`
-    }
-
-    const response = await axios.get<{ content: Array<Contact> }>(url)
+    const response = await axios.get<unknown>(
+      `${tenantsLeasesServiceUrl}/contacts/search`,
+      {
+        params: { q, contactType },
+        // Answer every status here instead of relying on the process-wide
+        // validateStatus that this adapter sets.
+        validateStatus: () => true,
+      }
+    )
 
     if (response.status === 200) {
-      return { ok: true, data: response.data.content }
+      const { content } = z
+        .object({ content: z.array(leasing.v1.ContactSearchHitSchema) })
+        .parse(response.data)
+      return { ok: true, data: content }
     }
 
-    throw response.data
-  } catch (err) {
-    logger.error({ err }, 'leasingAdapter.getContactsBySearchQuery')
-    return { ok: false, err }
+    if (response.status === 400) {
+      // Leasing rejected the query (e.g. a bad contactType) and says why.
+      const body = z.object({ reason: z.string() }).safeParse(response.data)
+      logger.warn(
+        { status: response.status, error: response.data },
+        'leasingAdapter.getContactsDataBySearchQuery.invalidRequest'
+      )
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: body.success ? body.data.reason : undefined,
+      }
+    }
+
+    logger.error(
+      { status: response.status, error: response.data },
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    logger.error(
+      errorLogFields(err),
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
   }
 }
 

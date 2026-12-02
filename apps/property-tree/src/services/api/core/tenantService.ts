@@ -6,12 +6,9 @@ import type {
 } from '@/services/types'
 
 import { DELETE, GET, POST } from './baseApi'
-import type { paths } from './generated/api-types'
+import type { components, paths } from './generated/api-types'
 
-export interface ContactSearchResult {
-  fullName: string
-  contactCode: string
-}
+export type ContactSearchResult = components['schemas']['ContactSearchResult']
 
 async function getByContactCode(contactCode: string): Promise<Tenant> {
   const { data, error } = await GET('/tenants/by-contact-code/{contactCode}', {
@@ -61,11 +58,9 @@ async function searchContacts(query: string): Promise<ContactSearchResult[]> {
   })
 
   if (error) throw error
+  if (!data?.content) throw new Error('Response ok but missing content')
 
-  const response = data as any
-  if (!response?.content) throw new Error('Response ok but missing content')
-
-  return response.content as ContactSearchResult[]
+  return data.content
 }
 
 async function sendBulkSms(

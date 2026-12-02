@@ -15,9 +15,18 @@ jest.mock('knex', () => () => ({
   leftJoin: jest.fn().mockReturnThis(),
   where: jest.fn().mockReturnThis(),
   whereIn: jest.fn().mockReturnThis(),
+  whereRaw: jest.fn().mockReturnThis(),
   whereNotNull: jest.fn().mockReturnThis(),
   limit: jest.fn().mockReturnThis(),
   orderByRaw: jest.fn().mockReturnThis(),
+  // Like knex: runs the callback against the builder and keeps chaining.
+  modify: jest.fn(function (
+    this: unknown,
+    callback: (builder: unknown) => void
+  ) {
+    callback(this)
+    return this
+  }),
   then: jest
     .fn()
     .mockImplementationOnce((callback) =>
@@ -531,5 +540,186 @@ describe(tenantLeaseAdapter.getContacts, () => {
         isMainNumber: true,
       },
     ])
+  })
+})
+
+describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
+  const mockedDb = xpandDb as unknown as {
+    then: jest.Mock
+    raw: jest.Mock
+    where: jest.Mock
+    whereRaw: jest.Mock
+  }
+
+  it('returns each hit with its roles as booleans', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+          },
+          {
+            contactCode: 'P654321',
+            fullName: 'Anna Berg',
+            isTenant: 0,
+            isParkingSpaceApplicant: 1,
+            protectedIdentity: null,
+          },
+        ])
+      )
+
+    const result = await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: 'Anna Andersson',
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+        },
+        {
+          contactCode: 'P654321',
+          fullName: 'Anna Berg',
+          isTenant: false,
+          isParkingSpaceApplicant: true,
+        },
+      ],
+    })
+  })
+
+  it('returns the national registration number from a phone number search', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+            nationalRegistrationNumber: '199001011234',
+          },
+          {
+            contactCode: 'P654321',
+            fullName: null,
+            isTenant: 0,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+            nationalRegistrationNumber: null,
+          },
+        ])
+      )
+
+    const result =
+      await tenantLeaseAdapter.getContactsDataBySearchQuery('0701234567')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: 'Anna Andersson',
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+          nationalRegistrationNumber: '199001011234',
+        },
+        // A NULL name or number in Xpand must not break the hit.
+        {
+          contactCode: 'P654321',
+          fullName: '',
+          isTenant: false,
+          isParkingSpaceApplicant: false,
+        },
+      ],
+    })
+  })
+
+  it('hides the name and national registration number of a protected identity', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            nationalRegistrationNumber: '199001011234',
+            // lagsokt is set (not NULL) for a protected identity.
+            protectedIdentity: '1',
+          },
+        ])
+      )
+
+    const result =
+      await tenantLeaseAdapter.getContactsDataBySearchQuery('0701234567')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: '',
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+        },
+      ],
+    })
+  })
+
+  it('escapes LIKE wildcards and leaves out deleted contacts in an email search', async () => {
+    mockedDb.where.mockClear()
+    mockedDb.whereRaw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna_b%@x.se')
+
+    expect(mockedDb.whereRaw).toHaveBeenCalledWith(
+      "cmemlben LIKE ? ESCAPE '\\'",
+      ['anna\\_b\\%@x.se%']
+    )
+    expect(mockedDb.where).toHaveBeenCalledWith('cmctc.deletemark', '=', '0')
+  })
+
+  it('binds the lease holder type and parking space queue as parameters', async () => {
+    mockedDb.raw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(mockedDb.raw).toHaveBeenCalledWith(
+      expect.stringContaining('FROM hyavk'),
+      ['INNEHAVARE']
+    )
+    expect(mockedDb.raw).toHaveBeenCalledWith(
+      expect.stringContaining('FROM bkqte'),
+      ['Bilplats (intern)']
+    )
+  })
+
+  it('returns internal-error when the query fails', async () => {
+    mockedDb.then.mockReset().mockImplementationOnce(() => {
+      throw new Error('connection lost')
+    })
+
+    const result = await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(result).toEqual({ ok: false, err: 'internal-error' })
   })
 })
