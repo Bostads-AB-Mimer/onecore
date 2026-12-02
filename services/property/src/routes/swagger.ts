@@ -1,6 +1,7 @@
 import KoaRouter from '@koa/router'
 import swaggerJsdoc from 'swagger-jsdoc'
 import zodToJsonSchema from 'zod-to-json-schema'
+import { property } from '@onecore/types'
 
 import * as types from '@src/types'
 
@@ -154,6 +155,11 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.CreateComponentEventSchema, {
     name: 'CreateComponentEventRequest',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(property.ComponentActionsSchema, {
+    name: 'ComponentActions',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,

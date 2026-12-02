@@ -8,7 +8,6 @@ import {
   getSurfaceCode,
   groupSurfaceSubtypes,
   surfaceLabel,
-  toActionComponentType,
 } from './surfaces'
 
 type FetchedComponent = apiTypes['schemas']['Component']
@@ -39,20 +38,6 @@ describe('getSurfaceCode', () => {
   it('is undefined when the type has no code', () => {
     expect(getSurfaceCode(component(null))).toBeUndefined()
     expect(getSurfaceCode({ id: 'x' } as FetchedComponent)).toBeUndefined()
-  })
-})
-
-describe('toActionComponentType', () => {
-  it('maps surface codes to inspection slots', () => {
-    expect(toActionComponentType('WALL')).toBe('walls')
-    expect(toActionComponentType('FLOOR')).toBe('floor')
-    expect(toActionComponentType('CEILING')).toBe('ceiling')
-  })
-
-  it('falls back to details for anything else', () => {
-    expect(toActionComponentType(undefined)).toBe('details')
-    expect(toActionComponentType(null)).toBe('details')
-    expect(toActionComponentType('ROOF')).toBe('details')
   })
 })
 

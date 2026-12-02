@@ -6,13 +6,12 @@ import { Button } from '@/shared/ui/Button'
 import { Textarea } from '@/shared/ui/Textarea'
 
 import {
-  type ComponentType,
   CONDITION_OPTIONS,
   CONDITION_TYPE,
   type CostResponsibility,
-  getActionsForComponentType,
   getConditionConfig,
 } from '../constants'
+import type { ActionOption } from '../lib/actionOptions'
 import { CostResponsibilitySelect } from './CostResponsibilitySelect'
 import { PhotoCapture, type InspectionPhotoUploadContext } from './PhotoCapture'
 
@@ -22,7 +21,7 @@ interface ComponentInspectionCardProps {
   note: string
   photoCount: number
   actions: string[]
-  componentType: ComponentType
+  actionOptions: ActionOption[]
   costResponsibility: CostResponsibility
   onConditionChange: (value: string) => void
   onNoteChange: (value: string) => void
@@ -39,7 +38,7 @@ export function ComponentInspectionCard({
   note,
   photoCount,
   actions,
-  componentType,
+  actionOptions,
   costResponsibility,
   onConditionChange,
   onNoteChange,
@@ -49,7 +48,6 @@ export function ComponentInspectionCard({
   uploadContext,
   onOpenDetail,
 }: ComponentInspectionCardProps) {
-  const actionOptions = getActionsForComponentType(componentType)
   const [isNoteFocused, setIsNoteFocused] = useState(false)
   // Start expanded when there's no grade yet or when the component is already
   // flagged as damaged. God/Ok cards start collapsed to reduce visual noise
@@ -149,9 +147,8 @@ export function ComponentInspectionCard({
             ))}
           </div>
 
-          {/* Action toggle row — only shown for Skadad. Sourced from
-              ACTION_OPTIONS_BY_TYPE so each component category exposes the
-              right subset (walls → Målning/Reparation/…, floor → Byte/Slipning/…). */}
+          {/* Action toggle row — only shown for Skadad and when the
+              component has actions to offer. */}
           {condition === CONDITION_TYPE.DAMAGED && actionOptions.length > 0 && (
             <div className="mb-3">
               <p className="text-sm text-muted-foreground mb-2">Åtgärd</p>

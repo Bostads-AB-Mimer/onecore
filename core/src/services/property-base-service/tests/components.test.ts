@@ -1396,6 +1396,60 @@ describe('Component Events API', () => {
   })
 })
 
+describe('Component Actions API', () => {
+  const kylId = '00000000-0000-0000-0004-000000000011'
+  const doorId = '00000000-0000-0000-0004-000000000012'
+
+  describe('GET /component-actions', () => {
+    it('passes on the action lists for the given ids', async () => {
+      const content = [
+        { componentId: kylId, actions: ['Byte', 'Installation', 'Reparation'] },
+        { componentId: doorId, actions: ['Byte', 'Reparation'] },
+      ]
+      const getSpy = jest
+        .spyOn(propertyBaseAdapter, 'getComponentActions')
+        .mockResolvedValueOnce({ ok: true, data: content })
+
+      const res = await request(app.callback()).get(
+        `/component-actions?componentIds=${kylId},${doorId}`
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual(content)
+      expect(getSpy).toHaveBeenCalledWith([kylId, doorId])
+    })
+
+    it('returns 500 when property fails', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentActions')
+        .mockResolvedValueOnce({ ok: false, err: 'upstream_error' })
+
+      const res = await request(app.callback()).get(
+        `/component-actions?componentIds=${kylId}`
+      )
+
+      expect(res.status).toBe(500)
+    })
+
+    it("returns 400 with property's message when property refuses the ids", async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentActions')
+        .mockResolvedValueOnce({
+          ok: false,
+          err: 'bad_request',
+          message: 'Too many ids',
+        })
+
+      const res = await request(app.callback()).get(
+        `/component-actions?componentIds=${kylId}`
+      )
+
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('Too many ids')
+    })
+  })
+})
+
 describe('Component Renewals API', () => {
   const componentId = '00000000-0000-0000-0004-000000000001'
   const installationId = '00000000-0000-0000-0007-000000000001'

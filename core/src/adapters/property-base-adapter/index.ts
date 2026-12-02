@@ -1404,6 +1404,8 @@ export {
   renewComponent,
   getComponentEvents,
   getComponentEventsBySource,
+  // Component Actions
+  getComponentActions,
   // Component Installations
   getComponentInstallations,
   getComponentInstallationById,

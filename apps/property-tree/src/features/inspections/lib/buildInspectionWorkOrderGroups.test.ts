@@ -161,6 +161,32 @@ describe('buildInspectionWorkOrderGroups', () => {
         'Badrum:<br>- Handfat'
     )
   })
+
+  it('writes action names as stored, labels legacy codes and escapes names', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [
+        {
+          key: 'r1:component:comp-kyl',
+          componentId: 'comp-kyl',
+          source: 'component',
+          roomName: 'Kök',
+          label: 'Kyl',
+          actions: ['Byte', 'replacement', 'Byte <tätning>'],
+          note: '',
+          cost: 0,
+          costResponsibility: null,
+        },
+      ],
+      { 'r1:component:comp-kyl': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.descriptionHtml).toBe(
+      'Besiktning INSP-1 – Gatan 1<br><br>' +
+        'Kök:<br>- Kyl – Byte, Byte, Byte &lt;tätning&gt;'
+    )
+  })
 })
 
 describe('workOrderGroupSignature', () => {

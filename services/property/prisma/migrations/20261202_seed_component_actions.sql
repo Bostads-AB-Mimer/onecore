@@ -1,0 +1,183 @@
+-- Seed: action lists per component type, with subtype overrides.
+-- Source: "20261023 Komponenter med åtgärd.xlsx", names merged per MIM-2283
+-- (every "Byte <x>" -> Byte, every painting variant -> Målning).
+-- See MIM-2283 / EPIC MIM-2064. Run manually after 20261202_create_component_actions.sql.
+-- Safe to re-run: rows that already exist are skipped (WHERE NOT EXISTS).
+-- Names are matched trimmed; the sheet's "Innedörr" also matches a type named "Innerdörr".
+-- The last SELECT lists seed rows that matched no type or subtype; read it after running.
+
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+
+DECLARE @seed TABLE (
+  category      NVARCHAR(255) NOT NULL,
+  type_name     NVARCHAR(255) NOT NULL,
+  subtype_name  NVARCHAR(255) NULL,
+  action_name   NVARCHAR(100) NOT NULL
+);
+
+INSERT INTO @seed (category, type_name, subtype_name, action_name) VALUES
+  -- Type lists
+  (N'Inredning', N'Högskåp', NULL, N'Byte'),
+  (N'Inredning', N'Högskåp', NULL, N'Reparation'),
+  (N'Inredning', N'Köksstommar', NULL, N'Byte'),
+  (N'Inredning', N'Köksluckor', NULL, N'Byte'),
+  (N'Inredning', N'Bänkskiva', NULL, N'Byte'),
+  (N'Inredning', N'Bänkskiva', NULL, N'Reparation'),
+  (N'Inredning', N'Diskbänk', NULL, N'Byte'),
+  (N'Inredning', N'Diskbänk', NULL, N'Reparation'),
+  (N'Inredning', N'Lägenhetsdörr', NULL, N'Byte'),
+  (N'Inredning', N'Lägenhetsdörr', NULL, N'Reparation'),
+  (N'Inredning', N'Innedörr', NULL, N'Byte'),
+  (N'Inredning', N'Innedörr', NULL, N'Reparation'),
+  (N'Ytskikt', N'Golv', NULL, N'Läggning'),
+  (N'Ytskikt', N'Golv', NULL, N'Reparation'),
+  (N'Ytskikt', N'Väggar', NULL, N'Målning'),
+  (N'Ytskikt', N'Tak', NULL, N'Målning'),
+  (N'Ytskikt', N'Tak', NULL, N'Reparation'),
+  (N'Sanitetsgods', N'Wc-stol', NULL, N'Byte'),
+  (N'Sanitetsgods', N'Wc-stol', NULL, N'Reparation'),
+  (N'Sanitetsgods', N'Badkar', NULL, N'Byte'),
+  (N'Sanitetsgods', N'Badkar', NULL, N'Reparation'),
+  (N'Sanitetsgods', N'Tvättställ', NULL, N'Byte'),
+  (N'Sanitetsgods', N'Tvättställ', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Installation'),
+  (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Kommod', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Kommod', NULL, N'Montering'),
+  (N'Inredning wc/dusch', N'Kommod', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Montering'),
+  (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Installation'),
+  (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Installation'),
+  (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Reparation'),
+  (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Byte'),
+  (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Installation'),
+  (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Reparation'),
+  (N'VVS', N'Blandare tvättställ', NULL, N'Byte'),
+  (N'VVS', N'Blandare tvättställ', NULL, N'Installation'),
+  (N'VVS', N'Blandare tvättställ', NULL, N'Reparation'),
+  (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Byte'),
+  (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Installation'),
+  (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Reparation'),
+  (N'VVS', N'Blandare kök', NULL, N'Byte'),
+  (N'VVS', N'Blandare kök', NULL, N'Installation'),
+  (N'VVS', N'Blandare kök', NULL, N'Reparation'),
+  (N'Vitvaror', N'Diskmaskin', NULL, N'Byte'),
+  (N'Vitvaror', N'Diskmaskin', NULL, N'Installation'),
+  (N'Vitvaror', N'Diskmaskin', NULL, N'Reparation'),
+  (N'Vitvaror', N'Spis', NULL, N'Byte'),
+  (N'Vitvaror', N'Spis', NULL, N'Installation'),
+  (N'Vitvaror', N'Spis', NULL, N'Reparation'),
+  (N'Vitvaror', N'Kyl', NULL, N'Byte'),
+  (N'Vitvaror', N'Kyl', NULL, N'Installation'),
+  (N'Vitvaror', N'Kyl', NULL, N'Reparation'),
+  (N'Vitvaror', N'Frys', NULL, N'Byte'),
+  (N'Vitvaror', N'Frys', NULL, N'Installation'),
+  (N'Vitvaror', N'Frys', NULL, N'Reparation'),
+  (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Byte'),
+  (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Installation'),
+  (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Reparation'),
+  (N'Vitvaror', N'Mikrovågsugn', NULL, N'Byte'),
+  (N'Vitvaror', N'Mikrovågsugn', NULL, N'Installation'),
+  (N'Vitvaror', N'Mikrovågsugn', NULL, N'Reparation'),
+  (N'Vitvaror', N'Köksfläkt', NULL, N'Byte'),
+  (N'Vitvaror', N'Köksfläkt', NULL, N'Installation'),
+  (N'Vitvaror', N'Köksfläkt', NULL, N'Reparation'),
+  (N'Vitvaror', N'Spiskåpa', NULL, N'Byte'),
+  (N'Vitvaror', N'Spiskåpa', NULL, N'Installation'),
+  (N'Vitvaror', N'Spiskåpa', NULL, N'Reparation'),
+  (N'Vitvaror', N'Kompaktkök', NULL, N'Byte'),
+  (N'Vitvaror', N'Kompaktkök', NULL, N'Installation'),
+  (N'Vitvaror', N'Kompaktkök', NULL, N'Reparation'),
+  (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Byte'),
+  (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Installation'),
+  (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Reparation'),
+  (N'Installationer lägenhet', N'Jordfelsbrytare', NULL, N'Installation'),
+  (N'Installationer lägenhet', N'Brandvarnare', NULL, N'Byte'),
+  (N'Installationer lägenhet', N'Brandvarnare', NULL, N'Montering'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Byte'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Installation'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Montering'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Reparation'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Sotning'),
+  -- Subtype overrides (replace the type list)
+  (N'Ytskikt', N'Golv', N'Parkett', N'Läggning'),
+  (N'Ytskikt', N'Golv', N'Parkett', N'Reparation'),
+  (N'Ytskikt', N'Golv', N'Parkett', N'Slipning'),
+  (N'Ytskikt', N'Golv', N'Linoleum', N'Läggning'),
+  (N'Ytskikt', N'Golv', N'Linoleum', N'Renovering'),
+  (N'Ytskikt', N'Golv', N'Linoleum', N'Reparation'),
+  (N'Ytskikt', N'Väggar', N'Kakel', N'Läggning'),
+  (N'Ytskikt', N'Väggar', N'Kakel', N'Reparation');
+
+BEGIN TRANSACTION;
+
+BEGIN TRY
+
+  INSERT INTO dbo.component_type_actions (type_id, name)
+  SELECT DISTINCT t.id, s.action_name
+  FROM @seed s
+  JOIN dbo.component_categories c
+    ON LTRIM(RTRIM(c.categoryName)) = s.category
+  JOIN dbo.component_types t
+    ON t.categoryId = c.id
+   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
+        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
+  WHERE s.subtype_name IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM dbo.component_type_actions a
+      WHERE a.type_id = t.id AND a.name = s.action_name
+    );
+
+  INSERT INTO dbo.component_subtype_actions (subtype_id, name)
+  SELECT DISTINCT st.id, s.action_name
+  FROM @seed s
+  JOIN dbo.component_categories c
+    ON LTRIM(RTRIM(c.categoryName)) = s.category
+  JOIN dbo.component_types t
+    ON t.categoryId = c.id
+   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
+        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
+  JOIN dbo.component_subtypes st
+    ON st.typeId = t.id
+   AND LTRIM(RTRIM(st.subTypeName)) = s.subtype_name
+  WHERE s.subtype_name IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM dbo.component_subtype_actions a
+      WHERE a.subtype_id = st.id AND a.name = s.action_name
+    );
+
+  COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+  IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+  THROW;
+END CATCH;
+
+-- Seed rows that matched nothing in the library
+SELECT s.category, s.type_name, s.subtype_name, s.action_name
+FROM @seed s
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM dbo.component_categories c
+  JOIN dbo.component_types t
+    ON t.categoryId = c.id
+   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
+        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
+  LEFT JOIN dbo.component_subtypes st
+    ON st.typeId = t.id
+   AND LTRIM(RTRIM(st.subTypeName)) = s.subtype_name
+  WHERE LTRIM(RTRIM(c.categoryName)) = s.category
+    AND (s.subtype_name IS NULL OR st.id IS NOT NULL)
+)
+ORDER BY s.category, s.type_name, s.subtype_name, s.action_name;
+
+-- Rollback (run by hand if the seed must be undone; deletes every action list, seeded or not):
+--   IF OBJECT_ID('dbo.component_subtype_actions') IS NOT NULL DELETE FROM dbo.component_subtype_actions;
+--   IF OBJECT_ID('dbo.component_type_actions') IS NOT NULL DELETE FROM dbo.component_type_actions;

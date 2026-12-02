@@ -6,6 +6,8 @@ import {
   ApartmentTemperaturePointSchema,
   ApartmentTemperatureSeriesSchema,
   ApartmentTemperaturesResponseSchema,
+  ComponentActionsQuerySchema,
+  ComponentActionsSchema,
   ComponentEventSchema,
   ComponentEventSourceTypeSchema,
   ComponentEventsBySourceQuerySchema,
@@ -59,3 +61,5 @@ export type CreateComponentEvent = z.infer<typeof CreateComponentEventSchema>
 export type ComponentEventsBySourceQuery = z.infer<
   typeof ComponentEventsBySourceQuerySchema
 >
+export type ComponentActionsQuery = z.infer<typeof ComponentActionsQuerySchema>
+export type ComponentActions = z.infer<typeof ComponentActionsSchema>

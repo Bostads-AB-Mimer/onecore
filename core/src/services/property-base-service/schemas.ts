@@ -875,6 +875,11 @@ export const RenewComponentResponseSchema =
 export const ComponentEventsBySourceQueryParamsSchema =
   property.ComponentEventsBySourceQuerySchema
 
+export const ComponentActionsQueryParamsSchema =
+  property.ComponentActionsQuerySchema
+
+export const ComponentActionsSchema = property.ComponentActionsSchema
+
 export const CreateComponentCategorySchema = z.object({
   categoryName: z.string().trim().min(1, 'Category name is required'),
   description: z.string().trim().min(1, 'Description is required'),

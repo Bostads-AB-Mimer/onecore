@@ -1050,6 +1050,46 @@ async function getComponentEventsBySource(
   }
 }
 
+// ==================== COMPONENT ACTIONS ====================
+
+async function getComponentActions(
+  componentIds: string[]
+): Promise<
+  AdapterResult<property.ComponentActions[], 'bad_request' | 'upstream_error'>
+> {
+  try {
+    const response = await client().GET('/component-actions', {
+      params: { query: { componentIds: componentIds.join(',') } },
+    })
+
+    if (response.data?.content) {
+      return { ok: true, data: response.data.content }
+    }
+
+    if (response.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad_request',
+        message: upstreamErrorMessage(response.error),
+      }
+    }
+
+    logger.error(
+      {
+        status: response.response?.status,
+        error: response.error,
+        componentIds,
+      },
+      'property-base-adapter.getComponentActions failed'
+    )
+
+    return { ok: false, err: 'upstream_error' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getComponentActions')
+    return { ok: false, err: 'upstream_error' }
+  }
+}
+
 // ==================== COMPONENT INSTALLATIONS ====================
 
 type GetComponentInstallationsResponse =
@@ -1697,6 +1737,8 @@ export {
   renewComponent,
   getComponentEvents,
   getComponentEventsBySource,
+  // Component Actions
+  getComponentActions,
   // Component Installations
   getComponentInstallations,
   getComponentInstallationById,

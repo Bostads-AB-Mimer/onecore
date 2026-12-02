@@ -1,8 +1,8 @@
 /**
  * Inspection Action Constants
  *
- * Centralizes action options by component type.
- * Eliminates ACTION_OPTIONS hardcoded in ActionChecklist.tsx.
+ * Legacy action codes and their labels. Inspections now store the action name
+ * from the component library; older drafts still hold these codes.
  */
 
 // Action type constants
@@ -37,54 +37,6 @@ export const ACTION_CONFIG = {
 } as const
 
 /**
- * Component type definition
- * Represents the type of room component (walls, floor, ceiling, details)
- */
-export type ComponentType = 'walls' | 'floor' | 'ceiling' | 'details'
-
-/**
- * Actions grouped by component type
- * Maps each component type to its available actions
- */
-export const ACTION_OPTIONS_BY_TYPE: Record<
-  ComponentType,
-  (typeof ACTION_CONFIG)[ActionType][]
-> = {
-  walls: [
-    ACTION_CONFIG[ACTION_TYPE.PAINTING],
-    ACTION_CONFIG[ACTION_TYPE.REPAIR],
-    ACTION_CONFIG[ACTION_TYPE.SPACKLING],
-    ACTION_CONFIG[ACTION_TYPE.WALLPAPERING],
-  ],
-  ceiling: [
-    ACTION_CONFIG[ACTION_TYPE.PAINTING],
-    ACTION_CONFIG[ACTION_TYPE.REPAIR],
-    ACTION_CONFIG[ACTION_TYPE.SPACKLING],
-    ACTION_CONFIG[ACTION_TYPE.WALLPAPERING],
-  ],
-  floor: [
-    ACTION_CONFIG[ACTION_TYPE.REPAIR],
-    ACTION_CONFIG[ACTION_TYPE.REPLACEMENT],
-    ACTION_CONFIG[ACTION_TYPE.SANDING],
-    ACTION_CONFIG[ACTION_TYPE.VARNISHING],
-  ],
-  details: [
-    ACTION_CONFIG[ACTION_TYPE.REPAIR],
-    ACTION_CONFIG[ACTION_TYPE.REPLACEMENT],
-    ACTION_CONFIG[ACTION_TYPE.ADJUSTMENT],
-  ],
-} as const
-
-/**
- * Get available actions for a specific component type
- * @param componentType - The type of component (walls, floor, ceiling, details)
- * @returns Array of action configurations for the component type
- */
-export function getActionsForComponentType(componentType: ComponentType) {
-  return ACTION_OPTIONS_BY_TYPE[componentType] || []
-}
-
-/**
  * Get action label by action value
  * @param action - The action value string
  * @returns The action label or the original value if not found
@@ -92,13 +44,4 @@ export function getActionsForComponentType(componentType: ComponentType) {
 export function getActionLabel(action: string): string {
   const config = Object.values(ACTION_CONFIG).find((a) => a.value === action)
   return config?.label || action
-}
-
-/**
- * Check if an action is valid
- * @param action - The action value to check
- * @returns true if the action is a valid ActionType
- */
-export function isValidAction(action: string): action is ActionType {
-  return Object.values(ACTION_TYPE).includes(action as ActionType)
 }
