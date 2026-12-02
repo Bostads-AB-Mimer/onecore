@@ -72,7 +72,7 @@ export const createMockXpandRentalProperty = (
   rentalPropertyId: 'XPA-NDR-00-2002',
   apartmentNumber: 0,
   size: 42,
-  type: 'Lägenhet',
+  type: 'bostad',
   address: {
     street: 'Xpand Street 2',
     number: '',

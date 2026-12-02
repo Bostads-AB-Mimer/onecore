@@ -129,7 +129,7 @@ describe('formatNationalRegistrationNumber', () => {
 })
 
 describe('toRentalProperty', () => {
-  it('maps an Xpand rental property row to the shared shape', () => {
+  it('maps an Xpand rental property row to the shared shape, with Tenfast type values', () => {
     expect(
       toRentalProperty(
         {
@@ -137,7 +137,6 @@ describe('toRentalProperty', () => {
           address: 'Gatan 1',
           postalCode: '722 22',
           city: 'Västerås',
-          type: 'Lägenhet 2 rok',
           areaSize: 54.5,
         },
         'bostad'
@@ -146,7 +145,7 @@ describe('toRentalProperty', () => {
       expect.objectContaining({
         rentalPropertyId: '306-001-01-0101',
         size: 54.5,
-        type: 'Lägenhet 2 rok',
+        type: 'bostad',
         rentalPropertyType: 'bostad',
         address: {
           street: 'Gatan 1',
@@ -165,7 +164,6 @@ describe('toRentalProperty', () => {
         address: null,
         postalCode: null,
         city: null,
-        type: 'Förråd',
         areaSize: null,
       },
       'övrigt'

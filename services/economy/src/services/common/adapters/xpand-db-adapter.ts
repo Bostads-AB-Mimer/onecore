@@ -40,7 +40,6 @@ type XpandRentalPropertyRow = {
   address: string | null
   postalCode: string | null
   city: string | null
-  type: string
   areaSize: number | null
 }
 
@@ -78,14 +77,10 @@ export const queryInChunks = async <T>(
 const buildRentalPropertyQuery = ({
   rentalIds,
   entityTable,
-  typeCaptionTable,
-  typeJoin,
   areaSizeKey,
 }: {
   rentalIds: string[]
   entityTable: string
-  typeCaptionTable: string
-  typeJoin: string
   areaSizeKey?: string
 }): Promise<XpandRentalPropertyRow[]> =>
   queryInChunks(rentalIds, (rentalIdChunk) => {
@@ -95,17 +90,11 @@ const buildRentalPropertyQuery = ({
         'babuf.caption AS address',
         'cmadr.adress3 AS postalCode',
         'cmadr.adress4 AS city',
-        `${typeCaptionTable}.caption AS type`,
         areaSizeKey ? 'cmval.value AS areaSize' : db.raw('NULL AS areaSize')
       )
       .from('babuf')
       .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
       .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
-      .innerJoin(
-        typeCaptionTable,
-        `${entityTable}.${typeJoin}`,
-        `${typeCaptionTable}.${typeJoin}`
-      )
       .leftJoin('cmadr', 'cmobj.keycmobj', 'cmadr.keycode')
       .where('cmobj.keycmobt', entityTable)
       .whereIn('babuf.hyresid', rentalIdChunk)
@@ -130,7 +119,7 @@ export const toRentalProperty = (
   rentalPropertyId: row.rentalId,
   apartmentNumber: 0,
   size: row.areaSize ?? 0,
-  type: row.type,
+  type: rentalPropertyType,
   rentalPropertyType,
   address: {
     street: row.address ?? '',
@@ -146,8 +135,9 @@ export const toRentalProperty = (
 
 /**
  * Rental properties from Xpand, in the same shape as the Tenfast adapter
- * returns. rentalPropertyType uses Tenfast's type values ('bostad' etc.) so
- * callers can treat both sources alike.
+ * returns. type and rentalPropertyType both use Tenfast's type values
+ * ('bostad' etc.), as the Tenfast adapter does, so the debt collection file
+ * shows the same kind of unit whichever system the object is in.
  */
 export const getRentalProperties = async (
   rentalIds: string[]
@@ -161,29 +151,21 @@ export const getRentalProperties = async (
       buildRentalPropertyQuery({
         rentalIds,
         entityTable: 'balgh',
-        typeCaptionTable: 'balgt',
-        typeJoin: 'keybalgt',
         areaSizeKey: 'BOA',
       }),
       buildRentalPropertyQuery({
         rentalIds,
         entityTable: 'babps',
-        typeCaptionTable: 'babpt',
-        typeJoin: 'keybabpt',
         areaSizeKey: 'BRA',
       }),
       buildRentalPropertyQuery({
         rentalIds,
         entityTable: 'balok',
-        typeCaptionTable: 'balot',
-        typeJoin: 'keybalot',
         areaSizeKey: 'BRA',
       }),
       buildRentalPropertyQuery({
         rentalIds,
         entityTable: 'bahyr',
-        typeCaptionTable: 'bahyt',
-        typeJoin: 'keybahyt',
       }),
     ])
 
