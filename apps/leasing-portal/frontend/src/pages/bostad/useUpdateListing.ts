@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { BffRequestError, describeBffError } from '../../api/errors'
 import { useLeasingHost } from '../../host/useLeasingHost'
 
+import { bostadListingQueryKey } from '../poangsatt/useBostadListing'
 import {
   vacantApartmentsQueryKey,
   type VacantApartment,
@@ -42,6 +43,11 @@ export function useUpdateListing() {
             a.listing?.id === listing.id ? { ...a, listing } : a
           )
       )
+      // The listing page shows the same dates. One listing is cheap to
+      // refetch, so invalidate it instead of patching its derived shape.
+      queryClient.invalidateQueries({
+        queryKey: bostadListingQueryKey(String(listing.id)),
+      })
     },
     onError: (error) => {
       toast({
