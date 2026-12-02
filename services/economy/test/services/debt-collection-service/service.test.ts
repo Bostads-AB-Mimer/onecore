@@ -725,6 +725,29 @@ describe('Debt Collection Service', () => {
         expect(result.map((row) => row.amount)).toEqual([597, 49])
       })
 
+      it('rounds rows with VAT to öre so they add up to the invoice amount', () => {
+        // 100.01 and 50.01 with 25 % VAT are 125.0125 and 62.5125
+        const rows = aggregateRows([
+          createMockRentInvoiceRow({
+            amount: 100.01,
+            vat: 0.25,
+            printGroup: null,
+          }),
+          createMockRentInvoiceRow({
+            amount: 50.01,
+            vat: 0.25,
+            printGroup: null,
+          }),
+        ])
+
+        const result = addTenfastRoundoff(rows, 188)
+
+        expect(result.map((row) => row.amount.toFixed(2))).toEqual([
+          '125.49',
+          '62.51',
+        ])
+      })
+
       it('leaves the rows alone when they already add up', () => {
         const rows = [createMockRentInvoiceRow({ amount: 646 })]
 

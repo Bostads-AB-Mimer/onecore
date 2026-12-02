@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import {
   getContacts as getInvoiceContacts,
   getCounterPartCustomers,
@@ -2137,9 +2138,6 @@ const daysInclusive = (from: Date, to: Date): number => {
   if (ms < 0) return 0
   return Math.floor(ms / (24 * 60 * 60 * 1000)) + 1
 }
-
-const roundCurrency = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100
 
 const datesAreContiguous = (a: Date, b: Date): boolean => {
   // a ends the day before b starts: a.to = 2026-07-10 -> b.from = 2026-07-11

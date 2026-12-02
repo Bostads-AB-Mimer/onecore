@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import { runWithConcurrency } from '@onecore/utilities'
 import {
   getCustomers as getXledgerCustomers,
@@ -681,10 +682,18 @@ export const addTenfastRoundoff = (
   rows: InvoiceRow[],
   invoiceAmount: number
 ): InvoiceRow[] => {
-  const rowsTotal = rows.reduce((sum, row) => sum + row.amount, 0)
-  const roundoff = Math.round((invoiceAmount - rowsTotal) * 100) / 100
+  // Rows with VAT can have fractions of an öre. Round each row first, as the
+  // file prints it, so the rows and the invoice total agree to the öre.
+  const roundedRows = rows.map((row) => ({
+    ...row,
+    amount: roundCurrency(row.amount),
+  }))
+  const rowsTotal = roundedRows.reduce((sum, row) => sum + row.amount, 0)
+  const roundoff = roundCurrency(invoiceAmount - rowsTotal)
 
-  return Math.abs(roundoff) < 1 ? addRoundoffToFirstRow(rows, roundoff) : rows
+  return Math.abs(roundoff) < 1
+    ? addRoundoffToFirstRow(roundedRows, roundoff)
+    : roundedRows
 }
 
 /**

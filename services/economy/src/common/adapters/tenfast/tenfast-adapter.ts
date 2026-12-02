@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import axios from 'axios'
 
 import config, { isRentalObjectRequirementException } from '../../config'
@@ -1846,9 +1847,6 @@ const daysInclusive = (from: Date, to: Date): number => {
   if (ms < 0) return 0
   return Math.floor(ms / (24 * 60 * 60 * 1000)) + 1
 }
-
-const roundCurrency = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100
 
 // The part of a rent row that falls within an uncontracted interval, prorated
 // by the days the row is valid there. A rent row is only valid between its own
