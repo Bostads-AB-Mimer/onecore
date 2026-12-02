@@ -1644,7 +1644,7 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: integer
    *           minimum: 1
-   *           maximum: 100
+   *           maximum: 1000
    *           default: 20
    *         description: Number of items per page
    *     responses:

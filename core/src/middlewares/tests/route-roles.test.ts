@@ -67,6 +67,38 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it('gates reading all rental blocks and block reasons on its role or api-access', () => {
+    expect(requiredRolesFor('/residences/rental-blocks/all', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/residences/block-reasons', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/Residences/Rental-Blocks/ALL', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    // Wrong method keeps plain api-access.
+    expect(requiredRolesFor('/residences/rental-blocks/all', 'POST')).toEqual([
+      'api-access',
+    ])
+    // Only those two routes: the role opens nothing nested under or beside them.
+    expect(
+      requiredRolesFor('/residences/rental-blocks/all/files', 'GET')
+    ).toEqual(['api-access'])
+    expect(requiredRolesFor('/residences/rental-blocks/search', 'GET')).toEqual(
+      ['api-access']
+    )
+    expect(requiredRolesFor('/residences/rental-blocks/export', 'GET')).toEqual(
+      ['api-access']
+    )
+    expect(requiredRolesFor('/x/residences/rental-blocks/all', 'GET')).toEqual([
+      'api-access',
+    ])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',

@@ -590,7 +590,7 @@ export const RentalBlockWithRentalObjectSchema = z.object({
 export const GetAllRentalBlocksQueryParamsSchema = z.object({
   active: booleanStringSchema.optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
-  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  limit: z.coerce.number().int().min(1).max(1000).optional().default(20),
 })
 
 // Koa parses a single repeated query param as a string, an array only from the
