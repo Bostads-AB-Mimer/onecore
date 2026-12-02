@@ -408,7 +408,10 @@ export const enrichRentInvoices = async (
             careOf: contact.careOf ?? undefined,
           },
           rentalPropertiesForInvoice,
-          aggregateRows(invoice.invoiceRows),
+          addTenfastRoundoff(
+            aggregateRows(invoice.invoiceRows),
+            invoice.amount
+          ),
           amountPaid
         ),
       }
@@ -657,15 +660,31 @@ export const aggregateXpandRows = (
   }))
 }
 
-export const addRoundoffToFirstRow = (
-  rows: RentInvoiceRow[],
+export const addRoundoffToFirstRow = <T extends { amount: number }>(
+  rows: T[],
   roundoff: number
-): RentInvoiceRow[] => {
+): T[] => {
   if (rows.length === 0) {
     return rows
   }
 
   return [{ ...rows[0], amount: rows[0].amount + roundoff }, ...rows.slice(1)]
+}
+
+/**
+ * Tenfast's invoice rows keep their öre while the invoice amount is rounded to
+ * whole kronor, and the rows carry no roundoff. Puts the difference on the
+ * first row, as Xpand's roundoff is, so the rows add up to the invoice amount.
+ * A difference of a krona or more is not rounding and is left alone.
+ */
+export const addTenfastRoundoff = (
+  rows: InvoiceRow[],
+  invoiceAmount: number
+): InvoiceRow[] => {
+  const rowsTotal = rows.reduce((sum, row) => sum + row.amount, 0)
+  const roundoff = Math.round((invoiceAmount - rowsTotal) * 100) / 100
+
+  return Math.abs(roundoff) < 1 ? addRoundoffToFirstRow(rows, roundoff) : rows
 }
 
 /**

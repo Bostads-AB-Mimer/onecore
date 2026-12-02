@@ -7,6 +7,7 @@ import {
   aggregateRows,
   aggregateXpandRows,
   addRoundoffToFirstRow,
+  addTenfastRoundoff,
   toInvoiceRow,
   CsvError,
 } from '@src/services/debt-collection-service/service'
@@ -307,6 +308,35 @@ describe('Debt Collection Service', () => {
       expect(invoice.rows).toHaveLength(1)
       expect(invoice.rows[0].invoiceRowText).toBe('Hyra bostad')
       expect(invoice.amount).toBe(4625)
+    })
+
+    it('makes the rows of a Tenfast invoice add up to its rounded amount', async () => {
+      // Arrange: rows keep their öre, the invoice amount is rounded
+      getInvoiceByOcr.mockResolvedValueOnce({
+        ok: true,
+        data: {
+          invoice: createMockRentInvoice({
+            amount: 646,
+            invoiceRows: [
+              createMockRentInvoiceRow({ amount: 597.41, printGroup: null }),
+              createMockRentInvoiceRow({ amount: 49, printGroup: null }),
+            ],
+          }),
+        },
+      })
+      const csv = createRentInvoiceCsv([
+        {
+          ...sampleRentInvoiceData,
+          totalAmount: '646',
+          remainingAmount: '646',
+        },
+      ])
+
+      // Act
+      await enrichRentInvoices(csv)
+
+      // Assert
+      expect(getGeneratedInvoices()[0].invoice.amount).toBeCloseTo(646)
     })
 
     it('adds the Xpand roundoff to the first row', async () => {
@@ -680,6 +710,31 @@ describe('Debt Collection Service', () => {
       it('should return empty array when no rows provided', () => {
         const result = aggregateRows([])
         expect(result).toEqual([])
+      })
+    })
+
+    describe('addTenfastRoundoff', () => {
+      it('puts the difference to the invoice amount on the first row', () => {
+        const rows = [
+          createMockRentInvoiceRow({ amount: 597.41 }),
+          createMockRentInvoiceRow({ amount: 49 }),
+        ]
+
+        const result = addTenfastRoundoff(rows, 646)
+
+        expect(result.map((row) => row.amount)).toEqual([597, 49])
+      })
+
+      it('leaves the rows alone when they already add up', () => {
+        const rows = [createMockRentInvoiceRow({ amount: 646 })]
+
+        expect(addTenfastRoundoff(rows, 646)).toEqual(rows)
+      })
+
+      it('leaves a difference of a krona or more alone', () => {
+        const rows = [createMockRentInvoiceRow({ amount: 640 })]
+
+        expect(addTenfastRoundoff(rows, 646)).toEqual(rows)
       })
     })
 
