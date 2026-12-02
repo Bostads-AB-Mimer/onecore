@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { LeaseTerminationNotification } from './send-notification'
 
 export type IdempotencyClaimOutcome =
-  'claimed' | 'duplicate' | 'conflict' | 'in-flight'
+  'claimed' | 'duplicate' | 'conflict' | 'in-flight' | 'outcome-unknown'
 
 /** Who got the confirmation, kept so a replayed request gets the same answer. */
 export type DeliverySummary = {
@@ -23,7 +23,25 @@ export type IdempotencyStore = {
   getSummary: (key: string, payloadHash: string) => DeliverySummary | undefined
   /** Drops an in-flight reservation so the caller can retry after send failure. */
   release: (key: string, payloadHash: string) => void
+  /**
+   * Keeps an in-flight key whose send may or may not have gone out. Later
+   * claims of it answer 'outcome-unknown', so a retry cannot send twice.
+   */
+  markOutcomeUnknown: (key: string, payloadHash: string) => void
   clear: () => void
+}
+
+/** Stable hash of a flat payload: key order does not change it. */
+export const hashPayload = (payload: Record<string, unknown>): string => {
+  const canonical = JSON.stringify(
+    Object.keys(payload)
+      .sort()
+      .reduce<Record<string, unknown>>((acc, key) => {
+        acc[key] = payload[key]
+        return acc
+      }, {})
+  )
+  return createHash('sha256').update(canonical).digest('hex')
 }
 
 /** Stable hash of the integration payload (excludes server-added attribution). */
@@ -31,20 +49,12 @@ export const hashNotificationPayload = (
   notification: LeaseTerminationNotification
 ): string => {
   const { triggeredByUser: _triggeredByUser, ...dedupeFields } = notification
-  const canonical = JSON.stringify(
-    Object.keys(dedupeFields)
-      .sort()
-      .reduce<Record<string, unknown>>((acc, key) => {
-        acc[key] = dedupeFields[key as keyof typeof dedupeFields]
-        return acc
-      }, {})
-  )
-  return createHash('sha256').update(canonical).digest('hex')
+  return hashPayload(dedupeFields)
 }
 
 type IdempotencyRecord = {
   payloadHash: string
-  state: 'in-flight' | 'succeeded'
+  state: 'in-flight' | 'succeeded' | 'outcome-unknown'
   expiresAt: number
   summary?: DeliverySummary
 }
@@ -84,7 +94,7 @@ export const createInMemoryIdempotencyStore = (
         return 'duplicate'
       }
 
-      return 'in-flight'
+      return existing.state
     },
     markSucceeded(key, payloadHash, summary) {
       const existing = records.get(key)
@@ -122,13 +132,29 @@ export const createInMemoryIdempotencyStore = (
 
       records.delete(key)
     },
+    markOutcomeUnknown(key, payloadHash) {
+      const existing = records.get(key)
+      if (
+        !existing ||
+        existing.payloadHash !== payloadHash ||
+        existing.state !== 'in-flight'
+      ) {
+        return
+      }
+
+      records.set(key, {
+        payloadHash,
+        state: 'outcome-unknown',
+        expiresAt: Date.now() + ttlMs,
+      })
+    },
     clear() {
       records.clear()
     },
   }
 }
 
-const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
+export const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
 
 export const tenantNotificationIdempotencyStore =
   createInMemoryIdempotencyStore(DEFAULT_TTL_MS)
