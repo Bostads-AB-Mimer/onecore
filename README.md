@@ -124,8 +124,8 @@ In the dev cluster, database creation is handled automatically by an init contai
 
 ```sh
 pnpm run dev # runs everything
-pnpm run dev -- --filter='!@onecore/property' # runs everything except for @onecore/property
-pnpm run dev -- --filter='@onecore/property' # runs only @onecore/property
+pnpm run dev --filter='!@onecore/property' # runs everything except for @onecore/property
+pnpm run dev --filter='@onecore/property' # runs only @onecore/property
 ```
 
 Furthermore, turborepo handles different packages dependencies. If we run @onecore/leasing, which uses libs/types and libs/utilities, both of these packages will be built before leasing starts.
