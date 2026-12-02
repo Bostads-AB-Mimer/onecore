@@ -8,16 +8,7 @@ export type XledgerRentCase = {
   totalAmount: number
   remainingAmount: number
   comment?: string
-}
-
-export const XledgerRentCaseColumnIndexes = {
-  contactCode: 0,
-  invoiceNumber: 1,
-  invoiceDate: 2,
-  expiryDate: 3,
-  totalAmount: 4,
-  remainingAmount: 5,
-  comment: 6,
+  ocrNumber?: string
 }
 
 export type XledgerBalanceCorrection = {
@@ -27,15 +18,6 @@ export type XledgerBalanceCorrection = {
   date: Date
   paidAmount: number
   remainingAmount: number
-}
-
-export const XledgerBalanceCorrectionColumnIndexes = {
-  contactCode: 0,
-  type: 1,
-  invoiceNumber: 2,
-  date: 3,
-  paidAmount: 4,
-  remainingAmount: 5,
 }
 
 export type EnrichedXledgerBalanceCorrection = XledgerBalanceCorrection &
@@ -65,6 +47,7 @@ export type RentInvoice = {
 
 export type OtherInvoice = {
   invoiceNumber: string
+  ocrNumber: string
   totalAmount: number
   remainingAmount: number
   invoiceDate: Date
@@ -75,6 +58,7 @@ export type OtherInvoice = {
 
 export type DebtCollectionInvoice = {
   invoiceNumber: string
+  ocrNumber?: string
   invoiceDate: Date
   expiryDate: Date
   amount: number

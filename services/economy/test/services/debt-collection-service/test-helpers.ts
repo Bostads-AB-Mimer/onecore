@@ -42,6 +42,41 @@ export const createRentInvoiceCsv = (
   return createCsvContent(headers, dataRows)
 }
 
+export const createOtherInvoiceCsv = (
+  rows: Array<{
+    contactCode: string
+    invoiceNumber: string
+    ocrNumber: string
+    invoiceDate: string
+    expiryDate: string
+    totalAmount: string
+    remainingAmount: string
+    comment?: string
+  }>
+) => {
+  const headers = [
+    'contactCode',
+    'invoiceNumber',
+    'ocrNumber',
+    'invoiceDate',
+    'expiryDate',
+    'totalAmount',
+    'remainingAmount',
+    'comment',
+  ]
+  const dataRows = rows.map((row) => [
+    row.contactCode,
+    row.invoiceNumber,
+    row.ocrNumber,
+    row.invoiceDate,
+    row.expiryDate,
+    row.totalAmount,
+    row.remainingAmount,
+    row.comment || '',
+  ])
+  return createCsvContent(headers, dataRows)
+}
+
 export const createBalanceCorrectionCsv = (
   rows: Array<{
     contactCode: string
@@ -74,6 +109,17 @@ export const createBalanceCorrectionCsv = (
 export const sampleRentInvoiceData = {
   contactCode: 'CONTACT001',
   invoiceNumber: 'INV001',
+  invoiceDate: '2023-01-01',
+  expiryDate: '2023-01-31',
+  totalAmount: '5000',
+  remainingAmount: '3000',
+  comment: 'Test comment',
+}
+
+export const sampleOtherInvoiceData = {
+  contactCode: 'CONTACT001',
+  invoiceNumber: 'INV001',
+  ocrNumber: '123456789',
   invoiceDate: '2023-01-01',
   expiryDate: '2023-01-31',
   totalAmount: '5000',

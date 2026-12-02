@@ -2,10 +2,7 @@ import {
   enrichRentInvoices,
   enrichOtherInvoices,
   enrichBalanceCorrections,
-  importInvoicesFromCsv,
-  importBalanceCorrectionsFromCsv,
   aggregateRows,
-  CsvError,
 } from '@src/services/debt-collection-service/service'
 
 jest.mock('@src/common/adapters/tenfast/tenfast-adapter', () =>
@@ -57,10 +54,18 @@ import {
   sampleRentInvoiceData,
   sampleBalanceCorrectionData,
   invalidCsvExamples,
+  createOtherInvoiceCsv,
+  sampleOtherInvoiceData,
 } from './test-helpers'
 
 import generateInkassoSergelFile from '@src/services/debt-collection-service/converters/generateInkassoSergelFile'
 import generateBalanceCorrectionFile from '@src/services/debt-collection-service/converters/generateBalanceCorrectionFile'
+import {
+  CsvError,
+  importBalanceCorrectionsFromCsv,
+  importOtherInvoicesFromCsv,
+  importRentInvoicesFromCsv,
+} from './import-csv'
 
 describe('Debt Collection Service', () => {
   beforeEach(() => {
@@ -286,10 +291,10 @@ describe('Debt Collection Service', () => {
   })
 
   describe('CSV Parsing Functions', () => {
-    describe('importInvoicesFromCsv', () => {
+    describe('importRentInvoicesFromCsv', () => {
       it('should parse valid CSV correctly', () => {
         const csv = createRentInvoiceCsv([sampleRentInvoiceData])
-        const result = importInvoicesFromCsv(csv, ';')
+        const result = importRentInvoicesFromCsv(csv, ';')
 
         expect(result).toHaveLength(1)
         expect(result[0]).toEqual({
@@ -310,14 +315,51 @@ describe('Debt Collection Service', () => {
             comment: '',
           },
         ])
-        const result = importInvoicesFromCsv(csvWithoutComment, ';')
+        const result = importRentInvoicesFromCsv(csvWithoutComment, ';')
 
         expect(result[0].comment).toBeUndefined()
       })
 
       it('should throw CsvError for invalid column count', () => {
         expect(() => {
-          importInvoicesFromCsv(invalidCsvExamples.missingColumns, ';')
+          importRentInvoicesFromCsv(invalidCsvExamples.missingColumns, ';')
+        }).toThrow(CsvError)
+      })
+    })
+
+    describe('importOtherInvoicesFromCsv', () => {
+      it('should parse valid CSV correctly', () => {
+        const csv = createOtherInvoiceCsv([sampleOtherInvoiceData])
+        const result = importOtherInvoicesFromCsv(csv, ';')
+
+        expect(result).toHaveLength(1)
+        expect(result[0]).toEqual({
+          contactCode: sampleOtherInvoiceData.contactCode,
+          invoiceNumber: sampleOtherInvoiceData.invoiceNumber,
+          ocrNumber: sampleOtherInvoiceData.ocrNumber,
+          invoiceDate: new Date(sampleOtherInvoiceData.invoiceDate),
+          expiryDate: new Date(sampleOtherInvoiceData.expiryDate),
+          totalAmount: parseFloat(sampleOtherInvoiceData.totalAmount),
+          remainingAmount: parseFloat(sampleOtherInvoiceData.remainingAmount),
+          comment: sampleOtherInvoiceData.comment,
+        })
+      })
+
+      it('should handle missing comment field', () => {
+        const csvWithoutComment = createOtherInvoiceCsv([
+          {
+            ...sampleOtherInvoiceData,
+            comment: '',
+          },
+        ])
+        const result = importRentInvoicesFromCsv(csvWithoutComment, ';')
+
+        expect(result[0].comment).toBeUndefined()
+      })
+
+      it('should throw CsvError for invalid column count', () => {
+        expect(() => {
+          importRentInvoicesFromCsv(invalidCsvExamples.missingColumns, ';')
         }).toThrow(CsvError)
       })
     })
