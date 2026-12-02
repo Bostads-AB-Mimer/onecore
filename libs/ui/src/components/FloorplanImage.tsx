@@ -10,6 +10,7 @@ interface FloorplanImageProps {
   className?: string
   /** Click to open the floorplan large in a dialog. */
   expandable?: boolean
+  onLoad?: () => void
 }
 
 /** A residence's floorplan, or an empty state when it has none published. */
@@ -17,6 +18,7 @@ export const FloorplanImage = ({
   rentalId,
   className,
   expandable = false,
+  onLoad,
 }: FloorplanImageProps) => {
   const [imageError, setImageError] = useState(false)
 
@@ -35,6 +37,7 @@ export const FloorplanImage = ({
     <img
       src={src}
       alt="Planritning"
+      onLoad={onLoad}
       onError={() => setImageError(true)}
       className={className ?? 'max-w-full h-auto mx-auto'}
     />

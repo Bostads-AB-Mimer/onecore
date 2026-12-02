@@ -7,3 +7,4 @@ export * from './BulkActionBar'
 export * from './EmptyState'
 // Mimer-specific: floorplans are served from Mimer's public CDN.
 export * from './FloorplanImage'
+export { getFloorplanUrl } from '../lib/floorplan'

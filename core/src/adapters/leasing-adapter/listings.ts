@@ -4,6 +4,7 @@ import {
   Applicant,
   Listing,
   ListingStatus,
+  UpdateListingErrorCodes,
   UpdateListingStatusErrorCodes,
   leasing,
 } from '@onecore/types'
@@ -48,8 +49,8 @@ const getListingsWithApplicants = async (
 }
 
 const createNewListing = async (
-  listingData: Listing
-): Promise<AdapterResult<Listing, 'conflict' | 'unknown'>> => {
+  listingData: Omit<leasing.ListingRecord, 'id'>
+): Promise<AdapterResult<leasing.ListingRecord, 'conflict' | 'unknown'>> => {
   try {
     const response = await axios.post(
       `${tenantsLeasesServiceUrl}/listings`,
@@ -94,7 +95,7 @@ const applyForListing = async (
       res.status != HttpStatusCode.Created
     ) {
       logger.error(
-        { status: res.status, data: res.data },
+        { status: res.status },
         'Error applying for listing:' + applicantData.listingId
       )
       return { ok: false, err: 'unknown' }
@@ -192,6 +193,47 @@ async function updateListingStatus(
   }
 }
 
+async function updateListing(
+  listingId: number,
+  data: leasing.UpdateListing
+): Promise<AdapterResult<leasing.ListingRecord, UpdateListingErrorCodes>> {
+  try {
+    const res = await axios.patch(
+      `${tenantsLeasesServiceUrl}/listings/${listingId}`,
+      data
+    )
+
+    return { ok: true, data: res.data.content }
+  } catch (err) {
+    // axios rejects on any non-2xx response, so 404/400 land here rather
+    // than in a `res.status !== 200` check after the await.
+    if (axios.isAxiosError(err) && err.response) {
+      if (err.response.status === 404) {
+        return {
+          ok: false,
+          err: UpdateListingErrorCodes.NotFound,
+          statusCode: 404,
+        }
+      }
+
+      if (err.response.status === 400) {
+        return {
+          ok: false,
+          err: UpdateListingErrorCodes.NoFields,
+          statusCode: 400,
+        }
+      }
+    }
+
+    logger.error({ err }, 'leasingAdapter.updateListing')
+    return {
+      ok: false,
+      err: UpdateListingErrorCodes.Unknown,
+      statusCode: 500,
+    }
+  }
+}
+
 const getExpiredListingsWithNoOffers = async (): Promise<
   AdapterResult<Listing[], 'unknown'>
 > => {
@@ -234,7 +276,6 @@ const getListings = async (
       logger.error(
         {
           status: response.status,
-          data: response.data,
           query: queryParams.toString(),
         },
         `Error getting listings from leasing`
@@ -270,7 +311,7 @@ const createMultipleListings = async (
       logger.warn(
         {
           listingsCount: listingsData.length,
-          responseData: response.data,
+          status: response.status,
         },
         'Partial success when creating multiple listings'
       )
@@ -280,7 +321,6 @@ const createMultipleListings = async (
     logger.error(
       {
         status: response.status,
-        data: response.data,
         listingsCount: listingsData.length,
       },
       'Unexpected response when creating multiple listings'
@@ -338,6 +378,7 @@ export {
   getListingByListingId,
   deleteListing,
   updateListingStatus,
+  updateListing,
   getExpiredListingsWithNoOffers,
   getListings,
 }

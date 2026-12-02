@@ -27,6 +27,7 @@ function transformFromDbListing(row: DbListing): ListingWithoutRentalObject {
     listingCategory: row.ListingCategory,
     reviewedAt: row.ReviewedAt ?? null,
     reviewedBy: row.ReviewedBy ?? null,
+    tentativeAvailableFrom: row.TentativeAvailableFrom ?? null,
   }
 }
 
@@ -40,6 +41,53 @@ function transformDbApplicant(row: DbApplicant): Applicant {
     applicationType: row.ApplicationType,
     status: row.Status,
     listingId: row.ListingId,
+  }
+}
+
+// Select fragments shared by the listing read queries. Both expect the
+// listing table to be aliased as `l`.
+//
+// Applicants are serialized to a JSON string by SQL Server (FOR JSON PATH)
+// and parsed in transformDbListingWithApplicants.
+const APPLICANTS_JSON_SELECT = `
+  (
+    SELECT a.*
+    FROM applicant a
+    WHERE a.ListingId = l.Id
+    FOR JSON PATH
+  ) as applicants
+`
+
+// listing_text_content has a unique index on RentalObjectCode, so this
+// EXISTS is an index seek. CAST to bit so tedious returns a boolean.
+const HAS_LISTING_TEXT_CONTENT_SELECT = `
+  CAST(CASE WHEN EXISTS (
+    SELECT 1
+    FROM listing_text_content ltc
+    WHERE ltc.RentalObjectCode = l.RentalObjectCode
+  ) THEN 1 ELSE 0 END AS bit) as HasListingTextContent
+`
+
+type DbListingWithApplicants = DbListing & {
+  applicants: string | null
+  HasListingTextContent: boolean
+}
+
+function transformDbListingWithApplicants(
+  row: DbListingWithApplicants
+): ListingWithoutRentalObject {
+  const applicants: Array<DbApplicant> = row.applicants
+    ? JSON.parse(row.applicants)
+    : []
+
+  return {
+    ...transformFromDbListing(row),
+    applicants: applicants.map(transformDbApplicant).map((applicant) => ({
+      ...applicant,
+      // Dates inside the FOR JSON PATH payload arrive as strings
+      applicationDate: new Date(applicant.applicationDate),
+    })),
+    hasListingTextContent: row.HasListingTextContent,
   }
 }
 
@@ -63,6 +111,7 @@ const createListing = async (
         ListingCategory: listingData.listingCategory,
         ReviewedAt: listingData.reviewedAt ?? null,
         ReviewedBy: listingData.reviewedBy ?? null,
+        TentativeAvailableFrom: listingData.tentativeAvailableFrom ?? null,
       })
       .returning('*')
 
@@ -116,6 +165,7 @@ const createMultipleListings = async (
       ListingCategory: listingData.listingCategory,
       ReviewedAt: listingData.reviewedAt ?? null,
       ReviewedBy: listingData.reviewedBy ?? null,
+      TentativeAvailableFrom: listingData.tentativeAvailableFrom ?? null,
     }))
 
     const insertedRows = await dbConnection<DbListing>('Listing')
@@ -211,36 +261,13 @@ const getListingById = async (
   logger.info({ listingId }, `Getting listing ${listingId} from leasing DB`)
   const result = await dbConnection
     .from('listing AS l')
-    .select<DbListing & { applicants: string | null }>(
+    .select<DbListingWithApplicants>(
       'l.*',
-      db.raw(`
-      (
-        SELECT a.*
-        FROM applicant a
-        WHERE a.ListingId = l.Id
-        FOR JSON PATH
-      ) as applicants
-    `)
+      db.raw(APPLICANTS_JSON_SELECT),
+      db.raw(HAS_LISTING_TEXT_CONTENT_SELECT)
     )
     .where('l.Id', listingId)
     .first()
-
-  const parseApplicantsJson = (applicants: string | null) =>
-    applicants ? JSON.parse(applicants) : []
-
-  const parseApplicantsApplicationDate = (applicant: Applicant): Applicant => ({
-    ...applicant,
-    applicationDate: new Date(applicant.applicationDate),
-  })
-
-  const transformListing = (
-    row: DbListing & { applicants: Array<DbApplicant> }
-  ): ListingWithoutRentalObject => ({
-    ...transformFromDbListing(row),
-    applicants: row.applicants
-      .map(transformDbApplicant)
-      .map(parseApplicantsApplicationDate),
-  })
 
   if (!result) {
     logger.info(
@@ -252,10 +279,7 @@ const getListingById = async (
 
   logger.info({ listingId }, 'Getting listing from leasing DB complete')
 
-  return transformListing({
-    ...result,
-    applicants: parseApplicantsJson(result.applicants),
-  })
+  return transformDbListingWithApplicants(result)
 }
 
 /**
@@ -299,6 +323,8 @@ const createApplication = async (
 
   const insertedRow = await dbConnection('applicant')
     .insert({
+      // TODO UTH-386: stop copying Name/NationalRegistrationNumber from Xpand;
+      // resolve them at read time from ContactCode instead.
       Name: applicationData.name,
       NationalRegistrationNumber: applicationData.nationalRegistrationNumber,
       ContactCode: applicationData.contactCode,
@@ -433,49 +459,17 @@ const getListingsWithApplicants = async (
       )
       .otherwise(() => db.raw('WHERE 1=1'))
 
-    const listings = db.raw<Array<DbListing & { applicants: string | null }>>(
+    const rows = await db.raw<Array<DbListingWithApplicants>>(
       `
         SELECT l.*,
-        (
-          SELECT a.*
-          FROM applicant a
-          WHERE a.ListingId = l.Id
-          FOR JSON PATH
-        ) as applicants
+        ${APPLICANTS_JSON_SELECT},
+        ${HAS_LISTING_TEXT_CONTENT_SELECT}
         FROM listing l
         ${whereClause}
       `
     )
 
-    const parseApplicantsJson = (applicants: string | null) =>
-      applicants ? JSON.parse(applicants) : []
-
-    const parseApplicantsApplicationDate = (
-      applicant: Applicant
-    ): Applicant => ({
-      ...applicant,
-      applicationDate: new Date(applicant.applicationDate),
-    })
-
-    const transformListing = (
-      row: DbListing & { applicants: Array<DbApplicant> }
-    ): ListingWithoutRentalObject => ({
-      ...transformFromDbListing(row),
-      applicants: row.applicants
-        .map(transformDbApplicant)
-        .map(parseApplicantsApplicationDate),
-    })
-
-    const result = await listings.then((rows) =>
-      rows.map((row) =>
-        transformListing({
-          ...row,
-          applicants: parseApplicantsJson(row.applicants),
-        })
-      )
-    )
-
-    return { ok: true, data: result }
+    return { ok: true, data: rows.map(transformDbListingWithApplicants) }
   } catch (err) {
     logger.error(err, 'listingAdapter.getListingsWithApplicants')
     return { ok: false, err: 'unknown' }
@@ -657,6 +651,74 @@ const updateListingStatuses = async (
   }
 }
 
+// Compared by day, not exact instant — a stored date and an incoming one
+// can both mean "this calendar day" but differ in time-of-day/timezone.
+const toDayString = (date: Date | null | undefined): string | null =>
+  date ? date.toISOString().slice(0, 10) : null
+
+const updateListing = async (
+  listingId: number,
+  data: leasing.UpdateListing,
+  dbConnection: Knex = db
+): Promise<
+  AdapterResult<
+    ListingWithoutRentalObject,
+    'not-found' | 'no-fields' | 'unknown'
+  >
+> => {
+  try {
+    const existing = await dbConnection<DbListing>('Listing')
+      .where('Id', listingId)
+      .first()
+
+    if (!existing) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    const updateFields: Partial<DbListing> = {}
+    if ('publishedFrom' in data)
+      updateFields.PublishedFrom = data.publishedFrom ?? null
+    if ('publishedTo' in data)
+      updateFields.PublishedTo = data.publishedTo ?? null
+    if ('reviewedAt' in data) updateFields.ReviewedAt = data.reviewedAt ?? null
+    if ('reviewedBy' in data) updateFields.ReviewedBy = data.reviewedBy ?? null
+    if ('tentativeAvailableFrom' in data)
+      updateFields.TentativeAvailableFrom = data.tentativeAvailableFrom ?? null
+
+    // A review only vouches for the date it was given alongside. If this
+    // request changes publishedTo and doesn't also re-confirm the review
+    // itself, the old review no longer applies.
+    const datesChanged =
+      'publishedTo' in data &&
+      toDayString(data.publishedTo) !== toDayString(existing.PublishedTo)
+
+    if (datesChanged && !('reviewedAt' in data) && existing.ReviewedAt) {
+      updateFields.ReviewedAt = null
+      updateFields.ReviewedBy = null
+    }
+
+    // knex throws on an empty .update({}) — a request with no recognized
+    // fields is a client error, not a server error.
+    if (Object.keys(updateFields).length === 0) {
+      return { ok: false, err: 'no-fields' }
+    }
+
+    const updatedRows = await dbConnection<DbListing>('Listing')
+      .where('Id', listingId)
+      .update(updateFields)
+      .returning('*')
+
+    if (updatedRows.length === 0) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    return { ok: true, data: transformFromDbListing(updatedRows[0]) }
+  } catch (err) {
+    logger.error({ err }, 'listingAdapter.updateListing')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 const deleteListing = async (
   listingId: number,
   dbConnection = db
@@ -693,5 +755,6 @@ export {
   updateApplicantStatus,
   getExpiredListings,
   updateListingStatuses,
+  updateListing,
   deleteListing,
 }

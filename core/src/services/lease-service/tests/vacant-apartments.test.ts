@@ -34,7 +34,7 @@ const residence = (
     city: 'Västerås',
   },
   property: { code: '123-456', name: 'LINDAREN 2' },
-  building: { code: '123-456-01', name: null },
+  building: { code: '123-456-01', name: null, constructionYear: null },
   marketArea: { code: 'VAS', name: 'Vasastan' },
   residenceType: { code: '4RK', name: '4 rum och kök', roomCount: 4 },
   floor: '4',
@@ -167,6 +167,21 @@ describe(toVacantApartment, () => {
       availability: factory.rentalObjectAvailabilityInfo.build({
         rentalObjectCode: 'apt-1',
         rent: factory.rentalObjectRent.build({ amount: 0 }),
+      }),
+      residence: residence(),
+      blocks: [],
+      summary: summary(),
+    })
+
+    expect(row).toBeNull()
+  })
+
+  it('drops an apartment that the leases hold until further notice', () => {
+    const row = toVacantApartment({
+      availability: factory.rentalObjectAvailabilityInfo.build({
+        rentalObjectCode: 'apt-1',
+        vacantFrom: undefined,
+        rent: factory.rentalObjectRent.build({ amount: 14200 }),
       }),
       residence: residence(),
       blocks: [],
