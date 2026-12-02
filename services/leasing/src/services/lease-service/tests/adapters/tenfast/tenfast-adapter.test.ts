@@ -3319,6 +3319,13 @@ describe(tenfastAdapter.getLeasesByTenantId, () => {
     )
     expect(firstPageCall?.[0].url).toContain('limit=500')
     expect(cursorPageCall?.[0].url).toContain('limit=500')
+
+    // Cleanup: mockImplementation is a persistent default. Without this, a
+    // later test that calls `request` more times than it has its own
+    // mockResolvedValueOnce queued would silently fall through to this
+    // test's URL-routed response instead of failing with a clear
+    // "no mock configured" error.
+    ;(request as jest.Mock).mockReset()
   })
 
   it('should fetch subsequent pages until all records are retrieved', async () => {
