@@ -1807,18 +1807,25 @@ export const getAutogiroConsentByNationalRegistrationNumber = async (
       autogiroConsentResponse.data
     )
     if (!parsedResponse.success) {
-      logger.warn(JSON.stringify(parsedResponse.error, null, 2))
+      logger.warn(
+        { issues: parsedResponse.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
+    // PENDING, FAILED and CANCELLED do not count as autogiro (AVTAL-704).
     const activeConsent = parsedResponse.data.records.find(
-      (record) => record.status !== 'CANCELLED'
+      (record) => record.status === 'ACTIVE' || record.status === 'MANUAL'
     )
     if (!activeConsent) return { ok: true, data: null }
 
     const parsedConsent = TenfastAutogiroConsentSchema.safeParse(activeConsent)
     if (!parsedConsent.success) {
-      logger.warn(JSON.stringify(parsedConsent.error, null, 2))
+      logger.warn(
+        { issues: parsedConsent.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 

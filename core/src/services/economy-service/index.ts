@@ -992,32 +992,9 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: object
    *                   required:
-   *                     - _id
-   *                     - hyresgast
-   *                     - hyresvardBankgiro
-   *                     - payerNumber
-   *                     - fixedDueDay
-   *                     - isCompany
    *                     - payerSSN
    *                     - status
-   *                     - statusChangedAt
-   *                     - extra
-   *                     - payerBankAccountNumber
    *                   properties:
-   *                     _id:
-   *                       type: string
-   *                     hyresgast:
-   *                       type: string
-   *                     hyresvardBankgiro:
-   *                       type: string
-   *                     payerNumber:
-   *                       type: integer
-   *                     fixedDueDay:
-   *                       type: string
-   *                       format: date-time
-   *                       nullable: true
-   *                     isCompany:
-   *                       type: boolean
    *                     payerSSN:
    *                       type: string
    *                     status:
@@ -1025,22 +1002,6 @@ export const routes = (router: KoaRouter) => {
    *                       enum:
    *                         - ACTIVE
    *                         - MANUAL
-   *                     statusChangedAt:
-   *                       type: string
-   *                       format: date-time
-   *                     extra:
-   *                       type: object
-   *                       required:
-   *                         - nameAndAddress1
-   *                         - mismatch
-   *                       properties:
-   *                         nameAndAddress1:
-   *                           type: string
-   *                         mismatch:
-   *                           type: string
-   *                           nullable: true
-   *                     payerBankAccountNumber:
-   *                       type: string
    *       '404':
    *         description: No autogiro consent found for the given national registration number.
    *         content:

@@ -1801,7 +1801,7 @@ describe(getAutogiroConsentByNationalRegistrationNumber, () => {
     expect(result.err).toBe('schema-error')
   })
 
-  it('returns schema-error on an unknown consent status', async () => {
+  it('returns null when the only consent is pending', async () => {
     mockAxios.request.mockResolvedValueOnce({
       status: 200,
       data: {
@@ -1815,8 +1815,168 @@ describe(getAutogiroConsentByNationalRegistrationNumber, () => {
     const result =
       await getAutogiroConsentByNationalRegistrationNumber('199001011234')
 
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it('returns schema-error on an unknown consent status', async () => {
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [{ _id: 'c1', status: 'SUSPENDED' }],
+        prev: null,
+        next: null,
+        totalCount: 1,
+      },
+    })
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
     assert(!result.ok)
     expect(result.err).toBe('schema-error')
+  })
+
+  // The four `extra` shapes seen on consents in prod (AVTAL-704). Only _id,
+  // payerSSN and status are read; everything else is stripped.
+  const consentWithOldFields = (
+    status: string,
+    extra: Record<string, unknown>
+  ) => ({
+    _id: 'consent-1',
+    hyresgast: 'tenant-1',
+    hyresvard: 'hyresvard-123',
+    hyresvardBankgiro: '123-4567',
+    payerNumber: 1,
+    fixedDueDay: null,
+    isCompany: false,
+    payerSSN: '19900101-1234',
+    status,
+    statusChangedAt: '2024-01-01T00:00:00Z',
+    payerBankAccountNumber: '12345678',
+    extra,
+  })
+
+  const respondWithRecords = (records: unknown[]) =>
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: { records, prev: null, next: null, totalCount: records.length },
+    })
+
+  it('reads an active consent whose extra holds the migrated bank fields', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        active_flag: 'J',
+        agAvliden: false,
+        ag_betalare_type: 'P',
+        ag_type: 'AG',
+        clearing: '8327',
+        efakturaAdress: null,
+        hgAvliden: false,
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads a manual consent whose extra holds manual and payerAddress', async () => {
+    respondWithRecords([
+      consentWithOldFields('MANUAL', {
+        manual: true,
+        payerAddress: 'Gatan 1, 72212 Västerås',
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'MANUAL' },
+    })
+  })
+
+  it('reads an active consent whose extra holds name and address lines without mismatch', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        city: 'Västerås',
+        information: 'Medgivande via internetbank',
+        nameAndAddress1: 'Test Persson',
+        nameAndAddress2: 'Gatan 1',
+        nameAndAddress3: '',
+        nameAndAddress4: '',
+        zipCode: '72212',
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads an active consent whose extra holds code, entryName and properties', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        code: 'AG01',
+        entryName: 'Autogiro',
+        properties: { source: 'bankgirot' },
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads an active consent with no extra and none of the old fields', async () => {
+    respondWithRecords([
+      { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('returns null when the only consent has failed', async () => {
+    respondWithRecords([{ _id: 'c1', status: 'FAILED' }])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it('returns the active consent when a pending one comes first', async () => {
+    respondWithRecords([
+      { _id: 'c1', status: 'PENDING' },
+      { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
   })
 
   it('logs a failed request without the raw error', async () => {
