@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 
 import {
@@ -56,6 +56,8 @@ const statusOptions = [
   { label: 'Ej skickat', value: 'notsent' },
 ] as const
 
+const RESULTS_KEY_IGNORED_PARAMS = new Set(['sortBy', 'sortOrder', 'page'])
+
 const LeasesPage = () => {
   const cardRef = useRef<HTMLDivElement>(null)
   const [isExporting, setIsExporting] = useState(false)
@@ -97,13 +99,29 @@ const LeasesPage = () => {
     }
   }
 
+  // Identifies the search. Sorting and paging only change which rows are
+  // shown, so they are left out. searchParams is a new object on every URL
+  // change, so its identity can't be used.
+  const resultsKey = useMemo(
+    () =>
+      JSON.stringify(
+        Object.entries(filters.searchParams).filter(
+          ([key]) => !RESULTS_KEY_IGNORED_PARAMS.has(key)
+        )
+      ),
+    [filters.searchParams]
+  )
+
   const {
     selectedIds: selectedLeaseIds,
+    selectedItems,
+    removeFromSelection,
     allResultsSelected,
     selectedCount,
     toggleSelection,
     selectRange,
     toggleSelectAll,
+    selectAllResults,
     clearSelection,
     isSelected,
     showSmsModal,
@@ -121,6 +139,8 @@ const LeasesPage = () => {
     items: filters.leases,
     totalCount: filters.meta?.totalRecords ?? 0,
     getItemId: (lease) => lease.leaseId,
+    getItemLabel: (lease) => `${lease.leaseId}, ${lease.address}`,
+    resultsKey,
     getContacts: (lease) =>
       (lease.contacts ?? []).map((c) => ({
         contactCode: c.contactCode,
@@ -134,9 +154,24 @@ const LeasesPage = () => {
     sendBulkEmail: tenantService.sendBulkEmail,
   })
 
-  useEffect(() => {
-    clearSelection()
-  }, [filters.searchParams, clearSelection])
+  // Rows for the selection list; not available in all-results mode, where
+  // only the rows of one page are known
+  const selectedRows = useMemo(
+    () =>
+      allResultsSelected
+        ? undefined
+        : selectedItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+            detail:
+              item.contacts.length > 0
+                ? item.contacts
+                    .map((c) => `${c.name} (${c.contactCode})`)
+                    .join(', ')
+                : 'Ingen hyresgäst',
+          })),
+    [allResultsSelected, selectedItems]
+  )
 
   const selectionIncludesOtherPages = useMemo(() => {
     if (allResultsSelected) return false
@@ -404,7 +439,11 @@ const LeasesPage = () => {
                         ? 'indeterminate'
                         : false
                   }
-                  onToggle={toggleSelectAll}
+                  onToggle={
+                    // A partial selection is extended to every hit here; the
+                    // header checkbox clears it instead.
+                    allResultsSelected ? clearSelection : selectAllResults
+                  }
                   totalCount={filters.meta?.totalRecords ?? 0}
                   pageCount={filters.leases.length}
                 />
@@ -442,7 +481,9 @@ const LeasesPage = () => {
 
       <BulkActionBar
         selectedCount={selectedCount}
-        includesOtherPages={selectionIncludesOtherPages}
+        includesItemsNotShown={selectionIncludesOtherPages}
+        selectedItems={selectedRows}
+        onRemove={removeFromSelection}
         onClear={clearSelection}
         onSendSms={handleOpenSmsModal}
         onSendEmail={handleOpenEmailModal}
