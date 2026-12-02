@@ -1,7 +1,7 @@
 import { leasing } from '@onecore/types'
 import { z } from 'zod'
 
-export const ContactSearchAddress = z.object({
+export const ContactSearchAddressSchema = z.object({
   street: z.string().nullable(),
   postalCode: z.string().nullable(),
   city: z.string().nullable(),
@@ -11,9 +11,10 @@ export const ContactSearchAddress = z.object({
 // the same name apart. The address is null for a protected identity, for a
 // contact the contacts service has no address for, and when the contacts
 // service could not be reached.
-export const ContactSearchResult = leasing.v1.ContactSearchHitSchema.extend({
-  address: ContactSearchAddress.nullable(),
-})
+export const ContactSearchResultSchema =
+  leasing.v1.ContactSearchHitSchema.extend({
+    address: ContactSearchAddressSchema.nullable(),
+  })
 
-export type ContactSearchAddress = z.infer<typeof ContactSearchAddress>
-export type ContactSearchResult = z.infer<typeof ContactSearchResult>
+export type ContactSearchAddress = z.infer<typeof ContactSearchAddressSchema>
+export type ContactSearchResult = z.infer<typeof ContactSearchResultSchema>

@@ -43,7 +43,7 @@ import { routes as keysExportRoutes } from './keys-export'
 
 import { registerSchema } from '../../utils/openapi'
 import { Contact, Lease, RentalObjectRentInfo } from './schemas/lease'
-import { ContactSearchResult } from './schemas/contact-search'
+import { ContactSearchResultSchema } from './schemas/contact-search'
 import { addAddressesToSearchHits } from './helpers/contact-search'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
@@ -79,7 +79,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PaginationMeta', typesSchemas.PaginationMetaSchema)
   registerSchema('PaginationLinks', typesSchemas.PaginationLinksSchema)
   registerSchema('Contact', Contact)
-  registerSchema('ContactSearchResult', ContactSearchResult)
+  registerSchema('ContactSearchResult', ContactSearchResultSchema)
   registerSchema('RentalObjectRentInfo', RentalObjectRentInfo)
 
   // TODO: Remove this once all routes are migrated to the new application
