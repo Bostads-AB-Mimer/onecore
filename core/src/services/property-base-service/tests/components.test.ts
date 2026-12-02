@@ -1396,6 +1396,101 @@ describe('Component Events API', () => {
   })
 })
 
+describe('Component Renewals API', () => {
+  const componentId = '00000000-0000-0000-0004-000000000001'
+  const installationId = '00000000-0000-0000-0007-000000000001'
+  const validBody = {
+    occurredAt: '2026-11-20',
+    sourceType: 'WORK_ORDER',
+    sourceId: 'od-1',
+    actor: 'jdoe',
+    ncsCode: 'S 1002-Y',
+    subtypeId: '00000000-0000-0000-0003-000000000002',
+  }
+  const post = (body: object, id = componentId) =>
+    request(app.callback()).post(`/components/${id}/renewals`).send(body)
+
+  describe('POST /components/:id/renewals', () => {
+    it.each([201, 200])(
+      'passes on status %i with the event and installation id',
+      async (status) => {
+        const event = factory.componentEvent.build({ eventType: 'REPLACED' })
+        const renewSpy = jest
+          .spyOn(propertyBaseAdapter, 'renewComponent')
+          .mockResolvedValueOnce({
+            ok: true,
+            data: { event, installationId },
+            statusCode: status,
+          })
+
+        const res = await post(validBody)
+
+        expect(res.status).toBe(status)
+        expect(res.body.content).toEqual({ event, installationId })
+        expect(renewSpy).toHaveBeenCalledWith(componentId, validBody)
+      }
+    )
+
+    it("passes on property's message as JSON when it refuses the renewal", async () => {
+      const message = 'subtype-other-type'
+      jest
+        .spyOn(propertyBaseAdapter, 'renewComponent')
+        .mockResolvedValueOnce({ ok: false, err: 'bad_request', message })
+
+      const res = await post(validBody)
+
+      expect(res.status).toBe(400)
+      expect(res.type).toBe('application/json')
+      expect(res.body.error).toBe(message)
+    })
+
+    it('returns 404 JSON when the component does not exist', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'renewComponent')
+        .mockResolvedValueOnce({ ok: false, err: 'not_found' })
+
+      const res = await post(validBody)
+
+      expect(res.status).toBe(404)
+      expect(res.type).toBe('application/json')
+      expect(res.body.error).toEqual(expect.any(String))
+    })
+
+    it.each([
+      ['a timestamp as occurredAt', { occurredAt: '2026-11-20T10:00:00Z' }],
+      ['a WORK_ORDER renewal without sourceId', { sourceId: undefined }],
+      ['a 16 character colour code', { ncsCode: 'S 1002-Y90R-EXTR' }],
+      ['a subtypeId that is not a uuid', { subtypeId: 'not-a-uuid' }],
+    ])('rejects %s without calling property', async (_, override) => {
+      const renewSpy = jest.spyOn(propertyBaseAdapter, 'renewComponent')
+
+      const res = await post({ ...validBody, ...override })
+
+      expect(res.status).toBe(400)
+      expect(renewSpy).not.toHaveBeenCalled()
+    })
+
+    it('rejects an invalid component id without calling property', async () => {
+      const renewSpy = jest.spyOn(propertyBaseAdapter, 'renewComponent')
+
+      const res = await post(validBody, 'not-a-uuid')
+
+      expect(res.status).toBe(400)
+      expect(renewSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 500 when the adapter throws', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'renewComponent')
+        .mockRejectedValueOnce(new Error('boom'))
+
+      const res = await post(validBody)
+
+      expect(res.status).toBe(500)
+    })
+  })
+})
+
 describe('Component Installations API', () => {
   describe('GET /component-installations', () => {
     it('returns list on success', async () => {

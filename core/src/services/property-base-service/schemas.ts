@@ -867,6 +867,11 @@ export type ComponentEvent = property.ComponentEvent
 
 export const CreateComponentEventSchema = property.CreateComponentEventSchema
 
+export const RenewComponentRequestSchema = property.RenewComponentRequestSchema
+
+export const RenewComponentResponseSchema =
+  property.RenewComponentResponseSchema
+
 export const ComponentEventsBySourceQueryParamsSchema =
   property.ComponentEventsBySourceQuerySchema
 
