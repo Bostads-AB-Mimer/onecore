@@ -354,10 +354,10 @@ export const enrichRentInvoices = async (
           invoice: createInvoiceFromRentInvoiceWithRentalProperties(
             { ...xpandInvoice, reference },
             rentalProperties,
-            addRoundoffToFirstRow(
-              aggregateXpandRows(invoiceRows),
+            addRoundoffToRentRow(
+              aggregateXpandRows(invoiceRows).map(toInvoiceRow),
               xpandInvoice.roundoff ?? 0
-            ).map(toInvoiceRow),
+            ),
             amountPaid
           ),
         }
@@ -580,11 +580,7 @@ export const aggregateRows = (rows: InvoiceRow[]): InvoiceRow[] => {
 
   const getMainRow = (groupRows: InvoiceRow[]) => {
     return (
-      groupRows.find(
-        (row) =>
-          row.invoiceRowText === 'Hyra bostad' ||
-          row.invoiceRowText === 'Hyra p-plats'
-      ) ?? groupRows[0]
+      groupRows.find((row) => isRentRowText(row.invoiceRowText)) ?? groupRows[0]
     )
   }
 
@@ -651,9 +647,7 @@ export const aggregateXpandRows = (
   }
 
   return groups.map((group) => ({
-    ...(group.find(
-      (row) => row.text === 'Hyra bostad' || row.text === 'Hyra p-plats'
-    ) ?? group[0]),
+    ...(group.find((row) => isRentRowText(row.text)) ?? group[0]),
     amount: group.reduce(
       (sum, row) => sum + row.amount + row.reduction + row.vat,
       0
@@ -661,21 +655,36 @@ export const aggregateXpandRows = (
   }))
 }
 
-export const addRoundoffToFirstRow = <T extends { amount: number }>(
-  rows: T[],
+/** The rent row of a residence or parking space, the main row of an invoice. */
+const isRentRowText = (text: string | null | undefined) =>
+  text === 'Hyra bostad' || text === 'Hyra p-plats'
+
+/**
+ * Puts the invoice's roundoff on its rent row, or on the first row if it has
+ * none, so the other rows (e.g. home insurance) keep their own amounts.
+ */
+export const addRoundoffToRentRow = (
+  rows: InvoiceRow[],
   roundoff: number
-): T[] => {
+): InvoiceRow[] => {
   if (rows.length === 0) {
     return rows
   }
 
-  return [{ ...rows[0], amount: rows[0].amount + roundoff }, ...rows.slice(1)]
+  const rentRowIndex = rows.findIndex((row) =>
+    isRentRowText(row.invoiceRowText)
+  )
+  const index = rentRowIndex === -1 ? 0 : rentRowIndex
+
+  return rows.map((row, i) =>
+    i === index ? { ...row, amount: row.amount + roundoff } : row
+  )
 }
 
 /**
  * Tenfast's invoice rows keep their öre while the invoice amount is rounded to
  * whole kronor, and the rows carry no roundoff. Puts the difference on the
- * first row, as Xpand's roundoff is, so the rows add up to the invoice amount.
+ * rent row, as Xpand's roundoff is, so the rows add up to the invoice amount.
  * A difference of a krona or more is not rounding and is left alone.
  */
 export const addTenfastRoundoff = (
@@ -692,7 +701,7 @@ export const addTenfastRoundoff = (
   const roundoff = roundCurrency(invoiceAmount - rowsTotal)
 
   return Math.abs(roundoff) < 1
-    ? addRoundoffToFirstRow(roundedRows, roundoff)
+    ? addRoundoffToRentRow(roundedRows, roundoff)
     : roundedRows
 }
 

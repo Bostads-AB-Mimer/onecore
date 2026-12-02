@@ -6,7 +6,7 @@ import {
   importBalanceCorrectionsFromCsv,
   aggregateRows,
   aggregateXpandRows,
-  addRoundoffToFirstRow,
+  addRoundoffToRentRow,
   addTenfastRoundoff,
   toInvoiceRow,
   CsvError,
@@ -809,20 +809,37 @@ describe('Debt Collection Service', () => {
       })
     })
 
-    describe('addRoundoffToFirstRow', () => {
-      it('adds the roundoff to the first row only', () => {
+    describe('addRoundoffToRentRow', () => {
+      it('adds the roundoff to the rent row, not to home insurance before it', () => {
         const rows = [
-          createMockXpandInvoiceRow({ amount: 100 }),
-          createMockXpandInvoiceRow({ amount: 200 }),
+          createMockRentInvoiceRow({
+            invoiceRowText: 'Mimers hemförsäkring',
+            amount: 62.1,
+          }),
+          createMockRentInvoiceRow({
+            invoiceRowText: 'Hyra bostad',
+            amount: 3384.36,
+          }),
         ]
 
-        expect(addRoundoffToFirstRow(rows, -0.5).map((r) => r.amount)).toEqual([
+        expect(addRoundoffToRentRow(rows, -0.46).map((r) => r.amount)).toEqual([
+          62.1, 3383.9,
+        ])
+      })
+
+      it('adds the roundoff to the first row when there is no rent row', () => {
+        const rows = [
+          createMockRentInvoiceRow({ invoiceRowText: 'Förråd', amount: 100 }),
+          createMockRentInvoiceRow({ invoiceRowText: 'Avgift', amount: 200 }),
+        ]
+
+        expect(addRoundoffToRentRow(rows, -0.5).map((r) => r.amount)).toEqual([
           99.5, 200,
         ])
       })
 
       it('returns no rows for no rows', () => {
-        expect(addRoundoffToFirstRow([], 1)).toEqual([])
+        expect(addRoundoffToRentRow([], 1)).toEqual([])
       })
     })
 
