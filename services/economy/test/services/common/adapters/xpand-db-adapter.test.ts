@@ -3,6 +3,7 @@ import {
   getContacts,
   getInvoices,
   getRentalProperties,
+  hasActiveAutogiro,
   mapContactFlags,
   queryInChunks,
   toRentalProperty,
@@ -208,5 +209,28 @@ describe('queryInChunks', () => {
     // Assert
     expect(query).not.toHaveBeenCalled()
     expect(rows).toEqual([])
+  })
+})
+
+describe('hasActiveAutogiro', () => {
+  it('is true when autogiro is set up and not cancelled', () => {
+    expect(hasActiveAutogiro({ autogiro: 1, autogiroCancelledAt: null })).toBe(
+      true
+    )
+  })
+
+  it('is false when autogiro is cancelled', () => {
+    expect(
+      hasActiveAutogiro({
+        autogiro: 1,
+        autogiroCancelledAt: new Date('2026-01-01'),
+      })
+    ).toBe(false)
+  })
+
+  it.each([0, false, null])('is false when autogiro is %p', (autogiro) => {
+    expect(hasActiveAutogiro({ autogiro, autogiroCancelledAt: null })).toBe(
+      false
+    )
   })
 })

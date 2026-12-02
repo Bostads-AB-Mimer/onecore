@@ -314,6 +314,16 @@ export const mapContactFlags = (row: {
 })
 
 /**
+ * Autogiro counts only while it is set up and not cancelled (krknr.stopdate),
+ * the same rule the rental invoice export uses.
+ */
+export const hasActiveAutogiro = (row: {
+  // A number or a boolean depending on how the driver reads the column
+  autogiro: number | boolean | null
+  autogiroCancelledAt: Date | null
+}): boolean => Boolean(row.autogiro) && row.autogiroCancelledAt === null
+
+/**
  * Xpand stores national registration numbers as YYYYMMDDNNNN or YYMMDDNNNN.
  * Returns YYMMDD-NNNN, the format the Tenfast adapter uses.
  */
@@ -360,7 +370,8 @@ const getContactsChunk = async (
           'cmctc.konkurs as emigrated',
           'cmctc.blockinfo as noAdvertising',
           'cmctcCareOf.cmctcben as careOf',
-          'krknr.autogiro as autogiro'
+          'krknr.autogiro as autogiro',
+          'krknr.stopdate as autogiroCancelledAt'
         )
         .leftJoin('krknr', 'cmctc.keycmctc', 'krknr.keycmctc')
         .leftJoin(
@@ -433,7 +444,7 @@ const getContactsChunk = async (
         sameCode(pn.contactCode, contactCode)
       ),
       emailAddress,
-      autogiro: Boolean(contactRow.autogiro),
+      autogiro: hasActiveAutogiro(contactRow),
       invoiceDeliveryMethod:
         emailAddress !== ''
           ? InvoiceDeliveryMethod.Email
