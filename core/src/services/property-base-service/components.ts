@@ -59,6 +59,12 @@ const componentEventErrorResponse = {
   upstream_error: [500, 'Internal server error'],
 } as const
 
+const componentRenewalErrorResponse = {
+  bad_request: [400, 'Invalid component renewal'],
+  not_found: [404, 'Component not found'],
+  upstream_error: [500, 'Internal server error'],
+} as const
+
 const componentInstallationErrorResponse = {
   conflict: [409, 'The component already has an active installation'],
   not_found: [404, 'Component installation not found'],
@@ -2320,6 +2326,156 @@ export const routes = (router: KoaRouter) => {
       ctx.status = result.statusCode === 201 ? 201 : 200
       ctx.body = {
         content: schemas.ComponentEventSchema.parse(result.data),
+        ...metadata,
+      }
+    } catch (error) {
+      logger.error({ error, metadata }, 'Internal server error')
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /components/{id}/renewals:
+   *   post:
+   *     summary: Renew a component (a surface marked Förnyad)
+   *     description: |
+   *       Records a REPLACED event, closes the active installation on occurredAt and
+   *       opens a new one in the same space from occurredAt (orderNumber = sourceId, cost 0).
+   *       ncsCode sets the colour code; subtypeId moves the component to another subtype of
+   *       the same type and drops a model that belongs to the old subtype. Left out, null or
+   *       empty, both keep the current value.
+   *       Idempotent on (sourceType, sourceId, componentId) when sourceId is set:
+   *       a repeated request returns the stored event and the active installation with 200.
+   *       sourceId is required unless sourceType is MANUAL.
+   *     tags:
+   *       - Property-base/Components
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *           format: uuid
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [occurredAt, sourceType, actor]
+   *             properties:
+   *               occurredAt:
+   *                 type: string
+   *                 format: date
+   *               sourceType:
+   *                 type: string
+   *                 enum: [WORK_ORDER, INSPECTION, MANUAL]
+   *               sourceId:
+   *                 type: string
+   *                 nullable: true
+   *                 maxLength: 100
+   *               actor:
+   *                 type: string
+   *                 maxLength: 255
+   *               note:
+   *                 type: string
+   *                 nullable: true
+   *               ncsCode:
+   *                 type: string
+   *                 nullable: true
+   *                 maxLength: 15
+   *               subtypeId:
+   *                 type: string
+   *                 format: uuid
+   *                 nullable: true
+   *     responses:
+   *       201:
+   *         description: Component renewed
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     event:
+   *                       $ref: '#/components/schemas/ComponentEvent'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *       200:
+   *         description: The renewal already existed and is returned unchanged
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     event:
+   *                       $ref: '#/components/schemas/ComponentEvent'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *       400:
+   *         description: |
+   *           Invalid request, or the renewal is refused. error starts with
+   *           no-active-installation, date-before-installation or subtype-other-type.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error: {}
+   *       404:
+   *         description: Component not found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *       500:
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('(.*)/components/:id/renewals', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { id } = ctx.params
+
+    const idValidation = z.string().uuid().safeParse(id)
+    if (!idValidation.success) {
+      ctx.status = 400
+      ctx.body = { error: 'Invalid UUID format', ...metadata }
+      return
+    }
+
+    const body = schemas.RenewComponentRequestSchema.safeParse(ctx.request.body)
+    if (!body.success) {
+      ctx.status = 400
+      ctx.body = { error: body.error.errors, ...metadata }
+      return
+    }
+
+    try {
+      const result = await propertyBaseAdapter.renewComponent(id, body.data)
+
+      if (!result.ok) {
+        const [status, error] = componentRenewalErrorResponse[result.err]
+        ctx.status = status
+        ctx.body = { error: result.message ?? error, ...metadata }
+        return
+      }
+
+      ctx.status = result.statusCode === 201 ? 201 : 200
+      ctx.body = {
+        content: schemas.RenewComponentResponseSchema.parse(result.data),
         ...metadata,
       }
     } catch (error) {
