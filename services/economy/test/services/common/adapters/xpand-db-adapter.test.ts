@@ -4,6 +4,7 @@ import {
   getInvoices,
   getRentalProperties,
   mapContactFlags,
+  queryInChunks,
   toRentalProperty,
 } from '@src/services/common/adapters/xpand-db-adapter'
 
@@ -176,5 +177,36 @@ describe('toRentalProperty', () => {
       postalCode: '',
       city: '',
     })
+  })
+})
+
+describe('queryInChunks', () => {
+  const ids = (count: number) =>
+    Array.from({ length: count }, (_, i) => `id-${i}`)
+
+  it('queries at most 1000 ids at a time, in order', async () => {
+    // Arrange
+    const query = jest.fn(async (idChunk: string[]) => idChunk)
+
+    // Act
+    const rows = await queryInChunks(ids(2500), query)
+
+    // Assert
+    expect(query.mock.calls.map(([idChunk]) => idChunk.length)).toEqual([
+      1000, 1000, 500,
+    ])
+    expect(rows).toEqual(ids(2500))
+  })
+
+  it('does not query when there are no ids', async () => {
+    // Arrange
+    const query = jest.fn(async (idChunk: string[]) => idChunk)
+
+    // Act
+    const rows = await queryInChunks([], query)
+
+    // Assert
+    expect(query).not.toHaveBeenCalled()
+    expect(rows).toEqual([])
   })
 })

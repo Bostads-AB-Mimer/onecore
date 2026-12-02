@@ -1,6 +1,6 @@
 import knex from 'knex'
 import { Address, RentalProperty, RentInvoiceRow } from '@onecore/types'
-import { errorMessage, logger } from '@onecore/utilities'
+import { chunk, errorMessage, logger } from '@onecore/utilities'
 
 import config from '../../../common/config'
 import { RentInvoice } from '../types'
@@ -59,6 +59,22 @@ type XpandInvoiceRow = {
   toDate: Date
 }
 
+// SQL Server allows at most 2100 parameters per query, so id lists are bound
+// as parameters in chunks instead of being written into the SQL.
+const MAX_IDS_PER_QUERY = 1000
+
+/** Runs query once per chunk of ids and concatenates the rows. */
+export const queryInChunks = async <T>(
+  ids: string[],
+  query: (idChunk: string[]) => Promise<T[]>
+): Promise<T[]> => {
+  const rows: T[] = []
+  for (const idChunk of chunk(ids, MAX_IDS_PER_QUERY)) {
+    rows.push(...(await query(idChunk)))
+  }
+  return rows
+}
+
 const buildRentalPropertyQuery = ({
   rentalIds,
   entityTable,
@@ -71,42 +87,41 @@ const buildRentalPropertyQuery = ({
   typeCaptionTable: string
   typeJoin: string
   areaSizeKey?: string
-}): Promise<XpandRentalPropertyRow[]> => {
-  const query = db
-    .select(
-      'babuf.hyresid AS rentalId',
-      'babuf.caption AS address',
-      'cmadr.adress3 AS postalCode',
-      'cmadr.adress4 AS city',
-      `${typeCaptionTable}.caption AS type`,
-      areaSizeKey ? 'cmval.value AS areaSize' : db.raw('NULL AS areaSize')
-    )
-    .from('babuf')
-    .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
-    .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
-    .innerJoin(
-      typeCaptionTable,
-      `${entityTable}.${typeJoin}`,
-      `${typeCaptionTable}.${typeJoin}`
-    )
-    .leftJoin('cmadr', 'cmobj.keycmobj', 'cmadr.keycode')
-    .where('cmobj.keycmobt', entityTable)
-    .whereRaw(
-      `babuf.hyresid IN (${rentalIds.map((id) => `'${id}'`).join(', ')})`
-    )
-
-  if (areaSizeKey) {
-    query.leftJoin('cmval', function () {
-      this.on('cmobj.keycmobj', '=', 'cmval.keycode').andOn(
-        'cmval.keycmvat',
-        '=',
-        db.raw('?', [areaSizeKey])
+}): Promise<XpandRentalPropertyRow[]> =>
+  queryInChunks(rentalIds, (rentalIdChunk) => {
+    const query = db
+      .select(
+        'babuf.hyresid AS rentalId',
+        'babuf.caption AS address',
+        'cmadr.adress3 AS postalCode',
+        'cmadr.adress4 AS city',
+        `${typeCaptionTable}.caption AS type`,
+        areaSizeKey ? 'cmval.value AS areaSize' : db.raw('NULL AS areaSize')
       )
-    })
-  }
+      .from('babuf')
+      .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
+      .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
+      .innerJoin(
+        typeCaptionTable,
+        `${entityTable}.${typeJoin}`,
+        `${typeCaptionTable}.${typeJoin}`
+      )
+      .leftJoin('cmadr', 'cmobj.keycmobj', 'cmadr.keycode')
+      .where('cmobj.keycmobt', entityTable)
+      .whereIn('babuf.hyresid', rentalIdChunk)
 
-  return query.then(trimStrings<XpandRentalPropertyRow[]>)
-}
+    if (areaSizeKey) {
+      query.leftJoin('cmval', function () {
+        this.on('cmobj.keycmobj', '=', 'cmval.keycode').andOn(
+          'cmval.keycmvat',
+          '=',
+          db.raw('?', [areaSizeKey])
+        )
+      })
+    }
+
+    return query.then(trimStrings<XpandRentalPropertyRow[]>)
+  })
 
 export const toRentalProperty = (
   row: XpandRentalPropertyRow,
@@ -192,25 +207,25 @@ export const getInvoices = async (
   }
 
   try {
-    const invoices = await db
-      .select(
-        'krfkh.invoice AS invoiceNumber',
-        'krfkh.reference',
-        'krfkh.roundoff',
-        'krfkh.fromdate AS fromDate',
-        'krfkh.todate AS toDate',
-        'krfkh.invdate AS invoiceDate',
-        'krfkh.expdate AS expiryDate',
-        'hyobj.sistadeb AS lastDebitDate',
-        'cmctc.cmctcben AS careOf'
-      )
-      .from('krfkh')
-      .innerJoin('hyobj', 'krfkh.reference', 'hyobj.hyobjben')
-      .leftJoin('cmctc', 'krfkh.keycmctc2', 'cmctc.keycmctc')
-      .whereRaw(
-        `krfkh.invoice IN (${invoiceNumbers.map((n) => `'${n}'`).join(', ')})`
-      )
-      .then(trimStrings<XpandInvoice[]>)
+    const invoices = await queryInChunks(invoiceNumbers, (invoiceNumberChunk) =>
+      db
+        .select(
+          'krfkh.invoice AS invoiceNumber',
+          'krfkh.reference',
+          'krfkh.roundoff',
+          'krfkh.fromdate AS fromDate',
+          'krfkh.todate AS toDate',
+          'krfkh.invdate AS invoiceDate',
+          'krfkh.expdate AS expiryDate',
+          'hyobj.sistadeb AS lastDebitDate',
+          'cmctc.cmctcben AS careOf'
+        )
+        .from('krfkh')
+        .innerJoin('hyobj', 'krfkh.reference', 'hyobj.hyobjben')
+        .leftJoin('cmctc', 'krfkh.keycmctc2', 'cmctc.keycmctc')
+        .whereIn('krfkh.invoice', invoiceNumberChunk)
+        .then(trimStrings<XpandInvoice[]>)
+    )
 
     return invoices.map((invoice): RentInvoice => ({
       invoiceNumber: invoice.invoiceNumber,
@@ -238,32 +253,35 @@ export const getInvoiceRows = async (
     return []
   }
 
-  const invoiceRows = await db
-    .select(
-      'krfkh.invoice AS invoiceNumber',
-      'krfkr.text',
-      'krfkr.amount',
-      'krfkr.reduction',
-      'krfkr.vat',
-      'krfkr.code',
-      'krfkr.rowtype AS rowType',
-      'krfkr.printgroup AS printGroup',
-      'krfkr.fromdate AS fromDate',
-      'krfkr.todate AS toDate',
-      'cmarg.caption AS invoiceRowType',
-      'hysum.hysumben AS rentType'
-    )
-    .from('krfkh')
-    .innerJoin('krfkr', 'krfkh.keykrfkh', 'krfkr.keykrfkh')
-    .leftJoin('cmart', 'krfkr.keycmart', 'cmart.keycmart')
-    .leftJoin('cmarg', 'cmart.keycmarg', 'cmarg.keycmarg')
-    .leftJoin('hysum', 'cmart.keyhysum', 'hysum.keyhysum')
-    .whereRaw(
-      `krfkh.invoice IN (${invoiceNumbers.map((n) => `'${n}'`).join(', ')})`
-    )
-    .whereNotNull('krfkh.fromdate')
-    .orderBy('krfkr.printsort', 'asc')
-    .then(trimStrings<XpandInvoiceRow[]>)
+  // Chunked by invoice, so each invoice's rows keep their print order
+  const invoiceRows = await queryInChunks(
+    invoiceNumbers,
+    (invoiceNumberChunk) =>
+      db
+        .select(
+          'krfkh.invoice AS invoiceNumber',
+          'krfkr.text',
+          'krfkr.amount',
+          'krfkr.reduction',
+          'krfkr.vat',
+          'krfkr.code',
+          'krfkr.rowtype AS rowType',
+          'krfkr.printgroup AS printGroup',
+          'krfkr.fromdate AS fromDate',
+          'krfkr.todate AS toDate',
+          'cmarg.caption AS invoiceRowType',
+          'hysum.hysumben AS rentType'
+        )
+        .from('krfkh')
+        .innerJoin('krfkr', 'krfkh.keykrfkh', 'krfkr.keykrfkh')
+        .leftJoin('cmart', 'krfkr.keycmart', 'cmart.keycmart')
+        .leftJoin('cmarg', 'cmart.keycmarg', 'cmarg.keycmarg')
+        .leftJoin('hysum', 'cmart.keyhysum', 'hysum.keyhysum')
+        .whereIn('krfkh.invoice', invoiceNumberChunk)
+        .whereNotNull('krfkh.fromdate')
+        .orderBy('krfkr.printsort', 'asc')
+        .then(trimStrings<XpandInvoiceRow[]>)
+  )
 
   return invoiceRows.map((row): RentInvoiceRow => {
     return {
@@ -322,6 +340,109 @@ export const formatNationalRegistrationNumber = (
 const sameCode = (a: string | null | undefined, b: string) =>
   a?.trimEnd().toUpperCase() === b.trimEnd().toUpperCase()
 
+const getContactsChunk = async (
+  contactCodes: string[]
+): Promise<XpandContact[]> => {
+  const [rows, emailAddresses, invoiceAddresses, phoneNumbers] =
+    await Promise.all([
+      db
+        .from('cmctc')
+        .select(
+          'cmctc.cmctckod as contactCode',
+          'cmctc.fnamn as firstName',
+          'cmctc.enamn as lastName',
+          'cmctc.cmctcben as fullName',
+          'cmctc.persorgnr as nationalRegistrationNumber',
+          'cmctc.birthdate as birthDate',
+          'cmctc.keycmctc as contactKey',
+          'cmctc.lagsokt as protectedIdentity',
+          'cmctc.avliden as deceased',
+          'cmctc.konkurs as emigrated',
+          'cmctc.blockinfo as noAdvertising',
+          'cmctcCareOf.cmctcben as careOf',
+          'krknr.autogiro as autogiro'
+        )
+        .leftJoin('krknr', 'cmctc.keycmctc', 'krknr.keycmctc')
+        .leftJoin(
+          'cmctc AS cmctcCareOf',
+          'cmctc.keycmctc2',
+          'cmctcCareOf.keycmctc'
+        )
+        .distinct()
+        .whereIn('cmctc.cmctckod', contactCodes),
+      db('cmeml')
+        .select('cmemlben', 'cmctckod')
+        .innerJoin('cmctc', 'cmeml.keycmobj', 'cmctc.keycmobj')
+        .whereIn('cmctckod', contactCodes)
+        .orderBy('main', 'desc'),
+      // Newest address first, so find() below picks the current one
+      db('cmadr')
+        .select('cmctckod', 'adress1', 'adress3', 'adress4')
+        .innerJoin('cmctc', 'cmadr.keycode', 'cmctc.keycmobj')
+        .whereIn('cmctckod', contactCodes)
+        .orderBy('cmctckod', 'asc')
+        .orderBy('fdate', 'desc')
+        .orderBy('tdate', 'desc'),
+      db
+        .from('cmctc')
+        .select(
+          'cmctc.cmctckod as contactCode',
+          'cmtel.cmtelben as phoneNumber',
+          'cmtel.keycmtet as type',
+          'cmtel.main as isMainNumber'
+        )
+        .innerJoin('cmtel', 'cmctc.keycmobj', 'cmtel.keycmobj')
+        .whereIn('cmctc.cmctckod', contactCodes)
+        .then(trimStrings),
+    ])
+
+  const getContactAddress = (contactCode: string): Address => {
+    const invoiceAddress = invoiceAddresses.find((a) =>
+      sameCode(a.cmctckod, contactCode)
+    )
+
+    return {
+      street: invoiceAddress?.adress1?.trimEnd() ?? '',
+      postalCode: invoiceAddress?.adress3?.trimEnd() ?? '',
+      city: invoiceAddress?.adress4?.trimEnd() ?? '',
+      number: '',
+    }
+  }
+
+  return rows.map((contactRow): XpandContact => {
+    const contactCode: string = contactRow.contactCode?.trimEnd() ?? ''
+    const emailAddress: string =
+      emailAddresses
+        .find((e) => sameCode(e.cmctckod, contactCode))
+        ?.cmemlben?.trimEnd() ?? ''
+
+    return {
+      contactCode,
+      contactKey: contactRow.contactKey?.trimEnd(),
+      firstName: contactRow.firstName?.trimEnd(),
+      lastName: contactRow.lastName?.trimEnd(),
+      fullName: contactRow.fullName?.trimEnd(),
+      careOf: contactRow.careOf?.trimEnd(),
+      nationalRegistrationNumber: formatNationalRegistrationNumber(
+        contactRow.nationalRegistrationNumber
+      ),
+      birthDate: contactRow.birthDate,
+      isTenant: true,
+      address: getContactAddress(contactCode),
+      phoneNumbers: phoneNumbers.filter((pn) =>
+        sameCode(pn.contactCode, contactCode)
+      ),
+      emailAddress,
+      autogiro: Boolean(contactRow.autogiro),
+      invoiceDeliveryMethod:
+        emailAddress !== ''
+          ? InvoiceDeliveryMethod.Email
+          : InvoiceDeliveryMethod.Other,
+      ...mapContactFlags(contactRow),
+    }
+  })
+}
+
 export const getContacts = async (
   contactCodes: string[]
 ): Promise<XpandContact[]> => {
@@ -330,104 +451,7 @@ export const getContacts = async (
   }
 
   try {
-    const [rows, emailAddresses, invoiceAddresses, phoneNumbers] =
-      await Promise.all([
-        db
-          .from('cmctc')
-          .select(
-            'cmctc.cmctckod as contactCode',
-            'cmctc.fnamn as firstName',
-            'cmctc.enamn as lastName',
-            'cmctc.cmctcben as fullName',
-            'cmctc.persorgnr as nationalRegistrationNumber',
-            'cmctc.birthdate as birthDate',
-            'cmctc.keycmctc as contactKey',
-            'cmctc.lagsokt as protectedIdentity',
-            'cmctc.avliden as deceased',
-            'cmctc.konkurs as emigrated',
-            'cmctc.blockinfo as noAdvertising',
-            'cmctcCareOf.cmctcben as careOf',
-            'krknr.autogiro as autogiro'
-          )
-          .leftJoin('krknr', 'cmctc.keycmctc', 'krknr.keycmctc')
-          .leftJoin(
-            'cmctc AS cmctcCareOf',
-            'cmctc.keycmctc2',
-            'cmctcCareOf.keycmctc'
-          )
-          .distinct()
-          .whereIn('cmctc.cmctckod', contactCodes),
-        db('cmeml')
-          .select('cmemlben', 'cmctckod')
-          .innerJoin('cmctc', 'cmeml.keycmobj', 'cmctc.keycmobj')
-          .whereIn('cmctckod', contactCodes)
-          .orderBy('main', 'desc'),
-        // Newest address first, so find() below picks the current one
-        db('cmadr')
-          .select('cmctckod', 'adress1', 'adress3', 'adress4')
-          .innerJoin('cmctc', 'cmadr.keycode', 'cmctc.keycmobj')
-          .whereIn('cmctckod', contactCodes)
-          .orderBy('cmctckod', 'asc')
-          .orderBy('fdate', 'desc')
-          .orderBy('tdate', 'desc'),
-        db
-          .from('cmctc')
-          .select(
-            'cmctc.cmctckod as contactCode',
-            'cmtel.cmtelben as phoneNumber',
-            'cmtel.keycmtet as type',
-            'cmtel.main as isMainNumber'
-          )
-          .innerJoin('cmtel', 'cmctc.keycmobj', 'cmtel.keycmobj')
-          .whereIn('cmctc.cmctckod', contactCodes)
-          .then(trimStrings),
-      ])
-
-    const getContactAddress = (contactCode: string): Address => {
-      const invoiceAddress = invoiceAddresses.find((a) =>
-        sameCode(a.cmctckod, contactCode)
-      )
-
-      return {
-        street: invoiceAddress?.adress1?.trimEnd() ?? '',
-        postalCode: invoiceAddress?.adress3?.trimEnd() ?? '',
-        city: invoiceAddress?.adress4?.trimEnd() ?? '',
-        number: '',
-      }
-    }
-
-    return rows.map((contactRow): XpandContact => {
-      const contactCode: string = contactRow.contactCode?.trimEnd() ?? ''
-      const emailAddress: string =
-        emailAddresses
-          .find((e) => sameCode(e.cmctckod, contactCode))
-          ?.cmemlben?.trimEnd() ?? ''
-
-      return {
-        contactCode,
-        contactKey: contactRow.contactKey?.trimEnd(),
-        firstName: contactRow.firstName?.trimEnd(),
-        lastName: contactRow.lastName?.trimEnd(),
-        fullName: contactRow.fullName?.trimEnd(),
-        careOf: contactRow.careOf?.trimEnd(),
-        nationalRegistrationNumber: formatNationalRegistrationNumber(
-          contactRow.nationalRegistrationNumber
-        ),
-        birthDate: contactRow.birthDate,
-        isTenant: true,
-        address: getContactAddress(contactCode),
-        phoneNumbers: phoneNumbers.filter((pn) =>
-          sameCode(pn.contactCode, contactCode)
-        ),
-        emailAddress,
-        autogiro: Boolean(contactRow.autogiro),
-        invoiceDeliveryMethod:
-          emailAddress !== ''
-            ? InvoiceDeliveryMethod.Email
-            : InvoiceDeliveryMethod.Other,
-        ...mapContactFlags(contactRow),
-      }
-    })
+    return await queryInChunks(contactCodes, getContactsChunk)
   } catch (err: unknown) {
     logger.error({ err }, 'xpand-db-adapter.getContacts')
     throw err
