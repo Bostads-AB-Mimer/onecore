@@ -305,8 +305,8 @@ const sendToRecipient = async (
   // Already sent on an earlier, partially failed attempt.
   if (claim === 'duplicate') return true
   if (claim !== 'claimed') {
-    // 'conflict' or 'in-flight': we cannot tell whether this holder got the
-    // email, so never report it as sent.
+    // 'conflict', 'in-flight' or 'outcome-unknown': we cannot tell whether
+    // this holder got the email, so never report it as sent.
     logger.error(
       { leaseId: email.leaseId, contactCode: email.contactCode, claim },
       'sendLeaseTerminationConfirmation: recipient key not claimable'
@@ -428,6 +428,11 @@ export const sendLeaseTerminationConfirmation = async (
   // one must not report the email as sent. The caller retries later.
   if (claim === 'in-flight') {
     return { ok: false, error: 'request-in-progress' }
+  }
+
+  // This flow releases a failed key and never marks one outcome-unknown.
+  if (claim !== 'claimed') {
+    throw new Error(`Unexpected idempotency claim outcome: ${claim}`)
   }
 
   // Release the key on any outcome but success — including a throw — so a

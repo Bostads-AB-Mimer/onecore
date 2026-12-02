@@ -28,6 +28,7 @@ import config from '../../../../common/config'
 import { AdapterResult } from '../../adapters/types'
 import * as tenfastApi from './tenfast-api'
 import { filterByStatus, GetLeasesFilters } from './filters'
+import { toSwedishDay } from '../../helpers/swedish-day'
 import {
   CLAIMING_STAGES,
   getNextLeaseId,
@@ -1033,6 +1034,9 @@ export const getAvailabilityForRentalObject = async (
 ): Promise<
   AdapterResult<
     RentalObjectAvailabilityInfo,
+    // rental-object-not-found: Tenfast answered but doesn't have the object.
+    // The other errors mean the lookup itself failed.
+    | 'rental-object-not-found'
     | 'could-not-find-rental-object'
     | 'could-not-parse-rental-object'
     | 'could-not-find-leases'
@@ -1055,7 +1059,7 @@ export const getAvailabilityForRentalObject = async (
   if (!rentalObjectResult.data) {
     return {
       ok: false,
-      err: 'could-not-find-rental-object',
+      err: 'rental-object-not-found',
     }
   }
 
@@ -1654,12 +1658,6 @@ export const getLeaseByExternalId = async (
     return { ok: false, err: 'unknown' }
   }
 }
-
-// Swedish day, so UTC midnight and Swedish midnight give the same date.
-const toSwedishDay = (date: Date) =>
-  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(
-    date
-  )
 
 const hasEnded = (endDate: Date | null | undefined, now: Date) =>
   !!endDate && toSwedishDay(endDate) < toSwedishDay(now)

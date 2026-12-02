@@ -42,6 +42,31 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it('gates the integration invoice email on its role or api-access', () => {
+    expect(requiredRolesFor('/v1/invoices/55123456/send', 'POST')).toEqual([
+      'invoices:send-email',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/V1/Invoices/55123456/SEND', 'POST')).toEqual([
+      'invoices:send-email',
+      'api-access',
+    ])
+    // Only that one route: the role opens nothing else under /v1/invoices.
+    expect(requiredRolesFor('/v1/invoices/55123456', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/v1/invoices/55123456/send', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/v1/invoices/a/b/send', 'POST')).toEqual([
+      'api-access',
+    ])
+    // The internal property-tree route keeps plain api-access.
+    expect(requiredRolesFor('/invoices/55123456/send', 'POST')).toEqual([
+      'api-access',
+    ])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',

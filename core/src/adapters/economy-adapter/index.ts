@@ -34,7 +34,7 @@ export async function getInvoicePdf(
   >
 > {
   const response = await axios.get(
-    `${config.economyService.url}/invoices/${ocr}/pdf`,
+    `${config.economyService.url}/invoices/${encodeURIComponent(ocr)}/pdf`,
     { responseType: 'arraybuffer', validateStatus: () => true }
   )
 
@@ -130,7 +130,7 @@ export async function getInvoiceByOcr(
 ): Promise<AdapterResult<Invoice, 'not-found' | 'unknown'>> {
   try {
     const response = await axios.get(
-      `${config.economyService.url}/invoices/by-ocr/${ocr}`,
+      `${config.economyService.url}/invoices/by-ocr/${encodeURIComponent(ocr)}`,
       { validateStatus: () => true }
     )
 
@@ -647,7 +647,7 @@ export async function getPaymentEvents(
 
 type InvoiceDetails = {
   invoiceId: string
-  details: { leaseId: string; costCentre: string }[]
+  details: { leaseId: string; costCentre: string | null }[]
 }
 
 export async function getLeaseDetailsForInvoices(

@@ -7,6 +7,8 @@ Invoices in the tenant ledger (property-tree) can be downloaded and emailed to t
 
 `POST /invoices/notify-batch` runs the same rent notice branch (`sendRentNoticeEmail`) for many OCR numbers. It reports failures as strings in `failed[]`, the same strings as before (`toNotifyBatchError`); a tenant whose protected identity is still redacted is reported as `protected-identity`.
 
+`POST /v1/invoices/{invoiceId}/send` is the same email for an integration: Tenfast calls it instead of sending invoice emails itself (AVTAL-225). See [Email from an integration](#email-from-an-integration).
+
 Both branches take the recipient from the contacts service (`tenantAwareContactLookup`), never from leasing, and fail closed: a protected identity that is not revealed is not emailed. The email goes to the primary address, falling back to the first one. The greeting uses the first name (full name if missing) of a person, or the name of an organisation.
 
 Outside production every email goes to `config.emailAddresses.tenantDefault`.
@@ -54,6 +56,44 @@ A rent notice on a lease with several tenants is in each tenant's ledger. The ap
 A miscellaneous invoice is never in the rent system. The app knows the invoice's type and sends it as `invoiceType`; for `Other` core goes straight to the ledger. The value only saves the lookup: the type the ledger reports decides whether the invoice is emailed as a miscellaneous invoice.
 
 404 and 422 are logged at `warn` by the route. 500s are logged by the adapter that failed.
+
+## Email from an integration
+
+`POST /v1/invoices/{invoiceId}/send` (`core/src/api/v1/invoices`) runs `sendRentNoticeEmail` for an integration. It sends rent notices only: the ledger fallback for miscellaneous invoices is not reachable from it, so any other invoice number answers 404. It takes only `contactCode` and needs the Keycloak role `invoices:send-email` or `api-access`. The role opens only this route; the internal `POST /invoices/{invoiceId}/send` keeps plain `api-access`.
+
+`invoiceId` must be digits only (400 `invalid-request` otherwise). It is checked before any lookup, and the economy adapter URL-encodes it, so it cannot address another path on the economy service.
+
+Every request carries an `Idempotency-Key`, so a retry does not email the tenant twice. The key is held in memory for 24 hours, like the lease termination confirmation's.
+
+The key lives in one core process, so the guarantee only holds while retries reach that same running process. After a restart or a deploy, or on another core instance, the key is unknown: a retry with it is treated as a new request and sends the email again, also after a 502 `send-failed`. Core has no database of its own to keep the keys in.
+
+```mermaid
+flowchart TD
+    A[POST /v1/invoices/:invoiceId/send] --> K{Idempotency-Key}
+    K -- missing --> E400[400 missing-idempotency-key]
+    K --> B{body valid and invoiceId digits only?}
+    B -- no --> E400b[400 invalid-request]
+    B --> C{claim key for invoiceId + contactCode}
+    C -- already succeeded --> OK[200 sent, nothing sent again]
+    C -- other invoice or contactCode --> E409a[409 idempotency-conflict]
+    C -- still running --> E409b[409 request-in-progress]
+    C -- earlier send-failed --> E409c[409 outcome-unknown, nothing sent]
+    C -- claimed --> S[sendRentNoticeEmail]
+    S -- sent --> M[mark key succeeded] --> OK2[200 sent]
+    S -- failed before the send, or a lookup threw --> R[release key]
+    R --> F{failure}
+    F --> E404[404 invoice-not-found / pdf-not-found]
+    F --> E422[422 no-recipient / no-email / missing-due-date]
+    F --> E502[502 lookup-failed]
+    S -- send failed --> U[keep key as outcome-unknown] --> E502b[502 send-failed]
+```
+
+What the integration does next:
+
+- 400, 404 and 422 are not worth retrying unchanged. The key is released, so the same key works once the request or the data is fixed. 404 is logged with `logger.error`: the integration just issued the invoice, so it is expected to exist.
+- 409 `request-in-progress`: an earlier request with the key is still running. Retry later.
+- 502 `lookup-failed`: a lookup in the rent system, leasing or contacts failed or threw. Nothing was sent and the same key can be retried.
+- 502 `send-failed` is an unknown outcome: the communication service may have sent the email before it failed or timed out. The key is kept as `outcome-unknown` for 24 hours, and a retry with it answers 409 `outcome-unknown` without sending. Sending again takes a new key, which makes a possible second email the caller's deliberate choice.
 
 ## Miscellaneous invoice PDF
 
