@@ -3,7 +3,8 @@
 -- (every "Byte <x>" -> Byte, every painting variant -> Målning).
 -- See MIM-2283 / EPIC MIM-2064. Run manually after 20261202_create_component_actions.sql.
 -- Safe to re-run: rows that already exist are skipped (WHERE NOT EXISTS).
--- Names are matched trimmed; the sheet's "Innedörr" also matches a type named "Innerdörr".
+-- Rows match on the trimmed type name, not the category; @type_alias and @subtype_alias
+-- map the sheet's names to the library's where they differ.
 -- The last SELECT lists seed rows that matched no type or subtype; read it after running.
 
 SET QUOTED_IDENTIFIER ON;
@@ -116,41 +117,61 @@ INSERT INTO @seed (category, type_name, subtype_name, action_name) VALUES
   (N'Ytskikt', N'Väggar', N'Kakel', N'Läggning'),
   (N'Ytskikt', N'Väggar', N'Kakel', N'Reparation');
 
+DECLARE @type_alias TABLE (sheet_name NVARCHAR(255) NOT NULL, library_name NVARCHAR(255) NOT NULL);
+INSERT INTO @type_alias (sheet_name, library_name) VALUES
+  (N'Innedörr', N'Innerdörr'),
+  (N'Väggar', N'Vägg'),
+  (N'Kyl/Frys kombiskåp', N'Kombiskåp'),
+  (N'Mikrovågsugn', N'Mikro'),
+  (N'Inbyggnadsugn', N'Ugn');
+
+DECLARE @subtype_alias TABLE (sheet_name NVARCHAR(255) NOT NULL, library_name NVARCHAR(255) NOT NULL);
+INSERT INTO @subtype_alias (sheet_name, library_name) VALUES
+  (N'Parkett', N'Läggning ekparkett'),
+  (N'Parkett', N'Slipning/läggning parkett');
+
+DECLARE @matched TABLE (
+  type_name     NVARCHAR(255) NOT NULL,
+  subtype_name  NVARCHAR(255) NULL,
+  type_id       UNIQUEIDENTIFIER NOT NULL,
+  subtype_id    UNIQUEIDENTIFIER NULL
+);
+
+INSERT INTO @matched (type_name, subtype_name, type_id, subtype_id)
+SELECT DISTINCT s.type_name, s.subtype_name, t.id, st.id
+FROM (SELECT DISTINCT type_name, subtype_name FROM @seed) s
+JOIN dbo.component_types t
+  ON LTRIM(RTRIM(t.typeName)) = s.type_name
+  OR LTRIM(RTRIM(t.typeName)) IN (SELECT library_name FROM @type_alias WHERE sheet_name = s.type_name)
+LEFT JOIN dbo.component_subtypes st
+  ON s.subtype_name IS NOT NULL
+ AND st.typeId = t.id
+ AND (LTRIM(RTRIM(st.subTypeName)) = s.subtype_name
+      OR LTRIM(RTRIM(st.subTypeName)) IN (SELECT library_name FROM @subtype_alias WHERE sheet_name = s.subtype_name))
+WHERE s.subtype_name IS NULL OR st.id IS NOT NULL;
+
 BEGIN TRANSACTION;
 
 BEGIN TRY
 
   INSERT INTO dbo.component_type_actions (type_id, name)
-  SELECT DISTINCT t.id, s.action_name
+  SELECT DISTINCT m.type_id, s.action_name
   FROM @seed s
-  JOIN dbo.component_categories c
-    ON LTRIM(RTRIM(c.categoryName)) = s.category
-  JOIN dbo.component_types t
-    ON t.categoryId = c.id
-   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
-        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
+  JOIN @matched m ON m.type_name = s.type_name AND m.subtype_name IS NULL
   WHERE s.subtype_name IS NULL
     AND NOT EXISTS (
       SELECT 1 FROM dbo.component_type_actions a
-      WHERE a.type_id = t.id AND a.name = s.action_name
+      WHERE a.type_id = m.type_id AND a.name = s.action_name
     );
 
   INSERT INTO dbo.component_subtype_actions (subtype_id, name)
-  SELECT DISTINCT st.id, s.action_name
+  SELECT DISTINCT m.subtype_id, s.action_name
   FROM @seed s
-  JOIN dbo.component_categories c
-    ON LTRIM(RTRIM(c.categoryName)) = s.category
-  JOIN dbo.component_types t
-    ON t.categoryId = c.id
-   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
-        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
-  JOIN dbo.component_subtypes st
-    ON st.typeId = t.id
-   AND LTRIM(RTRIM(st.subTypeName)) = s.subtype_name
+  JOIN @matched m ON m.type_name = s.type_name AND m.subtype_name = s.subtype_name
   WHERE s.subtype_name IS NOT NULL
     AND NOT EXISTS (
       SELECT 1 FROM dbo.component_subtype_actions a
-      WHERE a.subtype_id = st.id AND a.name = s.action_name
+      WHERE a.subtype_id = m.subtype_id AND a.name = s.action_name
     );
 
   COMMIT TRANSACTION;
@@ -164,19 +185,12 @@ END CATCH;
 SELECT s.category, s.type_name, s.subtype_name, s.action_name
 FROM @seed s
 WHERE NOT EXISTS (
-  SELECT 1
-  FROM dbo.component_categories c
-  JOIN dbo.component_types t
-    ON t.categoryId = c.id
-   AND (LTRIM(RTRIM(t.typeName)) = s.type_name
-        OR (s.type_name = N'Innedörr' AND LTRIM(RTRIM(t.typeName)) = N'Innerdörr'))
-  LEFT JOIN dbo.component_subtypes st
-    ON st.typeId = t.id
-   AND LTRIM(RTRIM(st.subTypeName)) = s.subtype_name
-  WHERE LTRIM(RTRIM(c.categoryName)) = s.category
-    AND (s.subtype_name IS NULL OR st.id IS NOT NULL)
+  SELECT 1 FROM @matched m
+  WHERE m.type_name = s.type_name
+    AND (m.subtype_name = s.subtype_name OR (m.subtype_name IS NULL AND s.subtype_name IS NULL))
 )
 ORDER BY s.category, s.type_name, s.subtype_name, s.action_name;
+
 
 -- Rollback (run by hand if the seed must be undone; deletes every action list, seeded or not):
 --   IF OBJECT_ID('dbo.component_subtype_actions') IS NOT NULL DELETE FROM dbo.component_subtype_actions;
