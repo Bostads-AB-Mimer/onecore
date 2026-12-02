@@ -45,6 +45,9 @@ export function BulkActionBar({
   }
 
   const showList = selectedItems !== undefined
+  // The list is hidden without rows (all-results mode): start closed when
+  // they come back
+  if (!showList && isListOpen) setIsListOpen(false)
 
   return (
     <div

@@ -56,7 +56,7 @@ const statusOptions = [
   { label: 'Ej skickat', value: 'notsent' },
 ] as const
 
-const RESULTS_KEY_IGNORED_PARAMS = new Set(['sortBy', 'sortOrder', 'page'])
+const RESULTS_KEY_IGNORED_PARAMS = new Set(['sortBy', 'sortOrder'])
 
 const LeasesPage = () => {
   const cardRef = useRef<HTMLDivElement>(null)
@@ -99,9 +99,9 @@ const LeasesPage = () => {
     }
   }
 
-  // Identifies the search. Sorting and paging only change which rows are
-  // shown, so they are left out. searchParams is a new object on every URL
-  // change, so its identity can't be used.
+  // Identifies the search. Sorting only changes the order of the rows, so it
+  // is left out. searchParams is a new object on every URL change (page
+  // changes included), so its identity can't be used.
   const resultsKey = useMemo(
     () =>
       JSON.stringify(
@@ -139,7 +139,8 @@ const LeasesPage = () => {
     items: filters.leases,
     totalCount: filters.meta?.totalRecords ?? 0,
     getItemId: (lease) => lease.leaseId,
-    getItemLabel: (lease) => `${lease.leaseId}, ${lease.address}`,
+    getItemLabel: (lease) =>
+      lease.address ? `${lease.leaseId}, ${lease.address}` : lease.leaseId,
     resultsKey,
     getContacts: (lease) =>
       (lease.contacts ?? []).map((c) => ({
@@ -183,7 +184,13 @@ const LeasesPage = () => {
     key: 'select',
     label: (
       <Checkbox
-        checked={allResultsSelected || selectedLeaseIds.length > 0}
+        checked={
+          allResultsSelected
+            ? true
+            : selectedLeaseIds.length > 0
+              ? 'indeterminate'
+              : false
+        }
         onCheckedChange={toggleSelectAll}
         aria-label="Välj alla"
       />

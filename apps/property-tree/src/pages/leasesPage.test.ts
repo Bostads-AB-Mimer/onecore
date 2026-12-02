@@ -246,14 +246,60 @@ describe('LeasesPage selection across searches', () => {
   })
 
   it('keeps Välj alla when searchParams is a new object with the same values', () => {
-    mockFilters({ searchParams: { q: 'A', page: 1 } })
+    mockFilters({ searchParams: { q: 'A' } })
     render(true)
     click(selectAllButton())
 
-    mockFilters({ searchParams: { q: 'A', page: 2 } })
+    mockFilters({ searchParams: { q: 'A' } })
     render(true)
 
     expect(container.textContent).toContain('30 valda')
+  })
+
+  it('clears Välj alla when the search text changes', () => {
+    mockFilters({ searchParams: { q: 'A' } })
+    render(true)
+    click(selectAllButton())
+    expect(container.textContent).toContain('30 valda')
+
+    mockFilters({ searchParams: { q: 'B' } })
+    render(true)
+
+    expect(container.textContent).not.toContain('valda')
+  })
+
+  it('labels a lease without an address with its id only', () => {
+    mockFilters({
+      leases: [
+        {
+          ...withContacts('200-001-03/1', '', []),
+          address: null,
+        } as unknown as LeaseSearchResult,
+      ],
+    })
+    render(true)
+    click(container.querySelector('[aria-label="Välj 200-001-03/1"]'))
+    click(showSelectedButton())
+
+    expect(
+      container.querySelector('[aria-label="Ta bort 200-001-03/1"]')
+    ).toBeTruthy()
+    expect(container.textContent).not.toContain('null')
+  })
+
+  it('shows the header Välj alla as partly selected when leases are ticked', () => {
+    mockFilters({ searchParams: { q: 'A' } })
+    render(false)
+    click(container.querySelector('[aria-label="Välj 100-001-02/1"]'))
+
+    mockFilters({ searchParams: { q: 'B' } })
+    render(false)
+
+    expect(
+      container
+        .querySelector('[aria-label="Välj alla"]')
+        ?.getAttribute('data-state')
+    ).toBe('indeterminate')
   })
 
   it('keeps Välj alla when only the sort changes', () => {

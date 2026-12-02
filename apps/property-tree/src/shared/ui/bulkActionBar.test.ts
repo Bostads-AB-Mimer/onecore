@@ -122,4 +122,16 @@ describe('BulkActionBar', () => {
     expect(toggleButton()?.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('[aria-label="Valda"]')).toBeNull()
   })
+
+  it('closes the list when its rows go away while items stay selected', () => {
+    render(false, { withRows: true })
+    act(() => toggleButton()?.click())
+
+    render(false)
+    expect(container.querySelector('[aria-label="Valda"]')).toBeNull()
+
+    render(false, { withRows: true })
+    expect(toggleButton()?.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('[aria-label="Valda"]')).toBeNull()
+  })
 })
