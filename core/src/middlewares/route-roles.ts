@@ -38,9 +38,10 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
   // Lets an integration (Homepal) read every rental block, active and
   // historical, and the block reasons without the broad api-access role.
   // Exact match: the routes are declared as '(.*)/residences/...', so a
-  // prefix rule would also open every route nested under them.
+  // prefix rule would also open every route nested under them. The optional
+  // trailing slash mirrors the router, which is not strict about it.
   if (
-    /^\/residences\/(rental-blocks\/all|block-reasons)$/.test(path) &&
+    /^\/residences\/(rental-blocks\/all|block-reasons)\/?$/.test(path) &&
     method === 'GET'
   ) {
     return ['rental-blocks:read', 'api-access']

@@ -80,6 +80,15 @@ describe('requiredRolesFor', () => {
       'rental-blocks:read',
       'api-access',
     ])
+    // The router also serves the paths with a trailing slash.
+    expect(requiredRolesFor('/residences/rental-blocks/all/', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/residences/block-reasons/', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
     // Wrong method keeps plain api-access.
     expect(requiredRolesFor('/residences/rental-blocks/all', 'POST')).toEqual([
       'api-access',
