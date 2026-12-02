@@ -19,6 +19,7 @@ import { z } from 'zod'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as internalParkingSpaceProcesses from '../../processes/parkingspaces/internal'
 import { ProcessStatus } from '../../common/types'
+import { statusByParkingSpaceError } from './helpers/parking-space'
 
 export const routes = (router: KoaRouter) => {
   /**
@@ -525,8 +526,7 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!parkingSpacesResult.ok) {
-      const statusByError = { 'not-found': 404, unavailable: 503, unknown: 500 }
-      ctx.status = statusByError[parkingSpacesResult.err]
+      ctx.status = statusByParkingSpaceError[parkingSpacesResult.err]
       ctx.body = {
         error: 'Error getting parking spaces from leasing',
         ...metadata,

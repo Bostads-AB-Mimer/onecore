@@ -12,6 +12,7 @@ import { generateRouteMetadata, logger } from '@onecore/utilities'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import { RentalObjectRentInfo } from './schemas/lease'
+import { statusByParkingSpaceError } from './helpers/parking-space'
 
 export const routes = (router: KoaRouter) => {
   /**
@@ -178,8 +179,7 @@ export const routes = (router: KoaRouter) => {
     const result = await leasingAdapter.getParkingSpaceByCode(rentalObjectCode)
 
     if (!result.ok) {
-      const statusByError = { 'not-found': 404, unavailable: 503, unknown: 500 }
-      ctx.status = statusByError[result.err]
+      ctx.status = statusByParkingSpaceError[result.err]
       ctx.body = { error: result.err, ...metadata }
       return
     }
