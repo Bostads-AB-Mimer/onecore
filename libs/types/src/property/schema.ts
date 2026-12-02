@@ -125,6 +125,24 @@ export const ComponentEventsBySourceQuerySchema = z.object({
   sourceId: z.string().trim().min(1).max(100),
 })
 
+// ---- Component actions: what an inspector can pick for a component ----
+export const ComponentActionsQuerySchema = z.object({
+  componentIds: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0)
+    )
+    .pipe(z.array(z.string().uuid()).min(1).max(100)),
+})
+
+export const ComponentActionsSchema = z.object({
+  componentId: z.string().uuid(),
+  actions: z.array(z.string()),
+})
+
 // ---- Residence: Mälarenergi facility id ("Anläggnings ID Mälarenergi") ----
 // Upsert request/response shared by the property service and the core proxy.
 export const UpdateMalarEnergiFacilityIdRequestSchema = z.object({

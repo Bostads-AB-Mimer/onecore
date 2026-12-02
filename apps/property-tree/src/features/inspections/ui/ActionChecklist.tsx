@@ -1,24 +1,22 @@
 import { Checkbox } from '@/shared/ui/Checkbox'
 import { Label } from '@/shared/ui/Label'
 
-import { ACTION_OPTIONS_BY_TYPE, type ComponentType } from '../constants'
+import type { ActionOption } from '../lib/actionOptions'
 
 interface ActionChecklistProps {
-  componentType: ComponentType
+  actionOptions: ActionOption[]
   selectedActions: string[]
   onActionToggle: (action: string) => void
 }
 
 export function ActionChecklist({
-  componentType,
+  actionOptions,
   selectedActions,
   onActionToggle,
 }: ActionChecklistProps) {
-  const actions = ACTION_OPTIONS_BY_TYPE[componentType]
-
   return (
     <div className="space-y-3">
-      {actions.map((action) => (
+      {actionOptions.map((action) => (
         <div key={action.value} className="flex items-center space-x-2">
           <Checkbox
             id={action.value}

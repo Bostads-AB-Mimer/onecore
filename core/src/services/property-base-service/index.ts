@@ -85,6 +85,7 @@ export const routes = (router: KoaRouter) => {
     ComponentSubtype: schemas.ComponentSubtypeSchema,
   })
   registerSchema('ComponentEvent', schemas.ComponentEventSchema)
+  registerSchema('ComponentActions', schemas.ComponentActionsSchema)
   registerSchema(
     'CreateComponentEventRequest',
     schemas.CreateComponentEventSchema

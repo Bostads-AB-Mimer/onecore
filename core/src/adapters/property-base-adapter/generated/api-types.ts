@@ -1191,6 +1191,39 @@ export interface paths {
       }
     }
   }
+  '/component-actions': {
+    /**
+     * List the actions available for each of the given components
+     * @description The subtype's action list when it has one, otherwise the type's, sorted by name.
+     * One entry per distinct id, in request order. An unknown id gets an empty list.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Comma-separated component ids (uuid), at most 100 */
+          componentIds: string
+        }
+      }
+      responses: {
+        /** @description The actions per component */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ComponentActions'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/documents': {
     /**
      * Create a document record
@@ -4724,6 +4757,11 @@ export interface components {
       relatedComponentId?: string | null
       actor: string
       note?: string | null
+    }
+    ComponentActions: {
+      /** Format: uuid */
+      componentId: string
+      actions: string[]
     }
     CreateComponentTypeRequest: {
       typeName: string

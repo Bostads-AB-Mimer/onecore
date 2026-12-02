@@ -10,17 +10,15 @@ import { Separator } from '@/shared/ui/Separator'
 import { Skeleton } from '@/shared/ui/Skeleton'
 
 import type { CostResponsibility } from '../constants'
+import { useComponentActions } from '../hooks/useComponentActions'
 import { useRoomComponents } from '../hooks/useRoomComponents'
+import { buildActionOptions } from '../lib/actionOptions'
 import {
   deriveRoomIsHandled,
   emptyInspectionComponent,
   getFetchedComponentLabel,
 } from '../lib/inspectionComponent'
-import {
-  findMissingSurfaces,
-  getSurfaceCode,
-  toActionComponentType,
-} from '../lib/surfaces'
+import { findMissingSurfaces } from '../lib/surfaces'
 import { AddSurfaceComponentMenu } from './AddSurfaceComponentMenu'
 import { ComponentDetailSheet } from './ComponentDetailSheet'
 import { ComponentInspectionCard } from './ComponentInspectionCard'
@@ -107,6 +105,12 @@ export function RoomInspectionEditor({
     isError,
   } = useRoomComponents(room.propertyObjectId)
 
+  const componentIds = useMemo(
+    () => (fetchedComponents ?? []).map((component) => component.id),
+    [fetchedComponents]
+  )
+  const { data: actionsByComponentId } = useComponentActions(componentIds)
+
   const missingSurfaces = useMemo(
     () => findMissingSurfaces(fetchedComponents ?? []),
     [fetchedComponents]
@@ -191,7 +195,10 @@ export function RoomInspectionEditor({
                 note={state.note}
                 photoCount={state.photos.length}
                 actions={state.action}
-                componentType={toActionComponentType(getSurfaceCode(component))}
+                actionOptions={buildActionOptions(
+                  actionsByComponentId?.get(componentId),
+                  state.action
+                )}
                 costResponsibility={state.costResponsibility ?? null}
                 onConditionChange={(value) =>
                   onFetchedComponentConditionUpdate(componentId, label, value)
@@ -259,7 +266,10 @@ export function RoomInspectionEditor({
               note={state.note}
               photos={state.photos}
               actions={state.action}
-              componentType={toActionComponentType(getSurfaceCode(component))}
+              actionOptions={buildActionOptions(
+                actionsByComponentId?.get(componentId),
+                state.action
+              )}
               onNoteChange={(note) =>
                 onFetchedComponentNoteUpdate(componentId, label, note)
               }

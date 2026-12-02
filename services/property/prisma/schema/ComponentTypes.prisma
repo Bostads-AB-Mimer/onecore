@@ -8,8 +8,9 @@ model ComponentTypes {
   updatedAt   DateTime @default(now()) @updatedAt @db.DateTime
 
   // Relations
-  category          ComponentCategories @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  category          ComponentCategories    @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   componentSubtypes ComponentSubtypes[]
+  actions           ComponentTypeActions[]
 
   @@index([categoryId])
   @@map("component_types")

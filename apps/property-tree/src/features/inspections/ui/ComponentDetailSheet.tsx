@@ -5,7 +5,8 @@ import { Separator } from '@/shared/ui/Separator'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/Sheet'
 import { Textarea } from '@/shared/ui/Textarea'
 
-import { type ComponentType, getConditionConfig } from '../constants'
+import { getConditionConfig } from '../constants'
+import type { ActionOption } from '../lib/actionOptions'
 import { ActionChecklist } from './ActionChecklist'
 import type { InspectionPhotoUploadContext } from './PhotoCapture'
 import { PhotoGallery } from './PhotoGallery'
@@ -19,7 +20,7 @@ interface ComponentDetailSheetProps {
   note: string
   photos: string[]
   actions: string[]
-  componentType: ComponentType
+  actionOptions: ActionOption[]
   onNoteChange: (note: string) => void
   onPhotoAdd: (path: string) => void
   onPhotoRemove: (index: number) => void
@@ -35,7 +36,7 @@ export function ComponentDetailSheet({
   note,
   photos,
   actions,
-  componentType,
+  actionOptions,
   onNoteChange,
   onPhotoAdd,
   onPhotoRemove,
@@ -81,20 +82,24 @@ export function ComponentDetailSheet({
             />
           </div>
 
-          <Separator />
+          {actionOptions.length > 0 && (
+            <>
+              <Separator />
 
-          {/* Actions Section */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <Wrench className="h-4 w-4 text-muted-foreground" />
-              <h3 className="font-medium">Åtgärder</h3>
-            </div>
-            <ActionChecklist
-              componentType={componentType}
-              selectedActions={actions}
-              onActionToggle={onActionToggle}
-            />
-          </div>
+              {/* Actions Section */}
+              <div>
+                <div className="flex items-center gap-2 mb-3">
+                  <Wrench className="h-4 w-4 text-muted-foreground" />
+                  <h3 className="font-medium">Åtgärder</h3>
+                </div>
+                <ActionChecklist
+                  actionOptions={actionOptions}
+                  selectedActions={actions}
+                  onActionToggle={onActionToggle}
+                />
+              </div>
+            </>
+          )}
 
           <Separator />
 

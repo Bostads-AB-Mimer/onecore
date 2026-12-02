@@ -59,6 +59,11 @@ const componentEventErrorResponse = {
   upstream_error: [500, 'Internal server error'],
 } as const
 
+const componentActionsErrorResponse = {
+  bad_request: [400, 'Invalid componentIds'],
+  upstream_error: [500, 'Internal server error'],
+} as const
+
 const componentRenewalErrorResponse = {
   bad_request: [400, 'Invalid component renewal'],
   not_found: [404, 'Component not found'],
@@ -2619,6 +2624,78 @@ export const routes = (router: KoaRouter) => {
 
       ctx.body = {
         content: schemas.ComponentEventSchema.array().parse(result.data),
+        ...metadata,
+      }
+    } catch (error) {
+      logger.error({ error, metadata }, 'Internal server error')
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+    }
+  })
+
+  // ==================== COMPONENT ACTIONS ====================
+
+  /**
+   * @swagger
+   * /component-actions:
+   *   get:
+   *     summary: List the actions available for each of the given components
+   *     description: |
+   *       The subtype's action list when it has one, otherwise the type's, sorted by name.
+   *       One entry per distinct id, in request order. An unknown id gets an empty list.
+   *     tags:
+   *       - Property-base/Components
+   *     parameters:
+   *       - in: query
+   *         name: componentIds
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Comma-separated component ids (uuid), at most 100
+   *     responses:
+   *       200:
+   *         description: The actions per component
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/ComponentActions'
+   *       400:
+   *         description: Invalid query parameters
+   *       500:
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('(.*)/component-actions', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const params = schemas.ComponentActionsQueryParamsSchema.safeParse(
+      ctx.query
+    )
+    if (!params.success) {
+      ctx.status = 400
+      ctx.body = { error: params.error.errors, ...metadata }
+      return
+    }
+
+    try {
+      const result = await propertyBaseAdapter.getComponentActions(
+        params.data.componentIds
+      )
+
+      if (!result.ok) {
+        const [status, error] = componentActionsErrorResponse[result.err]
+        ctx.status = status
+        ctx.body = { error: result.message ?? error, ...metadata }
+        return
+      }
+
+      ctx.body = {
+        content: schemas.ComponentActionsSchema.array().parse(result.data),
         ...metadata,
       }
     } catch (error) {
