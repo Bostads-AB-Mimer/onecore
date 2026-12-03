@@ -79,6 +79,10 @@ export const routes = (router: KoaRouter) => {
    *                       type: array
    *                       items:
    *                         $ref: '#/components/schemas/KeySystem'
+   *       401:
+   *         $ref: '#/components/responses/ServiceAuthRejected'
+   *       403:
+   *         $ref: '#/components/responses/ServiceAuthForbidden'
    *       500:
    *         description: Internal server error
    */

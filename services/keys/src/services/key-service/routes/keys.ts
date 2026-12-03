@@ -760,6 +760,22 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               type: object
+   *       401:
+   *         $ref: '#/components/responses/ServiceAuthRejected'
+   *       403:
+   *         description: >-
+   *           Either the caller may not delete keys (service auth: body
+   *           `{ error: 'forbidden', reason: 'insufficient-role' }`), or the
+   *           key is of type Huvudnyckel or Fastighetsnyckel, which can never
+   *           be deleted (body below).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Keys of type Huvudnyckel or Fastighetsnyckel cannot be deleted
    *       404:
    *         description: Key not found.
    *         content:
@@ -917,6 +933,26 @@ export const routes = (router: KoaRouter) => {
    *                 error:
    *                   type: string
    *                   example: Invalid request body
+   *       401:
+   *         $ref: '#/components/responses/ServiceAuthRejected'
+   *       403:
+   *         description: >-
+   *           Either the caller may not delete keys (service auth: body
+   *           `{ error: 'forbidden', reason: 'insufficient-role' }`), or one
+   *           or more keys are of type Huvudnyckel or Fastighetsnyckel, which
+   *           can never be deleted (body below).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Keys of type Huvudnyckel or Fastighetsnyckel cannot be deleted
+   *                 conflictingKeys:
+   *                   type: array
+   *                   items:
+   *                     type: string
    *       409:
    *         description: One or more keys have active loans and cannot be deleted.
    *         content:
@@ -942,8 +978,10 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                   example: Internal server error
    */
+  // Same guard as DELETE /keys/:id, or bulk delete would bypass it.
   router.post(
     '/keys/bulk-delete',
+    requireCallerRole('keys-admin'),
     parseRequestBody(BulkDeleteKeysRequestSchema),
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
