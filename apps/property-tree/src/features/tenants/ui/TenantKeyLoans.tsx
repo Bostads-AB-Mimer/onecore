@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { ExternalLink, Key, Loader2 } from 'lucide-react'
 
-import { formatDate, LeaseStatus } from '@/entities/lease'
+import { formatDate } from '@/entities/lease'
 
-import { GET } from '@/services/api/core/baseApi'
-import type { components } from '@/services/api/core/generated/api-types'
 import type { Lease } from '@/services/api/core/leaseService'
 
 import { resolve } from '@/shared/lib/env'
@@ -13,11 +11,15 @@ import { Button } from '@/shared/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/Card'
 import { CollapsibleTable } from '@/shared/ui/CollapsibleTable'
 
-type KeyLoanWithDetails = components['schemas']['KeyLoanWithDetails']
-
-type TableRow =
-  | { kind: 'loan'; loan: KeyLoanWithDetails; lease?: Lease }
-  | { kind: 'no-loan'; lease: Lease }
+import { useTenantKeyLoans } from '../hooks/useTenantKeyLoans'
+import {
+  buildKeyLoanRows,
+  getKeyLoanTargets,
+  getLoanRentalObjects,
+  isEndedLease,
+  type KeyLoanTableRow as TableRow,
+  type KeyLoanWithDetails,
+} from '../lib/tenantKeyLoans'
 
 const KeyTypeLabels: Record<string, string> = {
   HN: 'Huvudnyckel',
@@ -92,12 +94,18 @@ function formatDateOrDash(date: string | null | undefined) {
   return date ? formatDate(date) : '-'
 }
 
-function getLoanRentalObjects(loan: KeyLoanWithDetails): string[] {
-  const codes = new Set<string>()
-  for (const key of loan.keysArray) {
-    if (key.rentalObjectCode) codes.add(key.rentalObjectCode)
-  }
-  return [...codes]
+// Loans on ended leases are only fetched while unreturned, so the tenant still has these keys
+function isLoanOnEndedLease(lease: Lease | undefined): lease is Lease {
+  return !!lease && isEndedLease(lease)
+}
+
+// On an ended lease the lease status ("Upphört") explains why the loan is still listed
+function getLoanRowStatusBadge(loan: KeyLoanWithDetails, lease?: Lease) {
+  return isLoanOnEndedLease(lease) ? (
+    <Badge variant="destructive">Upphört</Badge>
+  ) : (
+    getStatusBadge(loan)
+  )
 }
 
 function LoanKeysDetail({ loan }: { loan: KeyLoanWithDetails }) {
@@ -174,86 +182,16 @@ function LoanKeysDetail({ loan }: { loan: KeyLoanWithDetails }) {
 }
 
 export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
-  const [loansByRentalObject, setLoansByRentalObject] = useState<
-    Map<string, KeyLoanWithDetails[]>
-  >(new Map())
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const activeLeases = useMemo(() => {
-    if (!leases?.length) return []
-    return leases.filter(
-      (l) =>
-        Number(l.status) !== LeaseStatus.Ended &&
-        l.status !== 'Ended' &&
-        !(
-          l.subletContactId === contactCode &&
-          !l.tenantContactIds?.includes(contactCode)
-        )
-    )
-  }, [leases, contactCode])
-
-  const rentalObjectCodes = useMemo(
-    () => [...new Set(activeLeases.map((l) => l.rentalPropertyId))],
-    [activeLeases]
+  const targets = useMemo(
+    () => getKeyLoanTargets(leases, contactCode),
+    [leases, contactCode]
   )
 
-  const rentalObjectCodesKey = rentalObjectCodes.join(',')
-
-  useEffect(() => {
-    const fetchLoans = async () => {
-      setIsLoading(true)
-      setError(null)
-      try {
-        if (rentalObjectCodes.length > 0) {
-          const results = await Promise.all(
-            rentalObjectCodes.map((code) =>
-              GET('/key-loans/by-rental-object/{rentalObjectCode}', {
-                params: {
-                  path: { rentalObjectCode: code },
-                  query: { contact: contactCode },
-                },
-              }).then((res) => ({ code, ...res }))
-            )
-          )
-
-          const byRentalObject = new Map<string, KeyLoanWithDetails[]>()
-          for (const { code, data, error: apiError } of results) {
-            if (apiError) continue
-            byRentalObject.set(code, data?.content ?? [])
-          }
-          setLoansByRentalObject(byRentalObject)
-        } else {
-          // Fallback: search by contact code when there are no active leases
-          const { data, error: apiError } = await GET(
-            '/key-loans/by-contact/{contact}/with-keys',
-            { params: { path: { contact: contactCode } } }
-          )
-          if (apiError) {
-            setError('Kunde inte hämta nyckellån')
-            return
-          }
-          // Group by rental object code from keys
-          const byRentalObject = new Map<string, KeyLoanWithDetails[]>()
-          for (const loan of data?.content ?? []) {
-            const codes = getLoanRentalObjects(loan)
-            const key = codes[0] ?? 'unknown'
-            const existing = byRentalObject.get(key) ?? []
-            existing.push(loan)
-            byRentalObject.set(key, existing)
-          }
-          setLoansByRentalObject(byRentalObject)
-        }
-      } catch {
-        setError('Kunde inte hämta nyckellån')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchLoans()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- rentalObjectCodesKey is a stable string derived from rentalObjectCodes
-  }, [contactCode, rentalObjectCodesKey])
+  const {
+    data: loansByRentalObject,
+    isLoading,
+    isError,
+  } = useTenantKeyLoans(contactCode, targets)
 
   const keysUrl = resolve('VITE_KEYS_URL', '')
 
@@ -265,32 +203,11 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
     [keysUrl]
   )
 
-  // Build table rows: one row per loan, plus rows for active leases with no loans
-  const tableRows = useMemo<TableRow[]>(() => {
-    const leaseByRentalObject = new Map(
-      activeLeases.map((l) => [l.rentalPropertyId, l])
-    )
-
-    const rows: TableRow[] = []
-    const coveredRentalObjects = new Set<string>()
-
-    for (const [rentalObjectCode, loans] of loansByRentalObject) {
-      const lease = leaseByRentalObject.get(rentalObjectCode)
-      for (const loan of loans) {
-        rows.push({ kind: 'loan', loan, lease })
-      }
-      coveredRentalObjects.add(rentalObjectCode)
-    }
-
-    // Add rows for active leases that have no key loans
-    for (const lease of activeLeases) {
-      if (!coveredRentalObjects.has(lease.rentalPropertyId)) {
-        rows.push({ kind: 'no-loan', lease })
-      }
-    }
-
-    return rows
-  }, [loansByRentalObject, activeLeases])
+  const tableRows = useMemo<TableRow[]>(
+    () =>
+      loansByRentalObject ? buildKeyLoanRows(loansByRentalObject, targets) : [],
+    [loansByRentalObject, targets]
+  )
 
   const columns = useMemo(
     () => [
@@ -328,7 +245,17 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
         label: 'Antal nycklar',
         render: (row: TableRow) =>
           row.kind === 'loan' ? (
-            <Badge variant="secondary">{row.loan.keysArray.length}</Badge>
+            isLoanOnEndedLease(row.lease) ? (
+              // Light red: the lease has ended but the tenant still has these keys
+              <Badge
+                variant="outline"
+                className="bg-red-50 text-red-700 hover:bg-red-50 border-red-200"
+              >
+                {row.loan.keysArray.length}
+              </Badge>
+            ) : (
+              <Badge variant="secondary">{row.loan.keysArray.length}</Badge>
+            )
           ) : (
             <Badge variant="secondary">0</Badge>
           ),
@@ -338,7 +265,7 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
         label: 'Status',
         render: (row: TableRow) =>
           row.kind === 'loan' ? (
-            getStatusBadge(row.loan)
+            getLoanRowStatusBadge(row.loan, row.lease)
           ) : (
             <Badge variant="success">Aktiv</Badge>
           ),
@@ -411,7 +338,7 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
     )
   }
 
-  if (error) {
+  if (isError) {
     return (
       <Card>
         <CardHeader>
@@ -421,7 +348,9 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground text-center py-8">{error}</p>
+          <p className="text-muted-foreground text-center py-8">
+            Kunde inte hämta nyckellån
+          </p>
         </CardContent>
       </Card>
     )
@@ -506,7 +435,7 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
                           ` · Upphämtat ${formatDateOrDash(loan.pickedUpAt)}`}
                       </div>
                     </div>
-                    {getStatusBadge(loan)}
+                    {getLoanRowStatusBadge(loan, row.lease)}
                   </div>
                   {(() => {
                     const rentalCodes = getLoanRentalObjects(loan)
@@ -517,7 +446,13 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
                     ) : null
                   })()}
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-muted-foreground">
+                    <span
+                      className={
+                        isLoanOnEndedLease(row.lease)
+                          ? 'text-red-700 font-medium'
+                          : 'text-muted-foreground'
+                      }
+                    >
                       {loan.keysArray.length} nycklar
                     </span>
                     {keysUrl && (
