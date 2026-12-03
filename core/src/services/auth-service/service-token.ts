@@ -23,6 +23,10 @@ type RequestStore = { correlationId?: string; keycloakUserToken?: string }
 // Renew this long before a token expires, so it can't lapse in flight.
 const RENEW_MARGIN_MS = 30_000
 
+// The request waits for this, and when Keycloak is down it can't succeed
+// anyway, so fail fast rather than hold the caller.
+const TOKEN_REQUEST_TIMEOUT_MS = 3_000
+
 type CachedToken = { value: string; expiresAt: number }
 
 export class ServiceTokenError extends Error {
@@ -73,7 +77,7 @@ const postToTokenEndpoint = async (
       new URLSearchParams(params),
       {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        timeout: 10_000,
+        timeout: TOKEN_REQUEST_TIMEOUT_MS,
         // leasing-adapter lowers the process-wide default; be explicit.
         validateStatus: (status) => status >= 200 && status < 300,
       }
