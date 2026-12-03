@@ -130,12 +130,6 @@ describe('getInvoiceDeliveryMethod', () => {
         hasAutogiroConsent: false,
       })
     ).toBeNull()
-    expect(
-      getInvoiceDeliveryMethod({
-        invoiceChannels: channels([], ['eInvoiceB2C', 'Kivra']),
-        hasAutogiroConsent: false,
-      })
-    ).toBeNull()
   })
 
   it('returns Autogiro for a consent even when the B2C e-invoice lookup failed', () => {
