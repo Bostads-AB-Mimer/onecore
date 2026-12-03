@@ -1,12 +1,11 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import { z } from 'zod'
-import {
-  logger,
-  SERVICE_AUTH_HEADER,
-  SERVICE_AUTH_REJECTED,
-} from '@onecore/utilities'
+import { SERVICE_AUTH_HEADER, SERVICE_AUTH_REJECTED } from '@onecore/utilities'
 import Config from '../../common/config'
-import { getServiceToken } from '../../services/auth-service/service-token'
+import {
+  getServiceToken,
+  handleServiceAuthRejection,
+} from '../../services/auth-service/service-token'
 import { paths } from './generated/api-types'
 import {
   CommonErr,
@@ -23,17 +22,19 @@ const serviceAuthMiddleware: Middleware = {
     return request
   },
   async onResponse({ request, response }) {
-    // The service refused core's own token: a fault between core and the
-    // service, not the caller's. Never pass it on as a 401, which a frontend
-    // would take as "logged out".
+    // The service refused core's token, or a call sent without one: a fault
+    // between core and the service, not the caller's. Never pass it on as a
+    // 401, which a frontend would take as "logged out".
     if (response.headers.get(SERVICE_AUTH_HEADER) === SERVICE_AUTH_REJECTED) {
-      logger.error(
+      const auth = request.headers.get('Authorization')
+      handleServiceAuthRejection(
+        auth?.startsWith('Bearer ') ? auth.slice('Bearer '.length) : undefined,
         {
+          service: 'keys',
           method: request.method,
           path: new URL(request.url).pathname,
           status: response.status,
-        },
-        'keys-adapter: keys service rejected the service token'
+        }
       )
       return new Response(response.body, {
         status: 502,

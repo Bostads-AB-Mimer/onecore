@@ -3,12 +3,17 @@ import {
   generateRouteMetadata,
   logger,
   loggedAxios as axios,
+  SERVICE_AUTH_HEADER,
+  SERVICE_AUTH_REJECTED,
 } from '@onecore/utilities'
 import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as fileStorageAdapter from '../../adapters/file-storage-adapter'
 import { ReceiptsApi, KeyLoansApi } from '../../adapters/keys-adapter'
 import config from '../../common/config'
-import { getServiceToken } from '../auth-service/service-token'
+import {
+  getServiceToken,
+  handleServiceAuthRejection,
+} from '../auth-service/service-token'
 
 const WEBDAV_MULTISTATUS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <D:multistatus xmlns:D="DAV:">
@@ -110,9 +115,9 @@ export const routes = (router: KoaRouter) => {
       unprocessedPdf?: string
     }
 
+    // Not through the keys adapter, so the service token is attached here.
+    const serviceToken = await getServiceToken()
     try {
-      // Not through the keys adapter, so the service token is attached here.
-      const serviceToken = await getServiceToken()
       const response = await axios.post(
         `${config.keysService.url}/scan-receipt`,
         { imageData: imageBuffer.toString('base64') },
@@ -126,6 +131,18 @@ export const routes = (router: KoaRouter) => {
       )
       batch = response.data.content
     } catch (err: unknown) {
+      if (
+        axios.isAxiosError(err) &&
+        err.response?.headers[SERVICE_AUTH_HEADER] === SERVICE_AUTH_REJECTED
+      ) {
+        // Ends as a 502 below, like the keys adapter's mapping.
+        handleServiceAuthRejection(serviceToken, {
+          service: 'keys',
+          method: 'POST',
+          path: '/scan-receipt',
+          status: err.response.status,
+        })
+      }
       const axiosErr = err as {
         response?: {
           status?: number

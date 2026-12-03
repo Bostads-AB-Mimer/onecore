@@ -6,9 +6,10 @@ import { loggingStorage } from '@onecore/utilities'
 import config from '../../../common/config'
 import {
   getServiceToken,
+  handleServiceAuthRejection,
+  invalidateServiceToken,
   rememberUserToken,
   resetServiceTokenCache,
-  ServiceTokenError,
 } from '../service-token'
 
 const { url, realm } = config.auth.keycloak
@@ -25,14 +26,19 @@ const mockServer = setupServer()
 let requests: TokenRequest[] = []
 
 /** Answers client-credentials and exchange requests; records each one. */
-const tokenEndpoint = (opts: { exchangeStatus?: number } = {}) =>
+const tokenEndpoint = (
+  opts: { exchangeStatus?: number; ownToken?: string } = {}
+) =>
   http.post(tokenUrl, async ({ request }) => {
     const form = Object.fromEntries(
+      // msw gives the raw form body; every value is a string.
       new URLSearchParams(await request.text())
     ) as TokenRequest
     requests.push(form)
     if (form.grant_type === 'client_credentials') {
-      return HttpResponse.json({ access_token: token({ azp: 'core-own' }) })
+      return HttpResponse.json({
+        access_token: opts.ownToken ?? token({ azp: 'core-own' }),
+      })
     }
     if (opts.exchangeStatus && opts.exchangeStatus !== 200) {
       return HttpResponse.json(
@@ -78,7 +84,14 @@ beforeEach(() => {
 })
 afterEach(() => {
   config.auth.keycloak.serviceTokens = { ...original }
+  jest.restoreAllMocks()
 })
+
+/** Moves Date.now() forward by ms from here on. */
+const advanceClock = (ms: number) => {
+  const now = Date.now()
+  jest.spyOn(Date, 'now').mockReturnValue(now + ms)
+}
 
 describe('getServiceToken', () => {
   it('returns undefined and calls nothing while service tokens are off', async () => {
@@ -145,14 +158,92 @@ describe('getServiceToken', () => {
     expect(grantOf(result)?.azp).toBe('core-own')
   })
 
-  it("throws when the exchange is refused, without falling back to core's own token", async () => {
+  it("returns undefined when the exchange is refused, without falling back to core's own token", async () => {
     enable(true)
     mockServer.resetHandlers(tokenEndpoint({ exchangeStatus: 400 }))
-    await expect(
-      inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
-    ).rejects.toBeInstanceOf(ServiceTokenError)
+    const result = await inRequest(token({ azp: LOGIN_CLIENT }), () =>
+      getServiceToken()
+    )
+    expect(result).toBeUndefined()
     expect(requests.map((r) => r.grant_type)).not.toContain(
       'client_credentials'
     )
+  })
+
+  it("returns undefined when Keycloak's token has no exp", async () => {
+    enable(true)
+    mockServer.resetHandlers(
+      tokenEndpoint({ ownToken: new jose.UnsecuredJWT({}).encode() })
+    )
+    expect(await inRequest(undefined, () => getServiceToken())).toBeUndefined()
+  })
+
+  it("doesn't ask Keycloak again for a while after it didn't answer", async () => {
+    enable(true)
+    mockServer.resetHandlers(
+      http.post(tokenUrl, () => {
+        requests.push({})
+        return HttpResponse.error()
+      })
+    )
+    expect(await inRequest(undefined, () => getServiceToken())).toBeUndefined()
+    expect(await inRequest(undefined, () => getServiceToken())).toBeUndefined()
+    expect(requests).toHaveLength(1)
+
+    mockServer.resetHandlers(tokenEndpoint())
+    advanceClock(11_000)
+    const result = await inRequest(undefined, () => getServiceToken())
+    expect(grantOf(result)?.azp).toBe('core-own')
+  })
+
+  it('keeps asking after a refusal, which is about that request only', async () => {
+    enable(true)
+    mockServer.resetHandlers(tokenEndpoint({ exchangeStatus: 400 }))
+    await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
+    await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
+    expect(requests).toHaveLength(2)
+  })
+})
+
+describe('invalidateServiceToken', () => {
+  it("drops core's own token once it is a few seconds old", async () => {
+    enable(true)
+    const first = await inRequest(undefined, () => getServiceToken())
+    advanceClock(11_000)
+    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(2)
+  })
+
+  it('keeps a token fetched moments ago, so a misconfigured service does not cost a token request per call', async () => {
+    enable(true)
+    const first = await inRequest(undefined, () => getServiceToken())
+    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(1)
+  })
+
+  it('drops an exchanged token, so the staff token is exchanged again', async () => {
+    enable(true)
+    const staff = token({ azp: LOGIN_CLIENT, sub: 'staff-1' })
+    const first = await inRequest(staff, () => getServiceToken())
+    advanceClock(11_000)
+    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
+    await inRequest(staff, () => getServiceToken())
+    expect(requests).toHaveLength(2)
+  })
+
+  it('a rejection of a call sent without a token evicts nothing', async () => {
+    enable(true)
+    await inRequest(undefined, () => getServiceToken())
+    advanceClock(11_000)
+    handleServiceAuthRejection(undefined, {
+      service: 'keys',
+      method: 'GET',
+      path: '/key-systems',
+      status: 401,
+    })
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(1)
   })
 })
