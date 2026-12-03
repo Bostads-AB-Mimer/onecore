@@ -16,7 +16,7 @@ import {
   buildKeyLoanRows,
   getKeyLoanTargets,
   getLoanRentalObjects,
-  isEndedLease,
+  isUnreturnedLoanOnEndedLease,
   type KeyLoanTableRow as TableRow,
   type KeyLoanWithDetails,
 } from '../lib/tenantKeyLoans'
@@ -94,14 +94,9 @@ function formatDateOrDash(date: string | null | undefined) {
   return date ? formatDate(date) : '-'
 }
 
-// Loans on ended leases are only fetched while unreturned, so the tenant still has these keys
-function isLoanOnEndedLease(lease: Lease | undefined): lease is Lease {
-  return !!lease && isEndedLease(lease)
-}
-
 // On an ended lease the lease status ("Upphört") explains why the loan is still listed
 function getLoanRowStatusBadge(loan: KeyLoanWithDetails, lease?: Lease) {
-  return isLoanOnEndedLease(lease) ? (
+  return isUnreturnedLoanOnEndedLease(loan, lease) ? (
     <Badge variant="destructive">Upphört</Badge>
   ) : (
     getStatusBadge(loan)
@@ -187,11 +182,9 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
     [leases, contactCode]
   )
 
-  const {
-    data: loansByRentalObject,
-    isLoading,
-    isError,
-  } = useTenantKeyLoans(contactCode, targets)
+  const { data, isLoading, isError } = useTenantKeyLoans(contactCode, targets)
+  const loansByRentalObject = data?.loansByRentalObject
+  const failedCodes = data?.failedCodes ?? []
 
   const keysUrl = resolve('VITE_KEYS_URL', '')
 
@@ -245,7 +238,7 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
         label: 'Antal nycklar',
         render: (row: TableRow) =>
           row.kind === 'loan' ? (
-            isLoanOnEndedLease(row.lease) ? (
+            isUnreturnedLoanOnEndedLease(row.loan, row.lease) ? (
               // Light red: the lease has ended but the tenant still has these keys
               <Badge
                 variant="outline"
@@ -365,6 +358,12 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {failedCodes.length > 0 && (
+          <p className="mb-4 text-sm text-destructive">
+            Kunde inte hämta nyckellån för {failedCodes.join(', ')}. Övriga lån
+            visas nedan.
+          </p>
+        )}
         <CollapsibleTable<TableRow>
           data={tableRows}
           columns={columns}
@@ -448,7 +447,7 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
                   <div className="flex justify-between items-center text-sm">
                     <span
                       className={
-                        isLoanOnEndedLease(row.lease)
+                        isUnreturnedLoanOnEndedLease(loan, row.lease)
                           ? 'text-red-700 font-medium'
                           : 'text-muted-foreground'
                       }

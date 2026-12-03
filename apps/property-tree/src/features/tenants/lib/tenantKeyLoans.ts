@@ -84,6 +84,17 @@ export function groupLoansByRentalObject(
 }
 
 /**
+ * The tenant's lease has ended but they picked up these keys and still have them.
+ * A loan that was never picked up is not keys in the tenant's hands.
+ */
+export function isUnreturnedLoanOnEndedLease(
+  loan: KeyLoanWithDetails,
+  lease: Lease | undefined
+): boolean {
+  return !!lease && isEndedLease(lease) && !!loan.pickedUpAt && !loan.returnedAt
+}
+
+/**
  * One row per loan, plus an empty row for each active lease without loans.
  * Ended leases only get rows for loans, so a returned-and-done lease stays hidden.
  */
@@ -97,11 +108,22 @@ export function buildKeyLoanRows(
     leaseByRentalObject.set(l.rentalPropertyId, l)
   }
 
-  const rows: KeyLoanTableRow[] = []
+  // A loan with keys for several fetched objects comes back once per object:
+  // keep one row, paired with an active lease when one of its objects has one
+  const loanRows = new Map<string, KeyLoanTableRow & { kind: 'loan' }>()
   for (const [rentalObjectCode, loans] of loansByRentalObject) {
     const lease = leaseByRentalObject.get(rentalObjectCode)
-    for (const loan of loans) rows.push({ kind: 'loan', loan, lease })
+    for (const loan of loans) {
+      const existing = loanRows.get(loan.id)
+      const existingIsActive =
+        !!existing?.lease && !isEndedLease(existing.lease)
+      if (!existing || (!existingIsActive && lease && !isEndedLease(lease))) {
+        loanRows.set(loan.id, { kind: 'loan', loan, lease })
+      }
+    }
   }
+
+  const rows: KeyLoanTableRow[] = [...loanRows.values()]
 
   const seenActiveCodes = new Set<string>()
   for (const lease of targets.activeLeases) {

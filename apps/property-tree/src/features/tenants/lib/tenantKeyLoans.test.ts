@@ -6,6 +6,7 @@ import {
   buildKeyLoanRows,
   getKeyLoanTargets,
   groupLoansByRentalObject,
+  isUnreturnedLoanOnEndedLease,
   type KeyLoanWithDetails,
 } from './tenantKeyLoans'
 
@@ -26,14 +27,19 @@ const lease = (
     ...extra,
   }) as Lease
 
-// Only id and keysArray are read; the cast keeps the fixtures small
-const loan = (id: string, rentalObjectCodes: string[]) =>
+// Only the fields the helpers read; the cast keeps the fixtures small
+const loan = (
+  id: string,
+  rentalObjectCodes: string[],
+  dates: Partial<Pick<KeyLoanWithDetails, 'pickedUpAt' | 'returnedAt'>> = {}
+) =>
   ({
     id,
     keysArray: rentalObjectCodes.map((code, i) => ({
       id: `${id}-key-${i}`,
       rentalObjectCode: code,
     })),
+    ...dates,
   }) as KeyLoanWithDetails
 
 describe('getKeyLoanTargets', () => {
@@ -139,6 +145,56 @@ describe('buildKeyLoanRows', () => {
     expect(rows).toEqual([
       { kind: 'loan', loan: loan('L1', ['APT']), lease: active },
     ])
+  })
+})
+
+describe('buildKeyLoanRows with a loan on several objects', () => {
+  const shared = loan('L1', ['OLD-APT', 'STORAGE'])
+
+  it('shows the loan once, paired with the active lease', () => {
+    const active = lease('2', 'STORAGE', 'Current')
+    const rows = buildKeyLoanRows(
+      new Map([
+        ['OLD-APT', [shared]],
+        ['STORAGE', [shared]],
+      ]),
+      { activeLeases: [active], endedLeases: [lease('1', 'OLD-APT', 'Ended')] }
+    )
+
+    expect(rows).toEqual([{ kind: 'loan', loan: shared, lease: active }])
+  })
+})
+
+describe('isUnreturnedLoanOnEndedLease', () => {
+  const ended = lease('1', 'OLD-APT', 'Ended')
+  const pickedUp = { pickedUpAt: '2024-01-01T00:00:00Z' }
+
+  it('is true for picked-up keys not returned after the lease ended', () => {
+    expect(
+      isUnreturnedLoanOnEndedLease(loan('L1', ['OLD-APT'], pickedUp), ended)
+    ).toBe(true)
+  })
+
+  it('is false for a loan that was never picked up', () => {
+    expect(isUnreturnedLoanOnEndedLease(loan('L1', ['OLD-APT']), ended)).toBe(
+      false
+    )
+  })
+
+  it('is false for a returned loan', () => {
+    const returned = loan('L1', ['OLD-APT'], {
+      ...pickedUp,
+      returnedAt: '2024-06-01T00:00:00Z',
+    })
+    expect(isUnreturnedLoanOnEndedLease(returned, ended)).toBe(false)
+  })
+
+  it('is false on an active lease or without a lease', () => {
+    const l = loan('L1', ['APT'], pickedUp)
+    expect(isUnreturnedLoanOnEndedLease(l, lease('2', 'APT', 'Current'))).toBe(
+      false
+    )
+    expect(isUnreturnedLoanOnEndedLease(l, undefined)).toBe(false)
   })
 })
 

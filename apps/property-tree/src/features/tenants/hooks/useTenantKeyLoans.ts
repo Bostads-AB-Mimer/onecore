@@ -8,6 +8,12 @@ import {
   type KeyLoanWithDetails,
 } from '../lib/tenantKeyLoans'
 
+export interface TenantKeyLoansResult {
+  loansByRentalObject: Map<string, KeyLoanWithDetails[]>
+  /** Rental objects whose loans could not be fetched; the rest are still shown. */
+  failedCodes: string[]
+}
+
 async function fetchLoansForObject(
   rentalObjectCode: string,
   contactCode: string,
@@ -35,15 +41,19 @@ async function fetchTenantKeyLoans(
     activeCodes,
     endedCodes,
   }: Pick<KeyLoanTargets, 'activeCodes' | 'endedCodes'>
-): Promise<Map<string, KeyLoanWithDetails[]>> {
-  if (activeCodes.length === 0 && endedCodes.length === 0) {
-    // No leases to go by: fall back to every loan registered on the contact
+): Promise<TenantKeyLoansResult> {
+  if (activeCodes.length === 0) {
+    // No active lease: list every loan registered on the contact in one call.
+    // Rows are paired with ended leases by the loans' key objects.
     const { data, error } = await GET(
       '/key-loans/by-contact/{contact}/with-keys',
       { params: { path: { contact: contactCode } } }
     )
     if (error) throw new Error('Kunde inte hämta nyckellån')
-    return groupLoansByRentalObject(data?.content ?? [])
+    return {
+      loansByRentalObject: groupLoansByRentalObject(data?.content ?? []),
+      failedCodes: [],
+    }
   }
 
   const requests = [
@@ -51,13 +61,26 @@ async function fetchTenantKeyLoans(
     // After a lease ends, only keys the tenant still has are relevant
     ...endedCodes.map((code) => ({ code, onlyUnreturned: true })),
   ]
-  const results = await Promise.all(
-    requests.map(async ({ code, onlyUnreturned }) => {
-      const loans = await fetchLoansForObject(code, contactCode, onlyUnreturned)
-      return [code, loans] as const
-    })
+  // allSettled: one failing object must not hide the loans of the others
+  const results = await Promise.allSettled(
+    requests.map(({ code, onlyUnreturned }) =>
+      fetchLoansForObject(code, contactCode, onlyUnreturned)
+    )
   )
-  return new Map(results)
+
+  const loansByRentalObject = new Map<string, KeyLoanWithDetails[]>()
+  const failedCodes: string[] = []
+  results.forEach((result, i) => {
+    const { code } = requests[i]
+    if (result.status === 'fulfilled')
+      loansByRentalObject.set(code, result.value)
+    else failedCodes.push(code)
+  })
+
+  if (failedCodes.length === requests.length) {
+    throw new Error('Kunde inte hämta nyckellån')
+  }
+  return { loansByRentalObject, failedCodes }
 }
 
 export function useTenantKeyLoans(
