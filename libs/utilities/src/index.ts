@@ -21,6 +21,7 @@ export {
 } from './logging/error-fields'
 export * from './concurrency'
 export * from './contact-details'
+export * from './service-auth'
 
 export {
   logger,

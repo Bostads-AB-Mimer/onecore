@@ -1,0 +1,24 @@
+# Throwaway Keycloak for the service-token proof of concept.
+# Same version as the dev cluster. Not part of the regular local stack.
+#   docker compose -f docker/keycloak-poc/docker-compose.yaml up -d
+# The realm in import/ is loaded on first start; user passwords are set
+# afterwards with setup-users.sh, never committed. Data survives `down`;
+# `down -v` starts from import/ again.
+name: dev130-poc
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.3
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8180
+    ports:
+      - '8180:8180'
+    volumes:
+      # The dev H2 database lives here, so export-realm.sh can read it from a
+      # one-off container while this one is stopped.
+      - data:/opt/keycloak/data
+      - ./import:/opt/keycloak/data/import:ro
+volumes:
+  data:
