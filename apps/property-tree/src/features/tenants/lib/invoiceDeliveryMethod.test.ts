@@ -117,32 +117,34 @@ describe('getInvoiceDeliveryMethod', () => {
     ).toBeNull()
   })
 
-  // Strålfors answers the B2C e-invoice lookup with an error for everyone not
-  // registered for e-invoice, and Tenfast bills by the remaining channels.
-  // There is no error code to tell that apart from an outage, so any B2C
-  // error is ignored.
-  it('ignores a failed B2C e-invoice lookup, whatever the error', () => {
+  it('returns null when the B2C e-invoice lookup failed and no e-invoice is available', () => {
     expect(
       getInvoiceDeliveryMethod({
         invoiceChannels: channels(['Kivra'], ['eInvoiceB2C']),
         hasAutogiroConsent: false,
       })
-    ).toBe('Kivra')
+    ).toBeNull()
     expect(
       getInvoiceDeliveryMethod({
         invoiceChannels: channels([], ['eInvoiceB2C']),
         hasAutogiroConsent: false,
       })
-    ).toBe('Pappersfaktura')
-  })
-
-  it('still returns null when Kivra failed alongside the B2C e-invoice lookup', () => {
+    ).toBeNull()
     expect(
       getInvoiceDeliveryMethod({
         invoiceChannels: channels([], ['eInvoiceB2C', 'Kivra']),
         hasAutogiroConsent: false,
       })
     ).toBeNull()
+  })
+
+  it('returns Autogiro for a consent even when the B2C e-invoice lookup failed', () => {
+    expect(
+      getInvoiceDeliveryMethod({
+        invoiceChannels: channels(['Kivra'], ['eInvoiceB2C']),
+        hasAutogiroConsent: true,
+      })
+    ).toBe('Autogiro')
   })
 
   it('ignores a failed channel with lower priority than the available one', () => {

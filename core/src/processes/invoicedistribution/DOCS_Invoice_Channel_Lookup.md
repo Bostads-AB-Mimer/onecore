@@ -20,9 +20,9 @@ B --> |No| D(Hämta Aviseringskanal<br/>från Strålfors)
 D --> |Fel vid hämtning| X
 D --> E{availableInChannels<br/>innehåller e-faktura?}
 E --> |Yes| F[Visa: E-faktura]
-E --> |No| EB{Fel på<br/>e-faktura B2B?}
+E --> |No| EB{Fel på<br/>e-faktura<br/>B2C eller B2B?}
 EB --> |Yes| X
-EB --> |"No (fel på B2C ignoreras)"| H{availableInChannels<br/>innehåller Kivra?}
+EB --> |No| H{availableInChannels<br/>innehåller Kivra?}
 H --> |Yes| I[Visa: Kivra]
 H --> |No| K{Fel på Kivra?}
 K --> |Yes| X
@@ -81,8 +81,7 @@ sequenceDiagram
 ## Att känna till
 
 - Uppslaget svarar bara på vilka kanaler mottagaren **finns** i, inte vilken Strålfors kommer att använda, och `availableInChannels` kommer inte i prioritetsordning (t.ex. `["Kivra", "eInvoiceB2C"]`). `property-tree` tillämpar därför Strålfors egen prioritering, e-faktura (`eInvoiceB2C`/`eInvoiceB2B`) → Kivra → pappersfaktura, så att etiketten visar det aviseringssätt kunden får och faktureras för (`features/tenants/lib/invoiceDeliveryMethod.ts`).
-- **Felfall i UI:t.** Går det inte att avgöra aviseringssättet visas "Kunde inte hämtas" i stället för ett gissat värde. Det gäller när autogiro-förfrågan misslyckas, när kanalslagningen misslyckas för en kund utan autogiromedgivande, och när Strålfors rapporterar fel (`channelErrors`) för en kanal med högre prioritet än den bästa tillgängliga (t.ex. Kivra ej tillgänglig men fel på Kivra, eller Kivra tillgänglig men fel på e-faktura B2B). En kund med autogiromedgivande visas som "Autogiro" även om kanalslagningen misslyckas. Att medgivande saknas (404) räknas inte som ett fel.
-- **Fel på e-faktura B2C ignoreras.** Strålfors svarar med ett fel för `eInvoiceB2C` (från Eurodoc: "Lookup Nets 2 for NETS secondary aliases accepts norwegian issuers only") i stället för "ej tillgänglig" för alla privatpersoner som inte har e-faktura (uppmätt i prod november 2026, AVTAL-536). Tenfast bortser från felet när de väljer kanal och fakturaavgift, så property-tree gör detsamma och visar nästa tillgängliga kanal (Kivra eller pappersfaktura). Det som visas stämmer då med det kunden faktureras för. Strålfors ger ingen felkod, så alla fel på B2C ignoreras, även ett verkligt avbrott: en kund med e-faktura visas då med nästa kanal, precis som Tenfast fakturerar. Undantaget tas bort när Strålfors svarar "ej tillgänglig" för dessa mottagare.
+- **Felfall i UI:t.** Går det inte att avgöra aviseringssättet visas "Kunde inte hämtas" i stället för ett gissat värde. Det gäller när autogiro-förfrågan misslyckas, när kanalslagningen misslyckas för en kund utan autogiromedgivande, och när Strålfors rapporterar fel (`channelErrors`) för en kanal med högre prioritet än den bästa tillgängliga (t.ex. Kivra ej tillgänglig men fel på Kivra, eller Kivra tillgänglig men fel på e-faktura, B2C eller B2B). En kund med autogiromedgivande visas som "Autogiro" även om kanalslagningen misslyckas. Att medgivande saknas (404) räknas inte som ett fel.
 - **Autogiromedgivandet hämtas från Tenfast** (`/v1/hyresvard/autogiro/consents/search`, sökt på `payerSSN`). Numret söks som det är lagrat i onecore, med ett bindestreck före de fyra sista siffrorna om det saknas. De 20 medgivanden i prod som har tio siffror (november 2026) stämmer med hur numret är lagrat i onecore. Privatpersoner med tiosiffrigt personnummer i Xpand och Tenfast är ett datafel (AVTAL-539). Bara medgivanden med status `ACTIVE` eller `MANUAL` räknas som autogiro. `PENDING`, `FAILED` och `CANCELLED` gör det inte, och kortet visar då kanalen (Kivra, e-faktura eller pappersfaktura). Bara `status` och `payerSSN` läses, inte `extra`, vars form skiljer sig mellan migrerade och nya medgivanden (AVTAL-704). En okänd status ger fel, inte "inget medgivande".
 - Det här är ett rent uppslag — det skickar ingen faktura och påverkar inte vilken kanal Strålfors faktiskt använder när en fil väl skickas (se [Överför Filer till Strålfors](./DOCS_Transfer_Files_to_Stralfors.md)).
 - `recipientId` skickas in som personnummer/organisationsnummer från UI:t; Economy strippar bort allt utom siffror innan det skickas vidare till Strålfors.
