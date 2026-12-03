@@ -88,19 +88,6 @@ describe('requiredRolesFor', () => {
     ])
   })
 
-  it('gates the open invoice list and export on open-invoices:read alone', () => {
-    expect(requiredRolesFor('/reports/open-invoices', 'GET')).toEqual([
-      'open-invoices:read',
-    ])
-    expect(requiredRolesFor('/Reports/Open-Invoices/Export', 'GET')).toEqual([
-      'open-invoices:read',
-    ])
-    // Only the exact path, not one that merely starts the same.
-    expect(requiredRolesFor('/reports/open-invoices-other', 'GET')).toEqual([
-      'api-access',
-    ])
-  })
-
   it('leaves the Mina sidor home insurance routes on api-access', () => {
     expect(requiredRolesFor('/leases/123/home-insurance', 'GET')).toEqual([
       'api-access',

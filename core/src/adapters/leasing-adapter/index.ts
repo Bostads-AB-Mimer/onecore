@@ -964,7 +964,6 @@ export {
   getLeaseHomeInsurance,
   cancelLeaseHomeInsurance,
   updateLeaseHomeInsuranceRow,
-  getLeaseStatuses,
   getBuildingManagers,
   searchLeases,
   getHomeInsuranceExport,

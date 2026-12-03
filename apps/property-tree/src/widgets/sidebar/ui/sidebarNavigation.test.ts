@@ -27,7 +27,6 @@ vi.mock('./CompanyList', () => ({ CompanyList: () => null }))
 vi.mock('@/entities/user', () => ({
   RequireRole: ({ children }: { children: unknown }) => children,
   HOME_INSURANCE_READ_ROLE: 'home-insurance:read',
-  OPEN_INVOICES_READ_ROLE: 'open-invoices:read',
 }))
 // The test runs in node, where window.matchMedia doesn't exist.
 vi.mock('@/shared/hooks/useMobile', () => ({

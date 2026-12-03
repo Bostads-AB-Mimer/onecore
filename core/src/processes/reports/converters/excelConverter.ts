@@ -113,13 +113,9 @@ const transformInvoicePaymentSummary = (
   }
 }
 
-/**
- * A row of the unpaid invoice report (Bosociala), also used by the list of
- * open invoices so both files have the same columns.
- */
-export type BosocialaRow = {
+type BosocialaRow = {
   invoiceId: string
-  invoiceDate: Date | undefined
+  invoiceDate: Date
   expirationDate: Date | undefined
   invoiceAmount: number
   remainingAmount: number
@@ -132,7 +128,7 @@ export type BosocialaRow = {
   costCentre: string | undefined
 }
 
-export const BOSOCIALA_COLUMNS: readonly {
+const BOSOCIALA_COLUMNS: readonly {
   header: string
   key: keyof BosocialaRow
   width?: number
@@ -166,9 +162,9 @@ export const BOSOCIALA_COLUMNS: readonly {
   { header: 'Kostnadsställe', key: 'costCentre' },
 ]
 
-// The lease status as the unpaid invoice reports show it. An ended lease is
+// The lease status as the unpaid invoice report shows it. An ended lease is
 // shown as Uppsagt, as in Xpand's list, rather than Upphört.
-export const REPORT_LEASE_STATUS_LABELS: Record<LeaseStatus, string> = {
+const REPORT_LEASE_STATUS_LABELS: Record<LeaseStatus, string> = {
   [LeaseStatus.Current]: 'Gällande',
   [LeaseStatus.Upcoming]: 'Kommande',
   [LeaseStatus.AboutToEnd]: 'Uppsagt',

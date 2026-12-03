@@ -370,14 +370,7 @@ The `populate` param controls whether nested refs (`hyresobjekt`,
 `hyresgaster`) come back as raw ObjectId strings or fully-populated objects
 — see the schema-leniency section above for why this matters.
 
-`/v1/hyresvard/hyror/search` takes the same filters on invoices. Economy's
-`getOpenInvoices` uses `filter[state]=ny,ej-avprickad,forsenad,delvis-betald,pamind,gracePeriod`
-for the list of open invoices (see `core/src/processes/reports/DOCS_Open_Invoices.md`).
-Its response shape is not yet verified against Tenfast test, so its schema
-(`TenfastSearchInvoiceSchema`) is lenient: refs may come back as ids or
-objects. Economy's `fetchAllTenfastPages` stops at 100 pages, so if this
-endpoint also caps pages at 100 records, more than 10,000 open invoices
-fails as `pagination-error` rather than returning a partial list.
+`/v1/hyresvard/hyror/search` takes the same filters on invoices.
 
 **Debugging with curl:** `curl` interprets literal `[...]` in a URL as its
 own range/glob syntax and fails with `bad range in URL` — this is a

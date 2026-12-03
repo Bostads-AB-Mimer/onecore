@@ -44,28 +44,3 @@ export const HomeInsuranceErrorCodeSchema = z.enum([
 // The status a home insurance gets in the Länsförsäkringar file: G in force,
 // K on a lease to come, * the row has an end date.
 export const HomeInsuranceLfStatusSchema = z.enum(['G', 'K', '*'])
-
-export const LeaseStatusesRequestSchema = z.object({
-  leaseIds: z.array(z.string().min(1)),
-})
-
-export const LeaseStatusItemSchema = z.object({
-  // The lease ID as it was asked for.
-  leaseId: z.string(),
-  status: z.nativeEnum(LeaseStatus),
-})
-
-export const LeaseStatusesResponseSchema = z.object({
-  statuses: z.array(LeaseStatusItemSchema),
-  // Lease IDs the leasing system has no lease for.
-  notFoundLeaseIds: z.array(z.string()),
-})
-
-// Error codes POST /leases/statuses answers with in `error`.
-export const LeaseStatusesErrorCodeSchema = z.enum([
-  // The leases are loading from the leasing system for the first time. Retry after the
-  // Retry-After header.
-  'cache-warming',
-  // The leasing system could not be read for at least one lease.
-  'upstream-failed',
-])

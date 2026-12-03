@@ -74,12 +74,5 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['home-insurance:read']
   }
 
-  // The list of open invoices names tenants next to what they owe. Not
-  // api-access, for the same reason as the rent row list. Matched on
-  // every method, so its export and a route added later are gated too.
-  if (/^\/reports\/open-invoices(\/|$)/.test(path)) {
-    return ['open-invoices:read']
-  }
-
   return ['api-access']
 }
