@@ -1,5 +1,9 @@
 import KoaRouter from '@koa/router'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  generateRouteMetadata,
+  logger,
+  requireCallerRole,
+} from '@onecore/utilities'
 import { keys } from '@onecore/types'
 import { db } from '../adapters/db'
 import * as keysAdapter from '../adapters/keys-adapter'
@@ -777,7 +781,9 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                   example: Internal server error
    */
-  router.delete('/keys/:id', async (ctx) => {
+  // Same role core requires for this route: a staff caller needs keys-admin
+  // here too, and core's own token (no staff member behind it) is refused.
+  router.delete('/keys/:id', requireCallerRole('keys-admin'), async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     try {
       const key = await keysAdapter.getKeyById(ctx.params.id, db)
