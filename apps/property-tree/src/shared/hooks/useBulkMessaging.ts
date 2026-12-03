@@ -78,8 +78,6 @@ export interface UseBulkMessagingReturn {
   /** Select every item between the last clicked item and `id` (shift-click) */
   selectRange: (id: string) => void
   toggleSelectAll: () => void
-  /** Select every result, also when some items are already ticked */
-  selectAllResults: () => void
   clearSelection: () => void
   isSelected: (id: string) => boolean
   removeFromSelection: (id: string) => void
@@ -260,12 +258,6 @@ export function useBulkMessaging<TItem>({
       )
     }
   }, [allResultsSelected, selection.size, items, getItemId, entryOf])
-
-  const selectAllResults = useCallback(() => {
-    lastClickedIdRef.current = null
-    setAllResultsSelected(true)
-    setSelection(new Map(items.map((item) => [getItemId(item), entryOf(item)])))
-  }, [items, getItemId, entryOf])
 
   // Clear all selection
   const clearSelection = useCallback(() => {
@@ -515,7 +507,6 @@ export function useBulkMessaging<TItem>({
     toggleSelection,
     selectRange,
     toggleSelectAll,
-    selectAllResults,
     clearSelection,
     isSelected,
     removeFromSelection,

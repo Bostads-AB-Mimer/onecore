@@ -241,6 +241,29 @@ describe('LeasesPage selection across searches', () => {
 
     click(selectAllButton())
 
+    expect(container.textContent).not.toContain('valda')
+
+    click(selectAllButton())
+
+    expect(container.textContent).toContain('30 valda')
+    expect(showSelectedButton()).toBeUndefined()
+  })
+
+  it('clears a lease ticked in an earlier search instead of replacing it on Välj alla', () => {
+    mockFilters({ searchParams: { q: 'A' } })
+    render(true)
+    click(container.querySelector('[aria-label="Välj 100-001-02/1"]'))
+
+    mockFilters({ searchParams: { q: 'X' }, leases: withTenants })
+    render(true)
+    expect(container.textContent).toContain('1 valda')
+
+    click(selectAllButton())
+
+    expect(container.textContent).not.toContain('valda')
+
+    click(selectAllButton())
+
     expect(container.textContent).toContain('30 valda')
     expect(showSelectedButton()).toBeUndefined()
   })

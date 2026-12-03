@@ -121,7 +121,6 @@ const LeasesPage = () => {
     toggleSelection,
     selectRange,
     toggleSelectAll,
-    selectAllResults,
     clearSelection,
     isSelected,
     showSmsModal,
@@ -446,11 +445,7 @@ const LeasesPage = () => {
                         ? 'indeterminate'
                         : false
                   }
-                  onToggle={
-                    // A partial selection is extended to every hit here; the
-                    // header checkbox clears it instead.
-                    allResultsSelected ? clearSelection : selectAllResults
-                  }
+                  onToggle={toggleSelectAll}
                   totalCount={filters.meta?.totalRecords ?? 0}
                   pageCount={filters.leases.length}
                 />
