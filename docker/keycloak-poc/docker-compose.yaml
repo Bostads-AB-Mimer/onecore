@@ -2,7 +2,8 @@
 # Same version as the dev cluster. Not part of the regular local stack.
 #   docker compose -f docker/keycloak-poc/docker-compose.yaml up -d
 # The realm in import/ is loaded on first start; user passwords are set
-# afterwards with setup-users.sh, never committed.
+# afterwards with setup-users.sh, never committed. Data survives `down`;
+# `down -v` starts from import/ again.
 name: dev130-poc
 services:
   keycloak:
@@ -15,4 +16,9 @@ services:
     ports:
       - '8180:8180'
     volumes:
+      # The dev H2 database lives here, so export-realm.sh can read it from a
+      # one-off container while this one is stopped.
+      - data:/opt/keycloak/data
       - ./import:/opt/keycloak/data/import:ro
+volumes:
+  data:

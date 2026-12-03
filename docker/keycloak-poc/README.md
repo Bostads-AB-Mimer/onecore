@@ -8,14 +8,14 @@ Not part of the regular local stack. Nothing here touches the shared Keycloak.
 
 ## Realm
 
-| Object | Mirrors | Notes |
-|---|---|---|
-| client `dev130-poc-login` | `onecore` | Staff log in through it; core exchanges their tokens as it ("Standard token exchange" on) |
-| client `dev130-poc-core` | a separate client-credentials client for core | Its own token is meant for the services by default |
-| client `dev130-poc-services` | — | Exists only to be the services' `aud` |
-| client scope `dev130-poc-services-aud` | — | Audience mapper. Optional on the login client (requested in the exchange), default on the core client |
-| realm roles `api-access`, `keys-admin` | the same names in `onecore` | |
-| users `poc-admin`, `poc-reader` | — | Passwords are set by `setup-users.sh`, never committed |
+| Object                                 | Mirrors                                       | Notes                                                                                                 |
+| -------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| client `dev130-poc-login`              | `onecore`                                     | Staff log in through it; core exchanges their tokens as it ("Standard token exchange" on)             |
+| client `dev130-poc-core`               | a separate client-credentials client for core | Its own token is meant for the services by default                                                    |
+| client `dev130-poc-services`           | —                                             | Exists only to be the services' `aud`                                                                 |
+| client scope `dev130-poc-services-aud` | —                                             | Audience mapper. Optional on the login client (requested in the exchange), default on the core client |
+| realm roles `api-access`, `keys-admin` | the same names in `onecore`                   |                                                                                                       |
+| users `poc-admin`, `poc-reader`        | —                                             | Passwords are set by `setup-users.sh`, never committed                                                |
 
 ## Run locally
 
@@ -24,7 +24,8 @@ docker compose -f docker/keycloak-poc/docker-compose.yaml up -d   # imports impo
 POC_PASSWORD=... docker/keycloak-poc/setup-users.sh
 ```
 
-Keycloak is on `http://localhost:8180`, admin `admin`/`admin`. The client
+Keycloak is on `http://localhost:8180`, admin `admin`/`admin`. Its data is
+kept in a volume, so it survives `down`; `down -v` starts from `import/` again. The client
 secrets in `import/` are local placeholders (`local-login-secret`,
 `local-core-secret`).
 
@@ -52,7 +53,12 @@ SERVICE_AUTH__SERVICE_CLIENTS=dev130-poc-core
 ```
 
 `setup-realm.sh` builds the realm from scratch with `kcadm` against an empty
-Keycloak; the file in `import/` is its export.
+Keycloak; the file in `import/` is its export. To change the realm, edit
+`setup-realm.sh`, delete the imported realm (admin console, or
+`kcadm.sh delete realms/dev130-poc` in the container), run `setup-realm.sh`,
+then `export-realm.sh`, which writes `import/` again without user
+credentials.
+The `epic-dev-130` file below is edited by hand and is not regenerated.
 
 ## epic-dev-130
 
