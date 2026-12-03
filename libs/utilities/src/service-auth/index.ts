@@ -31,6 +31,11 @@ export type ServiceAuthOptions = {
   keySet?: JWTVerifyGetKey
 }
 
+// How often the signing keys are refetched in the background, so a key
+// Keycloak has removed stops verifying within this time. Same as jose's
+// default cache age.
+const KEY_REFRESH_INTERVAL_MS = 10 * 60 * 1000
+
 export type ServiceCaller =
   | { kind: 'user'; client: string; sub: string; roles: string[] }
   | { kind: 'service'; client: string }
@@ -70,6 +75,7 @@ export const parseClientList = (value: unknown): string[] =>
 const realmRoles = (payload: JWTPayload): string[] => {
   const access = payload.realm_access
   if (typeof access !== 'object' || access === null) return []
+  // Narrowed to a non-null object above; `roles` is checked below.
   const roles = (access as { roles?: unknown }).roles
   return Array.isArray(roles)
     ? roles.filter((r): r is string => typeof r === 'string')
@@ -113,6 +119,45 @@ const bearerToken = (ctx: Context): string | undefined => {
     : undefined
 }
 
+/**
+ * Refetches a remote key set on a timer, keeping the keys it has when a
+ * refetch fails. Exported for tests.
+ */
+export const keepKeySetFresh = (
+  keySet: { reload: () => Promise<void> },
+  intervalMs: number = KEY_REFRESH_INTERVAL_MS
+): NodeJS.Timeout => {
+  const timer = setInterval(() => {
+    keySet.reload().catch((error: unknown) => {
+      logger.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        'service-auth: could not refresh signing keys, keeping the current ones'
+      )
+    })
+  }, intervalMs)
+  // Never keep the process alive just to refresh keys.
+  timer.unref()
+  return timer
+}
+
+/**
+ * The signing keys from Keycloak.
+ *
+ * jose's own cache age would, once passed, refetch on every request and
+ * reject every token while the refetch fails, so a Keycloak outage would take
+ * the service down. Instead the cache never expires on its own (a token
+ * naming an unknown key id still triggers a refetch, which covers rotation),
+ * and a background refresh drops keys Keycloak has removed. While Keycloak is
+ * down, the last keys fetched keep working.
+ */
+const remoteKeySet = (jwksUrl: string): JWTVerifyGetKey => {
+  const keySet = createRemoteJWKSet(new URL(jwksUrl), {
+    cacheMaxAge: Infinity,
+  })
+  keepKeySetFresh(keySet)
+  return keySet
+}
+
 export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
   const { mode } = options
   if (mode === 'off') {
@@ -122,13 +167,7 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
     }
   }
 
-  const keySet =
-    options.keySet ??
-    createRemoteJWKSet(new URL(options.jwksUrl), {
-      // Keys are refetched when a token names an unknown key id (rotation),
-      // so there is no reason to expire them on a timer.
-      cacheMaxAge: Infinity,
-    })
+  const keySet = options.keySet ?? remoteKeySet(options.jwksUrl)
   const exempt = new Set(
     (options.exemptPaths ?? DEFAULT_EXEMPT_PATHS).map((p) => p.toLowerCase())
   )
@@ -225,9 +264,23 @@ export const requireCallerRole = (
   options: { allowService?: boolean } = {}
 ): Middleware => {
   return async (ctx: Context, next: Next) => {
+    if (ctx.state.serviceAuthMode === undefined) {
+      // serviceAuth never ran for this request: the route sits on a router
+      // mounted before it, or the service doesn't use it. Fail closed. Not a
+      // 401 with the rejection header: core would take that as its token
+      // being refused.
+      logger.error(
+        { path: ctx.path, method: ctx.method, role },
+        'service-auth: role check on a route serviceAuth does not cover'
+      )
+      ctx.status = 500
+      ctx.body = { error: 'internal-error', reason: 'service-auth-not-wired' }
+      return
+    }
     const mode = parseServiceAuthMode(ctx.state.serviceAuthMode)
     if (mode === 'off') return next()
 
+    // Only serviceAuth sets `caller`, always to a ServiceCaller.
     const caller = ctx.state.caller as ServiceCaller | undefined
     const allowed =
       caller !== undefined &&
@@ -250,10 +303,14 @@ export const requireCallerRole = (
     )
     if (mode === 'log') return next()
     if (!caller) {
-      // serviceAuth didn't run before this guard: a wiring fault, not the caller's.
-      ctx.status = 401
-      ctx.set(SERVICE_AUTH_HEADER, SERVICE_AUTH_REJECTED)
-      ctx.body = { error: 'unauthorized', reason: 'missing-token' }
+      // serviceAuth ran but set no caller: the path is in its exempt list. A
+      // wiring fault in the service, not the caller's token, so no 401.
+      logger.error(
+        { path: ctx.path, method: ctx.method, role },
+        'service-auth: role check on a path exempt from serviceAuth'
+      )
+      ctx.status = 500
+      ctx.body = { error: 'internal-error', reason: 'service-auth-not-wired' }
       return
     }
     ctx.status = 403

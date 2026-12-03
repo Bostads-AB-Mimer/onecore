@@ -4,6 +4,8 @@ import Koa from 'koa'
 import {
   SignJWT,
   createLocalJWKSet,
+  createRemoteJWKSet,
+  jwtVerify,
   exportJWK,
   generateKeyPair,
   type JWTPayload,
@@ -12,6 +14,7 @@ import {
 } from 'jose'
 
 import {
+  keepKeySetFresh,
   requireCallerRole,
   serviceAuth,
   parseClientList,
@@ -84,6 +87,9 @@ const start = async (mode: ServiceAuthMode) => {
         ctx,
         async () => respond(ctx)
       )
+    // Exempt from serviceAuth by default, so no caller is ever set here.
+    if (ctx.path === '/swagger')
+      return requireCallerRole('admin')(ctx, async () => respond(ctx))
     if (ctx.path === '/health' || ctx.path === '/open') return respond(ctx)
     return next()
   })
@@ -189,6 +195,30 @@ describe('serviceAuth in enforce mode', () => {
   it('requireCallerRole lets a service caller through when the route allows it', async () => {
     expect((await svc.call('/read', await serviceToken())).status).toBe(200)
   })
+
+  it('requireCallerRole on an exempt path fails closed with 500, no rejection header', async () => {
+    const res = await svc.call('/swagger', await userToken(['admin']))
+    expect(res.status).toBe(500)
+    expect(res.header).toBeNull()
+  })
+})
+
+describe('requireCallerRole without serviceAuth', () => {
+  it('fails closed with 500, no rejection header', async () => {
+    const app = new Koa()
+    app.use(requireCallerRole('admin'))
+    app.use((ctx) => {
+      ctx.body = {}
+    })
+    const server = http.createServer(app.callback())
+    await new Promise<void>((resolve) => server.listen(0, resolve))
+    // listen(0) on a TCP server always gives an AddressInfo.
+    const { port } = server.address() as AddressInfo
+    const res = await fetch(`http://127.0.0.1:${port}/`)
+    await new Promise<void>((r) => server.close(() => r()))
+    expect(res.status).toBe(500)
+    expect(res.headers.get(SERVICE_AUTH_HEADER)).toBeNull()
+  })
 })
 
 describe('serviceAuth in log mode', () => {
@@ -234,5 +264,70 @@ describe('config parsing', () => {
     expect(parseClientList(' a, b ,,c ')).toEqual(['a', 'b', 'c'])
     expect(parseClientList(['a', 1])).toEqual(['a'])
     expect(parseClientList(undefined)).toEqual([])
+  })
+})
+
+describe('keepKeySetFresh', () => {
+  type Jwk = Awaited<ReturnType<typeof exportJWK>>
+  let jwks: { keys: Jwk[] }
+  let jwksUp: boolean
+  let server: http.Server
+  let jwksUrl: URL
+  let timer: NodeJS.Timeout | undefined
+  let signingKey: KeyLike
+
+  beforeAll(async () => {
+    server = http.createServer((_req, res) => {
+      if (!jwksUp) {
+        res.writeHead(503).end()
+        return
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(jwks))
+    })
+    await new Promise<void>((resolve) => server.listen(0, resolve))
+    // listen(0) on a TCP server always gives an AddressInfo.
+    const { port } = server.address() as AddressInfo
+    jwksUrl = new URL(`http://127.0.0.1:${port}/certs`)
+  })
+  afterAll(() => new Promise<void>((r) => server.close(() => r())))
+
+  beforeEach(async () => {
+    const pair = await generateKeyPair('RS256')
+    signingKey = pair.privateKey
+    jwks = {
+      keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256' }],
+    }
+    jwksUp = true
+  })
+  afterEach(() => clearInterval(timer))
+
+  const settle = () => new Promise((r) => setTimeout(r, 100))
+  const verify = async (keySet: JWTVerifyGetKey) =>
+    jwtVerify(await sign({ azp: 'core' }, { key: signingKey }), keySet, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    })
+
+  it('drops a key Keycloak has removed', async () => {
+    const keySet = createRemoteJWKSet(jwksUrl, { cacheMaxAge: Infinity })
+    await verify(keySet)
+    timer = keepKeySetFresh(keySet, 20)
+
+    jwks = { keys: [] }
+    await settle()
+
+    await expect(verify(keySet)).rejects.toThrow()
+  })
+
+  it('keeps the keys it has while Keycloak is down', async () => {
+    const keySet = createRemoteJWKSet(jwksUrl, { cacheMaxAge: Infinity })
+    await verify(keySet)
+    timer = keepKeySetFresh(keySet, 20)
+
+    jwksUp = false
+    await settle()
+
+    await expect(verify(keySet)).resolves.toBeDefined()
   })
 })
