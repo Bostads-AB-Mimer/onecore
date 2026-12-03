@@ -103,17 +103,56 @@ describe('getKeyLoanTargets', () => {
   })
 })
 
+const PICKED_UP = { pickedUpAt: '2024-01-01T00:00:00Z' }
+const RETURNED = { ...PICKED_UP, returnedAt: '2024-06-01T00:00:00Z' }
+
 describe('buildKeyLoanRows', () => {
-  it('shows a loan on an ended lease together with that lease', () => {
-    const ended = lease('1', 'OLD-APT', 'Ended')
+  const ended = lease('1', 'OLD-APT', 'Ended')
+
+  it('shows keys still held on an ended lease together with that lease', () => {
+    const held = loan('L1', ['OLD-APT'], PICKED_UP)
+    const rows = buildKeyLoanRows(new Map([['OLD-APT', [held]]]), {
+      activeLeases: [],
+      endedLeases: [ended],
+    })
+
+    expect(rows).toEqual([{ kind: 'loan', loan: held, lease: ended }])
+  })
+
+  it('hides never-collected and returned loans on an ended lease', () => {
+    // The by-contact fallback returns these; the per-object fetch can return the first
     const rows = buildKeyLoanRows(
-      new Map([['OLD-APT', [loan('L1', ['OLD-APT'])]]]),
+      new Map([
+        [
+          'OLD-APT',
+          [loan('L1', ['OLD-APT']), loan('L2', ['OLD-APT'], RETURNED)],
+        ],
+      ]),
       { activeLeases: [], endedLeases: [ended] }
     )
 
-    expect(rows).toEqual([
-      { kind: 'loan', loan: loan('L1', ['OLD-APT']), lease: ended },
-    ])
+    expect(rows).toEqual([])
+  })
+
+  it('keeps returned loans on an active lease', () => {
+    const active = lease('2', 'APT', 'Current')
+    const returned = loan('L1', ['APT'], RETURNED)
+    const rows = buildKeyLoanRows(new Map([['APT', [returned]]]), {
+      activeLeases: [active],
+      endedLeases: [],
+    })
+
+    expect(rows).toEqual([{ kind: 'loan', loan: returned, lease: active }])
+  })
+
+  it('adds no "no loans" row for an active object that failed to load', () => {
+    const rows = buildKeyLoanRows(
+      new Map(),
+      { activeLeases: [lease('2', 'APT', 'Current')], endedLeases: [] },
+      ['APT']
+    )
+
+    expect(rows).toEqual([])
   })
 
   it('adds no row for an ended lease without unreturned loans', () => {
@@ -163,6 +202,18 @@ describe('buildKeyLoanRows with a loan on several objects', () => {
 
     expect(rows).toEqual([{ kind: 'loan', loan: shared, lease: active }])
   })
+
+  it('pairs a fallback loan with the ended lease of its second key object', () => {
+    // By-contact fallback: the loan's first key is on an object without a lease
+    const held = loan('L1', ['GARAGE', 'OLD-APT'], PICKED_UP)
+    const ended = lease('1', 'OLD-APT', 'Ended')
+    const rows = buildKeyLoanRows(groupLoansByRentalObject([held]), {
+      activeLeases: [],
+      endedLeases: [ended],
+    })
+
+    expect(rows).toEqual([{ kind: 'loan', loan: held, lease: ended }])
+  })
 })
 
 describe('isUnreturnedLoanOnEndedLease', () => {
@@ -199,14 +250,15 @@ describe('isUnreturnedLoanOnEndedLease', () => {
 })
 
 describe('groupLoansByRentalObject', () => {
-  it('groups by the first key and puts loans without keys under unknown', () => {
+  it('groups under every key object and puts loans without keys under unknown', () => {
     const grouped = groupLoansByRentalObject([
       loan('L1', ['APT']),
       loan('L2', ['APT', 'GARAGE']),
       loan('L3', []),
     ])
 
-    expect([...grouped.keys()]).toEqual(['APT', 'unknown'])
+    expect([...grouped.keys()]).toEqual(['APT', 'GARAGE', 'unknown'])
     expect(grouped.get('APT')?.map((l) => l.id)).toEqual(['L1', 'L2'])
+    expect(grouped.get('GARAGE')?.map((l) => l.id)).toEqual(['L2'])
   })
 })

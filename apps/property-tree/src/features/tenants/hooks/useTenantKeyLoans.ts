@@ -19,7 +19,7 @@ async function fetchLoansForObject(
   contactCode: string,
   onlyUnreturned: boolean
 ): Promise<KeyLoanWithDetails[]> {
-  const { data, error } = await GET(
+  const { data, error, response } = await GET(
     '/key-loans/by-rental-object/{rentalObjectCode}',
     {
       params: {
@@ -31,7 +31,11 @@ async function fetchLoansForObject(
       },
     }
   )
-  if (error) throw new Error('Kunde inte hämta nyckellån')
+  if (error) {
+    throw new Error(
+      `key-loans by-rental-object ${rentalObjectCode} failed: ${response.status}`
+    )
+  }
   return data?.content ?? []
 }
 
@@ -45,11 +49,13 @@ async function fetchTenantKeyLoans(
   if (activeCodes.length === 0) {
     // No active lease: list every loan registered on the contact in one call.
     // Rows are paired with ended leases by the loans' key objects.
-    const { data, error } = await GET(
+    const { data, error, response } = await GET(
       '/key-loans/by-contact/{contact}/with-keys',
       { params: { path: { contact: contactCode } } }
     )
-    if (error) throw new Error('Kunde inte hämta nyckellån')
+    if (error) {
+      throw new Error(`key-loans by-contact failed: ${response.status}`)
+    }
     return {
       loansByRentalObject: groupLoansByRentalObject(data?.content ?? []),
       failedCodes: [],
@@ -78,7 +84,9 @@ async function fetchTenantKeyLoans(
   })
 
   if (failedCodes.length === requests.length) {
-    throw new Error('Kunde inte hämta nyckellån')
+    throw new Error(
+      `key-loans lookup failed for all ${requests.length} rental objects`
+    )
   }
   return { loansByRentalObject, failedCodes }
 }

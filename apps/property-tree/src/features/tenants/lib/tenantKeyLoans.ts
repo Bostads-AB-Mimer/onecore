@@ -69,16 +69,22 @@ export function getLoanRentalObjects(loan: KeyLoanWithDetails): string[] {
   return [...codes]
 }
 
-/** Group loans from the by-contact lookup by the rental object of their first key. */
+/**
+ * Group loans from the by-contact lookup under every rental object of their keys,
+ * so each can be paired with a lease. buildKeyLoanRows shows each loan once.
+ */
 export function groupLoansByRentalObject(
   loans: KeyLoanWithDetails[]
 ): Map<string, KeyLoanWithDetails[]> {
   const byRentalObject = new Map<string, KeyLoanWithDetails[]>()
   for (const loan of loans) {
-    const code = getLoanRentalObjects(loan)[0] ?? 'unknown'
-    const existing = byRentalObject.get(code) ?? []
-    existing.push(loan)
-    byRentalObject.set(code, existing)
+    const codes = getLoanRentalObjects(loan)
+    // 'unknown' groups loans without keys (e.g. tags only) that have no object
+    for (const code of codes.length > 0 ? codes : ['unknown']) {
+      const existing = byRentalObject.get(code) ?? []
+      existing.push(loan)
+      byRentalObject.set(code, existing)
+    }
   }
   return byRentalObject
 }
@@ -94,13 +100,20 @@ export function isUnreturnedLoanOnEndedLease(
   return !!lease && isEndedLease(lease) && !!loan.pickedUpAt && !loan.returnedAt
 }
 
+// Which lease a loan row is paired with when it has keys for several objects
+const leaseRank = (lease: Lease | undefined) =>
+  !lease ? 0 : isEndedLease(lease) ? 1 : 2
+
 /**
  * One row per loan, plus an empty row for each active lease without loans.
- * Ended leases only get rows for loans, so a returned-and-done lease stays hidden.
+ * On an ended lease only keys the tenant picked up and still holds are listed,
+ * so a returned-and-done lease stays hidden. Objects in `failedCodes` could not
+ * be fetched and get no "no loans" row, since their loans are unknown.
  */
 export function buildKeyLoanRows(
   loansByRentalObject: Map<string, KeyLoanWithDetails[]>,
-  targets: Pick<KeyLoanTargets, 'activeLeases' | 'endedLeases'>
+  targets: Pick<KeyLoanTargets, 'activeLeases' | 'endedLeases'>,
+  failedCodes: string[] = []
 ): KeyLoanTableRow[] {
   const leaseByRentalObject = new Map<string, Lease>()
   // Active leases are set last so they win over an ended lease on the same object
@@ -108,30 +121,34 @@ export function buildKeyLoanRows(
     leaseByRentalObject.set(l.rentalPropertyId, l)
   }
 
-  // A loan with keys for several fetched objects comes back once per object:
-  // keep one row, paired with an active lease when one of its objects has one
+  // A loan with keys for several objects comes back once per object: keep one
+  // row, paired with an active lease over an ended one over none
   const loanRows = new Map<string, KeyLoanTableRow & { kind: 'loan' }>()
   for (const [rentalObjectCode, loans] of loansByRentalObject) {
     const lease = leaseByRentalObject.get(rentalObjectCode)
     for (const loan of loans) {
       const existing = loanRows.get(loan.id)
-      const existingIsActive =
-        !!existing?.lease && !isEndedLease(existing.lease)
-      if (!existing || (!existingIsActive && lease && !isEndedLease(lease))) {
+      if (!existing || leaseRank(lease) > leaseRank(existing.lease)) {
         loanRows.set(loan.id, { kind: 'loan', loan, lease })
       }
     }
   }
 
-  const rows: KeyLoanTableRow[] = [...loanRows.values()]
+  // The by-contact fallback also returns returned and never-collected loans
+  const rows: KeyLoanTableRow[] = [...loanRows.values()].filter(
+    ({ loan, lease }) =>
+      !lease ||
+      !isEndedLease(lease) ||
+      isUnreturnedLoanOnEndedLease(loan, lease)
+  )
 
-  const seenActiveCodes = new Set<string>()
+  const skipCodes = new Set(failedCodes)
   for (const lease of targets.activeLeases) {
     const code = lease.rentalPropertyId
-    if (!loansByRentalObject.get(code)?.length && !seenActiveCodes.has(code)) {
+    if (!loansByRentalObject.get(code)?.length && !skipCodes.has(code)) {
       rows.push({ kind: 'no-loan', lease })
     }
-    seenActiveCodes.add(code)
+    skipCodes.add(code)
   }
 
   return rows

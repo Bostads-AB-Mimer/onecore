@@ -198,8 +198,10 @@ export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
 
   const tableRows = useMemo<TableRow[]>(
     () =>
-      loansByRentalObject ? buildKeyLoanRows(loansByRentalObject, targets) : [],
-    [loansByRentalObject, targets]
+      loansByRentalObject
+        ? buildKeyLoanRows(loansByRentalObject, targets, data?.failedCodes)
+        : [],
+    [loansByRentalObject, targets, data?.failedCodes]
   )
 
   const columns = useMemo(
