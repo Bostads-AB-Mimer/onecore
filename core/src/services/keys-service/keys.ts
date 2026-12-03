@@ -779,6 +779,11 @@ export const routes = (router: KoaRouter) => {
         ctx.body = { reason: 'Key not found', ...metadata }
         return
       }
+      if (result.err === 'forbidden') {
+        ctx.status = 403
+        ctx.body = { reason: 'Forbidden', ...metadata }
+        return
+      }
 
       logger.error({ err: result.err, metadata }, 'Error deleting key')
       ctx.status = 500

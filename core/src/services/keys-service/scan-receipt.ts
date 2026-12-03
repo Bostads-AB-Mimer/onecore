@@ -8,6 +8,7 @@ import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as fileStorageAdapter from '../../adapters/file-storage-adapter'
 import { ReceiptsApi, KeyLoansApi } from '../../adapters/keys-adapter'
 import config from '../../common/config'
+import { getServiceToken } from '../auth-service/service-token'
 
 const WEBDAV_MULTISTATUS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <D:multistatus xmlns:D="DAV:">
@@ -110,11 +111,16 @@ export const routes = (router: KoaRouter) => {
     }
 
     try {
+      // Not through the keys adapter, so the service token is attached here.
+      const serviceToken = await getServiceToken()
       const response = await axios.post(
         `${config.keysService.url}/scan-receipt`,
         { imageData: imageBuffer.toString('base64') },
         {
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(serviceToken && { Authorization: `Bearer ${serviceToken}` }),
+          },
           validateStatus: (s: number) => (s >= 200 && s < 300) || s === 422,
         }
       )
