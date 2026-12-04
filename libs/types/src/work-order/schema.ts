@@ -6,16 +6,23 @@ export const MaintenanceTeamSchema = z.object({
   name: z.string(),
 })
 
+// A damaged component on an inspection work order: the OneCore component
+// instance id plus the inspector's plain-text note for that component.
+export const InspectionWorkOrderComponentSchema = z.object({
+  id: z.string(),
+  note: z.string().optional(),
+})
+
 // One work order per resursgrupp: the components an inspector assigned to a
 // team are aggregated into `descriptionHtml` (HTML, <br>-joined).
 export const CreateInspectionWorkOrderGroupSchema = z.object({
   maintenanceTeamId: z.number(),
   maintenanceTeamName: z.string(),
   descriptionHtml: z.string(),
-  // OneCore component instance ids of the group's damaged components. Odoo
-  // turns them into component rows on the request (add-only on re-submit).
-  // Optional for clients that predate the field.
-  componentIds: z.array(z.string()).optional(),
+  // The group's damaged components. Each entry becomes a component row on the
+  // request with its note; the note is set only when Odoo creates the row, so
+  // a re-submit never overwrites a note edited in Odoo.
+  components: z.array(InspectionWorkOrderComponentSchema).optional(),
 })
 
 // Frontend → core: the inspector groups damaged components by resursgrupp. Core

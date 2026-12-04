@@ -12,6 +12,7 @@ import {
   getDamagedComponents,
   maintenanceTeamName,
   type InspectionWorkOrderGroup,
+  toCreateInspectionWorkOrderGroup,
   workOrderGroupSignature,
 } from '../lib/buildInspectionWorkOrderGroups'
 import {
@@ -271,12 +272,7 @@ export const useInspectionWorkOrders = ({
       const { results } = await createMutation.mutateAsync({
         rentalObjectCode: rentalId,
         inspectionId: meta.id,
-        groups: pendingGroups.map((group) => ({
-          maintenanceTeamId: group.maintenanceTeamId,
-          maintenanceTeamName: group.maintenanceTeamName,
-          descriptionHtml: group.descriptionHtml,
-          componentIds: group.componentIds,
-        })),
+        groups: pendingGroups.map(toCreateInspectionWorkOrderGroup),
       })
       return staleOk && results.every((result) => result.ok)
     } catch {

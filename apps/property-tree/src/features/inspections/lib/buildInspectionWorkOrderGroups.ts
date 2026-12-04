@@ -27,20 +27,35 @@ export interface InspectionWorkOrderGroup {
   maintenanceTeamName: string
   descriptionHtml: string
   componentLabels: string[]
-  // OneCore component ids only (no detail components), deduplicated — Odoo
-  // turns them into component rows on the request.
-  componentIds: string[]
+  // OneCore components only (no detail components), one entry per id — Odoo
+  // turns each into a component row on the request with its plain-text note.
+  // An empty note leaves the key out.
+  components: { id: string; note?: string }[]
 }
 
 /**
  * What a group was submitted with. A group whose signature differs from the
- * one last sent is re-submitted. The ids are part of it because two damaged
- * components with the same label produce the same description.
+ * one last sent is re-submitted. The components are part of it because two
+ * damaged components with the same label produce the same description, and an
+ * edited note must re-send the group.
  */
 export const workOrderGroupSignature = (group: {
   descriptionHtml: string
-  componentIds?: string[]
-}): string => JSON.stringify([group.descriptionHtml, group.componentIds ?? []])
+  components?: { id: string; note?: string }[]
+}): string => JSON.stringify([group.descriptionHtml, group.components ?? []])
+
+/**
+ * The fields of a group the create request takes (drops the display-only
+ * componentLabels).
+ */
+export const toCreateInspectionWorkOrderGroup = (
+  group: InspectionWorkOrderGroup
+) => ({
+  maintenanceTeamId: group.maintenanceTeamId,
+  maintenanceTeamName: group.maintenanceTeamName,
+  descriptionHtml: group.descriptionHtml,
+  components: group.components,
+})
 
 /**
  * Stable per-component key used both for the resursgrupp dropdown state in the
@@ -116,22 +131,63 @@ const escapeHtml = (value: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 
-const formatLine = (component: DamagedComponent): string => {
-  let line = escapeHtml(component.label)
-  if (component.actions.length > 0)
-    line += ` – ${component.actions
-      .map((action) => escapeHtml(getActionLabel(action)))
-      .join(', ')}`
-  if (component.note.trim()) line += `: ${escapeHtml(component.note.trim())}`
-
-  if (component.cost > 0) {
-    const responsibility = component.costResponsibility
-      ? ` (${COST_RESPONSIBILITY_LABEL[component.costResponsibility]})`
-      : ''
-    line += `. Kostnad: ${component.cost} kr${responsibility}`
+// The plain-text parts of a component's damage: action labels, trimmed note
+// and cost text (empty when there is none). Shared by the description line and
+// the component note so both always say the same thing.
+const componentParts = (component: DamagedComponent) => {
+  const responsibility = component.costResponsibility
+    ? ` (${COST_RESPONSIBILITY_LABEL[component.costResponsibility]})`
+    : ''
+  return {
+    actions: component.actions.map(getActionLabel),
+    note: component.note.trim(),
+    cost:
+      component.cost > 0
+        ? `Kostnad: ${component.cost} kr${responsibility}`
+        : '',
   }
+}
+
+/**
+ * Plain-text note for the component row on the work order, e.g.
+ * "Byte: Sprucken lucka. Kostnad: 500 kr (Hyresgäst)". Not HTML-escaped — the
+ * Odoo field is plain text. Empty string when there is nothing to say.
+ */
+export const componentNote = (component: DamagedComponent): string => {
+  const { actions, note, cost } = componentParts(component)
+  let text = actions.join(', ')
+  if (note) text += text ? `: ${note}` : note
+  if (cost) text += text ? `. ${cost}` : cost
+  return text
+}
+
+const formatLine = (component: DamagedComponent): string => {
+  const { actions, note, cost } = componentParts(component)
+  let line = escapeHtml(component.label)
+  if (actions.length > 0) line += ` – ${actions.map(escapeHtml).join(', ')}`
+  if (note) line += `: ${escapeHtml(note)}`
+  if (cost) line += `. ${escapeHtml(cost)}`
 
   return `- ${line}`
+}
+
+// One entry per OneCore component id (detail components never reach Odoo).
+// The same component damaged in two rooms keeps every distinct note, joined
+// with a line break in room order, so no inspector text is dropped.
+const groupComponents = (
+  components: DamagedComponent[]
+): { id: string; note?: string }[] => {
+  const notesById = new Map<string, string[]>()
+  for (const component of components) {
+    if (component.source !== 'component') continue
+    const notes = notesById.get(component.componentId) ?? []
+    const note = componentNote(component)
+    if (note && !notes.includes(note)) notes.push(note)
+    notesById.set(component.componentId, notes)
+  }
+  return [...notesById.entries()].map(([id, notes]) =>
+    notes.length > 0 ? { id, note: notes.join('\n') } : { id }
+  )
 }
 
 export const maintenanceTeamName = (
@@ -182,13 +238,7 @@ export const buildInspectionWorkOrderGroups = (
       maintenanceTeamName: teamName(teamId),
       descriptionHtml: `${header}<br><br>${roomBlocks.join('<br><br>')}`,
       componentLabels: components.map((component) => component.label),
-      componentIds: [
-        ...new Set(
-          components
-            .filter((component) => component.source === 'component')
-            .map((component) => component.componentId)
-        ),
-      ],
+      components: groupComponents(components),
     }
   })
 }

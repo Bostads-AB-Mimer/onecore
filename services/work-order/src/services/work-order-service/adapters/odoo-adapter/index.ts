@@ -672,11 +672,19 @@ export const createInspectionWorkOrders = async (
         // `inspectionId`; those names are not inspection-unique, so the
         // upsert below is only attempted when inspectionId is present.
         const name = `Besiktning ${inspectionId ?? rentalProperty.id} – ${group.maintenanceTeamName}`
-        // Odoo turns the ids into component rows and skips ids already on the
-        // request, so a re-submit only adds. Omitted when empty so older Odoo
-        // versions without the field still accept groups without components.
-        const componentValues = group.componentIds?.length
-          ? { onecore_component_ids: group.componentIds }
+        // Odoo creates a component row with its note for each new id and skips
+        // ids already on the request without touching their note, so a
+        // re-submit never overwrites a note edited in Odoo. A missing note is
+        // sent as null (JSON has no undefined). Omitted when empty so older
+        // Odoo versions without the field still accept groups without
+        // components.
+        const componentValues = group.components?.length
+          ? {
+              onecore_components: group.components.map((component) => ({
+                id: component.id,
+                note: component.note ?? null,
+              })),
+            }
           : {}
         try {
           if (inspectionId) {

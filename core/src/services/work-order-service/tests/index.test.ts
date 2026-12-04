@@ -726,9 +726,9 @@ describe('work-order-service index', () => {
     })
 
     // The request schema is a plain z.object, which strips keys it doesn't
-    // know — without the field in the shared group schema the ids would
-    // silently never reach the work-order service.
-    it('passes the component ids through to the work-order adapter', async () => {
+    // know — without the field in the shared group schema the components
+    // would silently never reach the work-order service.
+    it('passes the components and their notes through to the work-order adapter', async () => {
       const createSpy = jest
         .spyOn(workOrderAdapter, 'createInspectionWorkOrders')
         .mockResolvedValue({
@@ -741,7 +741,12 @@ describe('work-order-service index', () => {
         .send({
           rentalObjectCode: '123-456-789',
           inspectionId: 'INSP-1',
-          groups: [{ ...group, componentIds: ['comp-a', 'comp-b'] }],
+          groups: [
+            {
+              ...group,
+              components: [{ id: 'comp-a', note: 'N' }, { id: 'comp-b' }],
+            },
+          ],
         })
 
       expect(res.status).toBe(200)
@@ -749,7 +754,9 @@ describe('work-order-service index', () => {
         expect.objectContaining({
           inspectionId: 'INSP-1',
           groups: [
-            expect.objectContaining({ componentIds: ['comp-a', 'comp-b'] }),
+            expect.objectContaining({
+              components: [{ id: 'comp-a', note: 'N' }, { id: 'comp-b' }],
+            }),
           ],
         })
       )

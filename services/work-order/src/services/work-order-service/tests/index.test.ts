@@ -369,9 +369,9 @@ describe('work-order-service index', () => {
     }
 
     // The body schema is a plain z.object, which strips keys it doesn't
-    // know — without the field in the shared group schema the ids would
-    // silently never reach Odoo.
-    it('passes the component ids through to the adapter', async () => {
+    // know — without the field in the shared group schema the components
+    // would silently never reach Odoo.
+    it('passes the components and their notes through to the adapter', async () => {
       const createSpy = jest
         .spyOn(odooAdapter, 'createInspectionWorkOrders')
         .mockResolvedValue({
@@ -384,13 +384,22 @@ describe('work-order-service index', () => {
         .send({
           rentalProperty: factory.rentalProperty.build(),
           inspectionId: 'INSP-1',
-          groups: [{ ...group, componentIds: ['comp-a', 'comp-b'] }],
+          groups: [
+            {
+              ...group,
+              components: [{ id: 'comp-a', note: 'N' }, { id: 'comp-b' }],
+            },
+          ],
         })
 
       expect(res.status).toBe(200)
       expect(createSpy).toHaveBeenCalledWith(
         expect.anything(),
-        [expect.objectContaining({ componentIds: ['comp-a', 'comp-b'] })],
+        [
+          expect.objectContaining({
+            components: [{ id: 'comp-a', note: 'N' }, { id: 'comp-b' }],
+          }),
+        ],
         'INSP-1'
       )
     })

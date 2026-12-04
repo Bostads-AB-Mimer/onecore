@@ -1820,6 +1820,10 @@ export const routes = (router: KoaRouter) => {
    *       Resolves the apartment from rentalObjectCode, then creates one work order
    *       per resursgrupp group. Each group is an independent Odoo commit, so the
    *       response reports per-group success/failure.
+   *       Each entry in a group's `components` becomes a component row on the
+   *       work order with the inspector's note. The note is set only when the row
+   *       is created; a re-submit adds new components and leaves existing rows
+   *       (and notes edited in Odoo) untouched.
    *     requestBody:
    *       required: true
    *       content:
