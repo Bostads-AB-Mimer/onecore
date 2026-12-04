@@ -380,12 +380,18 @@ describe('odoo-adapter createInspectionWorkOrders', () => {
     )
   })
 
-  it('sends the component ids on create', async () => {
+  it('sends each component with its note on create', async () => {
     setupCreateMocks()
     const rentalProperty = factory.rentalProperty.build()
 
     await createInspectionWorkOrders(rentalProperty, [
-      { ...groups[0], componentIds: ['comp-a', 'comp-b'] },
+      {
+        ...groups[0],
+        components: [
+          { id: 'comp-a', note: 'Byte: Sprucken lucka' },
+          { id: 'comp-b' },
+        ],
+      },
     ])
 
     const requestCalls = odooMock.create.mock.calls.filter(
@@ -393,25 +399,37 @@ describe('odoo-adapter createInspectionWorkOrders', () => {
     )
     expect(requestCalls).toHaveLength(1)
     expect(requestCalls[0][1]).toMatchObject({
-      onecore_component_ids: ['comp-a', 'comp-b'],
+      onecore_components: [
+        { id: 'comp-a', note: 'Byte: Sprucken lucka' },
+        { id: 'comp-b', note: null },
+      ],
     })
+    expect(requestCalls[0][1]).not.toHaveProperty('onecore_component_ids')
   })
 
-  it('sends the component ids in the same update as the description on re-submit', async () => {
+  it('sends the components in the same update as the description on re-submit', async () => {
     setupCreateMocks()
     const rentalProperty = factory.rentalProperty.build()
     odooMock.searchRead.mockResolvedValue([{ id: 555 }])
 
     await createInspectionWorkOrders(
       rentalProperty,
-      [{ ...groups[0], componentIds: ['comp-a', 'comp-b', 'comp-c'] }],
+      [
+        {
+          ...groups[0],
+          components: [{ id: 'comp-a', note: 'N' }, { id: 'comp-b' }],
+        },
+      ],
       'INSP-1'
     )
 
     expect(odooMock.update).toHaveBeenCalledTimes(1)
     expect(odooMock.update).toHaveBeenCalledWith('maintenance.request', 555, {
       description: 'A',
-      onecore_component_ids: ['comp-a', 'comp-b', 'comp-c'],
+      onecore_components: [
+        { id: 'comp-a', note: 'N' },
+        { id: 'comp-b', note: null },
+      ],
     })
   })
 
@@ -429,8 +447,8 @@ describe('odoo-adapter createInspectionWorkOrders', () => {
     await createInspectionWorkOrders(
       rentalProperty,
       [
-        { ...groups[0], componentIds: [] },
-        groups[1], // no componentIds
+        { ...groups[0], components: [] },
+        groups[1], // no components
       ],
       'INSP-1'
     )
@@ -442,6 +460,7 @@ describe('odoo-adapter createInspectionWorkOrders', () => {
       ([model]) => model === 'maintenance.request'
     )
     expect(requestCalls).toHaveLength(1)
+    expect(requestCalls[0][1]).not.toHaveProperty('onecore_components')
     expect(requestCalls[0][1]).not.toHaveProperty('onecore_component_ids')
   })
 

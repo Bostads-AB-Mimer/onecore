@@ -1416,6 +1416,10 @@ export const routes = (router: KoaRouter) => {
    *     description: >
    *       Creates one maintenance.request per resursgrupp group. Each group is an
    *       independent Odoo commit, so the response reports per-group success/failure.
+   *       Each entry in a group's `components` becomes a component row on the
+   *       request with the inspector's note. The note is set only when Odoo creates
+   *       the row; a re-submit adds new components and leaves existing rows (and
+   *       notes edited in Odoo) untouched.
    *     requestBody:
    *       required: true
    *       content:

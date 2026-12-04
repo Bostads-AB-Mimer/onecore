@@ -4,10 +4,14 @@ import {
   CreateInspectionWorkOrderResultSchema,
   CreateInspectionWorkOrdersRequestSchema,
   CreateInspectionWorkOrdersResponseSchema,
+  InspectionWorkOrderComponentSchema,
   MaintenanceTeamSchema,
 } from './schema'
 
 export type MaintenanceTeam = z.infer<typeof MaintenanceTeamSchema>
+export type InspectionWorkOrderComponent = z.infer<
+  typeof InspectionWorkOrderComponentSchema
+>
 export type CreateInspectionWorkOrderGroup = z.infer<
   typeof CreateInspectionWorkOrderGroupSchema
 >

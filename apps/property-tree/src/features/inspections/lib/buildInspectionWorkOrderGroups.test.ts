@@ -7,7 +7,9 @@ import { CONDITION_TYPE } from '../constants/conditions'
 import {
   buildInspectionWorkOrderGroups,
   componentAssignmentKey,
+  type DamagedComponent,
   getDamagedComponents,
+  toCreateInspectionWorkOrderGroup,
   workOrderGroupSignature,
 } from './buildInspectionWorkOrderGroups'
 
@@ -52,6 +54,21 @@ const teams = [
 const key = (roomId: string, source: 'component' | 'detail', id: string) =>
   componentAssignmentKey(roomId, source, id)
 
+const damagedComponent = (
+  overrides: Partial<DamagedComponent> = {}
+): DamagedComponent => ({
+  key: 'r1:component:comp-kyl',
+  componentId: 'comp-kyl',
+  source: 'component',
+  roomName: 'Kök',
+  label: 'Kyl',
+  actions: [],
+  note: '',
+  cost: 0,
+  costResponsibility: null,
+  ...overrides,
+})
+
 describe('getDamagedComponents', () => {
   it('exposes the component id and its source', () => {
     const result = getDamagedComponents(inspectionData, rooms)
@@ -85,13 +102,16 @@ describe('buildInspectionWorkOrderGroups', () => {
     )
 
     expect(
-      groups.map(({ maintenanceTeamId, componentIds }) => ({
+      groups.map(({ maintenanceTeamId, components }) => ({
         maintenanceTeamId,
-        componentIds,
+        components,
       }))
     ).toEqual([
-      { maintenanceTeamId: 1, componentIds: ['comp-a', 'comp-b'] },
-      { maintenanceTeamId: 2, componentIds: ['comp-c'] },
+      {
+        maintenanceTeamId: 1,
+        components: [{ id: 'comp-a' }, { id: 'comp-b' }],
+      },
+      { maintenanceTeamId: 2, components: [{ id: 'comp-c' }] },
     ])
   })
 
@@ -108,12 +128,12 @@ describe('buildInspectionWorkOrderGroups', () => {
       meta
     )
 
-    expect(group.componentIds).toEqual(['comp-a'])
+    expect(group.components).toEqual([{ id: 'comp-a' }])
     // The detail still appears in the description text.
     expect(group.componentLabels).toEqual(['Diskmaskin', 'Golvsockel'])
   })
 
-  it('gives a group of only detail components no component ids', () => {
+  it('gives a group of only detail components no components', () => {
     const [group] = buildInspectionWorkOrderGroups(
       getDamagedComponents(inspectionData, rooms),
       { [key('r1', 'detail', 'detail-1')]: 1 },
@@ -121,7 +141,7 @@ describe('buildInspectionWorkOrderGroups', () => {
       meta
     )
 
-    expect(group.componentIds).toEqual([])
+    expect(group.components).toEqual([])
   })
 
   it('deduplicates a component id that appears in two rooms', () => {
@@ -140,7 +160,123 @@ describe('buildInspectionWorkOrderGroups', () => {
       meta
     )
 
-    expect(group.componentIds).toEqual(['comp-shared'])
+    expect(group.components).toEqual([{ id: 'comp-shared' }])
+  })
+
+  it('joins distinct notes of a component in two rooms with a line break, in room order', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [
+        damagedComponent({
+          key: 'r1:component:comp-shared',
+          componentId: 'comp-shared',
+          roomName: 'Kök',
+          note: 'A',
+        }),
+        damagedComponent({
+          key: 'r2:component:comp-shared',
+          componentId: 'comp-shared',
+          roomName: 'Badrum',
+          note: 'B',
+        }),
+      ],
+      { 'r1:component:comp-shared': 1, 'r2:component:comp-shared': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([{ id: 'comp-shared', note: 'A\nB' }])
+  })
+
+  it('keeps one copy of a note repeated for the same component in two rooms', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [
+        damagedComponent({
+          key: 'r1:component:comp-shared',
+          componentId: 'comp-shared',
+          roomName: 'Kök',
+          note: 'A',
+        }),
+        damagedComponent({
+          key: 'r2:component:comp-shared',
+          componentId: 'comp-shared',
+          roomName: 'Badrum',
+          note: 'A',
+        }),
+      ],
+      { 'r1:component:comp-shared': 1, 'r2:component:comp-shared': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([{ id: 'comp-shared', note: 'A' }])
+  })
+
+  it('gives a component the note of its actions, note and cost, matching the description line', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [
+        damagedComponent({
+          actions: ['Byte'],
+          note: ' Sprucken lucka ',
+          cost: 500,
+          costResponsibility: 'tenant',
+        }),
+      ],
+      { 'r1:component:comp-kyl': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([
+      {
+        id: 'comp-kyl',
+        note: 'Byte: Sprucken lucka. Kostnad: 500 kr (Hyresgäst)',
+      },
+    ])
+    expect(group.descriptionHtml).toBe(
+      'Besiktning INSP-1 – Gatan 1<br><br>' +
+        'Kök:<br>- Kyl – Byte: Sprucken lucka. Kostnad: 500 kr (Hyresgäst)'
+    )
+  })
+
+  it('gives a component with only a note that note, without a cost when it is 0', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [damagedComponent({ note: 'Repa', cost: 0 })],
+      { 'r1:component:comp-kyl': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([{ id: 'comp-kyl', note: 'Repa' }])
+  })
+
+  it('gives a component with only a cost the cost without a responsibility', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [damagedComponent({ note: '', cost: 200, costResponsibility: null })],
+      { 'r1:component:comp-kyl': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([
+      { id: 'comp-kyl', note: 'Kostnad: 200 kr' },
+    ])
+  })
+
+  it('keeps the component note as plain text while the description stays escaped', () => {
+    const [group] = buildInspectionWorkOrderGroups(
+      [damagedComponent({ actions: ['Byte <tätning>'] })],
+      { 'r1:component:comp-kyl': 1 },
+      teams,
+      meta
+    )
+
+    expect(group.components).toEqual([
+      { id: 'comp-kyl', note: 'Byte <tätning>' },
+    ])
+    expect(group.descriptionHtml).toBe(
+      'Besiktning INSP-1 – Gatan 1<br><br>' +
+        'Kök:<br>- Kyl – Byte &lt;tätning&gt;'
+    )
   })
 
   it('keeps the description text unchanged', () => {
@@ -190,28 +326,70 @@ describe('buildInspectionWorkOrderGroups', () => {
 })
 
 describe('workOrderGroupSignature', () => {
-  it('differs when only the component ids change', () => {
-    // Two damaged components with the same label give the same description.
-    const description = 'Besiktning INSP-1<br><br>Kök:<br>- Fönster'
+  // Two damaged components with the same label give the same description.
+  const description = 'Besiktning INSP-1<br><br>Kök:<br>- Fönster'
 
+  it('differs when only a component note changes', () => {
     expect(
       workOrderGroupSignature({
         descriptionHtml: description,
-        componentIds: ['window-1'],
+        components: [{ id: 'window-1', note: 'A' }],
       })
     ).not.toBe(
       workOrderGroupSignature({
         descriptionHtml: description,
-        componentIds: ['window-2'],
+        components: [{ id: 'window-1', note: 'B' }],
       })
     )
   })
 
-  it('is equal for the same description and ids', () => {
-    const group = { descriptionHtml: 'A', componentIds: ['comp-a'] }
+  it('differs when only the component ids change', () => {
+    expect(
+      workOrderGroupSignature({
+        descriptionHtml: description,
+        components: [{ id: 'window-1' }],
+      })
+    ).not.toBe(
+      workOrderGroupSignature({
+        descriptionHtml: description,
+        components: [{ id: 'window-2' }],
+      })
+    )
+  })
+
+  it('is the description and components, equal for identical groups', () => {
+    const group = {
+      descriptionHtml: 'A',
+      components: [{ id: 'comp-a', note: 'N' }],
+    }
 
     expect(workOrderGroupSignature(group)).toBe(
-      workOrderGroupSignature({ ...group, componentIds: ['comp-a'] })
+      '["A",[{"id":"comp-a","note":"N"}]]'
     )
+    expect(workOrderGroupSignature(group)).toBe(
+      workOrderGroupSignature({
+        ...group,
+        components: [{ id: 'comp-a', note: 'N' }],
+      })
+    )
+  })
+})
+
+describe('toCreateInspectionWorkOrderGroup', () => {
+  it('returns only the fields the create request takes', () => {
+    expect(
+      toCreateInspectionWorkOrderGroup({
+        maintenanceTeamId: 1,
+        maintenanceTeamName: 'Snickare',
+        descriptionHtml: 'A',
+        componentLabels: ['Kyl'],
+        components: [{ id: 'comp-kyl', note: 'Repa' }],
+      })
+    ).toEqual({
+      maintenanceTeamId: 1,
+      maintenanceTeamName: 'Snickare',
+      descriptionHtml: 'A',
+      components: [{ id: 'comp-kyl', note: 'Repa' }],
+    })
   })
 })
