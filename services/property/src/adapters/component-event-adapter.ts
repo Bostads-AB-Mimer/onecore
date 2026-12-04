@@ -421,11 +421,19 @@ export const replaceComponent = async (
       }
     })
   } catch (err: unknown) {
-    if (err instanceof ReplacementRefused) return { error: err.reason }
-    if (prismaErrorCode(err) === 'P2002') {
+    // An identical request running at the same time shows up either as the
+    // unique index or, since it holds the installation's row lock until it
+    // commits, as no active installation left to close. Look again before
+    // answering, so an applied replacement is never reported as refused.
+    const mayHaveLostRace =
+      prismaErrorCode(err) === 'P2002' ||
+      (err instanceof ReplacementRefused &&
+        err.reason === ReplaceComponentErrorCodes.NoActiveInstallation)
+    if (mayHaveLostRace) {
       const stored = await findStoredReplacement(prisma, componentId, data)
       if (stored) return stored
     }
+    if (err instanceof ReplacementRefused) return { error: err.reason }
     logger.error({ err }, 'component-event-adapter.replaceComponent')
     throw err
   }

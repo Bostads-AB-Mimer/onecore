@@ -784,73 +784,93 @@ describe('replaceComponent', () => {
     expect(newComponents()[0].serialNumber).toBeNull()
   })
 
-  it('returns the stored replacement when a concurrent replacement wins the unique index', async () => {
-    const twinComponentId = '00000000-0000-0000-0004-000000000002'
-    const twinInstallationId = '00000000-0000-0000-0007-000000000003'
-    const twinReplacedId = '00000000-0000-0000-0006-000000000001'
-    const twinInstalledId = '00000000-0000-0000-0006-000000000002'
-    onEventCreate = () => {
-      commitConcurrently('componentInstallations', {
-        ...clone(installationById(activeInstallationId)!),
-        deinstallationDate: new Date('2026-11-20'),
-      })
-      commitConcurrently('components', {
-        ...clone(oldComponent()!),
-        id: twinComponentId,
-        modelId: replacementModelId,
-        serialNumber: 'SN-NEW-1',
-        condition: null,
-        ncsCode: null,
-        warrantyMonths: 36,
-        priceAtPurchase: 7450,
-        economicLifespan: 12,
-        depreciationPriceAtPurchase: 6200,
-        warrantyStartDate: new Date('2026-11-20'),
-      })
-      commitConcurrently('componentInstallations', {
-        ...clone(installationById(activeInstallationId)!),
-        id: twinInstallationId,
-        componentId: twinComponentId,
-        installationDate: new Date('2026-11-20'),
-        deinstallationDate: null,
-        orderNumber: 'OD-42',
-        cost: 850,
-      })
-      const twinEvent = {
-        occurredAt: new Date('2026-11-20'),
-        sourceType: 'WORK_ORDER',
-        sourceId: 'OD-42',
-        actor: 'jdoe',
-        note: null,
-        createdAt: now,
-      }
-      commitConcurrently('componentEvents', {
-        ...twinEvent,
-        id: twinReplacedId,
-        componentId,
-        eventType: 'REPLACED',
-        relatedComponentId: twinComponentId,
-      })
-      commitConcurrently('componentEvents', {
-        ...twinEvent,
-        id: twinInstalledId,
-        componentId: twinComponentId,
-        eventType: 'INSTALLED',
-        relatedComponentId: componentId,
-      })
+  const twinComponentId = '00000000-0000-0000-0004-000000000002'
+  const twinInstallationId = '00000000-0000-0000-0007-000000000003'
+  const twinReplacedId = '00000000-0000-0000-0006-000000000001'
+  const twinInstalledId = '00000000-0000-0000-0006-000000000002'
+
+  // Everything an identical request would have committed
+  const commitTwinReplacement = () => {
+    commitConcurrently('componentInstallations', {
+      ...clone(installationById(activeInstallationId)!),
+      deinstallationDate: new Date('2026-11-20'),
+    })
+    commitConcurrently('components', {
+      ...clone(oldComponent()!),
+      id: twinComponentId,
+      modelId: replacementModelId,
+      serialNumber: 'SN-NEW-1',
+      condition: null,
+      ncsCode: null,
+      warrantyMonths: 36,
+      priceAtPurchase: 7450,
+      economicLifespan: 12,
+      depreciationPriceAtPurchase: 6200,
+      warrantyStartDate: new Date('2026-11-20'),
+    })
+    commitConcurrently('componentInstallations', {
+      ...clone(installationById(activeInstallationId)!),
+      id: twinInstallationId,
+      componentId: twinComponentId,
+      installationDate: new Date('2026-11-20'),
+      deinstallationDate: null,
+      orderNumber: 'OD-42',
+      cost: 850,
+    })
+    const twinEvent = {
+      occurredAt: new Date('2026-11-20'),
+      sourceType: 'WORK_ORDER',
+      sourceId: 'OD-42',
+      actor: 'jdoe',
+      note: null,
+      createdAt: now,
     }
+    commitConcurrently('componentEvents', {
+      ...twinEvent,
+      id: twinReplacedId,
+      componentId,
+      eventType: 'REPLACED',
+      relatedComponentId: twinComponentId,
+    })
+    commitConcurrently('componentEvents', {
+      ...twinEvent,
+      id: twinInstalledId,
+      componentId: twinComponentId,
+      eventType: 'INSTALLED',
+      relatedComponentId: componentId,
+    })
+  }
 
-    const result = applied(await replaceComponent(componentId, replacement))
+  it.each([
+    [
+      'wins the unique index',
+      () => {
+        onEventCreate = commitTwinReplacement
+      },
+    ],
+    [
+      'closes the installation first',
+      () => {
+        onInstallationClose = commitTwinReplacement
+      },
+    ],
+  ])(
+    'returns the stored replacement when a concurrent replacement %s',
+    async (_, arrangeRace) => {
+      arrangeRace()
 
-    expect(result.alreadyApplied).toBe(true)
-    expect(result.component.id).toBe(twinComponentId)
-    expect(result.installationId).toBe(twinInstallationId)
-    expect(result.replaced.id).toBe(twinReplacedId)
-    expect(result.installed.id).toBe(twinInstalledId)
-    expect(newComponents().map((c) => c.id)).toEqual([twinComponentId])
-    expect(newInstallations().map((i) => i.id)).toEqual([twinInstallationId])
-    expect(tables.componentEvents).toHaveLength(2)
-  })
+      const result = applied(await replaceComponent(componentId, replacement))
+
+      expect(result.alreadyApplied).toBe(true)
+      expect(result.component.id).toBe(twinComponentId)
+      expect(result.installationId).toBe(twinInstallationId)
+      expect(result.replaced.id).toBe(twinReplacedId)
+      expect(result.installed.id).toBe(twinInstalledId)
+      expect(newComponents().map((c) => c.id)).toEqual([twinComponentId])
+      expect(newInstallations().map((i) => i.id)).toEqual([twinInstallationId])
+      expect(tables.componentEvents).toHaveLength(2)
+    }
+  )
 
   it('refuses when a concurrent renewal for the same work order wins the unique index', async () => {
     onEventCreate = () => {
