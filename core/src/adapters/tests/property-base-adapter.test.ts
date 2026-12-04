@@ -1344,6 +1344,151 @@ describe('@onecore/property-adapter', () => {
     })
   })
 
+  describe('replaceComponent', () => {
+    const componentId = '00000000-0000-0000-0004-000000000001'
+    const newComponentId = '00000000-0000-0000-0004-000000000002'
+    const replacementsUrl = `${config.propertyBaseService.url}/components/${componentId}/replacements`
+    const installationId = '00000000-0000-0000-0007-000000000001'
+    const body = {
+      installationDate: '2026-12-01',
+      sourceType: 'WORK_ORDER' as const,
+      sourceId: 'od-1',
+      actor: 'jdoe',
+      modelId: '00000000-0000-0000-0003-000000000002',
+      serialNumber: 'SN-NEW-1',
+    }
+
+    it.each([201, 200])(
+      'passes on status %i from property with the replacement',
+      async (status) => {
+        const content = {
+          component: factory.component.build({ id: newComponentId }),
+          installationId,
+          events: {
+            replaced: factory.componentEvent.build({
+              eventType: 'REPLACED',
+              componentId,
+              relatedComponentId: newComponentId,
+              occurredAt: '2026-12-01',
+            }),
+            installed: factory.componentEvent.build({
+              eventType: 'INSTALLED',
+              componentId: newComponentId,
+              relatedComponentId: componentId,
+              occurredAt: '2026-12-01',
+            }),
+          },
+          alreadyApplied: status === 200,
+        }
+        let sent: unknown
+        mockServer.use(
+          http.post(replacementsUrl, async ({ request }) => {
+            sent = await request.json()
+            return HttpResponse.json({ content }, { status })
+          })
+        )
+
+        const result = await propertyBaseAdapter.replaceComponent(
+          componentId,
+          body
+        )
+        expect(result).toEqual({ ok: true, data: content, statusCode: status })
+        expect(sent).toEqual(body)
+      }
+    )
+
+    it.each([
+      [400, 'date-before-installation'],
+      [404, 'no-active-installation'],
+      [404, 'model-not-found'],
+      [404, 'component-not-found'],
+      [409, 'conflicting-event'],
+    ])(
+      'maps a %i with code %s to that code and passes the reason on',
+      async (status, code) => {
+        const reason = `Refused: ${code}`
+        mockServer.use(
+          http.post(replacementsUrl, () =>
+            HttpResponse.json({ error: code, reason }, { status })
+          )
+        )
+
+        const result = await propertyBaseAdapter.replaceComponent(
+          componentId,
+          body
+        )
+        expect(result).toEqual({
+          ok: false,
+          err: code,
+          statusCode: status,
+          message: reason,
+        })
+      }
+    )
+
+    it('maps a 400 from body validation without a code to validation-error', async () => {
+      mockServer.use(
+        http.post(replacementsUrl, () =>
+          HttpResponse.json(
+            {
+              status: 'error with request body',
+              data: [{ path: ['modelId'], message: 'Required' }],
+            },
+            { status: 400 }
+          )
+        )
+      )
+
+      const result = await propertyBaseAdapter.replaceComponent(
+        componentId,
+        body
+      )
+      expect(result).toMatchObject({ ok: false, err: 'validation-error' })
+    })
+
+    it('maps a 404 without a code to internal-error', async () => {
+      mockServer.use(
+        http.post(
+          replacementsUrl,
+          () => new HttpResponse(null, { status: 404 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.replaceComponent(
+        componentId,
+        body
+      )
+      expect(result).toMatchObject({ ok: false, err: 'internal-error' })
+    })
+
+    it('maps a 500 from property to internal-error', async () => {
+      mockServer.use(
+        http.post(replacementsUrl, () =>
+          HttpResponse.json(
+            { error: 'internal-error', reason: 'boom' },
+            { status: 500 }
+          )
+        )
+      )
+
+      const result = await propertyBaseAdapter.replaceComponent(
+        componentId,
+        body
+      )
+      expect(result).toMatchObject({ ok: false, err: 'internal-error' })
+    })
+
+    it('maps a network error to internal-error', async () => {
+      mockServer.use(http.post(replacementsUrl, () => HttpResponse.error()))
+
+      const result = await propertyBaseAdapter.replaceComponent(
+        componentId,
+        body
+      )
+      expect(result).toMatchObject({ ok: false, err: 'internal-error' })
+    })
+  })
+
   describe('getComponentActions', () => {
     const actionsUrl = `${config.propertyBaseService.url}/component-actions`
     const kylId = '00000000-0000-0000-0004-000000000011'

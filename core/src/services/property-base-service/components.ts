@@ -4,9 +4,9 @@ import { z } from 'zod'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 
 import { logger, generateRouteMetadata } from '@onecore/utilities'
-import { property } from '@onecore/types'
+import { property, ReplaceComponentErrorCodes } from '@onecore/types'
 import * as schemas from './schemas'
-import { addComponent } from '../../processes/components'
+import { addComponent, replaceComponent } from '../../processes/components'
 import { ProcessStatus } from '../../common/types'
 
 const componentCategoryErrorResponse = {
@@ -3681,6 +3681,231 @@ export const routes = (router: KoaRouter) => {
       logger.error({ error, metadata }, 'Add component process error')
       ctx.status = 500
       ctx.body = { error: 'Internal server error', ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /processes/replace-component:
+   *   post:
+   *     summary: Replace a component with a new one (a component marked Utbytt on a work order)
+   *     tags:
+   *       - Property-base/Components
+   *     description: |
+   *       Deinstalls the old component on installationDate and installs a new component
+   *       of the same subtype in the same space from installationDate (orderNumber =
+   *       sourceId). A REPLACED event on the old component and an INSTALLED event on the
+   *       new one point at each other through relatedComponentId. Property does this in
+   *       one transaction.
+   *
+   *       Give exactly one of modelId and modelName. A modelName is looked up within the
+   *       old component's subtype; if it does not exist it is created there, which needs
+   *       manufacturer, currentPrice, currentInstallPrice and modelWarrantyMonths.
+   *
+   *       Idempotent on (sourceId, componentId): a repeated request returns the stored
+   *       replacement with 200 and alreadyApplied true.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [componentId, installationDate, sourceType, sourceId, actor]
+   *             properties:
+   *               componentId:
+   *                 type: string
+   *                 format: uuid
+   *                 description: The component being replaced
+   *               installationDate:
+   *                 type: string
+   *                 format: date
+   *                 description: Deinstallation date of the old and installation date of the new component (YYYY-MM-DD)
+   *               sourceType:
+   *                 type: string
+   *                 enum: [WORK_ORDER]
+   *               sourceId:
+   *                 type: string
+   *                 maxLength: 100
+   *                 description: Work order id
+   *               actor:
+   *                 type: string
+   *                 maxLength: 255
+   *               modelId:
+   *                 type: string
+   *                 format: uuid
+   *                 description: Model of the new component. Give this or modelName.
+   *               modelName:
+   *                 type: string
+   *                 description: Model of the new component by exact name. Give this or modelId.
+   *               manufacturer:
+   *                 type: string
+   *                 description: Required if the model named by modelName does not exist
+   *               currentPrice:
+   *                 type: number
+   *                 minimum: 0
+   *                 description: Required if the model named by modelName does not exist
+   *               currentInstallPrice:
+   *                 type: number
+   *                 minimum: 0
+   *                 description: Required if the model named by modelName does not exist
+   *               modelWarrantyMonths:
+   *                 type: integer
+   *                 minimum: 0
+   *                 description: Required if the model named by modelName does not exist
+   *               serialNumber:
+   *                 type: string
+   *                 nullable: true
+   *                 description: Serial number of the new component. Empty or left out stores null.
+   *     responses:
+   *       201:
+   *         description: Component replaced
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     component:
+   *                       $ref: '#/components/schemas/Component'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *                     events:
+   *                       type: object
+   *                       properties:
+   *                         replaced:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                         installed:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                     alreadyApplied:
+   *                       type: boolean
+   *       200:
+   *         description: The replacement already existed and is returned unchanged (alreadyApplied true)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     component:
+   *                       $ref: '#/components/schemas/Component'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *                     events:
+   *                       type: object
+   *                       properties:
+   *                         replaced:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                         installed:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                     alreadyApplied:
+   *                       type: boolean
+   *       400:
+   *         description: |
+   *           Invalid request, a new model without all its fields (missingFields lists
+   *           them), a date before the active installation, or a model of another subtype.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [validation-error, missing-model-fields, date-before-installation, model-subtype-mismatch]
+   *                 reason:
+   *                   type: string
+   *                 missingFields:
+   *                   type: array
+   *                   items:
+   *                     type: string
+   *       404:
+   *         description: Component, model or active installation not found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [component-not-found, model-not-found, no-active-installation]
+   *                 reason:
+   *                   type: string
+   *       409:
+   *         description: A renewal is already recorded on the component for this work order
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [conflicting-event]
+   *                 reason:
+   *                   type: string
+   *       500:
+   *         description: The model could not be created or the replacement failed
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [model-creation-failed, internal-error]
+   *                 reason:
+   *                   type: string
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('(.*)/processes/replace-component', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const body = schemas.ReplaceComponentProcessRequestSchema.safeParse(
+      ctx.request.body
+    )
+
+    if (!body.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: ReplaceComponentErrorCodes.ValidationError,
+        reason: body.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; '),
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const result = await replaceComponent(body.data)
+
+      ctx.status = result.httpStatus
+      if (result.processStatus === ProcessStatus.successful) {
+        ctx.body = {
+          content: schemas.ReplaceComponentProcessResponseSchema.parse(
+            result.data
+          ),
+          ...metadata,
+        }
+      } else {
+        ctx.body = {
+          error: result.error,
+          ...result.response,
+          ...metadata,
+        }
+      }
+    } catch (err: unknown) {
+      logger.error({ err, metadata }, 'Replace component process error')
+      ctx.status = 500
+      ctx.body = {
+        error: ReplaceComponentErrorCodes.InternalError,
+        reason: 'Internal server error',
+        ...metadata,
+      }
     }
   })
 }
