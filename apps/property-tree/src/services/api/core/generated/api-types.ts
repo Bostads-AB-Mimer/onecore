@@ -2814,7 +2814,7 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['Contact'][]
+              content?: components['schemas']['ContactSearchResult'][]
             }
           }
         }
@@ -13748,6 +13748,19 @@ export interface components {
       protectedIdentity: boolean
       /** @enum {string} */
       protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+    }
+    ContactSearchResult: {
+      contactCode: string
+      fullName: string
+      protectedIdentity: boolean
+      isTenant: boolean
+      isParkingSpaceApplicant: boolean
+      nationalRegistrationNumber?: string
+      address: {
+        street: string | null
+        postalCode: string | null
+        city: string | null
+      } | null
     }
     RentalObjectRentInfo: {
       rentalObjectCode: string
