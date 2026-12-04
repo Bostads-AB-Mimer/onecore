@@ -9266,23 +9266,9 @@ export interface paths {
           content: {
             'application/json': {
               content: {
-                _id: string
-                hyresgast: string
-                hyresvardBankgiro: string
-                payerNumber: number
-                /** Format: date-time */
-                fixedDueDay: string | null
-                isCompany: boolean
                 payerSSN: string
                 /** @enum {string} */
                 status: 'ACTIVE' | 'MANUAL'
-                /** Format: date-time */
-                statusChangedAt: string
-                extra: {
-                  nameAndAddress1: string
-                  mismatch: string | null
-                }
-                payerBankAccountNumber: string
               }
             }
           }

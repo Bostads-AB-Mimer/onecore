@@ -59,11 +59,17 @@ export class TenfastHttpError extends Error {
   }
 }
 
+// Tenfast's default page size is 100; 500 is the highest it accepts
+// (AVTAL-550), confirmed in both test and production.
+const TENFAST_PAGE_SIZE = 500
+
 /**
  * Fetches all pages from a paginated Tenfast endpoint.
  *
  * @param buildUrl - Called with the cursor string for subsequent pages, or
- *                   null on the first request (no paginate param).
+ *                   null on the first request (no paginate param). Every
+ *                   call site already has a query string, so `&limit=...`
+ *                   always lands correctly.
  * @param schema   - Zod schema for the paginated response. Must have
  *                   `records`, `next`, and `totalCount` fields.
  * @returns        - All records across all pages combined, typed as the
@@ -97,7 +103,7 @@ const fetchAllPages = async <
 
     const response = await tenfastApi.request({
       method: 'get',
-      url: buildUrl(next),
+      url: `${buildUrl(next)}&limit=${TENFAST_PAGE_SIZE}`,
     })
 
     if (response.status !== 200 && response.status !== 201) {
@@ -753,14 +759,12 @@ export const getAvailabilityForVacantRentalObjects = async (
           | 'get-rental-object-bad-request'
       }
 
-  // This endpoint is slow (multiple seconds) for large portfolios: Tenfast
-  // caps every paginated endpoint at 100 records per page regardless of the
-  // `limit` requested (tried up to 1000), and pagination is cursor-based so
-  // pages must be fetched sequentially, not in parallel. With ~2000+ vacant/
-  // soon-vacant parking spaces, that's 20+ sequential round trips just for
-  // this loop. No workaround found on our side — raised with Tenfast to ask
-  // for a higher page size cap. The three fetches below at least run
-  // concurrently with each other rather than one after another.
+  // Pagination is cursor-based, so pages must be fetched sequentially, not
+  // in parallel. Tenfast's default page size is 100; 500 is the highest it
+  // accepts (AVTAL-550, confirmed in both test and production), cutting the
+  // ~20+ sequential round trips this loop needed for ~2000+ vacant/
+  // soon-vacant parking spaces down to a handful. The three fetches below
+  // also run concurrently with each other rather than one after another.
   const fetchVacantOrSoonVacant =
     async (): Promise<VacantOrSoonVacantResult> => {
       let page = ''
@@ -775,7 +779,7 @@ export const getAvailabilityForVacantRentalObjects = async (
           // `all` is required here: the claimed-lease filter below has to see
           // unsigned leases too, or an object with a draft or a lease out for
           // signing would wrongly be listed as vacant.
-          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all&paginate=${page}`,
+          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all&limit=${TENFAST_PAGE_SIZE}&paginate=${page}`,
         })
         if (rentalObjectResponse.status === 400)
           return handleTenfastError(

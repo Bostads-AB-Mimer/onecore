@@ -239,6 +239,22 @@ describe(tenfastAdapter.getAvailabilityForVacantRentalObjects, () => {
     })
   }
 
+  it('asks Tenfast for 500 records per page', async () => {
+    // Arrange
+    mockTenfastResponses({ vacantOrSoonVacant: [] })
+
+    // Act
+    await tenfastAdapter.getAvailabilityForVacantRentalObjects(
+      tenfastAdapter.RentalObjectType.ParkingSpace
+    )
+
+    // Assert
+    const vacantOrSoonVacantCall = (request as jest.Mock).mock.calls.find(
+      ([{ url }]) => url.includes('/hyresvard/hyresobjekt?')
+    )
+    expect(vacantOrSoonVacantCall?.[0].url).toContain('limit=500')
+  })
+
   it('should return availability info for rental objects without upcoming leases', async () => {
     // Arrange
     const rentalObject = factory.tenfastRentalObject.build({
@@ -3264,6 +3280,52 @@ describe(tenfastAdapter.getLeasesByTenantId, () => {
         ),
       })
     )
+  })
+
+  it('asks Tenfast for 500 records per page, on the first page and on a cursor page', async () => {
+    // Arrange — routed by URL, not call order, so leftover queued mocks
+    // from other tests in this file can't shift which response lands where.
+    // mockReset clears any unconsumed mockResolvedValueOnce queue too, which
+    // would otherwise take priority over the mockImplementation below.
+    const lease1 = factory.tenfastLease.build()
+    ;(request as jest.Mock).mockReset()
+    ;(request as jest.Mock).mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve(
+        url.includes('paginate=cursor-456')
+          ? {
+              status: 200,
+              data: { records: [], prev: null, next: null, totalCount: 2 },
+            }
+          : {
+              status: 200,
+              data: {
+                records: [lease1],
+                prev: null,
+                next: 'cursor-456',
+                totalCount: 2,
+              },
+            }
+      )
+    )
+
+    // Act
+    await tenfastAdapter.getLeasesByTenantId('tenant-1')
+
+    // Assert
+    const calls = (request as jest.Mock).mock.calls
+    const firstPageCall = calls.find(([{ url }]) => !url.includes('paginate='))
+    const cursorPageCall = calls.find(([{ url }]) =>
+      url.includes('paginate=cursor-456')
+    )
+    expect(firstPageCall?.[0].url).toContain('limit=500')
+    expect(cursorPageCall?.[0].url).toContain('limit=500')
+
+    // Cleanup: mockImplementation is a persistent default. Without this, a
+    // later test that calls `request` more times than it has its own
+    // mockResolvedValueOnce queued would silently fall through to this
+    // test's URL-routed response instead of failing with a clear
+    // "no mock configured" error.
+    ;(request as jest.Mock).mockReset()
   })
 
   it('should fetch subsequent pages until all records are retrieved', async () => {
