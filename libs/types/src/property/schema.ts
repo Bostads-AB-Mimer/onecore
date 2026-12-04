@@ -120,6 +120,32 @@ export type RenewComponentResponse = z.infer<
   typeof RenewComponentResponseSchema
 >
 
+// A replaced component (Utbytt): the old component is deinstalled and a new
+// component of the chosen model is installed in the same space.
+export const ReplaceComponentRequestSchema = z.object({
+  installationDate: z.string().date(),
+  sourceType: z.literal('WORK_ORDER'),
+  sourceId: z.string().trim().min(1).max(100),
+  actor: z.string().trim().min(1).max(255),
+  modelId: z.string().uuid(),
+  serialNumber: z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((val) => (val === '' ? null : val)),
+})
+
+export const ReplaceComponentResponseSchema = z.object({
+  component: z.object({ id: z.string().uuid() }).passthrough(),
+  installationId: z.string().uuid(),
+  events: z.object({
+    replaced: ComponentEventSchema,
+    installed: ComponentEventSchema,
+  }),
+  alreadyApplied: z.boolean(),
+})
+
 export const ComponentEventsBySourceQuerySchema = z.object({
   sourceType: ComponentEventSourceTypeSchema,
   sourceId: z.string().trim().min(1).max(100),
