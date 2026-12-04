@@ -19,6 +19,7 @@ import { Knex } from 'knex'
 import { Context } from 'koa'
 import { AdapterResult } from '../types'
 import { xpandDb } from './xpandDb'
+import { XPAND_HYOBT_AVTALSMALL } from './lease-search-adapter'
 import { trimRow } from '../utils'
 import transformFromXPandDb from '../../helpers/transformFromXPandDb'
 
@@ -41,6 +42,8 @@ type PartialLease = {
 const PARKING_SPACE_QUEUE_NAME = 'Bilplats (intern)'
 // Xpand lease contact type (hyavk.keyhyakt) for the lease holder.
 const LEASE_HOLDER_CONTACT_TYPE = 'INNEHAVARE'
+// Xpand object type (cmobj.keycmobt) for a housing object (lägenhet).
+const HOUSING_OBJECT_TYPE = 'balgh'
 
 const calculateQueuePoints = (queueTime: Date): number => {
   const stripDate = (date: Date): Date => {
@@ -243,14 +246,35 @@ const applyContactTypeFilter = (
 // Adds the role flags of each hit as EXISTS subqueries, so the roles come
 // back in the same query as the hits instead of one lookup per contact.
 // SQL Server compares the space-padded char codes ignoring trailing blanks.
-const selectContactSearchRoles = (qb: Knex.QueryBuilder) =>
-  qb.select(
+//
+// isTenant matches the customer page, which shows "Hyresgäst" only for a
+// current or upcoming housing lease: a lease that is not deleted, not a
+// template, not annulled (makuldatum) and not past its last debit day, on a
+// housing object (the lease's main object, hykop.ordning 1).
+const selectContactSearchRoles = (qb: Knex.QueryBuilder) => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+
+  return qb.select(
     xpandDb.raw(
       `CASE WHEN EXISTS (
         SELECT 1 FROM hyavk
+        INNER JOIN hyobj ON hyobj.keyhyobj = hyavk.keyhyobj
+        INNER JOIN hykop ON hykop.keyhyobj = hyobj.keyhyobj AND hykop.ordning = 1
+        INNER JOIN cmobj ON cmobj.keycmobj = hykop.keycmobj
         WHERE hyavk.keycmctc = cmctc.keycmctc AND hyavk.keyhyakt = ?
+          AND hyobj.deletemark = 0
+          AND hyobj.keyhyobt <> ?
+          AND hyobj.makuldatum IS NULL
+          AND (hyobj.sistadeb IS NULL OR hyobj.sistadeb >= ?)
+          AND cmobj.keycmobt = ?
       ) THEN 1 ELSE 0 END as isTenant`,
-      [LEASE_HOLDER_CONTACT_TYPE]
+      [
+        LEASE_HOLDER_CONTACT_TYPE,
+        XPAND_HYOBT_AVTALSMALL,
+        today,
+        HOUSING_OBJECT_TYPE,
+      ]
     ),
     xpandDb.raw(
       `CASE WHEN EXISTS (
@@ -261,6 +285,7 @@ const selectContactSearchRoles = (qb: Knex.QueryBuilder) =>
       [PARKING_SPACE_QUEUE_NAME]
     )
   )
+}
 
 type ContactSearchHit = leasing.v1.ContactSearchHit
 
@@ -283,6 +308,7 @@ const toContactSearchHit = (row: ContactSearchRow): ContactSearchHit => {
     contactCode: row.contactCode,
     // Core validates the response, so a NULL name must not fail the search.
     fullName: protectedIdentity ? '' : (row.fullName ?? ''),
+    protectedIdentity,
     isTenant: row.isTenant === 1,
     isParkingSpaceApplicant: row.isParkingSpaceApplicant === 1,
     ...(!protectedIdentity &&

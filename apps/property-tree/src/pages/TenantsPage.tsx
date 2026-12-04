@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 
 import {
   formatContactSearchAddress,
-  formatTenantName,
+  formatContactSearchName,
   getContactSearchRoles,
   useTenantSearch,
 } from '@/entities/tenant'
@@ -118,8 +118,7 @@ export function TenantsPage() {
                     label: 'Namn',
                     render: (contact) => (
                       <span className="font-medium">
-                        {/* Empty for a protected identity, shown as '-'. */}
-                        {formatTenantName(contact)}
+                        {formatContactSearchName(contact)}
                       </span>
                     ),
                   },
@@ -162,7 +161,7 @@ export function TenantsPage() {
                     <div className="flex justify-between items-start">
                       <div>
                         <div className="font-medium">
-                          {formatTenantName(contact)}
+                          {formatContactSearchName(contact)}
                         </div>
                         <div className="text-sm text-muted-foreground">
                           {contact.contactCode}

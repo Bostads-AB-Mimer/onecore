@@ -13,7 +13,7 @@ import { CalendarIcon } from 'lucide-react'
 
 import { useLeasesByContactCode } from '@/entities/lease'
 import { useRentalProperties } from '@/entities/rental-property'
-import { useTenant } from '@/entities/tenant'
+import { formatContactSearchName, useTenant } from '@/entities/tenant'
 import { TenantSearchResult } from '@/entities/tenant/hooks/useTenantSearch'
 import { useUser } from '@/entities/user'
 
@@ -212,6 +212,19 @@ export function MiscellaneousInvoiceForm() {
       setContactCodeParam(tenant?.contactCode ?? null)
     },
     [setContactCodeParam]
+  )
+
+  // The form keeps the name to show on the receipt, so a protected identity
+  // gets its label instead of the empty name the search returns
+  const handleSelectSearchHit = useCallback(
+    (hit: TenantSearchResult | null) =>
+      handleSelectTenant(
+        hit && {
+          contactCode: hit.contactCode,
+          fullName: formatContactSearchName(hit),
+        }
+      ),
+    [handleSelectTenant]
   )
 
   const contactCodeFromUrl = searchParams.get('contactCode')
@@ -506,7 +519,8 @@ export function MiscellaneousInvoiceForm() {
                   ? 'Laddar kund...'
                   : selectedTenant?.fullName
               }
-              onSelectTenant={handleSelectTenant}
+              selectedContactCode={selectedTenant?.contactCode}
+              onSelectTenant={handleSelectSearchHit}
               error={errors.contactCode}
             />
           </div>

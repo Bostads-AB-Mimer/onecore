@@ -12,6 +12,7 @@ const hit = (
 ): leasing.v1.ContactSearchHit => ({
   contactCode,
   fullName: 'Test Testsson',
+  protectedIdentity: false,
   isTenant: true,
   isParkingSpaceApplicant: false,
   ...overrides,

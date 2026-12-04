@@ -4,8 +4,12 @@ import { z } from 'zod'
 // contacts with the same name apart without opening each one.
 export const ContactSearchHitSchema = z.object({
   contactCode: z.string(),
+  // Empty for a protected identity, whose name is never shown.
   fullName: z.string(),
-  // Holds (or has held) a lease as lease holder – shown as "Hyresgäst".
+  // Skyddad identitet: lets clients show a label instead of the empty name.
+  protectedIdentity: z.boolean(),
+  // Holds a current or upcoming housing lease – shown as "Hyresgäst", the
+  // same rule as the customer page.
   isTenant: z.boolean(),
   // Stands in the internal parking space queue – shown as "Sökande".
   isParkingSpaceApplicant: z.boolean(),

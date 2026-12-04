@@ -581,12 +581,14 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
         {
           contactCode: 'P123456',
           fullName: 'Anna Andersson',
+          protectedIdentity: false,
           isTenant: true,
           isParkingSpaceApplicant: false,
         },
         {
           contactCode: 'P654321',
           fullName: 'Anna Berg',
+          protectedIdentity: false,
           isTenant: false,
           isParkingSpaceApplicant: true,
         },
@@ -627,6 +629,7 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
         {
           contactCode: 'P123456',
           fullName: 'Anna Andersson',
+          protectedIdentity: false,
           isTenant: true,
           isParkingSpaceApplicant: false,
           nationalRegistrationNumber: '199001011234',
@@ -635,6 +638,7 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
         {
           contactCode: 'P654321',
           fullName: '',
+          protectedIdentity: false,
           isTenant: false,
           isParkingSpaceApplicant: false,
         },
@@ -668,6 +672,7 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
         {
           contactCode: 'P123456',
           fullName: '',
+          protectedIdentity: true,
           isTenant: true,
           isParkingSpaceApplicant: false,
         },
@@ -705,12 +710,39 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
 
     expect(mockedDb.raw).toHaveBeenCalledWith(
       expect.stringContaining('FROM hyavk'),
-      ['INNEHAVARE']
+      ['INNEHAVARE', '1', expect.any(Date), 'balgh']
     )
     expect(mockedDb.raw).toHaveBeenCalledWith(
       expect.stringContaining('FROM bkqte'),
       ['Bilplats (intern)']
     )
+  })
+
+  it('counts only current or upcoming housing leases as tenant', async () => {
+    // The customer page shows "Hyresgäst" only for those, so the search must
+    // not flag ended, annulled, template or parking-only leases.
+    mockedDb.raw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    const [tenantSql, [, , today]] = mockedDb.raw.mock.calls.find(
+      ([sql]: [string]) => sql.includes('as isTenant')
+    )
+    expect(tenantSql).toContain('hyobj.deletemark = 0')
+    expect(tenantSql).toContain('hyobj.keyhyobt <> ?')
+    expect(tenantSql).toContain('hyobj.makuldatum IS NULL')
+    expect(tenantSql).toContain(
+      '(hyobj.sistadeb IS NULL OR hyobj.sistadeb >= ?)'
+    )
+    expect(tenantSql).toContain('hykop.ordning = 1')
+    expect(tenantSql).toContain('cmobj.keycmobt = ?')
+    // Compared from the start of today, so a lease ending today still counts.
+    expect((today as Date).getHours()).toBe(0)
   })
 
   it('returns internal-error when the query fails', async () => {

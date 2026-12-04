@@ -48,6 +48,7 @@ describe('GET /contacts/search', () => {
           {
             contactCode: 'foo',
             fullName: 'Foo Bar',
+            protectedIdentity: false,
             isTenant: true,
             isParkingSpaceApplicant: false,
           },

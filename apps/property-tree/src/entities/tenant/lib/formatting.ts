@@ -18,6 +18,17 @@ export function formatTenantName(tenant: {
     : tenant.fullName || '-'
 }
 
+export const PROTECTED_IDENTITY_LABEL = 'Skyddad identitet'
+
+// The name of a search hit. A protected identity comes back with an empty
+// name, which must not render as a blank row.
+export function formatContactSearchName(
+  hit: Pick<ContactSearchResult, 'fullName' | 'protectedIdentity'>
+) {
+  if (hit.protectedIdentity) return PROTECTED_IDENTITY_LABEL
+  return hit.fullName.trim() || '-'
+}
+
 // One line for a search hit, e.g. "Testgatan 1, 72345 Västerås". Any part
 // can be missing in Xpand, so only the parts that exist are shown.
 export function formatContactSearchAddress(

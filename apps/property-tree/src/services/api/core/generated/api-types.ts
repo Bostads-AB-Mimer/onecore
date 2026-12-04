@@ -13752,6 +13752,7 @@ export interface components {
     ContactSearchResult: {
       contactCode: string
       fullName: string
+      protectedIdentity: boolean
       isTenant: boolean
       isParkingSpaceApplicant: boolean
       nationalRegistrationNumber?: string

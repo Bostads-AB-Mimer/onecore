@@ -119,7 +119,10 @@ const removeApplicant = async (applicantId: string) => {
 const getContactsDataBySearchQuery = async (
   q: string
 ): Promise<
-  AdapterResult<Array<Pick<Contact, 'fullName' | 'contactCode'>>, unknown>
+  AdapterResult<
+    Array<Pick<Contact, 'fullName' | 'contactCode' | 'protectedIdentity'>>,
+    unknown
+  >
 > => {
   try {
     const result = await getFromCore<{ content: Array<Contact> }>({

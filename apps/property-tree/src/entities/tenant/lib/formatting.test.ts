@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatContactSearchAddress } from './formatting'
+import {
+  formatContactSearchAddress,
+  formatContactSearchName,
+} from './formatting'
+
+describe('formatContactSearchName', () => {
+  it('shows the name of a hit', () => {
+    expect(
+      formatContactSearchName({
+        fullName: 'Anna Andersson',
+        protectedIdentity: false,
+      })
+    ).toBe('Anna Andersson')
+  })
+
+  it('shows a label instead of the hidden name of a protected identity', () => {
+    expect(
+      formatContactSearchName({ fullName: '', protectedIdentity: true })
+    ).toBe('Skyddad identitet')
+  })
+
+  it('shows a dash when Xpand has no name', () => {
+    expect(
+      formatContactSearchName({ fullName: '', protectedIdentity: false })
+    ).toBe('-')
+  })
+})
 
 describe('formatContactSearchAddress', () => {
   it('formats street, postal code and city on one line', () => {

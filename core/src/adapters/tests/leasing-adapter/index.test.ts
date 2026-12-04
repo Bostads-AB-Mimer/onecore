@@ -350,6 +350,7 @@ describe('leasing-adapter', () => {
     const hit = {
       contactCode: 'P1',
       fullName: 'Test Testsson',
+      protectedIdentity: false,
       isTenant: true,
       isParkingSpaceApplicant: false,
     }
