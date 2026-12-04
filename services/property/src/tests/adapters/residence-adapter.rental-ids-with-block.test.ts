@@ -64,13 +64,20 @@ describe('residence-adapter.getRentalIdsWithBlock', () => {
     await expect(getRentalIdsWithBlock({})).resolves.toEqual([])
   })
 
-  it('always applies the shared base filter requiring a rental id', async () => {
+  it('always applies the shared base filter requiring a rental id on operating stock', async () => {
     mockPrisma.rentalBlock.findMany.mockResolvedValue([])
 
     await getRentalIdsWithBlock({})
 
     expect(andConditions()).toEqual(
-      expect.arrayContaining([{ propertyStructure: { rentalId: { not: '' } } }])
+      expect.arrayContaining([
+        {
+          propertyStructure: {
+            rentalId: { not: '' },
+            companyCode: { in: ['001', '006'] },
+          },
+        },
+      ])
     )
   })
 

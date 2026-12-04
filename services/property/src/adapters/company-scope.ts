@@ -29,6 +29,15 @@ export const operatingCompanyFilter = (cmpcodeColumn: string) =>
       ${openJsonList(OPERATING_COMPANY_CODES)}`
 
 /**
+ * The same allowlist as a Prisma filter on a structure (babuf) row, for
+ * queries built with the Prisma query API rather than raw SQL. SQL Server
+ * ignores trailing blanks when comparing, so the space-padded cmpcode matches.
+ */
+export const operatingCompanyStructureWhere = {
+  companyCode: { in: [...OPERATING_COMPANY_CODES] },
+} satisfies Prisma.PropertyStructureWhereInput
+
+/**
  * Narrow a set of property codes to those belonging to an operating company.
  * Also drops codes with no structure rows at all.
  */
