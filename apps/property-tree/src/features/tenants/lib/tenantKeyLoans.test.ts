@@ -5,7 +5,6 @@ import type { Lease } from '@/services/api/core/leaseService'
 import {
   buildKeyLoanRows,
   getKeyLoanTargets,
-  groupLoansByRentalObject,
   isUnreturnedLoanOnEndedLease,
   type KeyLoanWithDetails,
 } from './tenantKeyLoans'
@@ -120,7 +119,7 @@ describe('buildKeyLoanRows', () => {
   })
 
   it('hides never-collected and returned loans on an ended lease', () => {
-    // The by-contact fallback returns these; the per-object fetch can return the first
+    // returned=false still returns the first; the filter guards against both
     const rows = buildKeyLoanRows(
       new Map([
         [
@@ -202,18 +201,6 @@ describe('buildKeyLoanRows with a loan on several objects', () => {
 
     expect(rows).toEqual([{ kind: 'loan', loan: shared, lease: active }])
   })
-
-  it('pairs a fallback loan with the ended lease of its second key object', () => {
-    // By-contact fallback: the loan's first key is on an object without a lease
-    const held = loan('L1', ['GARAGE', 'OLD-APT'], PICKED_UP)
-    const ended = lease('1', 'OLD-APT', 'Ended')
-    const rows = buildKeyLoanRows(groupLoansByRentalObject([held]), {
-      activeLeases: [],
-      endedLeases: [ended],
-    })
-
-    expect(rows).toEqual([{ kind: 'loan', loan: held, lease: ended }])
-  })
 })
 
 describe('isUnreturnedLoanOnEndedLease', () => {
@@ -246,19 +233,5 @@ describe('isUnreturnedLoanOnEndedLease', () => {
       false
     )
     expect(isUnreturnedLoanOnEndedLease(l, undefined)).toBe(false)
-  })
-})
-
-describe('groupLoansByRentalObject', () => {
-  it('groups under every key object and puts loans without keys under unknown', () => {
-    const grouped = groupLoansByRentalObject([
-      loan('L1', ['APT']),
-      loan('L2', ['APT', 'GARAGE']),
-      loan('L3', []),
-    ])
-
-    expect([...grouped.keys()]).toEqual(['APT', 'GARAGE', 'unknown'])
-    expect(grouped.get('APT')?.map((l) => l.id)).toEqual(['L1', 'L2'])
-    expect(grouped.get('GARAGE')?.map((l) => l.id)).toEqual(['L2'])
   })
 })

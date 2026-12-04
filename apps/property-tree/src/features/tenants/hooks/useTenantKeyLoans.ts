@@ -2,11 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { GET } from '@/services/api/core/baseApi'
 
-import {
-  groupLoansByRentalObject,
-  type KeyLoanTargets,
-  type KeyLoanWithDetails,
-} from '../lib/tenantKeyLoans'
+import type { KeyLoanTargets, KeyLoanWithDetails } from '../lib/tenantKeyLoans'
 
 export interface TenantKeyLoansResult {
   loansByRentalObject: Map<string, KeyLoanWithDetails[]>
@@ -46,27 +42,16 @@ async function fetchTenantKeyLoans(
     endedCodes,
   }: Pick<KeyLoanTargets, 'activeCodes' | 'endedCodes'>
 ): Promise<TenantKeyLoansResult> {
-  if (activeCodes.length === 0) {
-    // No active lease: list every loan registered on the contact in one call.
-    // Rows are paired with ended leases by the loans' key objects.
-    const { data, error, response } = await GET(
-      '/key-loans/by-contact/{contact}/with-keys',
-      { params: { path: { contact: contactCode } } }
-    )
-    if (error) {
-      throw new Error(`key-loans by-contact failed: ${response.status}`)
-    }
-    return {
-      loansByRentalObject: groupLoansByRentalObject(data?.content ?? []),
-      failedCodes: [],
-    }
-  }
-
+  // Always look up per rental object, also without an active lease: that lookup
+  // matches the contact as contact or contact2 (co-tenant), by-contact does not
   const requests = [
     ...activeCodes.map((code) => ({ code, onlyUnreturned: false })),
     // After a lease ends, only keys the tenant still has are relevant
     ...endedCodes.map((code) => ({ code, onlyUnreturned: true })),
   ]
+  if (requests.length === 0) {
+    return { loansByRentalObject: new Map(), failedCodes: [] }
+  }
   // allSettled: one failing object must not hide the loans of the others
   const results = await Promise.allSettled(
     requests.map(({ code, onlyUnreturned }) =>
@@ -93,7 +78,8 @@ async function fetchTenantKeyLoans(
 
 export function useTenantKeyLoans(
   contactCode: string,
-  targets: Pick<KeyLoanTargets, 'activeCodes' | 'endedCodes'>
+  targets: Pick<KeyLoanTargets, 'activeCodes' | 'endedCodes'>,
+  isLoadingLeases: boolean
 ) {
   return useQuery({
     queryKey: [
@@ -103,6 +89,10 @@ export function useTenantKeyLoans(
       targets.endedCodes,
     ],
     queryFn: () => fetchTenantKeyLoans(contactCode, targets),
-    enabled: !!contactCode,
+    // The targets come from the leases: fetching before they load would ask for nothing
+    enabled: !!contactCode && !isLoadingLeases,
+    // Returns are registered in the keys portal, so refetch whenever the tab is shown
+    // instead of using the app's 5-minute staleTime. Also retries failed objects.
+    staleTime: 0,
   })
 }

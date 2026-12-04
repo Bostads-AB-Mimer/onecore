@@ -70,26 +70,6 @@ export function getLoanRentalObjects(loan: KeyLoanWithDetails): string[] {
 }
 
 /**
- * Group loans from the by-contact lookup under every rental object of their keys,
- * so each can be paired with a lease. buildKeyLoanRows shows each loan once.
- */
-export function groupLoansByRentalObject(
-  loans: KeyLoanWithDetails[]
-): Map<string, KeyLoanWithDetails[]> {
-  const byRentalObject = new Map<string, KeyLoanWithDetails[]>()
-  for (const loan of loans) {
-    const codes = getLoanRentalObjects(loan)
-    // 'unknown' groups loans without keys (e.g. tags only) that have no object
-    for (const code of codes.length > 0 ? codes : ['unknown']) {
-      const existing = byRentalObject.get(code) ?? []
-      existing.push(loan)
-      byRentalObject.set(code, existing)
-    }
-  }
-  return byRentalObject
-}
-
-/**
  * The tenant's lease has ended but they picked up these keys and still have them.
  * A loan that was never picked up is not keys in the tenant's hands.
  */
@@ -134,7 +114,7 @@ export function buildKeyLoanRows(
     }
   }
 
-  // The by-contact fallback also returns returned and never-collected loans
+  // returned=false still includes never-collected loans, which are not keys the tenant holds
   const rows: KeyLoanTableRow[] = [...loanRows.values()].filter(
     ({ loan, lease }) =>
       !lease ||

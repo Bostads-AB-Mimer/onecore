@@ -40,6 +40,7 @@ const KeyTypeLabels: Record<string, string> = {
 interface TenantKeyLoansProps {
   contactCode: string
   leases?: Lease[]
+  isLoadingLeases: boolean
 }
 
 function getLoanStatus(loan: KeyLoanWithDetails) {
@@ -176,13 +177,20 @@ function LoanKeysDetail({ loan }: { loan: KeyLoanWithDetails }) {
   )
 }
 
-export function TenantKeyLoans({ contactCode, leases }: TenantKeyLoansProps) {
+export function TenantKeyLoans({
+  contactCode,
+  leases,
+  isLoadingLeases,
+}: TenantKeyLoansProps) {
   const targets = useMemo(
     () => getKeyLoanTargets(leases, contactCode),
     [leases, contactCode]
   )
 
-  const { data, isLoading, isError } = useTenantKeyLoans(contactCode, targets)
+  const keyLoansQuery = useTenantKeyLoans(contactCode, targets, isLoadingLeases)
+  const { data, isError } = keyLoansQuery
+  // While the query waits for the leases it is disabled, and isLoading is false then
+  const isLoading = isLoadingLeases || keyLoansQuery.isLoading
   const loansByRentalObject = data?.loansByRentalObject
   const failedCodes = data?.failedCodes ?? []
 
