@@ -2,7 +2,10 @@ import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
-import { AddComponentErrorCodes } from '@onecore/types'
+import {
+  AddComponentErrorCodes,
+  ReplaceComponentErrorCodes,
+} from '@onecore/types'
 
 import { routes } from '../components'
 import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
@@ -2203,6 +2206,164 @@ describe('POST /processes/add-component', () => {
 
       expect(res.status).toBe(400)
     })
+  })
+})
+
+describe('POST /processes/replace-component', () => {
+  const componentId = '00000000-0000-0000-0004-000000000001'
+  const newComponentId = '00000000-0000-0000-0004-000000000002'
+  const modelId = '00000000-0000-0000-0003-000000000005'
+  const validRequest = {
+    componentId,
+    installationDate: '2026-12-01',
+    sourceType: 'WORK_ORDER',
+    sourceId: 'od-1',
+    actor: 'jdoe',
+    modelId,
+    serialNumber: 'SN-NEW-1',
+  }
+
+  const replacement = (alreadyApplied: boolean) => ({
+    component: factory.component.build({ id: newComponentId, modelId }),
+    installationId: '00000000-0000-0000-0007-000000000001',
+    events: {
+      replaced: factory.componentEvent.build({
+        eventType: 'REPLACED',
+        componentId,
+        relatedComponentId: newComponentId,
+        occurredAt: '2026-12-01',
+      }),
+      installed: factory.componentEvent.build({
+        eventType: 'INSTALLED',
+        componentId: newComponentId,
+        relatedComponentId: componentId,
+        occurredAt: '2026-12-01',
+      }),
+    },
+    alreadyApplied,
+  })
+
+  it('returns 201 with the replacement when the process creates it', async () => {
+    const data = replacement(false)
+    const process = jest
+      .spyOn(addComponentProcess, 'replaceComponent')
+      .mockResolvedValueOnce({
+        processStatus: ProcessStatus.successful,
+        httpStatus: 201,
+        data,
+      })
+
+    const res = await request(app.callback())
+      .post('/processes/replace-component')
+      .send(validRequest)
+
+    expect(res.status).toBe(201)
+    expect(res.body.content.component.id).toBe(newComponentId)
+    expect(res.body.content.events.replaced.relatedComponentId).toBe(
+      newComponentId
+    )
+    expect(res.body.content.alreadyApplied).toBe(false)
+    expect(() =>
+      schemas.ReplaceComponentProcessResponseSchema.parse(res.body.content)
+    ).not.toThrow()
+    expect(process).toHaveBeenCalledWith(
+      expect.objectContaining({ componentId, modelId, sourceId: 'od-1' })
+    )
+  })
+
+  it('returns 200 with alreadyApplied true when the replacement already existed', async () => {
+    jest.spyOn(addComponentProcess, 'replaceComponent').mockResolvedValueOnce({
+      processStatus: ProcessStatus.successful,
+      httpStatus: 200,
+      data: replacement(true),
+    })
+
+    const res = await request(app.callback())
+      .post('/processes/replace-component')
+      .send(validRequest)
+
+    expect(res.status).toBe(200)
+    expect(res.body.content.alreadyApplied).toBe(true)
+    expect(res.body.content.component.id).toBe(newComponentId)
+  })
+
+  it.each([
+    ['both modelId and modelName', { modelName: 'Bosch SMS68TI02E' }],
+    ['neither modelId nor modelName', { modelId: undefined }],
+    ['sourceType INSPECTION', { sourceType: 'INSPECTION' }],
+    ['installationDate 2026-12-4', { installationDate: '2026-12-4' }],
+    ['componentId x', { componentId: 'x' }],
+  ])(
+    'returns 400 validation-error for %s without calling the process',
+    async (_, change) => {
+      const process = jest.spyOn(addComponentProcess, 'replaceComponent')
+
+      const res = await request(app.callback())
+        .post('/processes/replace-component')
+        .send({ ...validRequest, ...change })
+
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('validation-error')
+      expect(typeof res.body.reason).toBe('string')
+      expect(res.body.reason.length).toBeGreaterThan(0)
+      expect(process).not.toHaveBeenCalled()
+    }
+  )
+
+  it('returns 409 conflicting-event with the reason', async () => {
+    const reason = 'A renewal is already recorded for this work order'
+    jest.spyOn(addComponentProcess, 'replaceComponent').mockResolvedValueOnce({
+      processStatus: ProcessStatus.failed,
+      error: ReplaceComponentErrorCodes.ConflictingEvent,
+      httpStatus: 409,
+      response: { reason },
+    })
+
+    const res = await request(app.callback())
+      .post('/processes/replace-component')
+      .send(validRequest)
+
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ error: 'conflicting-event', reason })
+  })
+
+  it('returns 400 missing-model-fields with the missing fields', async () => {
+    jest.spyOn(addComponentProcess, 'replaceComponent').mockResolvedValueOnce({
+      processStatus: ProcessStatus.failed,
+      error: ReplaceComponentErrorCodes.MissingModelFields,
+      httpStatus: 400,
+      response: {
+        reason: 'Model "Electrolux EW6F" does not exist.',
+        missingFields: ['currentPrice'],
+      },
+    })
+
+    const res = await request(app.callback())
+      .post('/processes/replace-component')
+      .send({
+        ...validRequest,
+        modelId: undefined,
+        modelName: 'Electrolux EW6F',
+      })
+
+    expect(res.status).toBe(400)
+    expect(res.body).toMatchObject({
+      error: 'missing-model-fields',
+      missingFields: ['currentPrice'],
+    })
+  })
+
+  it('returns 500 internal-error when the process throws', async () => {
+    jest
+      .spyOn(addComponentProcess, 'replaceComponent')
+      .mockRejectedValueOnce(new Error('boom'))
+
+    const res = await request(app.callback())
+      .post('/processes/replace-component')
+      .send(validRequest)
+
+    expect(res.status).toBe(500)
+    expect(res.body.error).toBe('internal-error')
   })
 })
 

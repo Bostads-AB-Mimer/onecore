@@ -1402,6 +1402,7 @@ export {
   // Component Events
   createComponentEvent,
   renewComponent,
+  replaceComponent,
   getComponentEvents,
   getComponentEventsBySource,
   // Component Actions

@@ -1,6 +1,7 @@
-import { property } from '@onecore/types'
+import { property, ReplaceComponentErrorCodes } from '@onecore/types'
 import { logger, loggedAxios as axios } from '@onecore/utilities'
 import createClient from 'openapi-fetch'
+import { z } from 'zod'
 
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
@@ -965,6 +966,66 @@ async function renewComponent(
   }
 }
 
+const ReplaceComponentErrorBodySchema = z.object({
+  error: z.nativeEnum(ReplaceComponentErrorCodes),
+  reason: z.string().optional(),
+})
+
+// statusCode tells a new replacement (201) from one that already existed (200)
+async function replaceComponent(
+  componentId: string,
+  data: property.ReplaceComponentRequest
+): Promise<
+  AdapterResult<property.ReplaceComponentResponse, ReplaceComponentErrorCodes>
+> {
+  try {
+    const response = await client().POST('/components/{id}/replacements', {
+      params: { path: { id: componentId } },
+      body: data,
+    })
+    const status = response.response.status
+
+    if (response.data?.content) {
+      return { ok: true, data: response.data.content, statusCode: status }
+    }
+
+    if (status === 400 || status === 404 || status === 409) {
+      const coded = ReplaceComponentErrorBodySchema.safeParse(response.error)
+      if (coded.success) {
+        return {
+          ok: false,
+          err: coded.data.error,
+          statusCode: status,
+          message: coded.data.reason,
+        }
+      }
+
+      // parseRequest in property answers a rejected body with a 400 without a code
+      if (status === 400) {
+        return {
+          ok: false,
+          err: ReplaceComponentErrorCodes.ValidationError,
+          statusCode: status,
+        }
+      }
+    }
+
+    logger.error(
+      { status, error: response.error, componentId },
+      'property-base-adapter.replaceComponent failed'
+    )
+
+    return {
+      ok: false,
+      err: ReplaceComponentErrorCodes.InternalError,
+      statusCode: status,
+    }
+  } catch (err: unknown) {
+    logger.error({ err }, 'property-base-adapter.replaceComponent')
+    return { ok: false, err: ReplaceComponentErrorCodes.InternalError }
+  }
+}
+
 async function getComponentEvents(
   componentId: string
 ): Promise<
@@ -1735,6 +1796,7 @@ export {
   // Component Events
   createComponentEvent,
   renewComponent,
+  replaceComponent,
   getComponentEvents,
   getComponentEventsBySource,
   // Component Actions

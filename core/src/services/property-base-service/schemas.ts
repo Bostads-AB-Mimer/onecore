@@ -1209,6 +1209,34 @@ export const AddComponentResponseSchema = z.object({
 export type AddComponentRequest = z.infer<typeof AddComponentRequestSchema>
 export type AddComponentResponse = z.infer<typeof AddComponentResponseSchema>
 
+// ==================== REPLACE COMPONENT PROCESS ====================
+
+// The model is given either by id or by name; a new name also needs the
+// model fields so the process can create it under the old component's subtype.
+export const ReplaceComponentProcessRequestSchema =
+  property.ReplaceComponentRequestSchema.omit({ modelId: true })
+    .extend({
+      componentId: z.string().uuid(),
+      modelId: z.string().uuid().optional(),
+      modelName: z.string().trim().min(1).optional(),
+      manufacturer: z.string().trim().optional(),
+      currentPrice: z.number().min(0).optional(),
+      currentInstallPrice: z.number().min(0).optional(),
+      modelWarrantyMonths: z.number().int().min(0).optional(),
+    })
+    .refine(
+      (body) => (body.modelId === undefined) !== (body.modelName === undefined),
+      {
+        message: 'Give exactly one of modelId and modelName',
+        path: ['modelId'],
+      }
+    )
+
+export const ReplaceComponentProcessResponseSchema =
+  property.ReplaceComponentResponseSchema.extend({
+    component: ComponentSchema,
+  })
+
 // ==================== APARTMENT TEMPERATURES (EcoGuard Curves) ====================
 // Re-exported from @onecore/types (single source of truth shared with the
 // property service). Keep the local export names so consumers / swagger

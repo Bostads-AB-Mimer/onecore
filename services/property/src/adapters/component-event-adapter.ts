@@ -1,6 +1,6 @@
-import { ComponentEvents, Prisma } from '@prisma/client'
+import { ComponentEvents, Components, Prisma } from '@prisma/client'
 import { logger } from '@onecore/utilities'
-import { property } from '@onecore/types'
+import { property, ReplaceComponentErrorCodes } from '@onecore/types'
 import { prismaErrorCode } from '@src/utils/prisma-errors'
 import { prisma } from './db'
 
@@ -232,6 +232,209 @@ export const renewComponent = async (
       if (stored) return stored
     }
     logger.error({ err }, 'component-event-adapter.renewComponent')
+    throw err
+  }
+}
+
+// ==================== COMPONENT REPLACEMENTS ====================
+
+export type ReplaceComponentResult =
+  | {
+      alreadyApplied: boolean
+      component: Components
+      installationId: string
+      replaced: ComponentEvents
+      installed: ComponentEvents
+    }
+  | { error: ReplaceComponentErrorCodes }
+
+class ReplacementRefused extends Error {
+  constructor(readonly reason: ReplaceComponentErrorCodes) {
+    super(reason)
+  }
+}
+
+// A REPLACED event for this work order either belongs to an earlier run of the
+// same replacement (relatedComponentId set) or to a renewal (null), which
+// takes the same idempotency key and so cannot coexist with a replacement.
+const findStoredReplacement = async (
+  tx: Tx,
+  componentId: string,
+  data: property.ReplaceComponentRequest
+): Promise<ReplaceComponentResult | null> => {
+  const replaced = await tx.componentEvents.findFirst({
+    where: {
+      componentId,
+      eventType: 'REPLACED',
+      sourceType: data.sourceType,
+      sourceId: data.sourceId,
+    },
+  })
+  if (!replaced) return null
+  if (!replaced.relatedComponentId) {
+    return { error: ReplaceComponentErrorCodes.ConflictingEvent }
+  }
+
+  const newComponentId = replaced.relatedComponentId
+  const [component, installed, installation] = await Promise.all([
+    tx.components.findUnique({ where: { id: newComponentId } }),
+    tx.componentEvents.findFirst({
+      where: {
+        componentId: newComponentId,
+        eventType: 'INSTALLED',
+        sourceType: data.sourceType,
+        sourceId: data.sourceId,
+      },
+    }),
+    tx.componentInstallations.findFirst({
+      where: { componentId: newComponentId, orderNumber: data.sourceId },
+      orderBy: { installationDate: 'desc' },
+    }),
+  ])
+  if (!component || !installed || !installation) {
+    throw new Error(
+      `Component ${componentId} has a stored replacement without its new component, INSTALLED event or installation`
+    )
+  }
+
+  return {
+    alreadyApplied: true,
+    component,
+    installationId: installation.id,
+    replaced,
+    installed,
+  }
+}
+
+// Repeat-safe on (sourceType, sourceId, componentId); a refusal throws inside
+// the transaction so nothing is written.
+export const replaceComponent = async (
+  componentId: string,
+  data: property.ReplaceComponentRequest
+): Promise<ReplaceComponentResult> => {
+  const date = new Date(data.installationDate)
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const stored = await findStoredReplacement(tx, componentId, data)
+      if (stored) return stored
+
+      const old = await tx.components.findUniqueOrThrow({
+        where: { id: componentId },
+      })
+
+      const model = await tx.componentModels.findUnique({
+        where: { id: data.modelId },
+        include: { subtype: true },
+      })
+      if (!model) {
+        throw new ReplacementRefused(ReplaceComponentErrorCodes.ModelNotFound)
+      }
+      if (!sameId(model.componentSubtypeId, old.subtypeId)) {
+        throw new ReplacementRefused(
+          ReplaceComponentErrorCodes.ModelSubtypeMismatch
+        )
+      }
+
+      const active = await findActiveInstallation(tx, componentId)
+      if (!active) {
+        throw new ReplacementRefused(
+          ReplaceComponentErrorCodes.NoActiveInstallation
+        )
+      }
+      if (active.installationDate && date < active.installationDate) {
+        throw new ReplacementRefused(
+          ReplaceComponentErrorCodes.DateBeforeInstallation
+        )
+      }
+
+      // Filtered on deinstallationDate so a concurrent close leaves nothing to
+      // update instead of being overwritten.
+      const closed = await tx.componentInstallations.updateMany({
+        where: { id: active.id, deinstallationDate: null },
+        data: { deinstallationDate: date },
+      })
+      if (closed.count === 0) {
+        throw new ReplacementRefused(
+          ReplaceComponentErrorCodes.NoActiveInstallation
+        )
+      }
+
+      const component = await tx.components.create({
+        data: {
+          subtypeId: old.subtypeId,
+          modelId: model.id,
+          serialNumber: data.serialNumber ?? null,
+          status: 'ACTIVE',
+          quantity: 1,
+          condition: null,
+          ncsCode: null,
+          warrantyMonths: model.warrantyMonths,
+          warrantyStartDate: date,
+          priceAtPurchase: model.currentPrice,
+          economicLifespan: model.subtype.economicLifespan,
+          depreciationPriceAtPurchase: model.subtype.depreciationPrice,
+        },
+      })
+
+      const installation = await tx.componentInstallations.create({
+        data: {
+          componentId: component.id,
+          spaceId: active.spaceId,
+          spaceType: active.spaceType,
+          installationDate: date,
+          orderNumber: data.sourceId,
+          cost: model.currentInstallPrice,
+        },
+      })
+
+      const event = {
+        occurredAt: date,
+        sourceType: data.sourceType,
+        sourceId: data.sourceId,
+        actor: data.actor,
+        note: null,
+      }
+      const replaced = await tx.componentEvents.create({
+        data: {
+          ...event,
+          componentId,
+          eventType: 'REPLACED',
+          relatedComponentId: component.id,
+        },
+      })
+      const installed = await tx.componentEvents.create({
+        data: {
+          ...event,
+          componentId: component.id,
+          eventType: 'INSTALLED',
+          relatedComponentId: componentId,
+        },
+      })
+
+      return {
+        alreadyApplied: false,
+        component,
+        installationId: installation.id,
+        replaced,
+        installed,
+      }
+    })
+  } catch (err: unknown) {
+    // An identical request running at the same time shows up either as the
+    // unique index or, since it holds the installation's row lock until it
+    // commits, as no active installation left to close. Look again before
+    // answering, so an applied replacement is never reported as refused.
+    const mayHaveLostRace =
+      prismaErrorCode(err) === 'P2002' ||
+      (err instanceof ReplacementRefused &&
+        err.reason === ReplaceComponentErrorCodes.NoActiveInstallation)
+    if (mayHaveLostRace) {
+      const stored = await findStoredReplacement(prisma, componentId, data)
+      if (stored) return stored
+    }
+    if (err instanceof ReplacementRefused) return { error: err.reason }
+    logger.error({ err }, 'component-event-adapter.replaceComponent')
     throw err
   }
 }

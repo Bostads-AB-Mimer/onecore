@@ -1,11 +1,16 @@
 import KoaRouter from '@koa/router'
 import { generateRouteMetadata, logger } from '@onecore/utilities'
-import { property } from '@onecore/types'
+import {
+  property,
+  ReplaceComponentErrorCodes,
+  replaceComponentErrorStatus,
+} from '@onecore/types'
 import { parseRequest } from '../middleware/parse-request'
 import { z } from 'zod'
 import {
   ComponentEventSchema,
   ComponentEventsBySourceQuerySchema,
+  ComponentSchema,
 } from '../types/component'
 import {
   componentExists,
@@ -15,6 +20,7 @@ import {
   getComponentEventsBySource,
   renewComponent,
   RenewComponentError,
+  replaceComponent,
 } from '../adapters/component-adapter'
 import { prismaErrorCode } from '../utils/prisma-errors'
 
@@ -321,6 +327,244 @@ export const routes = (router: KoaRouter) => {
         const errorMessage =
           err instanceof Error ? err.message : 'Unknown error'
         ctx.body = { error: errorMessage, ...metadata }
+      }
+    }
+  )
+
+  const replacementReasons: Record<ReplaceComponentErrorCodes, string> = {
+    [ReplaceComponentErrorCodes.ValidationError]: 'The request is invalid',
+    [ReplaceComponentErrorCodes.MissingModelFields]:
+      'The new model is missing required fields',
+    [ReplaceComponentErrorCodes.DateBeforeInstallation]:
+      'installationDate is before the active installation date',
+    [ReplaceComponentErrorCodes.ModelSubtypeMismatch]:
+      'The model belongs to another subtype than the component',
+    [ReplaceComponentErrorCodes.ComponentNotFound]: 'Component not found',
+    [ReplaceComponentErrorCodes.NoActiveInstallation]:
+      'The component has no active installation',
+    [ReplaceComponentErrorCodes.ModelNotFound]: 'Model not found',
+    [ReplaceComponentErrorCodes.ConflictingEvent]:
+      'A renewal is already recorded on the component for this work order',
+    [ReplaceComponentErrorCodes.ModelCreationFailed]:
+      'The new model could not be created',
+    [ReplaceComponentErrorCodes.InternalError]: 'Internal server error',
+  }
+
+  const replacementError = (code: ReplaceComponentErrorCodes) => ({
+    status: replaceComponentErrorStatus[code],
+    body: { error: code, reason: replacementReasons[code] },
+  })
+
+  /**
+   * @swagger
+   * /components/{id}/replacements:
+   *   post:
+   *     summary: Replace a component with a new one (a component marked Utbytt)
+   *     description: |
+   *       In one transaction: closes the old component's active installation on
+   *       installationDate, creates a new component of the same subtype with the given
+   *       model (warranty and prices from the model, lifespan and depreciation price
+   *       from the subtype), installs it in the same space from installationDate
+   *       (orderNumber = sourceId, cost = the model's install price) and records a
+   *       REPLACED event on the old component and an INSTALLED event on the new one,
+   *       each pointing at the other through relatedComponentId.
+   *       Idempotent on (sourceType, sourceId, componentId): a repeated request returns
+   *       the stored replacement with 200 and alreadyApplied true.
+   *     tags: [Component Events]
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *           format: uuid
+   *         description: ID of the component being replaced
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [installationDate, sourceType, sourceId, actor, modelId]
+   *             properties:
+   *               installationDate:
+   *                 type: string
+   *                 format: date
+   *               sourceType:
+   *                 type: string
+   *                 enum: [WORK_ORDER]
+   *               sourceId:
+   *                 type: string
+   *                 minLength: 1
+   *                 maxLength: 100
+   *               actor:
+   *                 type: string
+   *                 minLength: 1
+   *                 maxLength: 255
+   *               modelId:
+   *                 type: string
+   *                 format: uuid
+   *               serialNumber:
+   *                 type: string
+   *                 nullable: true
+   *                 description: Empty or left out stores null
+   *     responses:
+   *       201:
+   *         description: Component replaced
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   required: [component, installationId, events, alreadyApplied]
+   *                   properties:
+   *                     component:
+   *                       $ref: '#/components/schemas/Component'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *                     events:
+   *                       type: object
+   *                       required: [replaced, installed]
+   *                       properties:
+   *                         replaced:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                         installed:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                     alreadyApplied:
+   *                       type: boolean
+   *       200:
+   *         description: The replacement already existed and is returned unchanged
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   required: [component, installationId, events, alreadyApplied]
+   *                   properties:
+   *                     component:
+   *                       $ref: '#/components/schemas/Component'
+   *                     installationId:
+   *                       type: string
+   *                       format: uuid
+   *                     events:
+   *                       type: object
+   *                       required: [replaced, installed]
+   *                       properties:
+   *                         replaced:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                         installed:
+   *                           $ref: '#/components/schemas/ComponentEvent'
+   *                     alreadyApplied:
+   *                       type: boolean
+   *       400:
+   *         description: Invalid request, date before the active installation, or a model of another subtype
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [validation-error, date-before-installation, model-subtype-mismatch]
+   *                 reason:
+   *                   type: string
+   *       404:
+   *         description: Component, model or active installation not found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [component-not-found, model-not-found, no-active-installation]
+   *                 reason:
+   *                   type: string
+   *       409:
+   *         description: A renewal is already recorded on the component for this work order
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [conflicting-event]
+   *                 reason:
+   *                   type: string
+   *       500:
+   *         description: Internal server error
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   enum: [internal-error]
+   *                 reason:
+   *                   type: string
+   */
+  router.post(
+    '(.*)/components/:id/replacements',
+    parseRequest({ body: property.ReplaceComponentRequestSchema }),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      const idResult = z.string().uuid().safeParse(ctx.params.id)
+      if (!idResult.success) {
+        const { status, body } = replacementError(
+          ReplaceComponentErrorCodes.ValidationError
+        )
+        ctx.status = status
+        ctx.body = { ...body, reason: 'Invalid UUID format', ...metadata }
+        return
+      }
+      const id = idResult.data
+      // parseRequest has already validated the body against this schema
+      const body = ctx.request.parsedBody as property.ReplaceComponentRequest
+
+      const refuse = (code: ReplaceComponentErrorCodes) => {
+        const refusal = replacementError(code)
+        ctx.status = refusal.status
+        ctx.body = { ...refusal.body, ...metadata }
+      }
+
+      try {
+        if (!(await componentExists(id))) {
+          refuse(ReplaceComponentErrorCodes.ComponentNotFound)
+          return
+        }
+
+        const result = await replaceComponent(id, body)
+        if ('error' in result) {
+          refuse(result.error)
+          return
+        }
+
+        ctx.status = result.alreadyApplied ? 200 : 201
+        ctx.body = {
+          content: property.ReplaceComponentResponseSchema.parse({
+            component: ComponentSchema.parse(result.component),
+            installationId: result.installationId,
+            events: { replaced: result.replaced, installed: result.installed },
+            alreadyApplied: result.alreadyApplied,
+          }),
+          ...metadata,
+        }
+      } catch (err: unknown) {
+        // The component was deleted between the check and the insert
+        if (prismaErrorCode(err) === 'P2003') {
+          refuse(ReplaceComponentErrorCodes.ComponentNotFound)
+          return
+        }
+        logger.error({ err }, 'componentEventRoutes.replace')
+        refuse(ReplaceComponentErrorCodes.InternalError)
       }
     }
   )

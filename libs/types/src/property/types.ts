@@ -18,6 +18,8 @@ import {
   KvvAreaWithCostCenterSchema,
   MarketAreaSchema,
   PropertyKvvAreaLookupSchema,
+  ReplaceComponentRequestSchema,
+  ReplaceComponentResponseSchema,
   UpdateMalarEnergiFacilityIdRequestSchema,
   UpdateMalarEnergiFacilityIdResponseSchema,
 } from './schema'
@@ -60,6 +62,12 @@ export type ComponentEvent = z.infer<typeof ComponentEventSchema>
 export type CreateComponentEvent = z.infer<typeof CreateComponentEventSchema>
 export type ComponentEventsBySourceQuery = z.infer<
   typeof ComponentEventsBySourceQuerySchema
+>
+export type ReplaceComponentRequest = z.infer<
+  typeof ReplaceComponentRequestSchema
+>
+export type ReplaceComponentResponse = z.infer<
+  typeof ReplaceComponentResponseSchema
 >
 export type ComponentActionsQuery = z.infer<typeof ComponentActionsQuerySchema>
 export type ComponentActions = z.infer<typeof ComponentActionsSchema>
