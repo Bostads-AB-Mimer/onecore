@@ -63,9 +63,17 @@ export const routes = (router: KoaRouter) => {
    *                         type: string
    *                       fullName:
    *                         type: string
+   *                         description: Empty for a protected identity, whose name is never shown.
+   *                       protectedIdentity:
+   *                         type: boolean
+   *                         description: The contact has a protected identity (skyddad identitet).
    *                       isTenant:
    *                         type: boolean
-   *                         description: Holds or has held a lease as lease holder.
+   *                         description: |
+   *                           Holds a current or upcoming housing lease (Bostadskontrakt
+   *                           or Kooperativ hyresrätt) as lease holder, the same rule
+   *                           as the customer page. Ended, annulled and other lease
+   *                           types don't count.
    *                       isParkingSpaceApplicant:
    *                         type: boolean
    *                         description: Stands in the internal parking space queue.
