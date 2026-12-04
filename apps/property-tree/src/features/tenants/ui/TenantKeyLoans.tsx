@@ -15,7 +15,7 @@ import { useTenantKeyLoans } from '../hooks/useTenantKeyLoans'
 import {
   buildKeyLoanRows,
   getKeyLoanTargets,
-  getLoanRentalObjects,
+  getLoanRowRentalObjects,
   isUnreturnedLoanOnEndedLease,
   type KeyLoanTableRow as TableRow,
   type KeyLoanWithDetails,
@@ -93,6 +93,13 @@ function formatLoanType(loanType: string) {
 
 function formatDateOrDash(date: string | null | undefined) {
   return date ? formatDate(date) : '-'
+}
+
+// A loan with only tags (key cards) shows its tag count instead of 0 keys
+function formatLoanItemCount(loan: KeyLoanWithDetails, keySuffix = '') {
+  const cardCount = loan.keyCardsArray?.length ?? 0
+  if (loan.keysArray.length === 0 && cardCount > 0) return `${cardCount} taggar`
+  return `${loan.keysArray.length}${keySuffix}`
 }
 
 // On an ended lease the lease status ("Upphört") explains why the loan is still listed
@@ -193,6 +200,7 @@ export function TenantKeyLoans({
   const isLoading = isLoadingLeases || keyLoansQuery.isLoading
   const loansByRentalObject = data?.loansByRentalObject
   const failedCodes = data?.failedCodes ?? []
+  const contactLookupFailed = data?.contactLookupFailed ?? false
 
   const keysUrl = resolve('VITE_KEYS_URL', '')
 
@@ -229,7 +237,7 @@ export function TenantKeyLoans({
         label: 'Hyresobjekt',
         render: (row: TableRow) => {
           if (row.kind === 'no-loan') return row.lease.rentalPropertyId
-          const codes = getLoanRentalObjects(row.loan)
+          const codes = getLoanRowRentalObjects(row.loan, row.lease)
           if (codes.length === 0)
             return <span className="text-muted-foreground">-</span>
           return (
@@ -254,10 +262,10 @@ export function TenantKeyLoans({
                 variant="outline"
                 className="bg-red-50 text-red-700 hover:bg-red-50 border-red-200"
               >
-                {row.loan.keysArray.length}
+                {formatLoanItemCount(row.loan)}
               </Badge>
             ) : (
-              <Badge variant="secondary">{row.loan.keysArray.length}</Badge>
+              <Badge variant="secondary">{formatLoanItemCount(row.loan)}</Badge>
             )
           ) : (
             <Badge variant="secondary">0</Badge>
@@ -299,7 +307,7 @@ export function TenantKeyLoans({
               render: (row: TableRow) => {
                 const rentalObjectCode =
                   row.kind === 'loan'
-                    ? row.loan.keysArray[0]?.rentalObjectCode
+                    ? getLoanRowRentalObjects(row.loan, row.lease)[0]
                     : row.lease.rentalPropertyId
                 if (!rentalObjectCode) return null
                 return (
@@ -341,7 +349,8 @@ export function TenantKeyLoans({
     )
   }
 
-  if (isError) {
+  // A failed refetch keeps the last loans on screen; the notice below says so
+  if (isError && !data) {
     return (
       <Card>
         <CardHeader>
@@ -368,6 +377,17 @@ export function TenantKeyLoans({
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {isError && (
+          <p className="mb-4 text-sm text-destructive">
+            Kunde inte uppdatera nyckellånen. Visar senast hämtade lån.
+          </p>
+        )}
+        {contactLookupFailed && (
+          <p className="mb-4 text-sm text-destructive">
+            Kunde inte hämta nyckellån på objekt utan kontrakt. Övriga lån visas
+            nedan.
+          </p>
+        )}
         {failedCodes.length > 0 && (
           <p className="mb-4 text-sm text-destructive">
             Kunde inte hämta nyckellån för {failedCodes.join(', ')}. Övriga lån
@@ -431,6 +451,7 @@ export function TenantKeyLoans({
                 )
               }
               const { loan } = row
+              const openCode = getLoanRowRentalObjects(loan, row.lease)[0]
               return (
                 <div className="space-y-3 w-full">
                   <div className="flex justify-between items-start">
@@ -447,7 +468,7 @@ export function TenantKeyLoans({
                     {getLoanRowStatusBadge(loan, row.lease)}
                   </div>
                   {(() => {
-                    const rentalCodes = getLoanRentalObjects(loan)
+                    const rentalCodes = getLoanRowRentalObjects(loan, row.lease)
                     return rentalCodes.length > 0 ? (
                       <div className="text-xs text-muted-foreground">
                         {rentalCodes.join(', ')}
@@ -462,17 +483,15 @@ export function TenantKeyLoans({
                           : 'text-muted-foreground'
                       }
                     >
-                      {loan.keysArray.length} nycklar
+                      {formatLoanItemCount(loan, ' nycklar')}
                     </span>
-                    {keysUrl && (
+                    {keysUrl && openCode && (
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={(e: React.MouseEvent) => {
                           e.stopPropagation()
-                          openInKeysPortal(
-                            loan.keysArray[0]?.rentalObjectCode ?? ''
-                          )
+                          openInKeysPortal(openCode)
                         }}
                       >
                         <ExternalLink className="h-4 w-4 mr-1" />

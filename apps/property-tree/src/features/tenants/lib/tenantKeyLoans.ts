@@ -70,14 +70,52 @@ export function getLoanRentalObjects(loan: KeyLoanWithDetails): string[] {
 }
 
 /**
+ * The rental objects to show for a loan row. A loan with only tags (key cards)
+ * has no key objects, so it falls back to the object it was fetched for.
+ */
+export function getLoanRowRentalObjects(
+  loan: KeyLoanWithDetails,
+  lease: Lease | undefined
+): string[] {
+  const codes = getLoanRentalObjects(loan)
+  if (codes.length > 0) return codes
+  return lease ? [lease.rentalPropertyId] : []
+}
+
+/**
+ * Group loans from the by-contact lookup under every rental object of their keys,
+ * so each can be paired with a lease. buildKeyLoanRows shows each loan once.
+ */
+export function groupLoansByRentalObject(
+  loans: KeyLoanWithDetails[]
+): Map<string, KeyLoanWithDetails[]> {
+  const byRentalObject = new Map<string, KeyLoanWithDetails[]>()
+  for (const loan of loans) {
+    const codes = getLoanRentalObjects(loan)
+    // 'unknown' groups loans without keys (e.g. tags only) that have no object
+    for (const code of codes.length > 0 ? codes : ['unknown']) {
+      const existing = byRentalObject.get(code) ?? []
+      existing.push(loan)
+      byRentalObject.set(code, existing)
+    }
+  }
+  return byRentalObject
+}
+
+// Picked up and not returned. A loan that was never picked up is not keys in
+// the tenant's hands.
+function isHeldLoan(loan: KeyLoanWithDetails): boolean {
+  return !!loan.pickedUpAt && !loan.returnedAt
+}
+
+/**
  * The tenant's lease has ended but they picked up these keys and still have them.
- * A loan that was never picked up is not keys in the tenant's hands.
  */
 export function isUnreturnedLoanOnEndedLease(
   loan: KeyLoanWithDetails,
   lease: Lease | undefined
 ): boolean {
-  return !!lease && isEndedLease(lease) && !!loan.pickedUpAt && !loan.returnedAt
+  return !!lease && isEndedLease(lease) && isHeldLoan(loan)
 }
 
 // Which lease a loan row is paired with when it has keys for several objects
@@ -86,8 +124,9 @@ const leaseRank = (lease: Lease | undefined) =>
 
 /**
  * One row per loan, plus an empty row for each active lease without loans.
- * On an ended lease only keys the tenant picked up and still holds are listed,
- * so a returned-and-done lease stays hidden. Objects in `failedCodes` could not
+ * On an ended lease, or on an object without a lease, only keys the tenant
+ * picked up and still holds are listed, so a returned-and-done lease stays
+ * hidden. Objects in `failedCodes` could not
  * be fetched and get no "no loans" row, since their loans are unknown.
  */
 export function buildKeyLoanRows(
@@ -116,10 +155,7 @@ export function buildKeyLoanRows(
 
   // returned=false still includes never-collected loans, which are not keys the tenant holds
   const rows: KeyLoanTableRow[] = [...loanRows.values()].filter(
-    ({ loan, lease }) =>
-      !lease ||
-      !isEndedLease(lease) ||
-      isUnreturnedLoanOnEndedLease(loan, lease)
+    ({ loan, lease }) => (lease && !isEndedLease(lease)) || isHeldLoan(loan)
   )
 
   const skipCodes = new Set(failedCodes)

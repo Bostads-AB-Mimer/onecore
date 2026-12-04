@@ -5,6 +5,8 @@ import type { Lease } from '@/services/api/core/leaseService'
 import {
   buildKeyLoanRows,
   getKeyLoanTargets,
+  getLoanRowRentalObjects,
+  groupLoansByRentalObject,
   isUnreturnedLoanOnEndedLease,
   type KeyLoanWithDetails,
 } from './tenantKeyLoans'
@@ -201,6 +203,62 @@ describe('buildKeyLoanRows with a loan on several objects', () => {
 
     expect(rows).toEqual([{ kind: 'loan', loan: shared, lease: active }])
   })
+
+  it('pairs a by-contact loan with the ended lease of its second key object', () => {
+    // The loan's first key is on an object without a lease
+    const held = loan('L1', ['GARAGE', 'OLD-APT'], PICKED_UP)
+    const ended = lease('1', 'OLD-APT', 'Ended')
+    const rows = buildKeyLoanRows(groupLoansByRentalObject([held]), {
+      activeLeases: [],
+      endedLeases: [ended],
+    })
+
+    expect(rows).toEqual([{ kind: 'loan', loan: held, lease: ended }])
+  })
+})
+
+describe('buildKeyLoanRows with loans on objects without a lease', () => {
+  const targets = { activeLeases: [], endedLeases: [] }
+
+  it('shows keys the tenant picked up and still holds', () => {
+    const held = loan('L1', ['GARAGE'], PICKED_UP)
+    const rows = buildKeyLoanRows(groupLoansByRentalObject([held]), targets)
+
+    expect(rows).toEqual([{ kind: 'loan', loan: held, lease: undefined }])
+  })
+
+  it('hides never-collected and returned loans', () => {
+    const rows = buildKeyLoanRows(
+      groupLoansByRentalObject([
+        loan('L1', ['GARAGE']),
+        loan('L2', ['GARAGE'], RETURNED),
+      ]),
+      targets
+    )
+
+    expect(rows).toEqual([])
+  })
+})
+
+describe('getLoanRowRentalObjects', () => {
+  it('uses the key objects of the loan', () => {
+    expect(
+      getLoanRowRentalObjects(
+        loan('L1', ['APT', 'STORAGE']),
+        lease('1', 'APT', 'Ended')
+      )
+    ).toEqual(['APT', 'STORAGE'])
+  })
+
+  it('falls back to the lease object for a loan with only tags', () => {
+    expect(
+      getLoanRowRentalObjects(loan('L1', []), lease('1', 'OLD-APT', 'Ended'))
+    ).toEqual(['OLD-APT'])
+  })
+
+  it('returns nothing for a loan with only tags and no lease', () => {
+    expect(getLoanRowRentalObjects(loan('L1', []), undefined)).toEqual([])
+  })
 })
 
 describe('isUnreturnedLoanOnEndedLease', () => {
@@ -233,5 +291,19 @@ describe('isUnreturnedLoanOnEndedLease', () => {
       false
     )
     expect(isUnreturnedLoanOnEndedLease(l, undefined)).toBe(false)
+  })
+})
+
+describe('groupLoansByRentalObject', () => {
+  it('groups under every key object and puts loans without keys under unknown', () => {
+    const grouped = groupLoansByRentalObject([
+      loan('L1', ['APT']),
+      loan('L2', ['APT', 'GARAGE']),
+      loan('L3', []),
+    ])
+
+    expect([...grouped.keys()]).toEqual(['APT', 'GARAGE', 'unknown'])
+    expect(grouped.get('APT')?.map((l) => l.id)).toEqual(['L1', 'L2'])
+    expect(grouped.get('GARAGE')?.map((l) => l.id)).toEqual(['L2'])
   })
 })
