@@ -710,7 +710,7 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
 
     expect(mockedDb.raw).toHaveBeenCalledWith(
       expect.stringContaining('FROM hyavk'),
-      ['INNEHAVARE', '1', expect.any(Date), 'balgh']
+      ['INNEHAVARE', 'Bostadskontrakt', 'Kooperativ hyresrätt', '1']
     )
     expect(mockedDb.raw).toHaveBeenCalledWith(
       expect.stringContaining('FROM bkqte'),
@@ -730,19 +730,18 @@ describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
 
     await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
 
-    const [tenantSql, [, , today]] = mockedDb.raw.mock.calls.find(
-      ([sql]: [string]) => sql.includes('as isTenant')
+    const [tenantSql] = mockedDb.raw.mock.calls.find(([sql]: [string]) =>
+      sql.includes('as isTenant')
     )
+    // Same housing lease types as parseLeasesForHousingContracts
+    expect(tenantSql).toContain('hyhav.hyhavben IN (?, ?)')
     expect(tenantSql).toContain('hyobj.deletemark = 0')
     expect(tenantSql).toContain('hyobj.keyhyobt <> ?')
     expect(tenantSql).toContain('hyobj.makuldatum IS NULL')
+    // Like the customer page, a lease whose last debit day is today has ended
     expect(tenantSql).toContain(
-      '(hyobj.sistadeb IS NULL OR hyobj.sistadeb >= ?)'
+      'CAST(hyobj.sistadeb AS date) > CAST(GETDATE() AS date)'
     )
-    expect(tenantSql).toContain('hykop.ordning = 1')
-    expect(tenantSql).toContain('cmobj.keycmobt = ?')
-    // Compared from the start of today, so a lease ending today still counts.
-    expect((today as Date).getHours()).toBe(0)
   })
 
   it('returns internal-error when the query fails', async () => {

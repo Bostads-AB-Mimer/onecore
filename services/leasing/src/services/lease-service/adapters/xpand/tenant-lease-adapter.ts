@@ -21,6 +21,7 @@ import { AdapterResult } from '../types'
 import { xpandDb } from './xpandDb'
 import { XPAND_HYOBT_AVTALSMALL } from './lease-search-adapter'
 import { trimRow } from '../utils'
+import { leaseTypes } from '../../../../constants/leaseTypes'
 import transformFromXPandDb from '../../helpers/transformFromXPandDb'
 
 interface GetLeasesOptions {
@@ -42,8 +43,6 @@ type PartialLease = {
 const PARKING_SPACE_QUEUE_NAME = 'Bilplats (intern)'
 // Xpand lease contact type (hyavk.keyhyakt) for the lease holder.
 const LEASE_HOLDER_CONTACT_TYPE = 'INNEHAVARE'
-// Xpand object type (cmobj.keycmobt) for a housing object (lägenhet).
-const HOUSING_OBJECT_TYPE = 'balgh'
 
 const calculateQueuePoints = (queueTime: Date): number => {
   const stripDate = (date: Date): Date => {
@@ -248,32 +247,32 @@ const applyContactTypeFilter = (
 // SQL Server compares the space-padded char codes ignoring trailing blanks.
 //
 // isTenant matches the customer page, which shows "Hyresgäst" only for a
-// current or upcoming housing lease: a lease that is not deleted, not a
-// template, not annulled (makuldatum) and not past its last debit day, on a
-// housing object (the lease's main object, hykop.ordning 1).
-const selectContactSearchRoles = (qb: Knex.QueryBuilder) => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  return qb.select(
+// current or upcoming housing lease (parseLeasesForHousingContracts): a lease
+// of a housing lease type that is not deleted, not a template, not annulled
+// (makuldatum) and whose last debit day is not today or earlier. The dates are
+// compared as days in SQL Server, so the app server's time zone can't shift them.
+const selectContactSearchRoles = (qb: Knex.QueryBuilder) =>
+  qb.select(
     xpandDb.raw(
       `CASE WHEN EXISTS (
         SELECT 1 FROM hyavk
         INNER JOIN hyobj ON hyobj.keyhyobj = hyavk.keyhyobj
-        INNER JOIN hykop ON hykop.keyhyobj = hyobj.keyhyobj AND hykop.ordning = 1
-        INNER JOIN cmobj ON cmobj.keycmobj = hykop.keycmobj
+        INNER JOIN hyhav ON hyhav.keyhyhav = hyobj.keyhyhav
         WHERE hyavk.keycmctc = cmctc.keycmctc AND hyavk.keyhyakt = ?
+          AND hyhav.hyhavben IN (?, ?)
           AND hyobj.deletemark = 0
           AND hyobj.keyhyobt <> ?
           AND hyobj.makuldatum IS NULL
-          AND (hyobj.sistadeb IS NULL OR hyobj.sistadeb >= ?)
-          AND cmobj.keycmobt = ?
+          AND (
+            hyobj.sistadeb IS NULL
+            OR CAST(hyobj.sistadeb AS date) > CAST(GETDATE() AS date)
+          )
       ) THEN 1 ELSE 0 END as isTenant`,
       [
         LEASE_HOLDER_CONTACT_TYPE,
+        leaseTypes.housingContract,
+        leaseTypes.cooperativeTenancyContract,
         XPAND_HYOBT_AVTALSMALL,
-        today,
-        HOUSING_OBJECT_TYPE,
       ]
     ),
     xpandDb.raw(
@@ -285,7 +284,6 @@ const selectContactSearchRoles = (qb: Knex.QueryBuilder) => {
       [PARKING_SPACE_QUEUE_NAME]
     )
   )
-}
 
 type ContactSearchHit = leasing.v1.ContactSearchHit
 

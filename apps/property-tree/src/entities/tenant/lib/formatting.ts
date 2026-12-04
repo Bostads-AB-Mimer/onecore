@@ -18,7 +18,7 @@ export function formatTenantName(tenant: {
     : tenant.fullName || '-'
 }
 
-export const PROTECTED_IDENTITY_LABEL = 'Skyddad identitet'
+const PROTECTED_IDENTITY_LABEL = 'Skyddad identitet'
 
 // The name of a search hit. A protected identity comes back with an empty
 // name, which must not render as a blank row.
