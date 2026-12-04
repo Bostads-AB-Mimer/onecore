@@ -109,7 +109,13 @@ export const TenantTabsMobile = ({
       id: 'keys',
       icon: Key,
       title: 'Nyckellån',
-      content: <TenantKeyLoans contactCode={contactCode} leases={leases} />,
+      content: (
+        <TenantKeyLoans
+          contactCode={contactCode}
+          leases={leases}
+          isLoadingLeases={isLoadingLeases}
+        />
+      ),
     },
     {
       id: 'related',
