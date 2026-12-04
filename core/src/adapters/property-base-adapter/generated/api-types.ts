@@ -1158,6 +1158,126 @@ export interface paths {
       }
     }
   }
+  '/components/{id}/replacements': {
+    /**
+     * Replace a component with a new one (a component marked Utbytt)
+     * @description In one transaction: closes the old component's active installation on
+     * installationDate, creates a new component of the same subtype with the given
+     * model (warranty and prices from the model, lifespan and depreciation price
+     * from the subtype), installs it in the same space from installationDate
+     * (orderNumber = sourceId, cost = the model's install price) and records a
+     * REPLACED event on the old component and an INSTALLED event on the new one,
+     * each pointing at the other through relatedComponentId.
+     * Idempotent on (sourceType, sourceId, componentId): a repeated request returns
+     * the stored replacement with 200 and alreadyApplied true.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description ID of the component being replaced */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: date */
+            installationDate: string
+            /** @enum {string} */
+            sourceType: 'WORK_ORDER'
+            sourceId: string
+            actor: string
+            /** Format: uuid */
+            modelId: string
+            /** @description Empty or left out stores null */
+            serialNumber?: string | null
+          }
+        }
+      }
+      responses: {
+        /** @description The replacement already existed and is returned unchanged */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                component: components['schemas']['Component']
+                /** Format: uuid */
+                installationId: string
+                events: {
+                  replaced: components['schemas']['ComponentEvent']
+                  installed: components['schemas']['ComponentEvent']
+                }
+                alreadyApplied: boolean
+              }
+            }
+          }
+        }
+        /** @description Component replaced */
+        201: {
+          content: {
+            'application/json': {
+              content?: {
+                component: components['schemas']['Component']
+                /** Format: uuid */
+                installationId: string
+                events: {
+                  replaced: components['schemas']['ComponentEvent']
+                  installed: components['schemas']['ComponentEvent']
+                }
+                alreadyApplied: boolean
+              }
+            }
+          }
+        }
+        /** @description Invalid request, date before the active installation, or a model of another subtype */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error?:
+                | 'validation-error'
+                | 'date-before-installation'
+                | 'model-subtype-mismatch'
+              reason?: string
+            }
+          }
+        }
+        /** @description Component, model or active installation not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error?:
+                | 'component-not-found'
+                | 'model-not-found'
+                | 'no-active-installation'
+              reason?: string
+            }
+          }
+        }
+        /** @description A renewal is already recorded on the component for this work order */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error?: 'conflicting-event'
+              reason?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error?: 'internal-error'
+              reason?: string
+            }
+          }
+        }
+      }
+    }
+  }
   '/component-events': {
     /**
      * List the component events of one work order or inspection
