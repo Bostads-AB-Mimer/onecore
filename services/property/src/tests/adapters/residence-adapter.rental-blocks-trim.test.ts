@@ -58,13 +58,19 @@ const paddedRow = {
 
 // Blank-only values: the residence code still decides the category (like the
 // kategori filter, which checks IS NOT NULL), and a blank district falls back
-// to the district looked up by fencode.
+// to the district looked up by fencode. Other blank-only fields become null.
 const blankValuesRow = {
   ...paddedRow,
   id: 'HYSPT2    ',
+  blockReasonId: '     ',
+  blockReason: { caption: '   ' },
   propertyStructure: {
     ...paddedRow.propertyStructure,
     rentalId: '211-141-02-0404',
+    propertyCode: '     ',
+    propertyName: '     ',
+    buildingCode: '     ',
+    buildingName: '     ',
     residenceCode: '          ',
     residenceName: '          ',
     parkingSpaceCode: 'P0404     ',
@@ -95,6 +101,8 @@ const expectedPaddedRow = expect.objectContaining({
 
 const expectedBlankValuesRow = expect.objectContaining({
   id: 'HYSPT2',
+  blockReasonId: null,
+  blockReason: null,
   rentalObject: expect.objectContaining({
     code: null,
     name: null,
@@ -103,6 +111,8 @@ const expectedBlankValuesRow = expect.objectContaining({
     residenceId: null,
     type: null,
   }),
+  building: { code: null, name: null },
+  property: { code: null, name: null },
   distrikt: 'Norr',
 })
 

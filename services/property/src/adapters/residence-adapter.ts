@@ -626,7 +626,8 @@ function transformRentalBlock(
 
   // Determine category based on which code field is populated (priority order).
   // Decide on the untrimmed values, like the kategori filters (IS NOT NULL) do,
-  // so the category shown always matches the filter that returned the row.
+  // so in the normal case the category shown matches the filter that returned
+  // the row.
   const getCategory = () => {
     if (ps?.residenceCode) return 'Bostad' as const
     if (ps?.parkingSpaceCode) return 'Bilplats' as const
