@@ -1,6 +1,10 @@
 import KoaRouter from '@koa/router'
 import { Middleware } from 'koa'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  generateRouteMetadata,
+  logger,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import { requireRole } from '../../middlewares/keycloak-auth'
@@ -256,6 +260,18 @@ export const routes = (router: KoaRouter) => {
    *                     $ref: '#/components/schemas/PropertyKvvAreaLookup'
    *       400:
    *         description: propertyCode is missing or blank
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   description: |
+   *                     The property service's own explanation, when it
+   *                     rejected the request. Advisory only.
    *       500:
    *         description: Internal server error
    *     security:
@@ -277,7 +293,11 @@ export const routes = (router: KoaRouter) => {
     if (!result.ok) {
       if (result.err === 'bad-request') {
         ctx.status = 400
-        ctx.body = { error: 'Invalid propertyCode', ...metadata }
+        ctx.body = {
+          error: 'Invalid propertyCode',
+          reason: result.detail,
+          ...metadata,
+        }
         return
       }
       logger.error(
@@ -304,19 +324,18 @@ export const routes = (router: KoaRouter) => {
       )
     )
 
-    ctx.body = {
-      content: result.data.map(
-        ({ kvvArea, costCenter, responsibleKeycloakUserId }) =>
-          PropertyKvvAreaLookupSchema.parse({
-            kvvArea,
-            costCenter,
-            responsible: responsibleKeycloakUserId
-              ? (users.get(responsibleKeycloakUserId) ?? null)
-              : null,
-          })
+    ctx.body = makeSuccessResponseBody(
+      result.data.map(({ kvvArea, costCenter, responsibleKeycloakUserId }) =>
+        PropertyKvvAreaLookupSchema.parse({
+          kvvArea,
+          costCenter,
+          responsible: responsibleKeycloakUserId
+            ? (users.get(responsibleKeycloakUserId) ?? null)
+            : null,
+        })
       ),
-      ...metadata,
-    }
+      metadata
+    )
   })
 
   /**

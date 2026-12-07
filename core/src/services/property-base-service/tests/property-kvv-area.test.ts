@@ -532,7 +532,11 @@ describe('GET /kvv-areas/resolve-property', () => {
   it('passes a rejected request on as 400', async () => {
     jest
       .spyOn(propertyBaseAdapter, 'resolvePropertyKvvAreas')
-      .mockResolvedValueOnce({ ok: false, err: 'bad-request' })
+      .mockResolvedValueOnce({
+        ok: false,
+        err: 'bad-request',
+        detail: 'Invalid query parameters',
+      })
 
     const app = appWithUserRoles([])
     const res = await request(app.callback()).get(
@@ -540,6 +544,7 @@ describe('GET /kvv-areas/resolve-property', () => {
     )
 
     expect(res.status).toBe(400)
+    expect(res.body.reason).toBe('Invalid query parameters')
   })
 
   it('returns 500 on unknown adapter error', async () => {

@@ -1425,6 +1425,16 @@ export async function resolveKvvArea(
   }
 }
 
+// The property service's error bodies carry a human-readable `reason`; the
+// generated types leave error bodies untyped, hence the runtime check.
+const reasonOf = (body: unknown): string | undefined =>
+  typeof body === 'object' &&
+  body !== null &&
+  'reason' in body &&
+  typeof body.reason === 'string'
+    ? body.reason
+    : undefined
+
 /** Every KVV-area of a property (default plus split-property exceptions). */
 export async function resolvePropertyKvvAreas(
   propertyCode: string
@@ -1439,7 +1449,11 @@ export async function resolvePropertyKvvAreas(
     }
 
     if (fetchResponse.response.status === 400) {
-      return { ok: false, err: 'bad-request' }
+      return {
+        ok: false,
+        err: 'bad-request',
+        detail: reasonOf(fetchResponse.error),
+      }
     }
 
     return { ok: false, err: 'unknown' }

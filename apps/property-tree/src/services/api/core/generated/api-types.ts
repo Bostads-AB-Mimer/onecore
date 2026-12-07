@@ -5345,7 +5345,16 @@ export interface paths {
         }
         /** @description propertyCode is missing or blank */
         400: {
-          content: never
+          content: {
+            'application/json': {
+              error?: string
+              /**
+               * @description The property service's own explanation, when it
+               * rejected the request. Advisory only.
+               */
+              reason?: string
+            }
+          }
         }
         /** @description Internal server error */
         500: {
