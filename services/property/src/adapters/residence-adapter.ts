@@ -624,20 +624,14 @@ function transformRentalBlock(
 ) {
   const ps = rb.propertyStructure
 
-  // Xpand char columns are space-padded, and older rows are padded while newer
-  // ones aren't. Trim before the || fallbacks: a blank-only value is truthy and
-  // would otherwise win over the next field.
-  const residenceCode = ps?.residenceCode?.trim()
-  const parkingSpaceCode = ps?.parkingSpaceCode?.trim()
-  const localeCode = ps?.localeCode?.trim()
-  const rentalObjectCode = ps?.rentalObjectCode?.trim()
-
-  // Determine category based on which code field is populated (priority order)
+  // Determine category based on which code field is populated (priority order).
+  // Decide on the untrimmed values, like the kategori filters (IS NOT NULL) do,
+  // so the category shown always matches the filter that returned the row.
   const getCategory = () => {
-    if (residenceCode) return 'Bostad' as const
-    if (parkingSpaceCode) return 'Bilplats' as const
-    if (localeCode) return 'Lokal' as const
-    if (rentalObjectCode) return 'Förråd' as const
+    if (ps?.residenceCode) return 'Bostad' as const
+    if (ps?.parkingSpaceCode) return 'Bilplats' as const
+    if (ps?.localeCode) return 'Lokal' as const
+    if (ps?.rentalObjectCode) return 'Förråd' as const
     return 'Övrigt' as const
   }
   const category = getCategory()
@@ -654,19 +648,23 @@ function transformRentalBlock(
     amount:
       rb.amount ??
       calculateEstimatedHyresbortfall(yearlyRent, rb.fromDate, rb.toDate),
+    // Xpand char columns are space-padded on older rows. Pick the field first,
+    // then trim, so trimming never changes which field is chosen.
     rentalObject: {
       code:
-        residenceCode ||
-        parkingSpaceCode ||
-        localeCode ||
-        rentalObjectCode ||
-        null,
+        (
+          ps?.residenceCode ||
+          ps?.parkingSpaceCode ||
+          ps?.localeCode ||
+          ps?.rentalObjectCode
+        )?.trim() || null,
       name:
-        ps?.residenceName?.trim() ||
-        ps?.parkingSpaceName?.trim() ||
-        ps?.localeName?.trim() ||
-        ps?.rentalObjectName?.trim() ||
-        null,
+        (
+          ps?.residenceName ||
+          ps?.parkingSpaceName ||
+          ps?.localeName ||
+          ps?.rentalObjectName
+        )?.trim() || null,
       category,
       address: ps?.name?.trim() || null,
       rentalId: ps?.rentalId?.trim() || null,
@@ -1100,7 +1098,9 @@ export const getAllRentalBlocks = async (options?: {
     const fencodesMissingDistrikt = [
       ...new Set(
         rentalBlocks
-          .filter((rb) => !rb.propertyStructure?.administrativeUnit?.district)
+          .filter(
+            (rb) => !rb.propertyStructure?.administrativeUnit?.district?.trim()
+          )
           .map((rb) => rb.propertyStructure?.managementUnitCode?.trim())
           .filter((code): code is string => !!code)
       ),
@@ -1606,7 +1606,9 @@ export const searchRentalBlocks = async (
     const fencodesMissingDistrikt = [
       ...new Set(
         rentalBlocks
-          .filter((rb) => !rb.propertyStructure?.administrativeUnit?.district)
+          .filter(
+            (rb) => !rb.propertyStructure?.administrativeUnit?.district?.trim()
+          )
           .map((rb) => rb.propertyStructure?.managementUnitCode?.trim())
           .filter((code): code is string => !!code)
       ),

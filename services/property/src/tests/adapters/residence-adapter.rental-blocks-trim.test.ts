@@ -17,6 +17,7 @@ type MockedPrisma = {
   administrativeUnit: { findMany: jest.Mock }
   $queryRaw: jest.Mock
 }
+// jest.mock above replaces prisma with jest.fn stubs; cast to reach the mock API
 const mockPrisma = prisma as unknown as MockedPrisma
 
 // Older Xpand rows come back space-padded from char columns
@@ -55,8 +56,10 @@ const paddedRow = {
   },
 }
 
-// A blank-only code must fall through to the next code, not win over it
-const blankResidenceCodeRow = {
+// Blank-only values: the residence code still decides the category (like the
+// kategori filter, which checks IS NOT NULL), and a blank district falls back
+// to the district looked up by fencode.
+const blankValuesRow = {
   ...paddedRow,
   id: 'HYSPT2    ',
   propertyStructure: {
@@ -66,15 +69,17 @@ const blankResidenceCodeRow = {
     residenceName: '          ',
     parkingSpaceCode: 'P0404     ',
     parkingSpaceName: 'Bilplats 0404     ',
+    managementUnitCode: 'F123  ',
+    administrativeUnit: { district: '     ' },
     residence: null,
   },
 }
 
-const expectedPaddedRow = {
+const expectedPaddedRow = expect.objectContaining({
   id: 'HYSPT1',
   blockReasonId: 'RENOV',
   blockReason: 'Renovering',
-  rentalObject: {
+  rentalObject: expect.objectContaining({
     code: '0504',
     name: 'Lägenhet 0504',
     category: 'Bostad',
@@ -82,33 +87,36 @@ const expectedPaddedRow = {
     rentalId: '104-071-04-0504',
     residenceId: 'KEYBALGH1',
     type: '3 rum och kök',
-  },
+  }),
   building: { code: '104-071', name: 'Byggnad 1' },
   property: { code: '10401', name: 'Fastighet 1' },
   distrikt: 'Mitt',
-}
+})
 
-const expectedBlankResidenceCodeRow = {
+const expectedBlankValuesRow = expect.objectContaining({
   id: 'HYSPT2',
-  rentalObject: {
-    code: 'P0404',
-    name: 'Bilplats 0404',
-    category: 'Bilplats',
+  rentalObject: expect.objectContaining({
+    code: null,
+    name: null,
+    category: 'Bostad',
     rentalId: '211-141-02-0404',
     residenceId: null,
     type: null,
-  },
-}
+  }),
+  distrikt: 'Norr',
+})
 
 describe('residence-adapter rental block trimming', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockPrisma.rentalBlock.findMany.mockResolvedValue([
       paddedRow,
-      blankResidenceCodeRow,
+      blankValuesRow,
     ])
     mockPrisma.rentalBlock.count.mockResolvedValue(2)
-    mockPrisma.administrativeUnit.findMany.mockResolvedValue([])
+    mockPrisma.administrativeUnit.findMany.mockResolvedValue([
+      { code: 'F123  ', district: 'Norr     ' },
+    ])
     mockPrisma.$queryRaw.mockResolvedValue([])
   })
 
@@ -116,18 +124,10 @@ describe('residence-adapter rental block trimming', () => {
     const { data } = await getAllRentalBlocks({ limit: 1000, offset: 0 })
 
     expect(data).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          ...expectedPaddedRow,
-          rentalObject: expect.objectContaining(expectedPaddedRow.rentalObject),
-        }),
-        expect.objectContaining({
-          ...expectedBlankResidenceCodeRow,
-          rentalObject: expect.objectContaining(
-            expectedBlankResidenceCodeRow.rentalObject
-          ),
-        }),
-      ])
+      expect.arrayContaining([expectedPaddedRow, expectedBlankValuesRow])
+    )
+    expect(mockPrisma.administrativeUnit.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { code: { in: ['F123'] } } })
     )
   })
 
@@ -135,12 +135,7 @@ describe('residence-adapter rental block trimming', () => {
     const { data } = await searchRentalBlocks({ limit: 50, offset: 0 })
 
     expect(data).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          ...expectedPaddedRow,
-          rentalObject: expect.objectContaining(expectedPaddedRow.rentalObject),
-        }),
-      ])
+      expect.arrayContaining([expectedPaddedRow, expectedBlankValuesRow])
     )
   })
 })
