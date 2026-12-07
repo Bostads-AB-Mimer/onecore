@@ -1,15 +1,28 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
-import { logger, generateRouteMetadata } from '@onecore/utilities'
+import { generateRouteMetadata } from '@onecore/utilities'
+import { BulkSms, BulkEmail, communication } from '@onecore/types'
 
 import * as communicationAdapter from '../../adapters/communication-adapter'
+import { getActingUserName } from '../../utils/acting-user'
 import { registerSchema } from '../../utils/openapi'
+import { logReadRoutes } from './log-reads'
+import { routes as messageTemplateRoutes } from './message-templates'
+import { routes as releaseNoteRoutes } from './release-notes'
 
 const BulkSmsResult = z.object({
   successful: z.array(z.string()).describe('Phone numbers that received SMS'),
   invalid: z.array(z.string()).describe('Invalid phone numbers'),
   totalSent: z.number(),
   totalInvalid: z.number(),
+  dispatchId: z
+    .string()
+    .optional()
+    .describe('Present when scheduled: dispatch id (cancel/reschedule handle)'),
+  scheduledFor: z
+    .string()
+    .optional()
+    .describe('Present when scheduled: target send time as ISO instant'),
 })
 
 const BulkEmailResult = z.object({
@@ -19,6 +32,14 @@ const BulkEmailResult = z.object({
   invalid: z.array(z.string()).describe('Invalid email addresses'),
   totalSent: z.number(),
   totalInvalid: z.number(),
+  dispatchId: z
+    .string()
+    .optional()
+    .describe('Present when scheduled: dispatch id (cancel/reschedule handle)'),
+  scheduledFor: z
+    .string()
+    .optional()
+    .describe('Present when scheduled: target send time as ISO instant'),
 })
 
 /**
@@ -40,13 +61,20 @@ const BulkEmailResult = z.object({
 export const routes = (router: KoaRouter) => {
   registerSchema('BulkSmsResult', BulkSmsResult)
   registerSchema('BulkEmailResult', BulkEmailResult)
+  registerSchema('ScheduleConfig', communication.ScheduleConfigSchema)
+
+  logReadRoutes(router)
+
+  releaseNoteRoutes(router)
+
+  messageTemplateRoutes(router)
 
   /**
    * @swagger
    * /sendBulkSms:
    *   post:
    *     summary: Send SMS to multiple contacts
-   *     description: Send SMS messages to multiple phone numbers
+   *     description: Either `phoneNumbers` or `recipients` is required. Pass `recipients` (with contactCode) for per-customer audit logging.
    *     tags:
    *       - Communication service
    *     requestBody:
@@ -56,17 +84,37 @@ export const routes = (router: KoaRouter) => {
    *           schema:
    *             type: object
    *             required:
-   *               - phoneNumbers
    *               - text
    *             properties:
    *               phoneNumbers:
    *                 type: array
    *                 items:
    *                   type: string
-   *                 description: Array of phone numbers
+   *               recipients:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   required:
+   *                     - phoneNumber
+   *                   properties:
+   *                     contactCode:
+   *                       type: string
+   *                     phoneNumber:
+   *                       type: string
    *               text:
    *                 type: string
-   *                 description: SMS message content
+   *               sendAt:
+   *                 type: string
+   *                 format: date-time
+   *                 description: ISO 8601 instant with offset/Z. Schedules the send (max 90 days ahead); omit for immediate.
+   *               logMeta:
+   *                 type: object
+   *                 properties:
+   *                   audienceCriteria:
+   *                     type: object
+   *                     additionalProperties: true
+   *                   templateId:
+   *                     type: string
    *     responses:
    *       '200':
    *         description: SMS sent successfully
@@ -77,6 +125,11 @@ export const routes = (router: KoaRouter) => {
    *               properties:
    *                 content:
    *                   $ref: '#/components/schemas/BulkSmsResult'
+   *                 warnings:
+   *                   type: array
+   *                   description: Non-blocking issues (e.g. communication-log write failed); the SMS was still sent.
+   *                   items:
+   *                     type: string
    *       '400':
    *         description: Invalid request
    *       '500':
@@ -86,7 +139,217 @@ export const routes = (router: KoaRouter) => {
    */
   router.post('(.*)/sendBulkSms', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const result = await communicationAdapter.sendBulkSms(ctx.request.body)
+    const body = ctx.request.body as BulkSms
+    const triggeredByUser = getActingUserName(ctx)
+
+    const result = await communicationAdapter.sendBulkSms({
+      ...body,
+      logMeta: { ...body.logMeta, triggeredByUser },
+    })
+
+    if (result.ok) {
+      ctx.status = 200
+      // warnings sits beside content: the SMS succeeded but a non-blocking
+      // issue occurred (e.g. communication-log writing failed). Included only
+      // when present so the response carries no empty/undefined warnings key.
+      ctx.body = {
+        content: result.data.content,
+        ...(result.data.warnings?.length && {
+          warnings: result.data.warnings,
+        }),
+        ...metadata,
+      }
+    } else {
+      ctx.status = result.statusCode ?? 500
+      ctx.body = { error: result.err, ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /sendBulkEmail:
+   *   post:
+   *     summary: Send email to multiple contacts
+   *     description: Either `emails` or `recipients` is required. Pass `recipients` (with contactCode) for per-customer audit logging.
+   *     tags:
+   *       - Communication service
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - subject
+   *               - text
+   *             properties:
+   *               emails:
+   *                 type: array
+   *                 items:
+   *                   type: string
+   *               recipients:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   required:
+   *                     - emailAddress
+   *                   properties:
+   *                     contactCode:
+   *                       type: string
+   *                     emailAddress:
+   *                       type: string
+   *               subject:
+   *                 type: string
+   *               text:
+   *                 type: string
+   *               sendAt:
+   *                 type: string
+   *                 format: date-time
+   *                 description: ISO 8601 instant with offset/Z. Schedules the send (max 5 days ahead, Infobip's email limit); omit for immediate.
+   *               logMeta:
+   *                 type: object
+   *                 properties:
+   *                   audienceCriteria:
+   *                     type: object
+   *                     additionalProperties: true
+   *                   templateId:
+   *                     type: string
+   *     responses:
+   *       '200':
+   *         description: Email sent successfully
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/BulkEmailResult'
+   *                 warnings:
+   *                   type: array
+   *                   description: Non-blocking issues (e.g. communication-log write failed); the email was still sent.
+   *                   items:
+   *                     type: string
+   *       '400':
+   *         description: Invalid request
+   *       '500':
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('(.*)/sendBulkEmail', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const body = ctx.request.body as BulkEmail
+    const triggeredByUser = getActingUserName(ctx)
+
+    const result = await communicationAdapter.sendBulkEmail({
+      ...body,
+      logMeta: { ...body.logMeta, triggeredByUser },
+    })
+
+    if (result.ok) {
+      ctx.status = 200
+      // warnings sits beside content: the email succeeded but a non-blocking
+      // issue occurred (e.g. communication-log writing failed). Included only
+      // when present so the response carries no empty/undefined warnings key.
+      ctx.body = {
+        content: result.data.content,
+        ...(result.data.warnings?.length && {
+          warnings: result.data.warnings,
+        }),
+        ...metadata,
+      }
+    } else {
+      ctx.status = result.statusCode ?? 500
+      ctx.body = { error: result.err, ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /webhooks/infobip:
+   *   post:
+   *     summary: Infobip email delivery-report webhook
+   *     description: >
+   *       Receives Infobip email delivery reports and forwards them to the
+   *       communication service for processing. Authenticated via a Keycloak
+   *       service account holding the `infobip-webhook` realm role (enforced in
+   *       app.ts). SMS delivery reports do NOT use this route — they hit the
+   *       communication service directly (Tele2 per-message webhook + token).
+   *     tags:
+   *       - Communication service
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *     responses:
+   *       '200':
+   *         description: Delivery report accepted
+   *       '401':
+   *         description: Missing or invalid Keycloak credentials / role
+   *       '500':
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/webhooks/infobip', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await communicationAdapter.forwardDeliveryReport(
+      ctx.request.body
+    )
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = { ...metadata }
+    } else {
+      ctx.status = result.statusCode ?? 500
+      ctx.body = { error: result.err, ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /communication-log/dispatches/{id}/cancel:
+   *   post:
+   *     summary: Cancel a scheduled dispatch
+   *     description: Marks the dispatch's still-scheduled recipients as cancelled so the scheduled-sends worker never sends them. Works for SMS and email alike, also on a partly processed dispatch. Idempotent for already-cancelled dispatches.
+   *     tags:
+   *       - Communication service
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Dispatch id (UUID)
+   *     responses:
+   *       '200':
+   *         description: Cancelled
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     dispatchId:
+   *                       type: string
+   *                     cancelledRecipients:
+   *                       type: integer
+   *       '404':
+   *         description: Dispatch not found
+   *       '409':
+   *         description: No scheduled recipient is left (ALREADY_PROCESSED); nothing was changed
+   *       '500':
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('(.*)/communication-log/dispatches/:id/cancel', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await communicationAdapter.cancelDispatch(ctx.params.id)
 
     if (result.ok) {
       ctx.status = 200
@@ -99,12 +362,19 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /sendBulkEmail:
+   * /communication-log/dispatches/{id}/reschedule:
    *   post:
-   *     summary: Send email to multiple contacts
-   *     description: Send email messages to multiple email addresses
+   *     summary: Move a scheduled dispatch to a new send time
+   *     description: Updates the dispatch's sendAt, earlier or later, for SMS and email alike. The new time must follow the rules in /communication-log/schedule-config (future, within max days ahead, on a 10-minute slot, outside blocked hours). Only while no recipient has been claimed or sent.
    *     tags:
    *       - Communication service
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Dispatch id (UUID)
    *     requestBody:
    *       required: true
    *       content:
@@ -112,47 +382,97 @@ export const routes = (router: KoaRouter) => {
    *           schema:
    *             type: object
    *             required:
-   *               - emails
-   *               - subject
-   *               - text
+   *               - sendAt
    *             properties:
-   *               emails:
-   *                 type: array
-   *                 items:
-   *                   type: string
-   *                 description: Array of email addresses
-   *               subject:
+   *               sendAt:
    *                 type: string
-   *                 description: Email subject
-   *               text:
-   *                 type: string
-   *                 description: Email message content
+   *                 format: date-time
+   *                 description: New send time as ISO 8601 instant with offset/Z.
    *     responses:
    *       '200':
-   *         description: Email sent successfully
+   *         description: Rescheduled
    *         content:
    *           application/json:
    *             schema:
    *               type: object
    *               properties:
    *                 content:
-   *                   $ref: '#/components/schemas/BulkEmailResult'
+   *                   type: object
+   *                   properties:
+   *                     dispatchId:
+   *                       type: string
+   *                     sendAt:
+   *                       type: string
    *       '400':
-   *         description: Invalid request
+   *         description: sendAt breaks a scheduling rule (SCHEDULING_DISABLED, SEND_AT_IN_PAST, SEND_AT_TOO_FAR_AHEAD, SEND_AT_OFF_SLOT, SEND_AT_IN_BLOCKED_HOURS, SEND_AT_TOO_SOON)
+   *       '404':
+   *         description: Dispatch not found
+   *       '409':
+   *         description: A recipient was already claimed or sent (ALREADY_PROCESSED); nothing was changed
    *       '500':
    *         description: Internal server error
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/sendBulkEmail', async (ctx) => {
+  router.post(
+    '(.*)/communication-log/dispatches/:id/reschedule',
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      const body = ctx.request.body as { sendAt?: string }
+
+      if (!body?.sendAt || typeof body.sendAt !== 'string') {
+        ctx.status = 400
+        ctx.body = { error: 'sendAt is required', ...metadata }
+        return
+      }
+
+      const result = await communicationAdapter.rescheduleDispatch(
+        ctx.params.id,
+        body.sendAt
+      )
+
+      if (result.ok) {
+        ctx.status = 200
+        ctx.body = { content: result.data, ...metadata }
+      } else {
+        ctx.status = result.statusCode ?? 500
+        ctx.body = { error: result.err, ...metadata }
+      }
+    }
+  )
+
+  /**
+   * @swagger
+   * /communication-log/schedule-config:
+   *   get:
+   *     summary: Scheduling rules for scheduled sends
+   *     description: The rules the communication service enforces on sendAt, so a picker can offer only valid times. enabled=false hides scheduling entirely. Times are wall-clock in timeZone.
+   *     tags:
+   *       - Communication service
+   *     responses:
+   *       '200':
+   *         description: Scheduling rules
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/ScheduleConfig'
+   *       '500':
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('(.*)/communication-log/schedule-config', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const result = await communicationAdapter.sendBulkEmail(ctx.request.body)
+    const result = await communicationAdapter.getScheduleConfig()
 
     if (result.ok) {
       ctx.status = 200
       ctx.body = { content: result.data, ...metadata }
     } else {
-      ctx.status = result.statusCode ?? 500
+      ctx.status = 500
       ctx.body = { error: result.err, ...metadata }
     }
   })

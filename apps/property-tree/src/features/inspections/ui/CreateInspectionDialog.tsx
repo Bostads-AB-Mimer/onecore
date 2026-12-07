@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 
-import { LeaseStatusBadge } from '@/entities/lease'
+import { findActiveLease, LeaseStatusBadge } from '@/entities/lease'
 
 import type { Lease } from '@/services/api/core'
 import type { components } from '@/services/api/core/generated/api-types'
 
 import { Button } from '@/shared/ui/Button'
-import { Checkbox } from '@/shared/ui/Checkbox'
 import {
   Dialog,
   DialogContent,
@@ -23,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/Select'
+
 import {
   INSPECTION_TYPE,
   INSPECTION_TYPE_LABELS,
@@ -30,6 +30,7 @@ import {
 import { INSPECTION_STATUS } from '../constants/statuses'
 import { useCreateInspection } from '../hooks/useCreateInspection'
 import { useInspectors } from '../hooks/useInspectors'
+import { formatInspectorName } from '../lib/inspectorIdentity'
 
 type CreateInspectionRequest = components['schemas']['CreateInspectionRequest']
 type DetailedInspection = components['schemas']['DetailedInspection']
@@ -57,13 +58,11 @@ interface LeaseOption {
   lease: Lease | null // null = "Inget kontrakt" sentinel
 }
 
-// At most three options: the active (Current/AboutToEnd) lease if one exists,
+// At most three options: the active lease (see findActiveLease) if one exists,
 // the most recent Ended lease if one exists, and the "no contract" sentinel.
 // The first entry is the default selection.
 function buildLeaseOptions(leases: Lease[]): LeaseOption[] {
-  const activeLease = leases.find(
-    (l) => l.status === 'Current' || l.status === 'AboutToEnd'
-  )
+  const activeLease = findActiveLease(leases)
   const latestEndedLease = leases
     .filter((l) => l.status === 'Ended')
     .sort(
@@ -108,8 +107,10 @@ export function CreateInspectionDialog({
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   // Default to "avflytt" — the most common case at inspection time.
   const [type, setType] = useState<string>(INSPECTION_TYPE.MOVE_OUT)
-  const [isTenantPresent, setIsTenantPresent] = useState(false)
-  const [isNewTenantPresent, setIsNewTenantPresent] = useState(false)
+  // Tenant presence is captured during the conduct flow ("Kontrollfrågor"
+  // step) rather than at create time. We still send booleans on creation
+  // because the DB columns are NOT NULL; the inspector sets the real values
+  // later.
   const [masterKeyAccess, setMasterKeyAccess] = useState('')
   const [leaseValue, setLeaseValue] = useState<string>(defaultLeaseValue)
 
@@ -139,8 +140,12 @@ export function CreateInspectionDialog({
       // the source of truth.
       isFurnished: true,
       leaseId: submittedLeaseId,
-      isTenantPresent,
-      isNewTenantPresent,
+      // Real values are captured later in the "Kontrollfrågor" step; the DB
+      // columns are NOT NULL so seeds are required. The outgoing tenant is
+      // usually present (common-case default Ja, mirroring isFurnished); the
+      // new tenant almost never is.
+      isTenantPresent: true,
+      isNewTenantPresent: false,
       masterKeyAccess: masterKeyAccess.trim() || null,
       hasRemarks: false,
       notes: null,
@@ -161,8 +166,6 @@ export function CreateInspectionDialog({
     setInspector('')
     setDate(new Date().toISOString().slice(0, 10))
     setType(INSPECTION_TYPE.MOVE_OUT)
-    setIsTenantPresent(false)
-    setIsNewTenantPresent(false)
     setMasterKeyAccess('')
     setLeaseValue(defaultLeaseValue)
   }
@@ -229,7 +232,7 @@ export function CreateInspectionDialog({
                 </SelectTrigger>
                 <SelectContent>
                   {inspectors?.map((user) => {
-                    const name = `${user.firstName} ${user.lastName}`
+                    const name = formatInspectorName(user)
                     return (
                       <SelectItem key={user.id} value={name}>
                         {name}
@@ -265,32 +268,6 @@ export function CreateInspectionDialog({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="isTenantPresent"
-                checked={isTenantPresent}
-                onCheckedChange={(checked) =>
-                  setIsTenantPresent(checked === true)
-                }
-              />
-              <Label htmlFor="isTenantPresent">Hyresgäst närvarande</Label>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="isNewTenantPresent"
-                checked={isNewTenantPresent}
-                onCheckedChange={(checked) =>
-                  setIsNewTenantPresent(checked === true)
-                }
-              />
-              <Label htmlFor="isNewTenantPresent">
-                Ny hyresgäst närvarande
-              </Label>
-            </div>
           </div>
 
           <div className="space-y-2">

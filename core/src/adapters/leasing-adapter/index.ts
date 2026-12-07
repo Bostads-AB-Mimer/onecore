@@ -7,25 +7,31 @@ import { AxiosError } from 'axios'
 import {
   ConsumerReport,
   Contact,
-  Lease,
   WaitingListType,
-  Applicant,
-  ApplicantStatus,
-  ApplicantWithListing,
-  DetailedApplicant,
   Tenant,
   leasing,
+  Lease,
+  IdentityCheckContact,
 } from '@onecore/types'
 import { z } from 'zod'
 
 import { AdapterResult } from './../types'
+import {
+  RentalObjectTypeChangesSchema,
+  SyncRentalObjectTypeResponseSchema,
+  type LeaseChange,
+  type RentalObjectTypeChanges,
+  type SyncRentalObjectTypeRequest,
+  type SyncRentalObjectTypeResponse,
+} from '@onecore/types'
 import config from '../../common/config'
-import { getListingByListingId } from './listings'
-import { getParkingSpaceByCode } from './rental-objects'
+import { errorLogFields } from '../../utils/error-log'
 
 //todo: move to global config or handle error statuses in middleware
+// Accept 2xx–4xx as resolved responses so adapters can inspect the status code directly.
+// 5xx falls outside this range and causes axios to throw, landing in catch blocks as 'unknown'.
 axios.defaults.validateStatus = function (status) {
-  return status >= 200 && status < 500 // override Axios throwing errors so that we can handle errors manually
+  return status >= 200 && status < 500
 }
 
 const tenantsLeasesServiceUrl = config.tenantsLeasesService.url
@@ -39,15 +45,11 @@ interface GetLeasesOptions {
   includeNonTenantContacts?: boolean
 }
 
-type IdentityCheckContact = z.infer<
-  typeof leasing.v1.IdentityCheckContactSchema
->
-
 const getLease = async (
   leaseId: string,
   includeContacts: string | string[] | undefined
 ): Promise<Lease> => {
-  const leaseResponse = await axios(
+  const leaseResponse = await axios.get(
     tenantsLeasesServiceUrl +
       '/leases/' +
       encodeURIComponent(leaseId) +
@@ -115,7 +117,7 @@ const getLeasesForContactCode = async (
   })
 
   const leasesResponse = await axios.get(
-    `${tenantsLeasesServiceUrl}/leases/for/contactCode/${contactCode}?${queryParams.toString()}`
+    `${tenantsLeasesServiceUrl}/leases/by-contact-code/${contactCode}?${queryParams.toString()}`
   )
 
   return leasesResponse.data.content
@@ -134,9 +136,18 @@ const getLeasesForPropertyId = async (
       includeNonTenantContacts: options.includeNonTenantContacts.toString(),
     }),
   })
-  const leasesResponse = await axios(
-    `${tenantsLeasesServiceUrl}/leases/for/propertyId/${propertyId}?${queryParams.toString()}`
+  // Explicit validateStatus: the process-wide default (<500) would let other
+  // 4xx through with no content, which callers would read as "no leases".
+  const leasesResponse = await axios.get(
+    `${tenantsLeasesServiceUrl}/leases/by-rental-object-code/${propertyId}?${queryParams.toString()}`,
+    { validateStatus: (status) => status === 200 || status === 404 }
   )
+
+  // Leasing answers 404 for a rental object it has no leases for.
+  if (leasesResponse.status === 404) {
+    return []
+  }
+
   return leasesResponse.data.content
 }
 
@@ -166,31 +177,10 @@ const getParkingSpaceTypes = async (): Promise<
   return response.data.content
 }
 
-const searchLeases = async (
-  queryParams: Record<string, string | string[] | undefined>
-): Promise<PaginatedResponse<leasing.v1.LeaseSearchResult>> => {
-  const params = new URLSearchParams()
-
-  Object.entries(queryParams).forEach(([key, value]) => {
-    if (value === undefined) return
-    if (Array.isArray(value)) {
-      value.forEach((v) => params.append(key, v))
-    } else {
-      params.append(key, value)
-    }
-  })
-
-  const response = await axios.get(
-    `${tenantsLeasesServiceUrl}/leases/search?${params.toString()}`
-  )
-
-  return response.data
-}
-
 const getContactForPnr = async (
   nationalRegistrationNumber: string
 ): Promise<Contact> => {
-  const contactResponse = await axios(
+  const contactResponse = await axios.get(
     tenantsLeasesServiceUrl +
       '/contacts/by-national-registration-number/' +
       nationalRegistrationNumber
@@ -203,29 +193,52 @@ const getContactsDataBySearchQuery = async (
   q: string,
   contactType?: 'company' | 'person'
 ): Promise<
-  AdapterResult<
-    Array<
-      Pick<Contact, 'fullName' | 'contactCode' | 'nationalRegistrationNumber'>
-    >,
-    unknown
-  >
+  AdapterResult<leasing.v1.ContactSearchHit[], 'invalid-request' | 'unknown'>
 > => {
   try {
-    let url = `${tenantsLeasesServiceUrl}/contacts/search?q=${q}`
-    if (contactType) {
-      url += `&contactType=${contactType}`
-    }
-
-    const response = await axios.get<{ content: Array<Contact> }>(url)
+    const response = await axios.get<unknown>(
+      `${tenantsLeasesServiceUrl}/contacts/search`,
+      {
+        params: { q, contactType },
+        // Answer every status here instead of relying on the process-wide
+        // validateStatus that this adapter sets.
+        validateStatus: () => true,
+      }
+    )
 
     if (response.status === 200) {
-      return { ok: true, data: response.data.content }
+      const { content } = z
+        .object({ content: z.array(leasing.v1.ContactSearchHitSchema) })
+        .parse(response.data)
+      return { ok: true, data: content }
     }
 
-    throw response.data
-  } catch (err) {
-    logger.error({ err }, 'leasingAdapter.getContactsBySearchQuery')
-    return { ok: false, err }
+    if (response.status === 400) {
+      // Leasing rejected the query (e.g. a bad contactType) and says why.
+      const body = z.object({ reason: z.string() }).safeParse(response.data)
+      logger.warn(
+        { status: response.status, error: response.data },
+        'leasingAdapter.getContactsDataBySearchQuery.invalidRequest'
+      )
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: body.success ? body.data.reason : undefined,
+      }
+    }
+
+    logger.error(
+      { status: response.status, error: response.data },
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    logger.error(
+      errorLogFields(err),
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
   }
 }
 
@@ -367,7 +380,33 @@ const getTenantByContactCode = async (
       `${tenantsLeasesServiceUrl}/contacts/${contactCode}/tenant`
     )
 
-    if (res.status === 404) return { ok: false, err: 'contact-not-tenant' }
+    if (res.status === 404) {
+      // Expected outcome when the contact is not a tenant — not an error.
+      // Leasing distinguishes the cause via the `type` field in the body.
+      if (res.data?.type === 'contact-not-found') {
+        return { ok: false, err: 'contact-not-found' }
+      }
+      if (res.data?.type === 'no-valid-housing-contract') {
+        return { ok: false, err: 'no-valid-housing-contract' }
+      }
+      // 'contact-not-tenant', 'contact-leases-not-found' and
+      // 'tenfast-tenant-not-found' (no tenant in Tenfast, e.g. a former
+      // tenant) all mean the contact has no tenancy.
+      if (
+        res.data?.type === 'contact-not-tenant' ||
+        res.data?.type === 'contact-leases-not-found' ||
+        res.data?.type === 'tenfast-tenant-not-found'
+      ) {
+        return { ok: false, err: 'contact-not-tenant' }
+      }
+      // A 404 without a recognized leasing error type is not a business
+      // outcome — e.g. a proxy/gateway 404 or a misrouted service URL.
+      logger.error(
+        { status: res.status },
+        'leasing-adapter.getTenantByContactCode: unrecognized 404 response'
+      )
+      return { ok: false, err: 'unknown' }
+    }
 
     if (!res.data.content) {
       return { ok: false, err: 'unknown' }
@@ -378,9 +417,6 @@ const getTenantByContactCode = async (
     logger.error({ err }, 'leasing-adapter.getTenantByContactCode')
 
     if (err instanceof AxiosError) {
-      if (err.response?.data?.type === 'contact-leases-not-found') {
-        return { ok: false, err: 'contact-not-tenant' }
-      }
       return { ok: false, err: err.response?.data?.type }
     }
     return { ok: false, err: 'unknown' }
@@ -391,7 +427,7 @@ const getContactByPhoneNumber = async (
   phoneNumber: string
 ): Promise<Contact | undefined> => {
   try {
-    const contactResponse = await axios(
+    const contactResponse = await axios.get(
       tenantsLeasesServiceUrl + '/contacts/by-phone-number/' + phoneNumber
     )
     return contactResponse.data.content
@@ -400,48 +436,10 @@ const getContactByPhoneNumber = async (
   }
 }
 
-const createLease = async (
-  objectId: string,
-  contactId: string,
-  fromDate: string,
-  companyCode: string
-): Promise<AdapterResult<string, 'create-lease-failed' | 'unknown'>> => {
-  const axiosOptions = {
-    method: 'POST',
-    data: {
-      parkingSpaceId: objectId,
-      contactCode: contactId,
-      fromDate,
-      companyCode,
-    },
-  }
-
-  const result = await axios(tenantsLeasesServiceUrl + '/leases', axiosOptions)
-
-  if (result.status == 200) {
-    return { ok: true, data: result.data.content }
-  } else if (
-    result.status == 404 &&
-    result.data.error === 'Lease cannot be created on this rental object'
-  ) {
-    logger.error(
-      { objectId, contactId, fromDate },
-      'Lease could not be created for rental object'
-    )
-    return { ok: false, err: 'create-lease-failed' }
-  } else {
-    logger.error(
-      { error: result.data.error },
-      'Unknown error when creating lease'
-    )
-    return { ok: false, err: 'unknown' }
-  }
-}
-
 const getCreditInformation = async (
   nationalRegistrationNumber: string
 ): Promise<ConsumerReport> => {
-  const informationResponse = await axios(
+  const informationResponse = await axios.get(
     tenantsLeasesServiceUrl +
       '/cas/getConsumerReport/' +
       nationalRegistrationNumber
@@ -453,15 +451,9 @@ const addApplicantToWaitingList = async (
   contactCode: string,
   waitingListType: WaitingListType
 ) => {
-  const axiosOptions = {
-    method: 'POST',
-    data: {
-      waitingListType: waitingListType,
-    },
-  }
-  return await axios(
+  return await axios.post(
     tenantsLeasesServiceUrl + `/contacts/${contactCode}/waitingLists`,
-    axiosOptions
+    { waitingListType }
   )
 }
 
@@ -470,15 +462,9 @@ const resetWaitingList = async (
   waitingListType: WaitingListType
 ): Promise<AdapterResult<undefined, 'not-in-waiting-list' | 'unknown'>> => {
   try {
-    const axiosOptions = {
-      method: 'POST',
-      data: {
-        waitingListType: waitingListType,
-      },
-    }
-    const res = await axios(
+    const res = await axios.post(
       tenantsLeasesServiceUrl + `/contacts/${contactCode}/waitingLists/reset`,
-      axiosOptions
+      { waitingListType }
     )
 
     if (res.status == 200) return { ok: true, data: undefined }
@@ -491,294 +477,6 @@ const resetWaitingList = async (
       'Error resetting waiting list for applicant ' + contactCode
     )
     return { ok: false, err: 'unknown' }
-  }
-}
-
-const getApplicantsByContactCode = async (
-  contactCode: string
-): Promise<any[] | undefined> => {
-  try {
-    const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/applicants/${contactCode}/`
-    )
-    return response.data.content
-  } catch (error) {
-    logger.error(error, 'Error fetching applicants by contact code:')
-    return undefined
-  }
-}
-
-const getApplicantsAndListingByContactCode = async (
-  contactCode: string
-): Promise<any[] | undefined> => {
-  try {
-    const applicantsResponse = (await getApplicantsByContactCode(
-      contactCode
-    )) as Applicant[]
-
-    if (!applicantsResponse || applicantsResponse.length === 0) {
-      return []
-    }
-
-    // Fetch all listings in parallel
-    const listingsPromises = applicantsResponse.map((applicant) =>
-      getListingByListingId(applicant.listingId)
-    )
-    const listingsResults = await Promise.all(listingsPromises)
-
-    // Create a map of listingId -> listing for easy lookup
-    const listingsMap = new Map()
-    listingsResults.forEach((listing, index) => {
-      if (listing) {
-        listingsMap.set(applicantsResponse[index].listingId, listing)
-      }
-    })
-
-    // Collect all rental object codes from listings
-    const rentalObjectCodes = Array.from(listingsMap.values())
-      .map((listing) => listing.rentalObjectCode)
-      .filter(Boolean)
-
-    // Fetch all parking spaces in parallel
-    const parkingSpacesPromises = rentalObjectCodes.map((code) =>
-      getParkingSpaceByCode(code)
-    )
-    const parkingSpacesResults = await Promise.all(parkingSpacesPromises)
-
-    // Create a map of rentalObjectCode -> parking space
-    const parkingSpacesMap = new Map()
-    parkingSpacesResults.forEach((result, index) => {
-      if (result.ok && result.data) {
-        parkingSpacesMap.set(rentalObjectCodes[index], result.data)
-      } else {
-        logger.info(
-          { rentalObjectCode: rentalObjectCodes[index] },
-          'getApplicantsAndListingByContactCode: Could not fetch rental object for listing'
-        )
-      }
-    })
-
-    // Build the final result with applicants, listings, and rental objects
-    const applicantsAndListings: ApplicantWithListing[] = []
-    for (const applicant of applicantsResponse) {
-      const listing = listingsMap.get(applicant.listingId)
-      if (listing) {
-        const rentalObject = parkingSpacesMap.get(listing.rentalObjectCode)
-        const listingWithRentalObject = rentalObject
-          ? { ...listing, rentalObject }
-          : listing
-
-        applicantsAndListings.push({
-          applicant,
-          listing: listingWithRentalObject,
-        })
-      }
-    }
-
-    return applicantsAndListings
-  } catch (error) {
-    logger.error(
-      error,
-      'Error fetching applicants and listings by contact code:'
-    )
-    return undefined
-  }
-}
-
-const getApplicantByContactCodeAndListingId = async (
-  contactCode: string,
-  listingId: string
-): Promise<any | undefined> => {
-  try {
-    return await axios.get(
-      `${tenantsLeasesServiceUrl}/applicants/${contactCode}/${listingId}`
-    )
-  } catch (error) {
-    logger.error(
-      error,
-      'Error fetching applicant by contact code and rental object code'
-    )
-    return undefined
-  }
-}
-
-const getDetailedApplicantsByListingId = async (
-  listingId: number
-): Promise<AdapterResult<DetailedApplicant[], 'unknown' | 'not-found'>> => {
-  try {
-    const response = await axios(
-      `${tenantsLeasesServiceUrl}/listing/${listingId}/applicants/details`
-    )
-
-    return { ok: true, data: response.data.content }
-  } catch (error) {
-    logger.error(error, 'Error fetching detailed applicant data by listing id')
-
-    if (!(error instanceof AxiosError)) {
-      return { ok: false, err: 'unknown' }
-    }
-
-    if (error.response?.status === 404) {
-      return { ok: false, err: 'not-found' }
-    } else {
-      return { ok: false, err: 'unknown' }
-    }
-  }
-}
-
-const setApplicantStatusActive = async (
-  applicantId: string,
-  contactCode: string,
-  applicationType?: 'Replace' | 'Additional'
-): Promise<any> => {
-  try {
-    const response = await axios.patch(
-      `${tenantsLeasesServiceUrl}/applicants/${applicantId}/status`,
-      {
-        status: ApplicantStatus.Active,
-        contactCode: contactCode,
-        applicationType,
-      }
-    )
-    return response.data
-  } catch (error) {
-    logger.error(
-      error,
-      `Error setting applicantStatus active on user with contactcode ${contactCode}`
-    )
-    throw new Error(`Failed to update status for applicant ${applicantId}`)
-  }
-}
-
-const withdrawApplicantByManager = async (
-  applicantId: string
-): Promise<any> => {
-  try {
-    const response = await axios.patch(
-      `${tenantsLeasesServiceUrl}/applicants/${applicantId}/status`,
-      { status: ApplicantStatus.WithdrawnByManager }
-    )
-    return response.data
-  } catch (error) {
-    logger.error(error, 'Error patching applicant status:')
-    throw new Error(`Failed to update status for applicant ${applicantId}`)
-  }
-}
-
-const withdrawApplicantByUser = async (
-  applicantId: string,
-  contactCode: string
-): Promise<any> => {
-  try {
-    const response = await axios.patch(
-      `${tenantsLeasesServiceUrl}/applicants/${applicantId}/status`,
-      { status: ApplicantStatus.WithdrawnByUser, contactCode: contactCode }
-    )
-    return response.data
-  } catch (error) {
-    logger.error(error, 'Error withdrawing applicant by user:')
-    return undefined
-  }
-}
-
-const updateApplicantStatus = async (params: {
-  contactCode: string
-  applicantId: number
-  status: ApplicantStatus
-}) => {
-  try {
-    const response = await axios.patch(
-      `${tenantsLeasesServiceUrl}/applicants/${params.applicantId}/status`,
-      params
-    )
-    return response.data
-  } catch (err) {
-    logger.error(err, 'Error updating applicant status')
-    throw err
-  }
-}
-
-const validateResidentialAreaRentalRules = async (
-  contactCode: string,
-  districtCode: string
-): Promise<
-  AdapterResult<
-    { reason: string; applicationType: 'Replace' | 'Additional' },
-    {
-      tag: 'no-housing-contract-in-the-area' | 'not-found' | 'unknown'
-      data: unknown
-    }
-  >
-> => {
-  try {
-    const res = await axios(
-      `${tenantsLeasesServiceUrl}/applicants/validateResidentialAreaRentalRules/${contactCode}/${districtCode}`
-    )
-    if (res.status === 403) {
-      return {
-        ok: false,
-        err: { tag: 'no-housing-contract-in-the-area', data: res.data },
-      }
-    }
-
-    if (res.status === 404) {
-      return {
-        ok: false,
-        err: { tag: 'not-found', data: res.data },
-      }
-    }
-
-    if (res.status !== 200) {
-      return { ok: false, err: { tag: 'unknown', data: res.data } }
-    }
-
-    return { ok: true, data: res.data }
-  } catch (err) {
-    logger.error({ err }, 'leasing-adapter.validateResidentialAreaRentalRules')
-    return { ok: false, err: { tag: 'unknown', data: err } }
-  }
-}
-
-const validatePropertyRentalRules = async (
-  contactCode: string,
-  rentalObjectCode: string
-): Promise<
-  AdapterResult<
-    { reason: string; applicationType: 'Replace' | 'Additional' },
-    {
-      tag:
-        | 'not-tenant-in-the-property'
-        | 'not-a-parking-space'
-        | 'not-found'
-        | 'unknown'
-      data: unknown
-    }
-  >
-> => {
-  try {
-    const res = await axios(
-      `${tenantsLeasesServiceUrl}/applicants/validatePropertyRentalRules/${contactCode}/${rentalObjectCode}`
-    )
-
-    if (res.status === 404) {
-      return { ok: false, err: { tag: 'not-found', data: res.data } }
-    }
-
-    if (res.status === 400) {
-      return { ok: false, err: { tag: 'not-a-parking-space', data: res.data } }
-    }
-
-    if (res.status === 403) {
-      return {
-        ok: false,
-        err: { tag: 'not-tenant-in-the-property', data: res.data },
-      }
-    }
-
-    return { ok: true, data: res.data }
-  } catch (err) {
-    logger.error({ err }, 'leasing-adapter.validatePropertyRentalRules')
-    return { ok: false, err: { tag: 'unknown', data: err } }
   }
 }
 
@@ -858,117 +556,114 @@ async function createOrUpdateApplicationProfileByContactCode(
   }
 }
 
-// Text Content functions
-type ListingTextContent = z.infer<typeof leasing.v1.ListingTextContentSchema>
-type CreateListingTextContentRequest = z.infer<
-  typeof leasing.v1.CreateListingTextContentRequestSchema
->
-type UpdateListingTextContentRequest = z.infer<
-  typeof leasing.v1.UpdateListingTextContentRequestSchema
+export type PreliminaryTerminateLeaseRequestParams = z.infer<
+  typeof leasing.v1.PreliminaryTerminateLeaseRequestSchema
 >
 
-const getListingTextContentByRentalObjectCode = async (
-  rentalObjectCode: string
-): Promise<AdapterResult<ListingTextContent, 'not-found' | 'unknown'>> => {
+export type PreliminaryTerminateLeaseResponseData = z.infer<
+  typeof leasing.v1.PreliminaryTerminateLeaseResponseSchema
+>
+
+const preliminaryTerminateLease = async (
+  leaseId: string,
+  params: PreliminaryTerminateLeaseRequestParams
+): Promise<
+  AdapterResult<
+    PreliminaryTerminateLeaseResponseData,
+    | 'lease-not-found'
+    | 'tenant-email-missing'
+    | 'termination-not-required'
+    | 'termination-failed'
+    | 'unknown'
+  >
+> => {
   try {
-    const response = await axios.get<{
-      content: ListingTextContent
-    }>(`${tenantsLeasesServiceUrl}/listing-text-content/${rentalObjectCode}`)
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/leases/${encodeURIComponent(leaseId)}/preliminary-termination`,
+      params
+    )
 
     if (response.status === 200) {
       return { ok: true, data: response.data.content }
     }
 
+    const errorType = response.data?.error
+
     if (response.status === 404) {
-      return { ok: false, err: 'not-found' }
+      return {
+        ok: false,
+        err: 'lease-not-found',
+      }
     }
 
-    return { ok: false, err: 'unknown' }
-  } catch (err) {
+    if (response.status === 400 && errorType === 'tenant-email-missing') {
+      return {
+        ok: false,
+        err: 'tenant-email-missing',
+      }
+    }
+
+    if (response.status === 400 && errorType === 'termination-not-required') {
+      return {
+        ok: false,
+        err: 'termination-not-required',
+      }
+    }
+
     logger.error(
-      err,
-      'Error getting listing text content by rental object code:'
+      { status: response.status },
+      'Failed to preliminary terminate lease'
     )
-    return { ok: false, err: 'unknown' }
-  }
-}
-
-const createListingTextContent = async (
-  data: CreateListingTextContentRequest
-): Promise<AdapterResult<ListingTextContent, 'conflict' | 'unknown'>> => {
-  try {
-    const response = await axios.post<{
-      content: ListingTextContent
-    }>(`${tenantsLeasesServiceUrl}/listing-text-content`, data)
-
-    if (response.status === 201) {
-      return { ok: true, data: response.data.content }
-    }
-
-    if (response.status === 409) {
-      return { ok: false, err: 'conflict' }
-    }
-
-    return { ok: false, err: 'unknown' }
+    return { ok: false, err: 'termination-failed' }
   } catch (err) {
-    logger.error(err, 'Error creating listing text content:')
+    if (err instanceof AxiosError && err.response) {
+      const errorType = err.response.data?.error
+      const status = err.response.status
+
+      if (status === 404) {
+        return {
+          ok: false,
+          err: 'lease-not-found',
+        }
+      }
+
+      if (status === 400 && errorType === 'tenant-email-missing') {
+        return {
+          ok: false,
+          err: 'tenant-email-missing',
+        }
+      }
+
+      if (status === 400 && errorType === 'termination-not-required') {
+        return {
+          ok: false,
+          err: 'termination-not-required',
+        }
+      }
+
+      logger.error(
+        { status, error: errorType, leaseId },
+        'Error preliminary terminating lease'
+      )
+      return { ok: false, err: 'termination-failed' }
+    }
+
+    logger.error(err, `Error preliminary terminating lease: ${leaseId}`)
     return { ok: false, err: 'unknown' }
   }
 }
-
-const updateListingTextContent = async (
-  rentalObjectCode: string,
-  data: UpdateListingTextContentRequest
-): Promise<AdapterResult<ListingTextContent, 'not-found' | 'unknown'>> => {
-  try {
-    const response = await axios.put<{
-      content: ListingTextContent
-    }>(
-      `${tenantsLeasesServiceUrl}/listing-text-content/${rentalObjectCode}`,
-      data
-    )
-
-    if (response.status === 200) {
-      return { ok: true, data: response.data.content }
-    }
-
-    if (response.status === 404) {
-      return { ok: false, err: 'not-found' }
-    }
-
-    return { ok: false, err: 'unknown' }
-  } catch (err) {
-    logger.error(err, 'Error updating listing text content:')
-    return { ok: false, err: 'unknown' }
-  }
-}
-
-const deleteListingTextContent = async (
-  rentalObjectCode: string
-): Promise<AdapterResult<void, 'not-found' | 'unknown'>> => {
-  try {
-    const response = await axios.delete(
-      `${tenantsLeasesServiceUrl}/listing-text-content/${rentalObjectCode}`
-    )
-
-    if (response.status === 200) {
-      return { ok: true, data: undefined }
-    }
-
-    if (response.status === 404) {
-      return { ok: false, err: 'not-found' }
-    }
-
-    return { ok: false, err: 'unknown' }
-  } catch (err) {
-    logger.error(err, 'Error deleting listing text content:')
-    return { ok: false, err: 'unknown' }
-  }
-}
+const ContactsByFiltersResponseSchema = z.object({
+  content: z.array(leasing.v1.ContactInfoSchema),
+})
 
 const getContactsByFilters = async (
   queryParams: Record<string, string | string[] | undefined>
-): Promise<AdapterResult<{ content: leasing.v1.ContactInfo[] }, 'unknown'>> => {
+): Promise<
+  AdapterResult<
+    leasing.v1.ContactInfo[],
+    'invalid-request' | 'service-unavailable' | 'schema-error' | 'unknown'
+  >
+> => {
   try {
     const response = await axios.get(
       `${tenantsLeasesServiceUrl}/contacts/from-lease-search`,
@@ -977,63 +672,320 @@ const getContactsByFilters = async (
         paramsSerializer: {
           indexes: null,
         },
-      }
-    )
-
-    return { ok: true, data: response.data }
-  } catch (err) {
-    logger.error({ err }, 'leasingAdapter.getContactsByFilters')
-    return { ok: false, err: 'unknown' }
-  }
-}
-
-interface ExportLeasesResult {
-  data: Buffer
-  contentType: string
-  contentDisposition: string
-}
-
-const exportLeasesToExcel = async (
-  queryParams: Record<string, string | string[] | undefined>
-): Promise<AdapterResult<ExportLeasesResult, 'unknown'>> => {
-  try {
-    const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/leases/export`,
-      {
-        params: queryParams,
-        responseType: 'arraybuffer',
-        paramsSerializer: {
-          indexes: null,
-        },
+        // Explicit validateStatus: the process-wide default (<500) would hand
+        // a 400 error body back as if it were the list of contacts.
+        validateStatus: (status) => status === 200,
       }
     )
 
     return {
       ok: true,
-      data: {
-        data: response.data,
-        contentType:
-          response.headers['content-type'] ||
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        contentDisposition:
-          response.headers['content-disposition'] ||
-          `attachment; filename="hyreskontrakt-${new Date().toISOString().split('T')[0]}.xlsx"`,
-      },
+      data: ContactsByFiltersResponseSchema.parse(response.data).content,
     }
-  } catch (err) {
-    logger.error({ err }, 'leasingAdapter.exportLeasesToExcel')
+  } catch (err: unknown) {
+    if (err instanceof z.ZodError) {
+      logger.error(
+        { issues: err.issues },
+        'leasingAdapter.getContactsByFilters: unexpected response shape'
+      )
+      return { ok: false, err: 'schema-error' }
+    }
+
+    const status = err instanceof AxiosError ? err.response?.status : undefined
+
+    if (status === 400) {
+      return { ok: false, err: 'invalid-request', statusCode: 400 }
+    }
+    // The lease cache is still loading; leasing sends Retry-After.
+    if (status === 503) {
+      return { ok: false, err: 'service-unavailable', statusCode: 503 }
+    }
+
+    logger.error(
+      { status, error: err instanceof Error ? err.message : String(err) },
+      'leasingAdapter.getContactsByFilters'
+    )
     return { ok: false, err: 'unknown' }
+  }
+}
+
+// The 400 body leasing sends when its query validation fails
+const LeasingInvalidQueryBodySchema = z.object({
+  details: z.array(
+    z.object({
+      path: z.array(z.union([z.string(), z.number()])),
+      message: z.string(),
+    })
+  ),
+})
+
+/**
+ * Turns leasing's validation issues into one readable line, e.g.
+ * "createdDateFrom: Invalid date", so the reason survives the trip through
+ * core. Returns undefined when the body is not in the expected shape.
+ */
+const describeInvalidQuery = (body: unknown): string | undefined => {
+  const parsed = LeasingInvalidQueryBodySchema.safeParse(body)
+  if (!parsed.success || parsed.data.details.length === 0) return undefined
+
+  return parsed.data.details
+    .map(({ path, message }) =>
+      path.length > 0 ? `${path.join('.')}: ${message}` : message
+    )
+    .join('; ')
+}
+
+const getLeasesForExport = async (
+  queryParams: Record<string, string | string[] | undefined>
+): Promise<
+  AdapterResult<leasing.v1.LeaseSearchResult[], 'invalid-request' | 'unknown'>
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/leases/export`,
+      {
+        params: queryParams,
+        paramsSerializer: {
+          indexes: null,
+        },
+        // Explicit validateStatus: the process-wide default (<500) would read
+        // a 400 as success and return undefined content
+        validateStatus: (status) => status === 200,
+      }
+    )
+
+    return { ok: true, data: response.data.content }
+  } catch (err: unknown) {
+    // Let 503s (cache warming up) bubble up so the route can detect them,
+    // same as searchLeases.
+    if (err instanceof AxiosError && err.response?.status === 503) throw err
+
+    const status = err instanceof AxiosError ? err.response?.status : undefined
+
+    if (err instanceof AxiosError && status === 400) {
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: describeInvalidQuery(err.response?.data),
+      }
+    }
+
+    logger.error(
+      { status, error: err instanceof Error ? err.message : String(err) },
+      'leasingAdapter.getLeasesForExport'
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+/**
+ * Relation writes wait on this push synchronously, so an unbounded call would
+ * hold the caseworker's request open instead of failing into the rollback.
+ */
+const SYNC_CONTACT_TIMEOUT_MS = 30_000
+
+const syncContactToLeasing = async (
+  contactCode: string
+): Promise<AdapterResult<{ skipped: boolean }, 'sync-failed' | 'unknown'>> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/contacts/${contactCode}/sync`,
+      undefined,
+      { timeout: SYNC_CONTACT_TIMEOUT_MS }
+    )
+
+    if (response.status === 200 || response.status === 201) {
+      return { ok: true, data: { skipped: response.data?.skipped === true } }
+    }
+
+    logger.error(
+      { status: response.status },
+      'leasing-adapter.syncContactToLeasing'
+    )
+    return { ok: false, err: 'sync-failed', statusCode: response.status }
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response) {
+      logger.error(
+        { status: err.response.status },
+        'leasing-adapter.syncContactToLeasing'
+      )
+      return { ok: false, err: 'sync-failed', statusCode: err.response.status }
+    }
+    logger.error({ err }, 'leasing-adapter.syncContactToLeasing')
+    return { ok: false, err: 'unknown', statusCode: 500 }
+  }
+}
+
+// Must stay under the sync CronJobs' activeDeadlineSeconds (300s) and above
+// Leasing's own worst case (six 10s Tenfast calls plus one 60s upload).
+const SYNC_FETCH_TIMEOUT_MS = 2 * 60_000
+const SYNC_LEASE_TIMEOUT_MS = 3 * 60_000
+const SYNC_RENTAL_OBJECT_TYPE_TIMEOUT_MS = 2 * 60_000
+
+const getUpdatedLeases = async (
+  since: Date | null
+): Promise<AdapterResult<LeaseChange[], 'unknown'>> => {
+  try {
+    const params = since ? { since: since.toISOString() } : {}
+    const response = await axios.get(`${tenantsLeasesServiceUrl}/leases/sync`, {
+      params,
+      timeout: SYNC_FETCH_TIMEOUT_MS,
+    })
+
+    if (response.status === 200) {
+      const content: LeaseChange[] = response.data.content.map(
+        (c: Omit<LeaseChange, 'timestamp'> & { timestamp: string }) => ({
+          ...c,
+          timestamp: new Date(c.timestamp),
+        })
+      )
+      return { ok: true, data: content }
+    }
+
+    return { ok: false, err: 'unknown', statusCode: response.status }
+  } catch (err) {
+    logger.error({ err }, 'leasing-adapter.getUpdatedLeases')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const syncLeaseFailure = (
+  statusCode: number,
+  body: unknown
+): { ok: false; err: 'sync-failed'; statusCode: number; detail?: string } => {
+  const { error, detail } =
+    (body as { error?: unknown; detail?: unknown } | undefined) ?? {}
+  return {
+    ok: false,
+    err: 'sync-failed',
+    statusCode,
+    ...(typeof error === 'string' && {
+      detail: typeof detail === 'string' ? `${error}: ${detail}` : error,
+    }),
+  }
+}
+
+const syncLease = async (
+  leaseId: string,
+  contactCode: string | undefined,
+  action: 'create' | 'terminate' | 'void'
+): Promise<
+  AdapterResult<
+    {
+      action: 'created' | 'terminated' | 'voided' | 'skipped'
+      leaseId: string
+      // Set on create and terminate: whether the PDF from Xpand is on the Tenfast lease.
+      // 'failed' only on create, with documentError naming the failed step.
+      document?: 'attached' | 'already-attached' | 'missing' | 'failed'
+      documentError?: string
+    },
+    'sync-failed' | 'unknown'
+  >
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/leases/sync`,
+      { leaseId, contactCode, action },
+      { timeout: SYNC_LEASE_TIMEOUT_MS }
+    )
+
+    if (response.status === 200 || response.status === 201) {
+      return { ok: true, data: response.data.content }
+    }
+
+    logger.error({ status: response.status }, 'leasing-adapter.syncLease')
+    return syncLeaseFailure(response.status, response.data)
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response) {
+      logger.error({ status: err.response.status }, 'leasing-adapter.syncLease')
+      return syncLeaseFailure(err.response.status, err.response.data)
+    }
+    logger.error({ err }, 'leasing-adapter.syncLease')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const getRentalObjectTypeChanges = async (
+  since: Date | null
+): Promise<AdapterResult<RentalObjectTypeChanges, 'unknown'>> => {
+  try {
+    const params = since ? { since: since.toISOString() } : {}
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/rental-objects/types/sync`,
+      { params, validateStatus: () => true, timeout: SYNC_FETCH_TIMEOUT_MS }
+    )
+
+    if (response.status !== 200)
+      return { ok: false, err: 'unknown', statusCode: response.status }
+
+    const parsed = RentalObjectTypeChangesSchema.safeParse(
+      response.data?.content
+    )
+    if (!parsed.success) {
+      logger.error(
+        { error: parsed.error.issues },
+        'leasing-adapter.getRentalObjectTypeChanges: invalid response'
+      )
+      return { ok: false, err: 'unknown', statusCode: response.status }
+    }
+    return { ok: true, data: parsed.data }
+  } catch (err) {
+    logger.error({ err }, 'leasing-adapter.getRentalObjectTypeChanges')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const syncRentalObjectType = async (
+  rentalObjectCode: string,
+  code: string | null
+): Promise<
+  AdapterResult<
+    { action: SyncRentalObjectTypeResponse['action'] },
+    'unknown-type' | 'rejected' | 'sync-failed'
+  >
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/rental-objects/${encodeURIComponent(rentalObjectCode)}/type/sync`,
+      { code } satisfies SyncRentalObjectTypeRequest,
+      {
+        validateStatus: () => true,
+        timeout: SYNC_RENTAL_OBJECT_TYPE_TIMEOUT_MS,
+      }
+    )
+
+    if (response.status === 200) {
+      const parsed = SyncRentalObjectTypeResponseSchema.safeParse(
+        response.data?.content
+      )
+      if (parsed.success)
+        return { ok: true, data: { action: parsed.data.action } }
+    }
+
+    if (response.status === 422) {
+      if (response.data?.error === 'unknown-rental-object-type')
+        return { ok: false, err: 'unknown-type', statusCode: 422 }
+      if (response.data?.error === 'rental-object-rejected')
+        return { ok: false, err: 'rejected', statusCode: 422 }
+    }
+
+    logger.error(
+      { rentalObjectCode, status: response.status },
+      'leasing-adapter.syncRentalObjectType'
+    )
+    return { ok: false, err: 'sync-failed', statusCode: response.status }
+  } catch (err) {
+    logger.error({ err }, 'leasing-adapter.syncRentalObjectType')
+    return { ok: false, err: 'sync-failed' }
   }
 }
 
 export {
   addApplicantToWaitingList,
-  createLease,
-  exportLeasesToExcel,
+  getLeasesForExport,
+  syncContactToLeasing,
   getContactsByFilters,
-  getApplicantByContactCodeAndListingId,
-  getApplicantsAndListingByContactCode,
-  getApplicantsByContactCode,
   getApplicationProfileByContactCode,
   getContactByContactCode,
   getContactByPhoneNumber,
@@ -1043,30 +995,48 @@ export {
   getContactsForIdentityCheck,
   getContacts,
   getCreditInformation,
-  getLease,
   getLeases,
   getLeasesForPnr,
   getLeasesForContactCode,
   getLeasesForPropertyId,
   getLeasesBatch,
-  searchLeases,
   getParkingSpaceTypes,
-  getDetailedApplicantsByListingId,
   getTenantByContactCode,
+  preliminaryTerminateLease,
   resetWaitingList,
-  setApplicantStatusActive,
   createContactComment,
   createOrUpdateApplicationProfileByContactCode,
+  getUpdatedLeases,
+  syncLease,
+  getRentalObjectTypeChanges,
+  syncRentalObjectType,
+}
+
+export {
+  getDetailedApplicantsByListingId,
+  setApplicantStatusActive,
+  withdrawApplicantByManager,
+  withdrawApplicantByUser,
   updateApplicantStatus,
   validatePropertyRentalRules,
   validateResidentialAreaRentalRules,
-  withdrawApplicantByManager,
-  withdrawApplicantByUser,
-  getListingTextContentByRentalObjectCode,
-  createListingTextContent,
-  updateListingTextContent,
-  deleteListingTextContent,
-}
+  getApplicantByContactCodeAndListingId,
+  getApplicantsByContactCode,
+  getApplicantsAndListingByContactCode,
+} from './applicants'
+
+export {
+  createLease,
+  getLease,
+  getLeasesByContactCode,
+  getLeasesByRentalObjectCode,
+  addLeaseHomeInsurance,
+  getLeaseHomeInsurance,
+  cancelLeaseHomeInsurance,
+  getBuildingManagers,
+  searchLeases,
+  getHomeInsuranceExport,
+} from './leases'
 
 export {
   applyForListing,
@@ -1094,11 +1064,34 @@ export {
   updateOfferSentAt,
 } from './offers'
 
-export { getCommentThread, addComment, removeComment } from './comments'
+export {
+  getCommentThread,
+  addComment,
+  removeComment,
+  updateComment,
+} from './comments'
 
 export {
   getAllVacantParkingSpaces,
-  getParkingSpaceByRentalObjectCode,
   getParkingSpaceByCode,
   getParkingSpaces,
+  getRentalObjectAvailabilities,
+  getRentalObjectAvailabilityByCode,
+  getRentalObjectLegacyRentByCode,
+  getRentalObjectRentByCode,
 } from './rental-objects'
+
+export {
+  listListingAreaTextContent,
+  getListingAreaTextContentByMarketAreaCode,
+  createListingAreaTextContent,
+  updateListingAreaTextContent,
+  deleteListingAreaTextContent,
+} from './listing-area-text-content'
+
+export {
+  getListingTextContentByRentalObjectCode,
+  createListingTextContent,
+  updateListingTextContent,
+  deleteListingTextContent,
+} from './listing-text-content'

@@ -4,6 +4,7 @@ import { logger } from '@onecore/utilities'
 import assert from 'node:assert'
 
 import { trimStrings } from '@src/utils/data-conversion'
+import { generateXpandId } from '@src/utils/generate-xpand-id'
 import {
   calculateYearlyRentFromYearRentRows,
   calculateEstimatedHyresbortfall,
@@ -13,6 +14,10 @@ import {
   getPrismaOperator,
 } from '../utils/rentalBlockSearchAnalyzer'
 
+import {
+  OPERATING_COMPANY_CODES,
+  operatingCompanyStructureWhere,
+} from './company-scope'
 import { prisma } from './db'
 //todo: add types
 
@@ -36,6 +41,16 @@ function buildActiveFilter(active?: boolean): Prisma.RentalBlockWhereInput {
   }
   return {}
 }
+
+/**
+ * Database order for paged rental block lists. fromDate alone is not unique,
+ * so the id breaks ties — otherwise rows sharing a date can be skipped or
+ * repeated across pages.
+ */
+const rentalBlockOrderBy = [
+  { fromDate: 'desc' },
+  { id: 'asc' },
+] satisfies Prisma.RentalBlockOrderByWithRelationInput[]
 
 /**
  * Sorts rental blocks: future blocks first (sorted by fromDate descending),
@@ -482,6 +497,7 @@ export const searchResidences = async (
               })),
             },
             none: { rentalId: { endsWith: 'X' } },
+            some: { companyCode: { in: [...OPERATING_COMPANY_CODES] } },
           },
         },
       },
@@ -999,9 +1015,10 @@ export const getAllRentalBlocks = async (options?: {
 
     // Build where clause
     const whereClause = {
-      // Filter for valid rental IDs at DB level
+      // Filter for valid rental IDs at DB level, and leave out sold stock
       propertyStructure: {
         rentalId: { not: '' },
+        ...operatingCompanyStructureWhere,
       },
       ...activeFilter,
     }
@@ -1052,9 +1069,7 @@ export const getAllRentalBlocks = async (options?: {
             },
           },
         },
-        orderBy: {
-          fromDate: 'desc',
-        },
+        orderBy: rentalBlockOrderBy,
         ...(limit && { take: limit }),
         ...(offset && { skip: offset }),
       }),
@@ -1149,10 +1164,11 @@ function buildRentalBlockWhereClause(
 
   const andConditions: Prisma.RentalBlockWhereInput[] = []
 
-  // Base filter: must have a rentalId
+  // Base filter: must have a rentalId, and leave out sold stock
   andConditions.push({
     propertyStructure: {
       rentalId: { not: '' },
+      ...operatingCompanyStructureWhere,
     },
   })
 
@@ -1323,6 +1339,11 @@ async function searchRentalBlocksWithDistriktRaw(
   // Base filter: must have a rentalId
   conditions.push("babuf.hyresid IS NOT NULL AND babuf.hyresid <> ''")
 
+  // Leave out sold stock, same allowlist as buildRentalBlockWhereClause.
+  // The codes are constants, not input; cmpcode is space-padded, hence the trim.
+  const companyCodes = OPERATING_COMPANY_CODES.map(escapeSqlString).join(', ')
+  conditions.push(`LTRIM(RTRIM(babuf.cmpcode)) IN (${companyCodes})`)
+
   // Distrikt filter via fencode → bafen.code join (supports multi-select)
   const distrikter = toArray(distrikt)
   if (distrikter.length > 0) {
@@ -1438,7 +1459,7 @@ async function searchRentalBlocksWithDistriktRaw(
     LEFT JOIN babuf ON hyspt.keycmobj = babuf.keycmobj
     LEFT JOIN bafen ON bafen.code = babuf.fencode
     WHERE ${whereClause}
-    ORDER BY hyspt.fdate DESC
+    ORDER BY hyspt.fdate DESC, hyspt.keyhyspt ASC
     ${paginationClause}
   `)
 
@@ -1526,9 +1547,7 @@ export const searchRentalBlocks = async (
       rentalBlocks = await prisma.rentalBlock.findMany({
         where: { id: { in: result.ids } },
         include: rentalBlockInclude,
-        orderBy: {
-          fromDate: 'desc',
-        },
+        orderBy: rentalBlockOrderBy,
       })
     } else {
       // No distrikt filter - use standard Prisma query
@@ -1540,9 +1559,7 @@ export const searchRentalBlocks = async (
         rentalBlocks = await prisma.rentalBlock.findMany({
           where: whereClause,
           include: rentalBlockInclude,
-          orderBy: {
-            fromDate: 'desc',
-          },
+          orderBy: rentalBlockOrderBy,
           ...(limit && { take: limit }),
           ...(offset && { skip: offset }),
         })
@@ -1553,9 +1570,7 @@ export const searchRentalBlocks = async (
           prisma.rentalBlock.findMany({
             where: whereClause,
             include: rentalBlockInclude,
-            orderBy: {
-              fromDate: 'desc',
-            },
+            orderBy: rentalBlockOrderBy,
             ...(limit && { take: limit }),
             ...(offset && { skip: offset }),
           }),
@@ -1616,6 +1631,49 @@ export const searchRentalBlocks = async (
   }
 }
 
+export type RentalIdsWithBlockOptions = Pick<
+  RentalBlockFilterOptions,
+  'blockReason' | 'active'
+>
+
+/**
+ * Distinct rental ids currently carrying a matching rental block.
+ *
+ * Deliberately lean. Consumers that only need "is this object blocked" —
+ * Odoo's kanban badges (MIM-1959) — must not pay for the COUNT, the rent
+ * lookup and the district enrichment that searchRentalBlocks does for the
+ * spärrlista UI. Reuses buildRentalBlockWhereClause so the filter semantics
+ * cannot drift from the list, including its base "rentalId is not empty"
+ * condition.
+ */
+export const getRentalIdsWithBlock = async (
+  options: RentalIdsWithBlockOptions
+): Promise<string[]> => {
+  try {
+    const rows = await prisma.rentalBlock.findMany({
+      where: buildRentalBlockWhereClause(options),
+      select: {
+        propertyStructure: {
+          select: {
+            rentalId: true,
+          },
+        },
+      },
+    })
+
+    return [
+      ...new Set(
+        rows
+          .map((row) => row.propertyStructure?.rentalId?.trim())
+          .filter((rentalId): rentalId is string => !!rentalId)
+      ),
+    ]
+  } catch (err) {
+    logger.error({ err }, 'residence-adapter.getRentalIdsWithBlock')
+    throw err
+  }
+}
+
 export const getAllBlockReasons = async () => {
   try {
     const blockReasons = await prisma.blockReason.findMany({
@@ -1670,5 +1728,99 @@ export const getDistinctBlockReasons = async () => {
   } catch (err) {
     logger.error({ err }, 'residence-adapter.getDistinctBlockReasons')
     throw err
+  }
+}
+
+export type UpsertMalarEnergiFacilityIdResult =
+  | { ok: true; data: string }
+  | {
+      ok: false
+      err: 'residence-not-found' | 'template-not-found' | 'unknown'
+    }
+
+/**
+ * Upserts a residence's "Anläggnings ID Mälarenergi" (Mälarenergi facility id).
+ *
+ * The value is not a column on the residence — it is a free-text comment row in
+ * the Xpand `cmtex` table (Prisma `TypeText`) linked to the residence
+ * (`cmtex.keycode` -> `balgh.keybalgh`) via an "Anläggningsid" template
+ * (`cmtep` where type='balgh', caption='Anläggningsid'). More than one such
+ * template can exist, so this matches the comment across all of them (mirroring
+ * the read) — updating the existing row(s) when present, otherwise inserting one.
+ *
+ * Char(15) key columns are space-padded in Xpand, but SQL Server's `=` compares
+ * char/varchar trailing-space-insensitively and INSERT right-pads automatically,
+ * so keying the write off the DB-resolved ids is safe.
+ */
+export const upsertMalarEnergiFacilityId = async (
+  rentalId: string,
+  value: string
+): Promise<UpsertMalarEnergiFacilityIdResult> => {
+  try {
+    // 1. Resolve the residence PRIMARY KEY (balgh.keybalgh) from the rentalId.
+    // cmtex.keycode references balgh.keybalgh (= Residence.id), so we must use
+    // that — NOT propertyStructure.residenceId, which maps to babuf.keyobjlgh
+    // (the residence's propertyObject/cmobj key) and would never match a real
+    // comment row. Resolve it via the same relation path the read uses. Also
+    // pull the babuf timestamp — the cmtex row carries a non-null Char(10)
+    // Xpand row-version, and reusing an existing one is what room-adapter does.
+    const residenceStructure = await prisma.propertyStructure.findFirst({
+      where: {
+        rentalId,
+        propertyObject: { objectTypeId: 'balgh' },
+        NOT: { rentalId: { endsWith: 'X' } },
+      },
+      select: {
+        timestamp: true,
+        propertyObject: { select: { residence: { select: { id: true } } } },
+      },
+    })
+    const residenceId = residenceStructure?.propertyObject?.residence?.id
+    if (!residenceId) {
+      return { ok: false, err: 'residence-not-found' }
+    }
+    const timestampVal = residenceStructure.timestamp
+
+    // 2. Resolve ALL "Anläggningsid" templates (cmtep). There can be more than
+    // one row with this type+caption, and Xpand may have stored a residence's
+    // comment under any of them — so the write must consider all of them, the
+    // same way the read filters comments by template type+caption (not by a
+    // single keycmtep). Keeping this symmetric with the read is what lets us
+    // update pre-existing values instead of writing a duplicate row.
+    const templates = await prisma.template.findMany({
+      where: { type: 'balgh', caption: 'Anläggningsid' },
+      select: { id: true },
+    })
+    if (templates.length === 0) {
+      return { ok: false, err: 'template-not-found' }
+    }
+    const templateIds = templates.map((t) => t.id)
+
+    // 3. Update-or-insert in a single transaction, driven by the update count
+    // so there is no separate existence check and no duplicate-row risk:
+    // updateMany hits the actually-displayed row regardless of which template
+    // it uses (and collapses any duplicates), and we only INSERT when the
+    // residence genuinely has no matching comment yet.
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.typeText.updateMany({
+        where: { keycode: residenceId, keycmtep: { in: templateIds } },
+        data: { text: value },
+      })
+      if (updated.count === 0) {
+        const newCmtexId = generateXpandId()
+        await tx.$executeRaw`
+          INSERT INTO cmtex (keycmtex, keycmtep, keycode, text, timestamp)
+          VALUES (${newCmtexId}, ${templateIds[0]}, ${residenceId}, ${value}, ${timestampVal})
+        `
+      }
+    })
+
+    return { ok: true, data: value }
+  } catch (err) {
+    logger.error(
+      { err, rentalId },
+      'residence-adapter.upsertMalarEnergiFacilityId'
+    )
+    return { ok: false, err: 'unknown' }
   }
 }

@@ -1,16 +1,32 @@
-import { Lease, Contact, WaitingList, WaitingListType } from '@onecore/types'
-import transformFromXPandDb from './../../helpers/transformFromXPandDb'
+import {
+  Lease,
+  Contact,
+  WaitingList,
+  WaitingListType,
+  leasing,
+} from '@onecore/types'
 
-import { logger, paginateKnex, PaginatedResponse } from '@onecore/utilities'
+import {
+  contactDetailsMode,
+  escapeLike,
+  logger,
+  paginateKnex,
+  PaginatedResponse,
+  placeholderEmailAddress,
+  placeholderPhoneNumber,
+} from '@onecore/utilities'
+import { Knex } from 'knex'
 import { Context } from 'koa'
 import { AdapterResult } from '../types'
 import { xpandDb } from './xpandDb'
+import { XPAND_HYOBT_AVTALSMALL } from './lease-search-adapter'
 import { trimRow } from '../utils'
+import { leaseTypes } from '../../../../constants/leaseTypes'
+import transformFromXPandDb from '../../helpers/transformFromXPandDb'
 
 interface GetLeasesOptions {
   includeUpcomingLeases: boolean
   includeTerminatedLeases: boolean
-  includeContacts: boolean
   includeRentInfo?: boolean // defaults to true for backwards compatibility
   includeNonTenantLeases?: boolean
   includeNonTenantContacts?: boolean
@@ -22,6 +38,11 @@ type PartialLease = {
   lastDebitDate: Lease['lastDebitDate']
   terminationDate: Lease['terminationDate']
 }
+
+// Xpand queue (bkkty.bkktyben) for the internal parking space queue.
+const PARKING_SPACE_QUEUE_NAME = 'Bilplats (intern)'
+// Xpand lease contact type (hyavk.keyhyakt) for the lease holder.
+const LEASE_HOLDER_CONTACT_TYPE = 'INNEHAVARE'
 
 const calculateQueuePoints = (queueTime: Date): number => {
   const stripDate = (date: Date): Date => {
@@ -41,7 +62,7 @@ const getParkingSpaceWaitingList = (
 ): WaitingList | undefined => {
   const parkingSpaceQueueTime =
     rows
-      .filter((r) => r.queueName == 'Bilplats (intern)')
+      .filter((r) => r.queueName == PARKING_SPACE_QUEUE_NAME)
       .map((r) => r.queueTime)
       .shift() ?? undefined
 
@@ -83,6 +104,41 @@ const getStorageWaitingList = (rows: Array<any>): WaitingList | undefined => {
     }
 }
 
+type ContactPhoneNumber = NonNullable<Contact['phoneNumbers']>[number]
+
+const REDACTED = 'redacted'
+
+const pickContactDetails = (
+  contactCode: string,
+  emailAddress: string | null | undefined,
+  phoneNumbers: ContactPhoneNumber[],
+  protectedIdentity: boolean
+): { emailAddress: string | undefined; phoneNumbers: ContactPhoneNumber[] } => {
+  const mode = contactDetailsMode()
+  if (mode === 'real') {
+    return {
+      emailAddress:
+        emailAddress == null || protectedIdentity ? undefined : emailAddress,
+      phoneNumbers,
+    }
+  }
+  if (mode === 'redacted' || protectedIdentity) {
+    return {
+      emailAddress: REDACTED,
+      phoneNumbers: phoneNumbers.map((p) => ({ ...p, phoneNumber: REDACTED })),
+    }
+  }
+  const code = contactCode.trim()
+  return {
+    emailAddress:
+      emailAddress == null ? undefined : placeholderEmailAddress(code),
+    phoneNumbers: phoneNumbers.map((p) => ({
+      ...p,
+      phoneNumber: placeholderPhoneNumber(code),
+    })),
+  }
+}
+
 const transformFromDbContact = (
   rows: Array<any>,
   phoneNumbers: any,
@@ -91,6 +147,10 @@ const transformFromDbContact = (
 ): Contact => {
   const row = trimRow(rows[0])
   const protectedIdentity = row.protectedIdentity !== null
+  const deceased = row.deceased !== null
+  const emigrated = row.emigrated !== null
+  const noAdvertising =
+    row.noAdvertising == null ? false : row.noAdvertising !== 0
 
   const contact = {
     contactCode: row.contactCode,
@@ -103,333 +163,38 @@ const transformFromDbContact = (
       ? undefined
       : row.nationalRegistrationNumber,
     birthDate: protectedIdentity ? undefined : row.birthDate,
-    ...(row.street || row.postalCode || row.city
+    ...(row.street || row.street2 || row.postalCode || row.city
       ? {
           address: {
             street: row.street,
+            street2: row.street2,
             number: '',
             postalCode: row.postalCode,
             city: row.city,
           },
         }
       : {}),
-    phoneNumbers: phoneNumbers,
-    emailAddress:
-      process.env.NODE_ENV === 'production'
-        ? row.emailAddress == null || protectedIdentity
-          ? undefined
-          : row.emailAddress
-        : 'redacted',
+    ...pickContactDetails(
+      row.contactCode,
+      row.emailAddress,
+      phoneNumbers,
+      protectedIdentity
+    ),
     isTenant,
     parkingSpaceWaitingList: getParkingSpaceWaitingList(rows),
     housingWaitingList: getHousingWaitingList(rows),
     storageWaitingList: getStorageWaitingList(rows),
     specialAttention: !!row.specialAttention,
+    protectedIdentity: protectedIdentity,
+    deceased: deceased,
+    emigrated: emigrated,
+    noAdvertising: noAdvertising,
   }
 
   return contact
 }
 
-const getLease = async (
-  leaseId: string,
-  includeContacts: string | string[] | undefined,
-  includeNonTenantContacts: boolean = false
-): Promise<Lease | undefined> => {
-  logger.info({ leaseId }, 'Getting lease Xpand DB')
-  const rows = await getLeaseById(leaseId)
-  if (rows.length > 0) {
-    logger.info({ leaseId }, 'Getting lease Xpand DB complete')
-    if (includeContacts) {
-      const tenants = await getContactsByLeaseId(
-        leaseId,
-        includeNonTenantContacts
-      )
-      return transformFromXPandDb.toLease(rows[0], [], tenants)
-    } else {
-      return transformFromXPandDb.toLease(rows[0], [], [])
-    }
-  }
-
-  logger.info({ leaseId }, 'Getting lease Xpand DB complete - no lease found')
-  return undefined
-}
-
-const getLeasesForNationalRegistrationNumber = async (
-  nationalRegistrationNumber: string,
-  options: GetLeasesOptions
-) => {
-  logger.info('Getting leases for national registration number from Xpand DB')
-  const contact = await xpandDb
-    .from('cmctc')
-    .select('cmctc.keycmctc as contactKey')
-    .limit(1)
-    .where({
-      persorgnr: nationalRegistrationNumber,
-    })
-    .limit(1)
-
-  if (contact != undefined && contact.length > 0) {
-    let leases = await getLeasesByContactKey(
-      contact[0].contactKey,
-      options.includeNonTenantLeases
-    )
-
-    logger.info(
-      'Getting leases for national registration number from Xpand DB complete'
-    )
-
-    leases = filterLeasesByOptions(leases, options)
-
-    if (options.includeContacts) {
-      for (const lease of leases) {
-        const tenants = await getContactsByLeaseId(
-          lease.leaseId,
-          options.includeNonTenantContacts
-        )
-        lease.tenants = tenants
-      }
-    }
-
-    return leases
-  }
-
-  logger.info(
-    'Getting leases for national registration number from Xpand DB complete - no leases found'
-  )
-  return undefined
-}
-
-const getLeasesForContactCode = async (
-  contactCode: string,
-  options: GetLeasesOptions
-): Promise<AdapterResult<Array<Lease>, unknown>> => {
-  logger.info({ contactCode }, 'Getting leases for contact code from Xpand DB')
-  try {
-    const contact = await xpandDb
-      .from('cmctc')
-      .select('cmctc.keycmctc as contactKey')
-      .limit(1)
-      .where({
-        cmctckod: contactCode,
-      })
-      .limit(1)
-
-    //todo: assert actual string value, now undefined equals false and every other value true
-    if (contact != undefined) {
-      logger.info(
-        { contactCode },
-        'Getting leases for contact code from Xpand DB complete'
-      )
-
-      let leases = await getLeasesByContactKey(
-        contact[0].contactKey,
-        options.includeNonTenantLeases
-      )
-
-      leases = filterLeasesByOptions(leases, options)
-
-      if (options.includeContacts) {
-        for (const lease of leases) {
-          const tenants = await getContactsByLeaseId(
-            lease.leaseId,
-            options.includeNonTenantContacts
-          )
-          lease.tenants = tenants
-        }
-      }
-
-      return { ok: true, data: leases }
-    }
-
-    logger.info(
-      { contactCode },
-      'Getting leases for contact code from Xpand DB complete - no leases found'
-    )
-
-    return { ok: true, data: [] }
-  } catch (err) {
-    logger.error(err, 'tenantLeaseAdapter.getLeasesForContactCode')
-    return { ok: false, err }
-  }
-}
-
-const getLeasesForPropertyId = async (
-  propertyId: string,
-  options: GetLeasesOptions
-) => {
-  let leases: Lease[] = []
-  const includeRentInfo = options.includeRentInfo !== false
-
-  const baseColumns = [
-    'hyobj.hyobjben as leaseId',
-    'hyhav.hyhavben as leaseType',
-    'hyobj.uppsagtav as noticeGivenBy',
-    'hyobj.avtalsdat as contractDate',
-    'hyobj.sistadeb as lastDebitDate',
-    'hyobj.godkdatum as approvalDate',
-    'hyobj.uppsdatum as noticeDate',
-    'hyobj.fdate as fromDate',
-    'hyobj.tdate as toDate',
-    'hyobj.uppstidg as noticeTimeTenant',
-    'hyobj.onskflytt AS preferredMoveOutDate',
-    'hyobj.makuldatum AS terminationDate',
-  ]
-
-  let query = xpandDb
-    .from('hyobj')
-    .select(
-      includeRentInfo ? [...baseColumns, 'rent.totalYearRent'] : baseColumns
-    )
-    .innerJoin('hyhav', 'hyhav.keyhyhav', 'hyobj.keyhyhav')
-
-  if (includeRentInfo) {
-    query = query.leftJoin(
-      xpandDb.raw(`
-        (
-          SELECT rentalpropertyid, SUM(yearrent) as totalYearRent
-          FROM hy_debitrowrentalproperty_xpand_api
-          GROUP BY rentalpropertyid
-        ) as rent
-      `),
-      'rent.rentalpropertyid',
-      xpandDb.raw(`
-        CASE
-          WHEN CHARINDEX('/', hyobj.hyobjben) > 0
-          THEN SUBSTRING(hyobj.hyobjben, 1, CHARINDEX('/', hyobj.hyobjben) - 1)
-          ELSE hyobj.hyobjben
-        END
-      `)
-    )
-  }
-
-  const rows = await query
-    .where('hyobj.hyobjben', 'like', `%${propertyId}%`)
-    .whereNotNull('hyobj.fdate')
-
-  for (const row of rows) {
-    const lease = transformFromXPandDb.toLease(row, [], [])
-    leases.push(lease)
-  }
-
-  leases = filterLeasesByOptions(leases, options)
-
-  if (options.includeContacts) {
-    if (leases.length === 1) {
-      // Sequential is faster for single lease (~120ms vs ~200ms)
-      leases[0].tenants = await getContactsByLeaseId(
-        leases[0].leaseId,
-        options.includeNonTenantContacts
-      )
-    } else {
-      // Batched is faster for multiple leases (~300ms vs ~600ms for 5 leases)
-      const leaseIds = leases.map((l) => l.leaseId)
-      const contactsByLeaseId = await getContactsForLeaseIds(
-        leaseIds,
-        options.includeNonTenantContacts
-      )
-      leases.forEach((lease) => {
-        lease.tenants = contactsByLeaseId.get(lease.leaseId) ?? []
-      })
-    }
-  }
-
-  return leases
-}
-
-const getContactsForLeaseIds = async (
-  leaseIds: string[],
-  includeNonTenantContacts: boolean = false
-): Promise<Map<string, NonNullable<Lease['tenants']>>> => {
-  if (leaseIds.length === 0) {
-    return new Map()
-  }
-
-  const allLeaseContactRows = await xpandDb
-    .from('hyavk')
-    .select(
-      'hyavk.keycmctc as contactKey',
-      'hyobj.hyobjben as leaseId',
-      'hyavk.keyhyakt as leaseContactType'
-    )
-    .innerJoin('hyobj', 'hyobj.keyhyobj', 'hyavk.keyhyobj')
-    .whereIn('hyobj.hyobjben', leaseIds)
-
-  const leaseContactRows = includeNonTenantContacts
-    ? allLeaseContactRows
-    : allLeaseContactRows.filter(isLeaseHolderRelation)
-
-  const contactKeys = [
-    ...new Set(leaseContactRows.map((r) => r.contactKey as string)),
-  ]
-
-  if (contactKeys.length === 0) {
-    return new Map()
-  }
-
-  const contactRows = await getContactQuery().whereIn(
-    'cmctc.keycmctc',
-    contactKeys
-  )
-
-  const keycmobjs = [...new Set(contactRows.map((r) => r.keycmobj as string))]
-  const phoneRows = await xpandDb
-    .from('cmtel')
-    .select(
-      'keycmobj',
-      'cmtelben as phoneNumber',
-      'keycmtet as type',
-      'main as isMainNumber'
-    )
-    .whereIn('keycmobj', keycmobjs)
-
-  // Build lookup maps
-  const phonesByKeycmobj = new Map<string, typeof phoneRows>()
-  for (const row of phoneRows) {
-    const key = row.keycmobj as string
-    if (!phonesByKeycmobj.has(key)) {
-      phonesByKeycmobj.set(key, [])
-    }
-    phonesByKeycmobj.get(key)!.push(trimRow(row))
-  }
-
-  // Group contact rows by contactKey (may have duplicates from joins)
-  const contactRowsByKey = new Map<string, (typeof contactRows)[0]>()
-  for (const row of contactRows) {
-    const key = row.contactKey as string
-    if (!contactRowsByKey.has(key)) {
-      contactRowsByKey.set(key, row)
-    }
-  }
-
-  // Build contacts by contactKey
-  const contactsByKey = new Map<string, Contact>()
-  for (const [contactKey, row] of contactRowsByKey) {
-    const phoneNumbers = phonesByKeycmobj.get(row.keycmobj as string) ?? []
-    contactsByKey.set(
-      contactKey,
-      transformFromDbContact([row], phoneNumbers, [], false)
-    )
-  }
-
-  // Map contacts to leases
-  const result = new Map<string, NonNullable<Lease['tenants']>>()
-  for (const leaseId of leaseIds) {
-    result.set(leaseId, [])
-  }
-  for (const { leaseId, contactKey, leaseContactType } of leaseContactRows) {
-    const contact = contactsByKey.get(contactKey as string)
-    if (contact) {
-      const leaseContact = {
-        ...contact,
-        leaseContactType: (leaseContactType as string)?.trim(),
-      }
-      result.get(leaseId as string)!.push(leaseContact)
-    }
-  }
-
-  return result
-}
-
+// TODO: NON-TENANT-CONTACTS
 const getResidentialAreaByRentalPropertyId = async (
   rentalPropertyId: string
 ): Promise<AdapterResult<{ code: any; caption: any } | undefined, unknown>> => {
@@ -459,111 +224,169 @@ const getResidentialAreaByRentalPropertyId = async (
   }
 }
 
+// Xpand contact code prefixes: P = private person, F = company,
+// K = municipal/public-sector customer (e.g. K010000 Västerås Stad).
+// Both F and K count as companies when filtering search results.
+const applyContactTypeFilter = (
+  qb: Knex.QueryBuilder,
+  contactType?: 'company' | 'person'
+) => {
+  if (contactType === 'company') {
+    qb.andWhere((builder) => {
+      builder
+        .where('cmctc.cmctckod', 'like', 'F%')
+        .orWhere('cmctc.cmctckod', 'like', 'K%')
+    })
+  } else if (contactType === 'person') {
+    qb.andWhere('cmctc.cmctckod', 'like', 'P%')
+  }
+}
+
+// Adds the role flags of each hit as EXISTS subqueries, so the roles come
+// back in the same query as the hits instead of one lookup per contact.
+// SQL Server compares the space-padded char codes ignoring trailing blanks.
+//
+// isTenant matches the customer page, which shows "Hyresgäst" only for a
+// current or upcoming housing lease (parseLeasesForHousingContracts): a lease
+// of a housing lease type that is not deleted, not a template, not annulled
+// (makuldatum) and whose last debit day is not today or earlier. The dates are
+// compared as days in SQL Server, so the app server's time zone can't shift them.
+const selectContactSearchRoles = (qb: Knex.QueryBuilder) =>
+  qb.select(
+    xpandDb.raw(
+      `CASE WHEN EXISTS (
+        SELECT 1 FROM hyavk
+        INNER JOIN hyobj ON hyobj.keyhyobj = hyavk.keyhyobj
+        INNER JOIN hyhav ON hyhav.keyhyhav = hyobj.keyhyhav
+        WHERE hyavk.keycmctc = cmctc.keycmctc AND hyavk.keyhyakt = ?
+          AND hyhav.hyhavben IN (?, ?)
+          AND hyobj.deletemark = 0
+          AND hyobj.keyhyobt <> ?
+          AND hyobj.makuldatum IS NULL
+          AND (
+            hyobj.sistadeb IS NULL
+            OR CAST(hyobj.sistadeb AS date) > CAST(GETDATE() AS date)
+          )
+      ) THEN 1 ELSE 0 END as isTenant`,
+      [
+        LEASE_HOLDER_CONTACT_TYPE,
+        leaseTypes.housingContract,
+        leaseTypes.cooperativeTenancyContract,
+        XPAND_HYOBT_AVTALSMALL,
+      ]
+    ),
+    xpandDb.raw(
+      `CASE WHEN EXISTS (
+        SELECT 1 FROM bkqte
+        INNER JOIN bkkty ON bkkty.keybkkty = bkqte.keybkkty
+        WHERE bkqte.keycmctc = cmctc.keycmctc AND bkkty.bkktyben = ?
+      ) THEN 1 ELSE 0 END as isParkingSpaceApplicant`,
+      [PARKING_SPACE_QUEUE_NAME]
+    )
+  )
+
+type ContactSearchHit = leasing.v1.ContactSearchHit
+
+type ContactSearchRow = {
+  contactCode: string
+  fullName: string | null
+  isTenant: number
+  isParkingSpaceApplicant: number
+  // Only selected by the phone number search; NULL in Xpand comes as null.
+  nationalRegistrationNumber?: string | null
+  // cmctc.lagsokt: set (not NULL) for a protected identity.
+  protectedIdentity: unknown
+}
+
+const toContactSearchHit = (row: ContactSearchRow): ContactSearchHit => {
+  // As in transformFromDbContact: a protected identity never shows its
+  // name or national registration number.
+  const protectedIdentity = row.protectedIdentity !== null
+  return {
+    contactCode: row.contactCode,
+    // Core validates the response, so a NULL name must not fail the search.
+    fullName: protectedIdentity ? '' : (row.fullName ?? ''),
+    protectedIdentity,
+    isTenant: row.isTenant === 1,
+    isParkingSpaceApplicant: row.isParkingSpaceApplicant === 1,
+    ...(!protectedIdentity &&
+      row.nationalRegistrationNumber != null && {
+        nationalRegistrationNumber: row.nationalRegistrationNumber,
+      }),
+  }
+}
+
+// A LIKE pattern for values that start with the user's input, which is
+// escaped so %, _ and [ match literally. Use with `ESCAPE '\'`.
+const startsWithPattern = (q: string) => `${escapeLike(q)}%`
+
 const getContactsDataBySearchQuery = async (
   q: string,
   contactType?: 'company' | 'person'
-): Promise<
-  AdapterResult<
-    Array<{
-      contactCode: string
-      fullName: string
-      nationalRegistrationNumber: string
-    }>,
-    'internal-error'
-  >
-> => {
+): Promise<AdapterResult<ContactSearchHit[], 'internal-error'>> => {
   try {
     const isEmailSearch = q.includes('@')
     const isPhoneNumberSearch = /^[0+][\d\-+]*$/.test(q)
 
+    const query = xpandDb
+      .from('cmctc')
+      .select(
+        'cmctc.cmctckod as contactCode',
+        'cmctc.cmctcben as fullName',
+        'cmctc.lagsokt as protectedIdentity'
+      )
+      .modify(selectContactSearchRoles)
+      .modify((qb) => applyContactTypeFilter(qb, contactType))
+      // Never return contacts marked as deleted, whatever the search type.
+      .where('cmctc.deletemark', '=', '0')
+      .limit(10)
+
     if (isEmailSearch) {
       // Email search only
-      const rows = await xpandDb
-        .from('cmctc')
-        .select('cmctc.cmctckod as contactCode', 'cmctc.cmctcben as fullName')
-        .where(
-          'cmctc.keycmobj',
-          'in',
-          xpandDb
-            .select('keycmobj')
-            .from('cmeml')
-            .where('cmemlben', 'like', `${q}%`)
-        )
-        .modify((qb) => {
-          if (contactType === 'company')
-            qb.andWhere('cmctc.cmctckod', 'like', 'F%')
-          else if (contactType === 'person')
-            qb.andWhere('cmctc.cmctckod', 'like', 'P%')
-        })
-        .limit(10)
+      query.where(
+        'cmctc.keycmobj',
+        'in',
+        xpandDb
+          .select('keycmobj')
+          .from('cmeml')
+          .whereRaw("cmemlben LIKE ? ESCAPE '\\'", [startsWithPattern(q)])
+      )
+    } else if (isPhoneNumberSearch) {
+      query.select('cmctc.persorgnr as nationalRegistrationNumber').where(
+        'cmctc.keycmobj',
+        'in',
+        xpandDb
+          .select('keycmobj')
+          .from('cmtel')
+          .whereRaw("cmtelben LIKE ? ESCAPE '\\'", [startsWithPattern(q)])
+      )
+    } else {
+      // Name/code/PNR search
+      const searchTerms = q
+        .trim()
+        .split(/\s+/)
+        .filter((word) => word.length > 0)
+        .map((word) => `"${word}*"`)
+        .join(' AND ')
 
-      return {
-        ok: true,
-        data: rows,
-      }
-    }
-
-    if (isPhoneNumberSearch) {
-      const rows = await xpandDb
-        .from('cmctc')
-        .select(
-          'cmctc.cmctckod as contactCode',
-          'cmctc.cmctcben as fullName',
-          'cmctc.persorgnr as nationalRegistrationNumber'
-        )
-        .where(
-          'cmctc.keycmobj',
-          'in',
-          xpandDb
-            .select('keycmobj')
-            .from('cmtel')
-            .where('cmtelben', 'like', `${q}%`)
-        )
-        .where('cmctc.deletemark', '=', '0')
-        .modify((qb) => {
-          if (contactType === 'company')
-            qb.andWhere('cmctc.cmctckod', 'like', 'F%')
-          else if (contactType === 'person')
-            qb.andWhere('cmctc.cmctckod', 'like', 'P%')
-        })
-        .limit(10)
-
-      return {
-        ok: true,
-        data: rows,
-      }
-    }
-
-    // Name/code/PNR search
-    const searchTerms = q
-      .trim()
-      .split(/\s+/)
-      .filter((word) => word.length > 0)
-      .map((word) => `"${word}*"`)
-      .join(' AND ')
-
-    const rows = await xpandDb
-      .from('cmctc')
-      .select('cmctc.cmctckod as contactCode', 'cmctc.cmctcben as fullName')
-      .where('cmctc.deletemark', '=', '0')
-      .where((builder) => {
-        builder.where('cmctc.cmctckod', 'like', `${q}%`)
-        builder.orWhere('cmctc.persorgnr', 'like', `${q}%`)
+      query.where((builder) => {
+        builder.whereRaw("cmctc.cmctckod LIKE ? ESCAPE '\\'", [
+          startsWithPattern(q),
+        ])
+        builder.orWhereRaw("cmctc.persorgnr LIKE ? ESCAPE '\\'", [
+          startsWithPattern(q),
+        ])
         if (searchTerms) {
           builder.orWhereRaw('CONTAINS(cmctc.cmctcben, ?)', [searchTerms])
         }
       })
-      .modify((qb) => {
-        if (contactType === 'company')
-          qb.andWhere('cmctc.cmctckod', 'like', 'F%')
-        else if (contactType === 'person')
-          qb.andWhere('cmctc.cmctckod', 'like', 'P%')
-      })
-      .limit(10)
+    }
+
+    const rows: ContactSearchRow[] = await query
 
     return {
       ok: true,
-      data: rows,
+      data: rows.map(toContactSearchHit),
     }
   } catch (err) {
     logger.error({ err }, 'tenant-lease-adapter.getContactsDataBySearchQuery')
@@ -825,6 +648,7 @@ const getContactQuery = () => {
         'cmctc.persorgnr as nationalRegistrationNumber',
         'cmctc.birthdate as birthDate',
         'cmadr.adress1 as street',
+        'cmadr.adress2 as street2',
         'cmadr.adress3 as postalCode',
         'cmadr.adress4 as city',
         'cmeml.cmemlben as emailAddress',
@@ -833,7 +657,10 @@ const getContactQuery = () => {
         'bkkty.bkktyben as queueName',
         'bkqte.quetime as queueTime',
         'cmctc.lagsokt as protectedIdentity',
-        'cmctc.utslag as specialAttention'
+        'cmctc.utslag as specialAttention',
+        'cmctc.avliden as deceased',
+        'cmctc.konkurs as emigrated',
+        'cmctc.blockinfo as noAdvertising'
       )
       .leftJoin('cmadr', function () {
         this.on('cmadr.keycode', '=', 'cmctc.keycmobj')
@@ -881,7 +708,9 @@ const getPhoneNumbersForContact = async (keycmobj: string) => {
     .where({ keycmobj: keycmobj })
 
   rows = rows.map((row) => {
-    return trimRow(row)
+    const trimmed = trimRow(row)
+    // Xpand stores 'main' as a 0/1 bit — Contact.phoneNumbers declares a boolean
+    return { ...trimmed, isMainNumber: Boolean(trimmed.isMainNumber) }
   })
 
   return rows
@@ -928,73 +757,10 @@ const getLeaseIds = async (
     isLeaseHolder: rows.some(isLeaseHolderRelation),
   }
 }
-
-const getLeasesByContactKey = async (
-  keycmctc: string,
-  includeNonTenantLeases: boolean = false
-) => {
-  const rows = await xpandDb
-    .from('hyavk')
-    .select(
-      'hyobj.hyobjben as leaseId',
-      'hyhav.hyhavben as leaseType',
-      'hyobj.uppsagtav as noticeGivenBy',
-      'hyobj.avtalsdat as contractDate',
-      'hyobj.sistadeb as lastDebitDate',
-      'hyobj.godkdatum as approvalDate',
-      'hyobj.uppsdatum as noticeDate',
-      'hyobj.fdate as fromDate',
-      'hyobj.tdate as toDate',
-      'hyobj.uppstidg as noticeTimeTenant',
-      'hyobj.onskflytt AS preferredMoveOutDate',
-      'hyobj.makuldatum AS terminationDate',
-      'hyavk.keyhyakt as leaseContactType'
-    )
-    .innerJoin('hyobj', 'hyobj.keyhyobj', 'hyavk.keyhyobj')
-    .innerJoin('hyhav', 'hyhav.keyhyhav', 'hyobj.keyhyhav')
-    .where({ keycmctc: keycmctc })
-
-  let filteredRows = rows
-
-  if (!includeNonTenantLeases) {
-    filteredRows = filteredRows.filter(isLeaseHolderRelation)
-  }
-
-  const leases: any[] = []
-  for (const row of filteredRows) {
-    const lease = transformFromXPandDb.toLease(row, [], [])
-    leases.push(lease)
-  }
-
-  return leases
-}
-
-const getLeaseById = async (hyobjben: string) => {
-  const rows = await xpandDb
-    .from('hyavk')
-    .select(
-      'hyobj.hyobjben as leaseId',
-      'hyhav.hyhavben as leaseType',
-      'hyobj.uppsagtav as noticeGivenBy',
-      'hyobj.avtalsdat as contractDate',
-      'hyobj.sistadeb as lastDebitDate',
-      'hyobj.godkdatum as approvalDate',
-      'hyobj.uppsdatum as noticeDate',
-      'hyobj.fdate as fromDate',
-      'hyobj.tdate as toDate',
-      'hyobj.uppstidg as noticeTimeTenant',
-      'hyobj.onskflytt AS preferredMoveOutDate',
-      'hyobj.makuldatum AS terminationDate'
-    )
-    .innerJoin('hyobj', 'hyobj.keyhyobj', 'hyavk.keyhyobj')
-    .innerJoin('hyhav', 'hyhav.keyhyhav', 'hyobj.keyhyhav')
-    .where({ hyobjben: hyobjben })
-  return rows
-}
-
+// TODO: NON-TENANT-CONTACTS
 const getLeases = async (leaseIds: string[]) => {
   const rows = await xpandDb
-    .from('hyavk')
+    .from('hyobj')
     .select(
       'hyobj.hyobjben as leaseId',
       'hyhav.hyhavben as leaseType',
@@ -1009,11 +775,8 @@ const getLeases = async (leaseIds: string[]) => {
       'hyobj.onskflytt AS preferredMoveOutDate',
       'hyobj.makuldatum AS terminationDate'
     )
-    .innerJoin('hyobj', 'hyobj.keyhyobj', 'hyavk.keyhyobj')
     .innerJoin('hyhav', 'hyhav.keyhyhav', 'hyobj.keyhyhav')
-    .whereRaw(
-      `hyobj.hyobjben IN (${leaseIds.map((id) => `'${id}'`).join(', ')})`
-    )
+    .whereIn('hyobj.hyobjben', leaseIds)
 
   return rows.map((row) => transformFromXPandDb.toLease(row, [], []))
 }
@@ -1032,15 +795,26 @@ const getContacts = async (contactCodes: string[]) => {
       'cmadr.adress3 as postalCode',
       'cmadr.adress4 as city',
       'cmeml.cmemlben as emailAddress',
+      'cmtel.cmtelben as phoneNumber',
       'cmctc.keycmobj as keycmobj',
       'cmctc.keycmctc as contactKey',
       'cmctc.lagsokt as protectedIdentity',
-      'cmctc.utslag as specialAttention'
+      'cmctc.avliden as deceased',
+      'cmctc.utslag as specialAttention',
+      'cmctc.konkurs as emigrated',
+      'cmctc.blockinfo as noAdvertising'
     )
     .leftJoin('cmadr', 'cmadr.keycode', 'cmctc.keycmobj')
     .leftJoin('cmeml', function () {
       this.on('cmeml.keycmobj', '=', 'cmctc.keycmobj').andOn(
         'cmeml.main',
+        '=',
+        xpandDb.raw('1')
+      )
+    })
+    .leftJoin('cmtel', function () {
+      this.on('cmtel.keycmobj', '=', 'cmctc.keycmobj').andOn(
+        'cmtel.main',
         '=',
         xpandDb.raw('1')
       )
@@ -1053,13 +827,14 @@ const getContacts = async (contactCodes: string[]) => {
       this.whereNull('cmadr.tdate').orWhere('cmadr.tdate', '>=', new Date())
     })
     .where('cmctc.deletemark', '=', '0')
-    .whereRaw(
-      `cmctc.cmctckod IN (${contactCodes.map((code) => `'${code}'`).join(', ')})`
-    )
+    .whereIn('cmctc.cmctckod', contactCodes)
 
   return rows.map((row: any): Contact => {
     const protectedIdentity = row.protectedIdentity !== null
-
+    const deceased = row.deceased !== null
+    const emigrated = row.emigrated !== null
+    const noAdvertising =
+      row.noAdvertising == null ? false : row.noAdvertising !== 0
     return {
       contactCode: row.contactCode,
       contactKey: row.contactKey,
@@ -1076,35 +851,30 @@ const getContacts = async (contactCodes: string[]) => {
         postalCode: row.postalCode,
         city: row.city,
       },
-      phoneNumbers: [],
-      emailAddress:
-        process.env.NODE_ENV === 'production'
-          ? row.emailAddress == null || protectedIdentity
-            ? undefined
-            : row.emailAddress
-          : 'redacted',
+      ...pickContactDetails(
+        row.contactCode,
+        row.emailAddress,
+        row.phoneNumber
+          ? [
+              {
+                phoneNumber: row.phoneNumber,
+                type: '',
+                isMainNumber: true,
+              },
+            ]
+          : [],
+        protectedIdentity
+      ),
       isTenant: false,
       specialAttention: !!row.specialAttention,
+      protectedIdentity: protectedIdentity,
+      deceased: deceased,
+      emigrated: emigrated,
+      noAdvertising: noAdvertising,
     }
   })
 }
-
-// const isLeaseActive = (lease: Lease | PartialLease): boolean => {
-//   const { leaseStartDate } = lease
-//   const currentDate = new Date()
-
-//   return leaseStartDate < currentDate
-// }
-
-// const isLeaseActiveOrUpcoming = (lease: Lease | PartialLease): boolean => {
-//   const { lastDebitDate, terminationDate } = lease
-//   const currentDate = new Date()
-
-//   return (
-//     (!lastDebitDate || currentDate <= lastDebitDate) &&
-//     (!terminationDate || currentDate < terminationDate)
-//   )
-// }
+// END TODO: NON-TENANT-CONTACTS
 
 const filterLeasesByOptions = (
   leases: Array<Lease>,
@@ -1134,7 +904,7 @@ const filterLeasesByOptions = (
 }
 
 const isLeaseHolderRelation = (x: { leaseContactType: unknown }) =>
-  (x.leaseContactType as string)?.trim() === 'INNEHAVARE'
+  (x.leaseContactType as string)?.trim() === LEASE_HOLDER_CONTACT_TYPE
 
 const isLeaseActive = (lease: Lease | PartialLease): boolean => {
   return !isLeaseUpcoming(lease) && !isLeaseTerminated(lease)
@@ -1165,11 +935,37 @@ const formatDate = (date: Date) => {
   return date.toISOString().split('T')[0]
 }
 
+/**
+ * The ids (`<rental object code>/NN`) of every lease Xpand has on the rental
+ * object, ended and voided (/NNM) ones included, so a lease created in Tenfast
+ * can continue the numbering (AVTAL-612).
+ */
+const getLeaseIdsByRentalObjectCode = async (
+  rentalObjectCode: string
+): Promise<AdapterResult<string[], 'could-not-get-lease-ids'>> => {
+  try {
+    // [, % and _ are wildcards in a LIKE pattern. The pattern is cast to the
+    // column's type: a string binding is sent as NVARCHAR, and comparing the
+    // VARCHAR column with it converts the column on every row, so SQL Server
+    // cannot use its index.
+    const pattern = `${rentalObjectCode.replace(/[[%_]/g, '[$&]')}/%`
+    const rows: Array<{ leaseId: string }> = await xpandDb
+      .from('hyobj')
+      .select('hyobj.hyobjben as leaseId')
+      .whereRaw('hyobj.hyobjben LIKE CAST(? AS VARCHAR(60))', [pattern])
+
+    return { ok: true, data: rows.map((row) => row.leaseId.trim()) }
+  } catch (err) {
+    logger.error(
+      { err, rentalObjectCode },
+      'tenantLeaseAdapter.getLeaseIdsByRentalObjectCode'
+    )
+    return { ok: false, err: 'could-not-get-lease-ids' }
+  }
+}
+
 export {
-  getLease,
-  getLeasesForContactCode,
-  getLeasesForNationalRegistrationNumber,
-  getLeasesForPropertyId,
+  getLeaseIdsByRentalObjectCode,
   getLeases,
   getContactByNationalRegistrationNumber,
   getContactByContactCode,
@@ -1185,4 +981,5 @@ export {
   searchContactsPaginated,
   getContactsForIdentityCheck,
   transformFromDbContact,
+  getContactsByLeaseId,
 }

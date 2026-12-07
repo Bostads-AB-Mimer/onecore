@@ -100,7 +100,7 @@ export function LeaseKeys({
       <div className="space-y-4">
         {isEmpty ? (
           <div className="text-sm text-muted-foreground">
-            Inga nycklar eller droppar hittades för detta hyresobjekt.
+            Inga nycklar eller taggar hittades för detta hyresobjekt.
           </div>
         ) : (
           <>
@@ -194,7 +194,7 @@ export function LeaseKeys({
         cardIds={dialogs.return.cardIds}
         allKeys={keys}
         allCards={cards}
-        availability={{ leaseEndDate: dialogs.return.leaseEndDate }}
+        offerAvailabilityDate
         onSuccess={dialogs.return.onSuccess}
       />
     </>

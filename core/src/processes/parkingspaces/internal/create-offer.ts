@@ -35,6 +35,7 @@ type CreateOfferError =
   | CreateOfferErrorCodes.Unknown
 
 // PROCESS Part 2 - Create Offer for Scored Parking Space
+// See DOCS_Create_Offer_for_Scored_Parking_Space.md for the full flow.
 export const createOfferForInternalParkingSpace = async (
   listingId: number
 ): Promise<ProcessResult<null, CreateOfferError>> => {
@@ -61,6 +62,14 @@ export const createOfferForInternalParkingSpace = async (
     )
 
     if (!parkingSpacesResult.ok) {
+      if (parkingSpacesResult.err === 'unavailable') {
+        return endFailingProcess(
+          log,
+          CreateOfferErrorCodes.ServiceUnavailable,
+          503,
+          `Rent and vacancy date for listing with id ${listingId} could not be fetched`
+        )
+      }
       return endFailingProcess(
         log,
         CreateOfferErrorCodes.NoListing,
@@ -83,15 +92,6 @@ export const createOfferForInternalParkingSpace = async (
       )
     }
 
-    if (!listing.rentalObject.vacantFrom) {
-      return endFailingProcess(
-        log,
-        CreateOfferErrorCodes.RentalObjectNotVacant,
-        500,
-        `Listing with id ${listingId} has no vacantFrom date`
-      )
-    }
-
     const allApplicants =
       await leasingAdapter.getDetailedApplicantsByListingId(listingId)
 
@@ -104,40 +104,37 @@ export const createOfferForInternalParkingSpace = async (
       )
     }
 
-    const eligibleApplicant = await findAndDisqualifyIneligibleApplicant(
-      listing,
-      allApplicants.data,
-      log
-    )
+    // Without anyone to offer the parking space to, the listing is closed
+    // whether or not the space is vacant. Checked before vacantFrom, or a
+    // listing whose space is not vacant would stay expired and fail every run.
+    if (!allApplicants.data.some(isOfferCandidate)) {
+      return closeListingWithoutApplicants(listing.id, 'no-candidates', log)
+    }
 
-    // discard the first applicant since that is our eligibleApplicant
-    // leasing currently guarantees that the list is sorted correctly
-    const [_first, ...activeApplicants] = await getActiveApplicants(
-      allApplicants.data
+    if (!listing.rentalObject.availabilityInfo?.vacantFrom) {
+      return endFailingProcess(
+        log,
+        CreateOfferErrorCodes.RentalObjectNotVacant,
+        500,
+        `Listing with id ${listingId} has no vacantFrom date`
+      )
+    }
+
+    const { eligibleApplicant, disqualifiedIds } =
+      await findAndDisqualifyIneligibleApplicant(
+        listing,
+        allApplicants.data,
+        log
+      )
+
+    const activeApplicants = (
+      await getActiveApplicants(allApplicants.data)
+    ).filter(
+      (a) => a.id !== eligibleApplicant?.id && !disqualifiedIds.includes(a.id)
     )
 
     if (!eligibleApplicant) {
-      const updateListingStatus = await leasingAdapter.updateListingStatus(
-        listing.id,
-        ListingStatus.Closed
-      )
-
-      if (!updateListingStatus.ok) {
-        return endFailingProcess(
-          log,
-          CreateOfferErrorCodes.UpdateListingStatusFailure,
-          500,
-          `Error updating listing status to Closed.`
-        )
-      }
-
-      logger.info(
-        { listingId: listing.id },
-        'No eligible applicant found, no offer created.'
-      )
-      return makeProcessError(CreateOfferErrorCodes.NoApplicants, 500, {
-        message: 'No eligible applicant found, no offer created.',
-      })
+      return closeListingWithoutApplicants(listing.id, 'none-eligible', log)
     }
 
     const getContact = await leasingAdapter.getContactByContactCode(
@@ -203,6 +200,7 @@ export const createOfferForInternalParkingSpace = async (
       const acceptEmailResult =
         await communicationAdapter.sendParkingSpaceOfferEmail({
           to: contact.emailAddress,
+          contactCode: contact.contactCode,
           subject: 'Erbjudande om bilplats',
           text: 'Erbjudande om bilplats',
           address: listing.rentalObject.address,
@@ -211,7 +209,9 @@ export const createOfferForInternalParkingSpace = async (
             : '',
           availableFrom: calculateVacantFrom(listing).toISOString(),
           deadlineDate: new Date(offer.data.expiresAt).toISOString(),
-          rent: String(listing.rentalObject.monthlyRent),
+          rent: String(
+            listing.rentalObject.availabilityInfo?.rent?.amount ?? ''
+          ),
           type: listing.rentalObject.objectTypeCaption ?? '',
           parkingSpaceId: listing.rentalObjectCode,
           objectId: listing.id.toString(),
@@ -283,6 +283,12 @@ export async function validateEligibilityAndDisqualifyIfNot(
   )
 
   if (!validationResultResArea.ok || !validationResultProperty.ok) {
+    // Set in-memory regardless of whether the remote update below succeeds:
+    // this applicant failed validation and must not be treated as an active
+    // candidate for the offer currently being built, even if persisting
+    // their Disqualified status fails (logged, not retried).
+    applicant.status = ApplicantStatus.Disqualified
+
     try {
       await leasingAdapter.updateApplicantStatus({
         applicantId: applicant.id,
@@ -316,22 +322,61 @@ export async function validateEligibilityAndDisqualifyIfNot(
   return true
 }
 
+// An applicant who can get the offer if they pass the rental rules: active and
+// with a priority.
+const isOfferCandidate = (a: DetailedApplicant) =>
+  a.priority !== null && a.status === ApplicantStatus.Active
+
+// Closes a listing that has no one to offer the parking space to. The reason
+// is logged to tell the two paths apart: no active applicant with a priority
+// at all (checked before vacantFrom), or none that passed the rental rules.
+async function closeListingWithoutApplicants(
+  listingId: number,
+  reason: 'no-candidates' | 'none-eligible',
+  log: string[]
+): Promise<ProcessError> {
+  const updateListingStatus = await leasingAdapter.updateListingStatus(
+    listingId,
+    ListingStatus.Closed
+  )
+
+  if (!updateListingStatus.ok) {
+    return endFailingProcess(
+      log,
+      CreateOfferErrorCodes.UpdateListingStatusFailure,
+      500,
+      `Error updating listing status to Closed.`
+    )
+  }
+
+  logger.info(
+    { listingId, reason },
+    'No eligible applicant found, no offer created.'
+  )
+  return makeProcessError(CreateOfferErrorCodes.NoApplicants, 404, {
+    message: 'No eligible applicant found, no offer created.',
+  })
+}
+
 // Finds the first applicant who has a priority and is active and is also eligible for offer based on rental rules validation
 async function findAndDisqualifyIneligibleApplicant(
   listing: Listing,
   applicants: DetailedApplicant[],
   log: string[]
-) {
+): Promise<{
+  eligibleApplicant: DetailedApplicant | undefined
+  disqualifiedIds: number[]
+}> {
+  const disqualifiedIds: number[] = []
   for (const a of applicants) {
-    if (
-      a.priority !== null &&
-      a.status === ApplicantStatus.Active &&
-      (await validateEligibilityAndDisqualifyIfNot(listing, a, log))
-    ) {
-      return a
+    if (isOfferCandidate(a)) {
+      if (await validateEligibilityAndDisqualifyIfNot(listing, a, log)) {
+        return { eligibleApplicant: a, disqualifiedIds }
+      }
+      disqualifiedIds.push(a.id)
     }
   }
-  return undefined
+  return { eligibleApplicant: undefined, disqualifiedIds }
 }
 
 // Ends a process gracefully by debugging log, logging the error, sending the error to the dev team and return a process error with the error code and details
@@ -346,7 +391,7 @@ const endFailingProcess = (
   if (error) log.push(error)
 
   logger.debug(log)
-  logger.error(error ?? processErrorCode, details)
+  logger.error({ err: error, errorCode: processErrorCode }, details)
 
   sendNotificationToRole(
     'dev',

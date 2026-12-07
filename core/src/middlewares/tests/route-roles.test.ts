@@ -1,0 +1,163 @@
+import { requiredRolesFor } from '../route-roles'
+
+describe('requiredRolesFor', () => {
+  it('gates creating a contact on contacts:write alone', () => {
+    expect(requiredRolesFor('/v1/contacts', 'POST')).toEqual(['contacts:write'])
+  })
+
+  it('gates making leasing re-pull contacts on contacts:write alone', () => {
+    expect(requiredRolesFor('/v1/contacts/sync-to-leasing', 'POST')).toEqual([
+      'contacts:write',
+    ])
+  })
+
+  // Relations are reversible, so they sit with the other caseworker writes
+  // rather than behind the Xpand-write role. Pinned in both directions so
+  // neither policy drifts into the other.
+  it('does not gate relation writes on contacts:write', () => {
+    expect(requiredRolesFor('/v1/contacts/P1/relations', 'POST')).toEqual([
+      'api-access',
+    ])
+    expect(
+      requiredRolesFor('/v1/contacts/P1/relations/god_man/P2', 'DELETE')
+    ).toEqual(['api-access'])
+  })
+
+  it('lets api-access or contacts:read read contacts', () => {
+    expect(requiredRolesFor('/v1/contacts/P1', 'GET')).toEqual([
+      'api-access',
+      'contacts:read',
+    ])
+  })
+
+  it('gates lease termination confirmation on its role or api-access', () => {
+    expect(
+      requiredRolesFor(
+        '/v1/tenant-notifications/lease-termination-confirmation',
+        'POST'
+      )
+    ).toEqual(['tenant-notifications:lease-termination', 'api-access'])
+    expect(requiredRolesFor('/v1/tenant-notifications', 'POST')).toEqual([
+      'api-access',
+    ])
+  })
+
+  it('gates the integration invoice email on its role or api-access', () => {
+    expect(requiredRolesFor('/v1/invoices/55123456/send', 'POST')).toEqual([
+      'invoices:send-email',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/V1/Invoices/55123456/SEND', 'POST')).toEqual([
+      'invoices:send-email',
+      'api-access',
+    ])
+    // Only that one route: the role opens nothing else under /v1/invoices.
+    expect(requiredRolesFor('/v1/invoices/55123456', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/v1/invoices/55123456/send', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/v1/invoices/a/b/send', 'POST')).toEqual([
+      'api-access',
+    ])
+    // The internal property-tree route keeps plain api-access.
+    expect(requiredRolesFor('/invoices/55123456/send', 'POST')).toEqual([
+      'api-access',
+    ])
+  })
+
+  it('gates reading all rental blocks and block reasons on its role or api-access', () => {
+    expect(requiredRolesFor('/residences/rental-blocks/all', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/residences/block-reasons', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/Residences/Rental-Blocks/ALL', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    // The router also serves the paths with a trailing slash.
+    expect(requiredRolesFor('/residences/rental-blocks/all/', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/residences/block-reasons/', 'GET')).toEqual([
+      'rental-blocks:read',
+      'api-access',
+    ])
+    // Wrong method keeps plain api-access.
+    expect(requiredRolesFor('/residences/rental-blocks/all', 'POST')).toEqual([
+      'api-access',
+    ])
+    // Only those two routes: the role opens nothing nested under or beside them.
+    expect(
+      requiredRolesFor('/residences/rental-blocks/all/files', 'GET')
+    ).toEqual(['api-access'])
+    expect(requiredRolesFor('/residences/rental-blocks/search', 'GET')).toEqual(
+      ['api-access']
+    )
+    expect(requiredRolesFor('/residences/rental-blocks/export', 'GET')).toEqual(
+      ['api-access']
+    )
+    expect(requiredRolesFor('/x/residences/rental-blocks/all', 'GET')).toEqual([
+      'api-access',
+    ])
+  })
+
+  it('keeps the existing special cases', () => {
+    expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
+      'scanner-upload',
+    ])
+    expect(requiredRolesFor('/leases/for-csc', 'GET')).toEqual([
+      'csc:get',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/invoices/notify-batch', 'POST')).toEqual([
+      'invoice-notify:post',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/webhooks/infobip/x', 'POST')).toEqual([
+      'infobip-webhook',
+    ])
+    expect(requiredRolesFor('/invoice-channels/x', 'GET')).toEqual([
+      'invoice-channels:read',
+      'api-access',
+    ])
+  })
+
+  it('falls back to api-access', () => {
+    expect(requiredRolesFor('/leases/1', 'GET')).toEqual(['api-access'])
+    expect(requiredRolesFor('/v1/contacts/P1', 'PUT')).toEqual(['api-access'])
+  })
+
+  it('is case-insensitive like the router', () => {
+    expect(requiredRolesFor('/V1/Contacts', 'POST')).toEqual(['contacts:write'])
+    expect(
+      requiredRolesFor('/V1/contacts/P1/Relations/god_man/P2', 'DELETE')
+    ).toEqual(['api-access'])
+    expect(requiredRolesFor('/Scan-Receipt/x', 'POST')).toEqual([
+      'scanner-upload',
+    ])
+    expect(
+      requiredRolesFor(
+        '/V1/Tenant-Notifications/Lease-Termination-Confirmation',
+        'POST'
+      )
+    ).toEqual(['tenant-notifications:lease-termination', 'api-access'])
+  })
+
+  it('pins the method conjunctions on the special cases', () => {
+    expect(requiredRolesFor('/leases/for-csc', 'POST')).toEqual(['api-access'])
+    expect(requiredRolesFor('/invoices/notify-batch', 'GET')).toEqual([
+      'api-access',
+    ])
+  })
+
+  it('does not gate deletes outside contacts on contacts:write', () => {
+    expect(requiredRolesFor('/keys/abc', 'DELETE')).toEqual(['api-access'])
+  })
+})

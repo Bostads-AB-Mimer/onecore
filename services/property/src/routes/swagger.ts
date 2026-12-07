@@ -1,6 +1,7 @@
 import KoaRouter from '@koa/router'
 import swaggerJsdoc from 'swagger-jsdoc'
 import zodToJsonSchema from 'zod-to-json-schema'
+import { property } from '@onecore/types'
 
 import * as types from '@src/types'
 
@@ -13,6 +14,10 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.ResidenceDetailedSchema, {
     name: 'ResidenceDetails',
+    target: 'openApi3',
+  }).definitions,
+  ...zodToJsonSchema(property.ResidenceMediaSchema, {
+    name: 'ResidenceMedia',
     target: 'openApi3',
   }).definitions,
   ...zodToJsonSchema(types.ResidenceSearchResultSchema, {
@@ -105,6 +110,10 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.BlockReasonSchema, {
     name: 'BlockReason',
+    target: 'openApi3',
+  }).definitions,
+  ...zodToJsonSchema(types.GetRentalIdsWithBlockResponseSchema, {
+    name: 'GetRentalIdsWithBlockResponse',
     target: 'openApi3',
   }).definitions,
   ...zodToJsonSchema(types.ComponentCategorySchema, {
@@ -227,8 +236,23 @@ const schemas = {
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
-  ...zodToJsonSchema(types.KvvAreaSummarySchema, {
-    name: 'KvvAreaSummary',
+  ...zodToJsonSchema(types.KvvAreaWithCostCenterSchema, {
+    name: 'KvvAreaWithCostCenter',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.PropertyKvvAreaLookupSchema, {
+    name: 'PropertyKvvAreaLookup',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.PropertyTreeSchema, {
+    name: 'PropertyTree',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.RentalObjectSubtypeSchema, {
+    name: 'RentalObjectSubtype',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
@@ -244,6 +268,21 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.KvvAreaSchema, {
     name: 'KvvArea',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.MarketAreaSchema, {
+    name: 'MarketArea',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.RentalObjectSummarySchema, {
+    name: 'RentalObjectSummary',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.RentalObjectDetailsSchema, {
+    name: 'RentalObjectDetails',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,

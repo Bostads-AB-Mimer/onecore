@@ -1,4 +1,5 @@
-import { Box, Paper, Typography, Link } from '@mui/material'
+import type { Key } from 'react'
+import { Box, Divider, Paper, Typography, Link } from '@mui/material'
 import { leasing } from '@onecore/types'
 import { z } from 'zod'
 
@@ -15,7 +16,9 @@ interface ContentBlockBase {
 
 interface ListingPreviewProps {
   blocks: ContentBlockBase[]
+  areaBlocks?: ContentBlockBase[]
   rentalObjectCode?: string
+  label?: string
 }
 
 const renderParagraphs = (
@@ -47,9 +50,11 @@ const renderParagraphs = (
 
 export const ListingPreview = ({
   blocks,
+  areaBlocks = [],
   rentalObjectCode,
+  label,
 }: ListingPreviewProps) => {
-  const renderBlock = (block: ContentBlockBase, index: number) => {
+  const renderBlock = (block: ContentBlockBase, index: Key) => {
     switch (block.type) {
       case 'preamble':
         return (
@@ -105,7 +110,7 @@ export const ListingPreview = ({
               whiteSpace: 'pre-line',
             }}
           >
-            {block.content || 'Underrubrik...'}
+            {block.content || 'Underrubrik 2...'}
           </Typography>
         )
 
@@ -131,13 +136,16 @@ export const ListingPreview = ({
             {renderParagraphs(
               block.content || '',
               {
+                // "Underrubrik 3" is an h3 below "Underrubrik 2" (1.5rem Bison);
+                // Graphik is wider than Bison, so it needs a smaller size to read
+                // as smaller
                 width: '100%',
-                fontSize: '1rem',
+                fontSize: '1.125rem',
                 fontFamily: 'graphikRegular',
-                fontWeight: 700,
-                lineHeight: 1.7,
+                fontWeight: 500,
+                lineHeight: 1.1,
               },
-              'Underrubrik 2...'
+              'Underrubrik 3...'
             )}
           </Box>
         )
@@ -256,9 +264,14 @@ export const ListingPreview = ({
           border: '2px solid',
           borderColor: 'grey.300',
           minHeight: 300,
+          // The preview sits in a sticky column, so long content scrolls
+          // inside the panel. The offset leaves room for the sticky top gap,
+          // the heading above and the caption below.
+          maxHeight: 'calc(100vh - 120px)',
+          overflowY: 'auto',
         }}
       >
-        {rentalObjectCode && (
+        {(rentalObjectCode || label) && (
           <Typography
             variant="caption"
             sx={{
@@ -269,11 +282,11 @@ export const ListingPreview = ({
               borderRadius: 1,
             }}
           >
-            Objektsnummer: {rentalObjectCode}
+            {rentalObjectCode ? `Objektsnummer: ${rentalObjectCode}` : label}
           </Typography>
         )}
 
-        {blocks.length === 0 ? (
+        {blocks.length === 0 && areaBlocks.length === 0 ? (
           <Box
             sx={{
               display: 'flex',
@@ -287,7 +300,22 @@ export const ListingPreview = ({
             </Typography>
           </Box>
         ) : (
-          <Box>{blocks.map((block, index) => renderBlock(block, index))}</Box>
+          <Box>
+            {blocks.map((block, index) => renderBlock(block, index))}
+
+            {areaBlocks.length > 0 && (
+              <>
+                <Divider sx={{ marginY: 2 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Områdestext
+                  </Typography>
+                </Divider>
+                {areaBlocks.map((block, index) =>
+                  renderBlock(block, `area-${index}`)
+                )}
+              </>
+            )}
+          </Box>
         )}
       </Paper>
 

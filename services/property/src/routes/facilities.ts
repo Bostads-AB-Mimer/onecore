@@ -75,16 +75,14 @@ export const routes = (router: KoaRouter) => {
 
       ctx.status = 200
       ctx.body = {
-        content: facilities.map(
-          (f): FacilitySearchResult => ({
-            id: f.id,
-            rentalId: f.rentalId,
-            code: f.code,
-            name: f.name,
-            property: f.property,
-            building: f.building,
-          })
-        ),
+        content: facilities.map((f): FacilitySearchResult => ({
+          id: f.id,
+          rentalId: f.rentalId,
+          code: f.code,
+          name: f.name,
+          property: f.property,
+          building: f.building,
+        })),
         ...metadata,
       }
     } catch (err) {
@@ -124,7 +122,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('/facilities/by-rental-id/:rentalId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    logger.info(metadata, `GET /facilities/by-rental-id/${ctx.params.rentalId}`)
+    logger.info(`GET /facilities/by-rental-id/${ctx.params.rentalId}`)
 
     try {
       const facility = await getFacilityByRentalId(ctx.params.rentalId)

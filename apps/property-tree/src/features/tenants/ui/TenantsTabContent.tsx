@@ -1,5 +1,9 @@
 import { LeaseInfo } from '@/entities/lease'
-import { TenantLeaseCard, formatTenantName } from '@/entities/tenant'
+import {
+  formatTenantName,
+  sortLeaseContacts,
+  TenantLeaseCard,
+} from '@/entities/tenant'
 
 import { Lease } from '@/services/api/core/leaseService'
 import { tenantService } from '@/services/api/core/tenantService'
@@ -49,36 +53,52 @@ export function TenantsTabContent({
         <>
           <LeaseInfo lease={lease} />
           <div className="space-y-6">
-            {lease.tenants?.map((tenant, i) => (
+            {sortLeaseContacts(lease.tenants ?? []).map((tenant, i) => (
               <>
                 {i > 0 && <Separator />}
                 <TenantLeaseCard
                   tenant={tenant}
                   key={i}
                   onSendSms={(phone) =>
-                    sms.openSmsModal(formatTenantName(tenant), phone)
+                    sms.openSmsModal({
+                      name: formatTenantName(tenant),
+                      phoneNumber: phone,
+                      contactCode: tenant.contactCode,
+                    })
                   }
                   onSendEmail={(addr) =>
-                    email.openEmailModal(formatTenantName(tenant), addr)
+                    email.openEmailModal({
+                      name: formatTenantName(tenant),
+                      emailAddress: addr,
+                      contactCode: tenant.contactCode,
+                    })
                   }
                 />
               </>
             ))}
           </div>
-          <SmsModal
-            open={sms.smsModalOpen}
-            onOpenChange={sms.onOpenChange}
-            recipientName={sms.smsRecipientName}
-            phoneNumber={sms.smsPhoneNumber}
-            onSend={sms.handleSendSms}
-          />
-          <EmailModal
-            open={email.emailModalOpen}
-            onOpenChange={email.onOpenChange}
-            recipientName={email.emailRecipientName}
-            emailAddress={email.emailAddress}
-            onSend={email.handleSendEmail}
-          />
+          {sms.recipient && (
+            <SmsModal
+              open
+              onOpenChange={(open) => {
+                if (!open) sms.closeSms()
+              }}
+              recipientName={sms.recipient.name}
+              phoneNumber={sms.recipient.phoneNumber}
+              onSend={sms.handleSendSms}
+            />
+          )}
+          {email.recipient && (
+            <EmailModal
+              open
+              onOpenChange={(open) => {
+                if (!open) email.closeEmail()
+              }}
+              recipientName={email.recipient.name}
+              emailAddress={email.recipient.emailAddress}
+              onSend={email.handleSendEmail}
+            />
+          )}
         </>
       )}
     </TabLayout>

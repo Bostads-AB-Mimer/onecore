@@ -1,4 +1,5 @@
 import { logger, PaginatedResponse } from '@onecore/utilities'
+import { property } from '@onecore/types'
 import createClient from 'openapi-fetch'
 import axios from 'axios'
 
@@ -381,6 +382,89 @@ export async function getResidenceByRentalId(
     )
   } catch (err) {
     logger.error({ err }, '@onecore/property-adapter.getResidenceByRentalId')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+export async function getResidenceMedia(
+  rentalId: string
+): Promise<
+  AdapterResult<
+    property.ResidenceMedia,
+    'invalid-rental-id' | 'media-unavailable' | 'unknown'
+  >
+> {
+  try {
+    const fetchResponse = await client().GET(
+      '/residences/rental-id/{rentalId}/media',
+      {
+        params: { path: { rentalId } },
+      }
+    )
+
+    if (fetchResponse.data?.content) {
+      return {
+        ok: true,
+        data: property.ResidenceMediaSchema.parse(fetchResponse.data.content),
+      }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return { ok: false, err: 'invalid-rental-id' }
+    }
+
+    if (fetchResponse.response.status === 503) {
+      return { ok: false, err: 'media-unavailable' }
+    }
+
+    throw new Error(
+      `Unexpected response status: ${fetchResponse.response.status}`
+    )
+  } catch (err) {
+    logger.error({ err }, '@onecore/property-adapter.getResidenceMedia')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+export async function updateMalarEnergiFacilityId(
+  rentalId: string,
+  body: property.UpdateMalarEnergiFacilityIdRequest
+): Promise<
+  AdapterResult<
+    property.UpdateMalarEnergiFacilityIdResponse,
+    'not-found' | 'unknown'
+  >
+> {
+  try {
+    const fetchResponse = await client().PUT(
+      '/residences/rental-id/{rentalId}/malar-energi-facility-id',
+      {
+        params: { path: { rentalId } },
+        body,
+      }
+    )
+
+    if (fetchResponse.data?.content) {
+      return {
+        ok: true,
+        data: {
+          malarEnergiFacilityId:
+            fetchResponse.data.content.malarEnergiFacilityId ??
+            body.malarEnergiFacilityId,
+        },
+      }
+    }
+
+    if (fetchResponse.response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error(
+      { err },
+      '@onecore/property-adapter.updateMalarEnergiFacilityId'
+    )
     return { ok: false, err: 'unknown' }
   }
 }
@@ -882,6 +966,32 @@ export async function searchRentalBlocks(
   }
 }
 
+type GetRentalIdsWithBlockQuery = NonNullable<
+  paths['/residences/rental-blocks/rental-ids']['get']['parameters']['query']
+>
+
+export async function getRentalIdsWithBlock(
+  query: GetRentalIdsWithBlockQuery
+): Promise<AdapterResult<string[], 'unknown'>> {
+  try {
+    // openapi-fetch serializes the query itself: arrays as style "form" with
+    // explode (?blockReason=A&blockReason=B) and undefined values omitted
+    const response = await client().GET(
+      '/residences/rental-blocks/rental-ids',
+      { params: { query } }
+    )
+
+    if (response.data?.content) {
+      return { ok: true, data: response.data.content }
+    }
+
+    throw new Error(`Unexpected response status: ${response.response.status}`)
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getRentalIdsWithBlock')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 export async function exportRentalBlocksToExcel(
   queryParams: QueryParams
 ): Promise<AdapterResult<ArrayBuffer, 'unknown'>> {
@@ -1038,29 +1148,317 @@ export async function getCostCenterTreeById(
   }
 }
 
+type GetRentalObjectsQuery = NonNullable<
+  paths['/rental-objects']['get']['parameters']['query']
+>
+type GetRentalObjectsResponse = components['schemas']['RentalObjectSummary'][]
+
+export async function getRentalObjects(
+  query: GetRentalObjectsQuery
+): Promise<AdapterResult<GetRentalObjectsResponse, 'bad-request' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/rental-objects', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+    if (fetchResponse.response.status === 400) {
+      logger.warn(
+        { rejected: fetchResponse.error },
+        'property-base-adapter.getRentalObjects rejected upstream'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+
+    logger.error(
+      { status: fetchResponse.response.status },
+      'property-base-adapter.getRentalObjects unexpected upstream status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getRentalObjects')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type SearchRentalObjectsQuery = NonNullable<
+  paths['/rental-objects/search']['get']['parameters']['query']
+>
+
+export async function searchRentalObjects(
+  query: SearchRentalObjectsQuery
+): Promise<
+  AdapterResult<
+    { content: GetRentalObjectsResponse; totalCount: number },
+    'bad-request' | 'unknown'
+  >
+> {
+  try {
+    const fetchResponse = await client().GET('/rental-objects/search', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return {
+        ok: true,
+        data: {
+          content: fetchResponse.data.content,
+          totalCount: fetchResponse.data.totalCount ?? 0,
+        },
+      }
+    }
+    if (fetchResponse.response.status === 400) {
+      // The zod issues die with the response otherwise, and core can't tell
+      // the caller which parameter upstream objected to.
+      logger.warn(
+        { rejected: fetchResponse.error },
+        'property-base-adapter.searchRentalObjects rejected upstream'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+
+    logger.error(
+      { status: fetchResponse.response.status },
+      'property-base-adapter.searchRentalObjects unexpected upstream status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.searchRentalObjects')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type ListSubtypesResponse = components['schemas']['RentalObjectSubtype'][]
+
+export async function listRentalObjectSubtypes(): Promise<
+  AdapterResult<ListSubtypesResponse, 'unknown'>
+> {
+  try {
+    const fetchResponse = await client().GET('/rental-object-subtypes', {})
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    logger.error(
+      { status: fetchResponse.response.status },
+      'property-base-adapter.listRentalObjectSubtypes unexpected upstream status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.listRentalObjectSubtypes')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type GetPropertyTreeQuery = NonNullable<
+  paths['/property-tree']['get']['parameters']['query']
+>
+type GetPropertyTreeResponse = components['schemas']['PropertyTree']
+
+export async function getPropertyTree(
+  query: GetPropertyTreeQuery
+): Promise<
+  AdapterResult<
+    GetPropertyTreeResponse,
+    'not-found' | 'bad-request' | 'unknown'
+  >
+> {
+  try {
+    const fetchResponse = await client().GET('/property-tree', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+    if (fetchResponse.response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+    if (fetchResponse.response.status === 400) {
+      // The zod issues die with the response otherwise — see searchRentalObjects.
+      logger.warn(
+        { rejected: fetchResponse.error },
+        'property-base-adapter.getPropertyTree rejected upstream'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+
+    logger.error(
+      { status: fetchResponse.response.status },
+      'property-base-adapter.getPropertyTree unexpected upstream status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getPropertyTree')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type GetRentalObjectDetailsResponse =
+  components['schemas']['RentalObjectDetails'][]
+type GetRentalObjectDetailsQuery = NonNullable<
+  paths['/rental-objects/details']['get']['parameters']['query']
+>
+
+// No 'not-found': details are scoped, not addressed by id — an unknown scope
+// is an empty result, and a missing one is a 400.
+export async function getRentalObjectDetails(
+  query: GetRentalObjectDetailsQuery
+): Promise<
+  AdapterResult<GetRentalObjectDetailsResponse, 'bad-request' | 'unknown'>
+> {
+  try {
+    const fetchResponse = await client().GET('/rental-objects/details', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+    if (fetchResponse.response.status === 400) {
+      logger.warn(
+        { rejected: fetchResponse.error },
+        'property-base-adapter.getRentalObjectDetails rejected upstream'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+
+    logger.error(
+      { status: fetchResponse.response.status },
+      'property-base-adapter.getRentalObjectDetails unexpected upstream status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getRentalObjectDetails')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 // ==================== APARTMENT TEMPERATURES (EcoGuard Curves) ====================
 
 export { getApartmentTemperatures } from './apartment-temperatures'
 
-export async function findKvvAreaCodesByResponsibles(
-  userIds: string[]
-): Promise<AdapterResult<string[], 'unknown'>> {
-  if (userIds.length === 0) return { ok: true, data: [] }
+// ==================== MARKET AREAS ====================
+
+export { listMarketAreas } from './market-areas'
+
+type KvvAreaWithCostCenter = components['schemas']['KvvAreaWithCostCenter']
+
+export async function listKvvAreas(
+  filter: { responsibleUserIds?: string[] } = {}
+): Promise<AdapterResult<KvvAreaWithCostCenter[], 'unknown'>> {
+  // An empty array serialises to no query param, which the service reads as
+  // "no filter at all" and answers with every area. Resolve that ambiguity
+  // here: restricting to nobody must yield nothing, never everything.
+  if (filter.responsibleUserIds?.length === 0) return { ok: true, data: [] }
+
   try {
     const fetchResponse = await client().GET('/kvv-areas', {
-      params: { query: { responsibleUserId: userIds } },
+      params: {
+        query: filter.responsibleUserIds
+          ? { responsibleUserId: filter.responsibleUserIds }
+          : {},
+      },
     })
 
     if (fetchResponse.data?.content) {
-      return { ok: true, data: fetchResponse.data.content.map((r) => r.code) }
+      return { ok: true, data: fetchResponse.data.content }
     }
 
     return { ok: false, err: 'unknown' }
   } catch (err) {
-    logger.error(
-      { err },
-      'property-base-adapter.findKvvAreaCodesByResponsibles'
-    )
+    logger.error({ err }, 'property-base-adapter.listKvvAreas')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type PropertyKvvAreaLookup = components['schemas']['PropertyKvvAreaLookup']
+
+export async function getKvvAreaByPropertyCode(
+  propertyCode: string
+): Promise<AdapterResult<PropertyKvvAreaLookup, 'not-found' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/properties/{code}/kvv-area', {
+      params: { path: { code: propertyCode } },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getKvvAreaByPropertyCode')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+/** Location-level variant for split properties: the property service resolves
+ * a building-level KVV-area exception before the property default. */
+export async function resolveKvvArea(
+  query: property.ResolveKvvAreaQuery
+): Promise<AdapterResult<PropertyKvvAreaLookup, 'not-found' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolveKvvArea')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+// The property service's error bodies carry a human-readable `reason`; the
+// generated types leave error bodies untyped, hence the runtime check.
+const reasonOf = (body: unknown): string | undefined =>
+  typeof body === 'object' &&
+  body !== null &&
+  'reason' in body &&
+  typeof body.reason === 'string'
+    ? body.reason
+    : undefined
+
+/** Every KVV-area of a property (default plus split-property exceptions). */
+export async function resolvePropertyKvvAreas(
+  propertyCode: string
+): Promise<AdapterResult<PropertyKvvAreaLookup[], 'bad-request' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode } },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad-request',
+        detail: reasonOf(fetchResponse.error),
+      }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolvePropertyKvvAreas')
     return { ok: false, err: 'unknown' }
   }
 }

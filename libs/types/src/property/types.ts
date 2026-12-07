@@ -6,9 +6,41 @@ import {
   ApartmentTemperaturePointSchema,
   ApartmentTemperatureSeriesSchema,
   ApartmentTemperaturesResponseSchema,
+  CostCenterRefSchema,
+  KvvAreaRefSchema,
+  KvvAreaWithCostCenterSchema,
+  MarketAreaSchema,
+  PropertyKvvAreaLookupSchema,
+  PropertyShareKindSchema,
+  ResidenceMediaImageLevelSchema,
+  ResidenceMediaSchema,
+  ResolveKvvAreaQuerySchema,
+  UpdateMalarEnergiFacilityIdRequestSchema,
+  UpdateMalarEnergiFacilityIdResponseSchema,
   AnalyzeComponentImageRequestSchema,
   AIComponentAnalysisSchema,
 } from './schema'
+
+export type MarketArea = z.infer<typeof MarketAreaSchema>
+export type KvvAreaRef = z.infer<typeof KvvAreaRefSchema>
+export type CostCenterRef = z.infer<typeof CostCenterRefSchema>
+export type PropertyKvvAreaLookup = z.infer<typeof PropertyKvvAreaLookupSchema>
+export type ResolveKvvAreaQuery = z.infer<typeof ResolveKvvAreaQuerySchema>
+export type PropertyShareKind = z.infer<typeof PropertyShareKindSchema>
+export type KvvAreaWithCostCenter = z.infer<typeof KvvAreaWithCostCenterSchema>
+
+export type ResidenceMediaImageLevel = z.infer<
+  typeof ResidenceMediaImageLevelSchema
+>
+export type ResidenceMedia = z.infer<typeof ResidenceMediaSchema>
+
+export type UpdateMalarEnergiFacilityIdRequest = z.infer<
+  typeof UpdateMalarEnergiFacilityIdRequestSchema
+>
+
+export type UpdateMalarEnergiFacilityIdResponse = z.infer<
+  typeof UpdateMalarEnergiFacilityIdResponseSchema
+>
 
 export type ApartmentTemperaturesInterval = z.infer<
   typeof ApartmentTemperaturesIntervalSchema

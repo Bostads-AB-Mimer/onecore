@@ -3,9 +3,8 @@
  * Do not make direct changes to the file.
  */
 
-
 export interface paths {
-  "/component-categories": {
+  '/component-categories': {
     /**
      * Get all component categories
      * @description Top-level groupings for building components (e.g., Ventilation, VVS, Vitvaror, Tak). Use categoryId to filter component types.
@@ -13,27 +12,27 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          page?: number;
-          limit?: number;
-        };
-      };
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component categories */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"][];
+            'application/json': {
+              content?: components['schemas']['ComponentCategory'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component category
      * @description Creates a new top-level category for organizing component types.
@@ -41,22 +40,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentCategoryRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentCategoryRequest']
+        }
+      }
       responses: {
         /** @description Component category created successfully */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-categories/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-categories/{id}': {
     /**
      * Get component category by ID
      * @description Returns a single category with its name and metadata.
@@ -64,24 +63,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component category details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
         /** @description Component category not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component category
      * @description Updates category name or metadata.
@@ -89,29 +88,29 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentCategoryRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentCategoryRequest']
+        }
+      }
       responses: {
         /** @description Component category updated successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
         /** @description Component category not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a component category
      * @description Removes a category. Will fail if category has associated types.
@@ -119,22 +118,22 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component category deleted successfully */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component category not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-types": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-types': {
     /**
      * Get all component types
      * @description Specific kinds of components within a category (e.g., Diskmaskin, Värmepump, Takbeläggning). Filter by categoryId to get types for a specific category.
@@ -143,28 +142,28 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter types by category ID */
-          categoryId?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          categoryId?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component types */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"][];
+            'application/json': {
+              content?: components['schemas']['ComponentType'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component type
      * @description Creates a new type within a category. Requires categoryId.
@@ -172,22 +171,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentTypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentTypeRequest']
+        }
+      }
       responses: {
         /** @description Component type created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-types/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-types/{id}': {
     /**
      * Get component type by ID
      * @description Returns a single type with its category relationship.
@@ -195,24 +194,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component type details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
         /** @description Component type not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component type
      * @description Updates type name or category assignment.
@@ -220,25 +219,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentTypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentTypeRequest']
+        }
+      }
       responses: {
         /** @description Component type updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component type
      * @description Removes a type. Will fail if type has associated subtypes.
@@ -246,18 +245,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component type deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-subtypes": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-subtypes': {
     /**
      * Get all component subtypes
      * @description Variants of a type with lifecycle data: depreciation price, technical/economic lifespan, and replacement interval. Filter by typeId or subtypeName.
@@ -266,30 +265,30 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter subtypes by type ID */
-          typeId?: string;
+          typeId?: string
           /** @description Search by subtype name (case-insensitive partial match) */
-          subtypeName?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          subtypeName?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component subtypes */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"][];
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component subtype
      * @description Creates a subtype with lifecycle parameters. Requires typeId.
@@ -297,22 +296,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentSubtypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentSubtypeRequest']
+        }
+      }
       responses: {
         /** @description Component subtype created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-subtypes/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-subtypes/{id}': {
     /**
      * Get component subtype by ID
      * @description Returns subtype with full lifecycle and cost planning data.
@@ -320,24 +319,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component subtype details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
         /** @description Component subtype not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component subtype
      * @description Updates subtype specifications or lifecycle data.
@@ -345,25 +344,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentSubtypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentSubtypeRequest']
+        }
+      }
       responses: {
         /** @description Component subtype updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component subtype
      * @description Removes a subtype. Will fail if subtype has associated models.
@@ -371,18 +370,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component subtype deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models': {
     /**
      * Get all component models
      * @description Specific manufacturer products with pricing, warranty, specifications, and dimensions. Filter by subtypeId, manufacturer, or modelName.
@@ -391,34 +390,34 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter models by component type ID */
-          componentTypeId?: string;
+          componentTypeId?: string
           /** @description Filter models by subtype ID */
-          subtypeId?: string;
+          subtypeId?: string
           /** @description Filter models by manufacturer name */
-          manufacturer?: string;
+          manufacturer?: string
           /** @description Search by model name or manufacturer (case-insensitive) */
-          modelName?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          modelName?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component models */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"][];
+            'application/json': {
+              content?: components['schemas']['ComponentModel'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component model
      * @description Creates a manufacturer product entry. Requires subtypeId.
@@ -426,22 +425,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentModelRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentModelRequest']
+        }
+      }
       responses: {
         /** @description Component model created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-models/surface": {
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-models/surface': {
     /**
      * Get surface component models (Ytskikt hierarchy)
      * @description Returns all ComponentModels under the Ytskikt category with full Subtype → Type → Category hierarchy populated. Subtypes whose name starts with "Ospecificera" sort first within each Type.
@@ -451,19 +450,19 @@ export interface paths {
         /** @description List of surface component models */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel'][]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models/by-name/{modelName}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models/by-name/{modelName}': {
     /**
      * Find component model by exact name
      * @description Finds a component model by exact model name match. Used by the add-component process to check if a model already exists.
@@ -472,26 +471,26 @@ export interface paths {
       parameters: {
         path: {
           /** @description The exact model name to search for */
-          modelName: string;
-        };
-      };
+          modelName: string
+        }
+      }
       responses: {
         /** @description Component model found */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models/{id}': {
     /**
      * Get component model by ID
      * @description Returns full model details including specs and current pricing.
@@ -499,24 +498,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component model details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component model
      * @description Updates model pricing, specs, or warranty info.
@@ -524,25 +523,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentModelRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentModelRequest']
+        }
+      }
       responses: {
         /** @description Component model updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component model
      * @description Removes a model. Will fail if model has associated components.
@@ -550,18 +549,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component model deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components': {
     /**
      * Get all component instances
      * @description Physical units with serial numbers and status. Filter by modelId, status (ACTIVE/INACTIVE/MAINTENANCE/DECOMMISSIONED), or serialNumber.
@@ -569,31 +568,31 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          modelId?: string;
-          status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+          modelId?: string
+          status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
           /** @description Search by serial number (case-insensitive partial match) */
-          serialNumber?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          serialNumber?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component instances */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"][];
+            'application/json': {
+              content?: components['schemas']['Component'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component instance
      * @description Registers a new physical unit. Requires modelId and serialNumber.
@@ -601,22 +600,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentRequest']
+        }
+      }
       responses: {
         /** @description Component instance created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/components/{id}": {
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/components/{id}': {
     /**
      * Get component instance by ID
      * @description Returns full component details including purchase info, warranty dates, and current status.
@@ -624,24 +623,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component instance details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component instance
      * @description Updates component status, warranty dates, or other attributes.
@@ -649,25 +648,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentRequest']
+        }
+      }
       responses: {
         /** @description Component instance updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component instance
      * @description Removes a component record. Automatically deletes associated installation records.
@@ -675,18 +674,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component instance deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/{id}/inspection-state": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/{id}/inspection-state': {
     /**
      * Update component inspection state
      * @description Updates component condition and last inspection date. Only accepts the three condition values written back from inspections.
@@ -695,44 +694,44 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component instance ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @enum {string} */
-            condition: "GOOD" | "FAIR" | "DAMAGED";
+            condition: 'GOOD' | 'FAIR' | 'DAMAGED'
             /** Format: date-time */
-            lastInspectionDate: string;
-          };
-        };
-      };
+            lastInspectionDate: string
+          }
+        }
+      }
       responses: {
         /** @description Component inspection state updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/by-room/{roomId}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/by-room/{roomId}': {
     /**
      * Get components installed in a specific room
      * @description Returns all components currently installed in a specific space via their installation records.
@@ -742,30 +741,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description Room ID (variable length, max 15 characters, Xpand legacy format) */
-          roomId: string;
-        };
-      };
+          roomId: string
+        }
+      }
       responses: {
         /** @description List of components in the room */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component'][]
+            }
+          }
+        }
         /** @description Invalid room ID format */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-installations": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-installations': {
     /**
      * Get all component installations
      * @description Placement records linking components to property locations (spaceId). A component can be moved between locations over time. Filter by componentId, spaceId, or buildingPartId.
@@ -773,30 +772,30 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          componentId?: string;
-          spaceId?: string;
-          buildingPartId?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          componentId?: string
+          spaceId?: string
+          buildingPartId?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component installations */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"][];
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component installation
      * @description Records a component being installed at a location. Requires componentId and spaceId.
@@ -804,22 +803,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentInstallationRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentInstallationRequest']
+        }
+      }
       responses: {
         /** @description Component installation created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-installations/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-installations/{id}': {
     /**
      * Get component installation by ID
      * @description Returns installation record with dates, location, order number, and cost.
@@ -827,24 +826,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component installation details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
         /** @description Component installation not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component installation
      * @description Updates installation details or records deinstallation date.
@@ -852,25 +851,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentInstallationRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentInstallationRequest']
+        }
+      }
       responses: {
         /** @description Component installation updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component installation
      * @description Removes an installation record.
@@ -878,18 +877,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component installation deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents': {
     /**
      * Create a document record
      * @description Creates a document metadata record linking a file (already uploaded to file-storage service)
@@ -898,41 +897,41 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description The file ID from the file-storage service */
-            fileId: string;
+            fileId: string
             /**
              * Format: uuid
              * @description The ID of the component model to attach the document to (required if componentInstanceId not provided)
              */
-            componentModelId?: string;
+            componentModelId?: string
             /**
              * Format: uuid
              * @description The ID of the component instance to attach the document to (required if componentModelId not provided)
              */
-            componentInstanceId?: string;
-          };
-        };
-      };
+            componentInstanceId?: string
+          }
+        }
+      }
       responses: {
         /** @description Document record created successfully */
         200: {
           content: {
-            "application/json": components["schemas"]["Document"];
-          };
-        };
+            'application/json': components['schemas']['Document']
+          }
+        }
         /** @description Bad request - fileId not provided or neither componentModelId nor componentInstanceId provided */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents/component-models/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents/component-models/{id}': {
     /**
      * Get documents for a component model
      * @description Retrieves all document metadata attached to a specific component model.
@@ -942,28 +941,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The component model ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved documents */
         200: {
           content: {
-            "application/json": components["schemas"]["Document"][];
-          };
-        };
+            'application/json': components['schemas']['Document'][]
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents/component-instances/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents/component-instances/{id}': {
     /**
      * Get documents for a component instance
      * @description Retrieves all document metadata attached to a specific component instance.
@@ -973,28 +972,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The component instance ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved documents */
         200: {
           content: {
-            "application/json": components["schemas"]["Document"][];
-          };
-        };
+            'application/json': components['schemas']['Document'][]
+          }
+        }
         /** @description Component instance not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents/{id}': {
     /**
      * Delete a document record
      * @description Deletes a document metadata record. Note: The actual file should be deleted
@@ -1004,28 +1003,27 @@ export interface paths {
       parameters: {
         path: {
           /** @description The document ID to delete */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Document record deleted successfully (no content) */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Document not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "openapi": {
-  };
-  "/residences": {
+          content: never
+        }
+      }
+    }
+  }
+  openapi: {}
+  '/residences': {
     /**
      * Get residences by building code, optionally filtered by staircase code.
      * @description Returns all residences belonging to a specific building, optionally filtered by staircase code.
@@ -1034,32 +1032,32 @@ export interface paths {
       parameters: {
         query: {
           /** @description The building code of the building. */
-          buildingCode: string;
+          buildingCode: string
           /** @description The code of the staircase (optional). */
-          staircaseCode?: string;
-        };
-      };
+          staircaseCode?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the residences. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Residence"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Residence'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/summary/by-building-code/{buildingCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/summary/by-building-code/{buildingCode}': {
     /**
      * Get residences by building code, optionally filtered by staircase code.
      * @description Returns all residences belonging to a specific building, optionally filtered by staircase code.
@@ -1068,34 +1066,34 @@ export interface paths {
       parameters: {
         query?: {
           /** @description The code of the staircase (optional). */
-          staircaseCode?: string;
-        };
+          staircaseCode?: string
+        }
         path: {
           /** @description The building code of the building. */
-          buildingCode: string;
-        };
-      };
+          buildingCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the residences. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ResidenceSummary"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ResidenceSummary'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/search': {
     /**
      * Search residences
      * @description Searches for residences by rental ID or name. The search query is matched against both fields using a case-insensitive contains operation. Returns up to 10 results.
@@ -1104,30 +1102,30 @@ export interface paths {
       parameters: {
         query?: {
           /** @description The search query. Matches against rental ID or residence name. */
-          q?: string;
-        };
-      };
+          q?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved list of residences. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ResidenceSearchResult"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ResidenceSearchResult'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-id/{rentalId}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-id/{rentalId}': {
     /**
      * Get a residence by rental ID
      * @description Returns a residence with the specified rental ID
@@ -1136,28 +1134,120 @@ export interface paths {
       parameters: {
         path: {
           /** @description The rental ID of the residence */
-          rentalId: string;
-        };
-      };
+          rentalId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the residence */
         200: {
           content: {
-            "application/json": components["schemas"]["GetResidenceByRentalIdResponse"];
-          };
-        };
+            'application/json': components['schemas']['GetResidenceByRentalIdResponse']
+          }
+        }
         /** @description Residence not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-id/{rentalId}/rental-blocks": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-id/{rentalId}/malar-energi-facility-id': {
+    /**
+     * Update or add a residence's Mälarenergi facility id.
+     * @description Upserts the "Anläggnings ID Mälarenergi" for the residence identified
+     * by the rental id. The value is stored as a free-text comment row in
+     * Xpand (cmtex) under the shared "Anläggningsid" template — the existing
+     * row is updated when present, otherwise a new one is inserted.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The rental id of the residence. */
+          rentalId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            malarEnergiFacilityId: string
+          }
+        }
+      }
+      responses: {
+        /** @description The updated Mälarenergi facility id. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                malarEnergiFacilityId?: string
+              }
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: never
+        }
+        /** @description Residence not found for the supplied rentalId. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-id/{rentalId}/media': {
+    /**
+     * Get published photos and energy declaration for a residence.
+     * @description Finds the files published on the public media host. A residence
+     * without files returns 200 with an empty list, since this searches for
+     * files rather than looking up one resource.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental id of the residence. */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description The published media, empty when nothing is published. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ResidenceMedia']
+            }
+          }
+        }
+        /** @description The rental id does not have the residence code format. */
+        400: {
+          content: {
+            'application/json': {
+              /** @example invalid-rental-id */
+              reason?: string
+            }
+          }
+        }
+        /** @description The public media host could not be reached. */
+        503: {
+          content: {
+            'application/json': {
+              /** @example media-unavailable */
+              reason?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/rental-id/{rentalId}/rental-blocks': {
     /**
      * Get rental blocks by rental ID
      * @description Returns all rental blocks for the specified rental ID
@@ -1166,34 +1256,34 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter rental blocks by active status. true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, include all blocks. */
-          active?: boolean;
-        };
+          active?: boolean
+        }
         path: {
           /** @description The rental ID */
-          rentalId: string;
-        };
-      };
+          rentalId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the rental blocks */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlock"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['RentalBlock'][]
+            }
+          }
+        }
         /** @description Rental ID not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/export": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/export': {
     /**
      * Export all rental blocks to Excel
      * @description Generates and downloads an Excel file with all rental blocks matching the filters
@@ -1202,36 +1292,36 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Search term (min 2 chars) */
-          q?: string;
+          q?: string
           /** @description Filter by category (supports multiple values) */
-          kategori?: ("Bostad" | "Bilplats" | "Lokal" | "Förråd" | "Övrigt")[];
+          kategori?: ('Bostad' | 'Bilplats' | 'Lokal' | 'Förråd' | 'Övrigt')[]
           /** @description Filter by district (supports multiple values) */
-          distrikt?: string[];
+          distrikt?: string[]
           /** @description Filter by block reason (supports multiple values) */
-          blockReason?: string[];
+          blockReason?: string[]
           /** @description Filter by property (supports multiple values) */
-          fastighet?: string[];
-          fromDateGte?: string;
-          toDateLte?: string;
+          fastighet?: string[]
+          fromDateGte?: string
+          toDateLte?: string
           /** @description Filter by active status. true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks. */
-          active?: boolean;
-        };
-      };
+          active?: boolean
+        }
+      }
       responses: {
         /** @description Excel file download */
         200: {
           content: {
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
-          };
-        };
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/search': {
     /**
      * Search rental blocks with server-side filtering
      * @description Search and filter rental blocks with pagination. Supports free-text search and field filters.
@@ -1240,53 +1330,53 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Search term (min 2 chars). Searches across rentalId, address, blockReason */
-          q?: string;
+          q?: string
           /** @description Filter by category (supports multiple values) */
-          kategori?: ("Bostad" | "Bilplats" | "Lokal" | "Förråd" | "Övrigt")[];
+          kategori?: ('Bostad' | 'Bilplats' | 'Lokal' | 'Förråd' | 'Övrigt')[]
           /** @description Filter by district (supports multiple values) */
-          distrikt?: string[];
+          distrikt?: string[]
           /** @description Filter by block reason (supports multiple values) */
-          blockReason?: string[];
+          blockReason?: string[]
           /** @description Filter by property code/name (supports multiple values) */
-          fastighet?: string[];
+          fastighet?: string[]
           /** @description Filter blocks starting on or after this date */
-          fromDateGte?: string;
+          fromDateGte?: string
           /** @description Filter blocks ending on or before this date */
-          toDateLte?: string;
+          toDateLte?: string
           /** @description Filter by active status. true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks. */
-          active?: boolean;
-          page?: number;
-          limit?: number;
-        };
-      };
+          active?: boolean
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description Successfully searched rental blocks */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlockWithRentalObject"][];
+            'application/json': {
+              content?: components['schemas']['RentalBlockWithRentalObject'][]
               _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
-              _links?: ({
-                  href?: string;
-                  /** @enum {string} */
-                  rel?: "self" | "first" | "last" | "prev" | "next";
-                })[];
-            };
-          };
-        };
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
+              _links?: {
+                href?: string
+                /** @enum {string} */
+                rel?: 'self' | 'first' | 'last' | 'prev' | 'next'
+              }[]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/all": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/all': {
     /**
      * Get all rental blocks (paginated)
      * @description Returns paginated rental blocks for residences across the system with HATEOAS links
@@ -1295,41 +1385,73 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter rental blocks by active status. true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, include all blocks. */
-          active?: boolean;
+          active?: boolean
           /** @description Page number (1-indexed) */
-          page?: number;
+          page?: number
           /** @description Number of results per page */
-          limit?: number;
-        };
-      };
+          limit?: number
+        }
+      }
       responses: {
         /** @description Successfully retrieved all rental blocks */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlockWithRentalObject"][];
+            'application/json': {
+              content?: components['schemas']['RentalBlockWithRentalObject'][]
               _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
-              _links?: ({
-                  href?: string;
-                  /** @enum {string} */
-                  rel?: "self" | "first" | "last" | "prev" | "next";
-                })[];
-            };
-          };
-        };
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
+              _links?: {
+                href?: string
+                /** @enum {string} */
+                rel?: 'self' | 'first' | 'last' | 'prev' | 'next'
+              }[]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/block-reasons": {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/rental-ids': {
+    /**
+     * Rental ids carrying a matching rental block
+     * @description Lean companion to /residences/rental-blocks/search. Returns only the distinct rental ids, with no pagination, rent data or district enrichment - for consumers that need to answer "is this object blocked" in bulk.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by block reason caption (supports multiple values) */
+          blockReason?: string[]
+          /** @description true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks. */
+          active?: boolean
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved rental ids */
+        200: {
+          content: {
+            'application/json': components['schemas']['GetRentalIdsWithBlockResponse']
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/block-reasons': {
     /**
      * Get all block reasons
      * @description Returns all available block reasons for rental blocks. Used for filtering dropdowns.
@@ -1339,19 +1461,19 @@ export interface paths {
         /** @description Successfully retrieved block reasons */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["BlockReason"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['BlockReason'][]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings": {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings': {
     /**
      * Get all buildings for a specific property
      * @description Retrieves all buildings associated with a given property code.
@@ -1362,30 +1484,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The code of the property. */
-          propertyCode: string;
-        };
-      };
+          propertyCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the buildings. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Building"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Building'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings/search': {
     /**
      * Search buildings
      * @description Searches for buildings by name. The search query is matched against the building name using a case-insensitive contains operation.
@@ -1396,30 +1518,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query. Matches against building name. */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the buildings. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Building"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Building'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings/by-building-code/{buildingCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings/by-building-code/{buildingCode}': {
     /**
      * Get detailed information about a specific building by building code
      * @description Retrieves comprehensive information about a building using its building code.
@@ -1430,30 +1552,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The building code of the building */
-          buildingCode: string;
-        };
-      };
+          buildingCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved building information */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Building"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Building']
+            }
+          }
+        }
         /** @description Building not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings/{id}': {
     /**
      * Get detailed information about a specific building
      * @description Retrieves comprehensive information about a building using its unique building code.
@@ -1464,30 +1586,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The unique id of the building */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved building information */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Building"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Building']
+            }
+          }
+        }
         /** @description Building not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties": {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties': {
     /**
      * Get a list of all properties belonging to a company
      * @description Retrieves a list of all real estate properties belonging to a specific company.
@@ -1498,32 +1620,32 @@ export interface paths {
       parameters: {
         query: {
           /** @description The code of the company that owns the properties. */
-          companyCode: string;
+          companyCode: string
           /** @description Optional filter to get properties in a specific tract. */
-          tract?: string;
-        };
-      };
+          tract?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved list of properties. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Property"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Property'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties/search': {
     /**
      * Search properties
      * @description Retrieves a list of all real estate properties by name.
@@ -1532,30 +1654,30 @@ export interface paths {
       parameters: {
         query?: {
           /** @description The search query. */
-          q?: string;
-        };
-      };
+          q?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved list of properties. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Property"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Property'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties/{code}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties/{code}': {
     /**
      * Get detailed information about a specific property
      * @description Retrieves comprehensive information about a real estate property using its unique code.
@@ -1566,30 +1688,68 @@ export interface paths {
       parameters: {
         path: {
           /** @description The code of the property. */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the property. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["PropertyDetails"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['PropertyDetails']
+            }
+          }
+        }
         /** @description Property not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties/{code}/kvv-area": {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties/{code}/kvv-area': {
+    /**
+     * Get the KVV-area (förvaltningsområde) and cost center of a property
+     * @deprecated
+     * @description Reverse lookup from a property code to the KVV-area it is linked to in
+     * `onecore_property_kvv_area`, the cost center (distrikt) that area
+     * belongs to, and the responsible kvartersvärd (as a Keycloak user id).
+     * Returns 404 when the property has no KVV-area link.
+     *
+     * **Deprecated.** Answers the property default only and ignores
+     * building-level exceptions on split properties. Use
+     * `GET /kvv-areas/resolve` instead. Kept until Odoo has moved over.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The property code (Xpand `Property.code`). */
+          code: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-area, cost center and responsible. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /** @description The property has no KVV-area link. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
     /**
      * Set the KVV-area (förvaltningsområde) membership of a property
      * @description Upserts the property → KVV-area link in `onecore_property_kvv_area`.
@@ -1601,48 +1761,48 @@ export interface paths {
       parameters: {
         path: {
           /** @description The property code (Xpand `Property.code`). */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** Format: uuid */
-            kvvAreaId: string;
+            kvvAreaId: string
             /**
              * @description Identifier of the user performing the change. Stored in
              * `updated_by` for audit. Typically the Keycloak
              * preferred_username forwarded by core.
              */
-            updatedBy?: string;
-          };
-        };
-      };
+            updatedBy?: string
+          }
+        }
+      }
       responses: {
         /** @description Link upserted successfully. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["PropertyKvvAreaLink"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLink']
+            }
+          }
+        }
         /** @description Invalid request body. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Property or KVV-area not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/parking-spaces/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/search': {
     /**
      * Search parking spaces
      * @description Searches for parking spaces by rental ID or parking space name. The search query is matched against both fields using a case-insensitive contains operation. Returns up to 10 results.
@@ -1651,30 +1811,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query. Matches against rental ID or parking space name. */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved parking spaces matching the search query. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ParkingSpaceSearchResult"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ParkingSpaceSearchResult'][]
+            }
+          }
+        }
         /** @description Invalid query provided */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/parking-spaces/by-rental-id/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/by-rental-id/{id}': {
     /**
      * Gets a list of parking space by rental id
      * @description Retrieves parking space from rental id.
@@ -1683,34 +1843,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The rental id. */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the parking space. Returns parking space object. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ParkingSpace"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ParkingSpace']
+            }
+          }
+        }
         /** @description Invalid id provided */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description No parking spaces found for the specified id */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/staircases": {
+          content: never
+        }
+      }
+    }
+  }
+  '/staircases': {
     /**
      * Gets staircases belonging to a building by building code
      * @description Returns the staircases belonging to the building.
@@ -1719,32 +1879,32 @@ export interface paths {
       parameters: {
         query: {
           /** @description The building code of the building. */
-          buildingCode: string;
+          buildingCode: string
           /** @description The code of the staircase (optional). */
-          staircaseCode?: string;
-        };
-      };
+          staircaseCode?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the staircases. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Staircase"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Staircase'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/staircases/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/staircases/search': {
     /**
      * Search staircases
      * @description Searches for staircases by name (caption). The query is matched against
@@ -1756,30 +1916,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query. Matches against staircase name. */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the staircases. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Staircase"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Staircase'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/rooms": {
+          content: never
+        }
+      }
+    }
+  }
+  '/rooms': {
     /**
      * Get rooms by rental id.
      * @description Returns all rooms belonging to a residence.
@@ -1788,30 +1948,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The rental id of the residence. */
-          rentalId: string;
+          rentalId: string
           /** @description The code of the room (optional). */
-          roomCode?: string;
-        };
-      };
+          roomCode?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the rooms. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Room"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Room'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Create a new room in Xpand for a residence.
      * @description Performs a transactional 3-table write (cmobj, barum, babuf) in the
@@ -1822,34 +1982,34 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateRoomRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateRoomRequest']
+        }
+      }
       responses: {
         /** @description Room created. */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Room"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Room']
+            }
+          }
+        }
         /** @description Validation failure (unknown roomTypeCode, invalid caption, etc.). */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Residence not found for the supplied rentalId. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/rooms/by-facility-id/{facilityId}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/rooms/by-facility-id/{facilityId}': {
     /**
      * Get rooms by facility id.
      * @description Returns all rooms belonging to a facility.
@@ -1858,26 +2018,26 @@ export interface paths {
       parameters: {
         path: {
           /** @description The id of the facility. */
-          facilityId: string;
-        };
-      };
+          facilityId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the rooms. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Room"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Room'][]
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/rooms/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/rooms/{id}': {
     /**
      * Get a room by ID
      * @description Returns a room with the specified ID
@@ -1886,26 +2046,26 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the room */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the room */
         200: {
           content: {
-            "application/json": components["schemas"]["Room"];
-          };
-        };
+            'application/json': components['schemas']['Room']
+          }
+        }
         /** @description Room not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a room in Xpand.
      * @description Hard-deletes the room and its supporting rows (babuf, barum, cmobj)
@@ -1917,30 +2077,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the room to delete (barum.keybarum). */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Room deleted. */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Room not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Room has installed components and cannot be deleted. */
         409: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/companies": {
+          content: never
+        }
+      }
+    }
+  }
+  '/companies': {
     /**
      * Get a list of all companies
      * @description Retrieves a list of all companies in the system.
@@ -1951,19 +2111,19 @@ export interface paths {
         /** @description Successfully retrieved list of companies */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Company"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Company'][]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/companies/{organizationNumber}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/companies/{organizationNumber}': {
     /**
      * Get detailed information about a specific company
      * @description Retrieves comprehensive information about a company using its organization number.
@@ -1972,30 +2132,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The organization number of the company. */
-          organizationNumber: string;
-        };
-      };
+          organizationNumber: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the company. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["CompanyDetails"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['CompanyDetails']
+            }
+          }
+        }
         /** @description Company not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-rental-id/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-rental-id/{id}': {
     /**
      * Get all maintenance units for a specific rental property id
      * @description Retrieves all maintenance units associated with a given rental property id.
@@ -2004,30 +2164,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the rental property for which to retrieve maintenance units. */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the maintenance units. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-building-code/{code}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-building-code/{code}': {
     /**
      * Get all maintenance units for a specific building code
      * @description Retrieves all maintenance units associated with a given building code.
@@ -2036,30 +2196,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The building code for which to retrieve maintenance units. */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the maintenance units. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-property-code/{code}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-property-code/{code}': {
     /**
      * Get all maintenance units for a specific property code
      * @description Retrieves all maintenance units associated with a given property code.
@@ -2068,30 +2228,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The code of the property or which to retrieve maintenance units. */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the maintenance units. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-code/{code}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-code/{code}': {
     /**
      * Get a maintenance unit by its code
      * @description Retrieves a single maintenance unit by its unique code.
@@ -2100,30 +2260,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The code of the maintenance unit to retrieve. */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the maintenance unit. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit']
+            }
+          }
+        }
         /** @description Maintenance unit not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/search': {
     /**
      * Search maintenance units
      * @description Searches for maintenance units by code. The search query is matched against the code using a case-insensitive contains operation. Returns up to 10 results.
@@ -2132,30 +2292,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query. Matches against maintenance unit code. */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved maintenance units matching the search query. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
         /** @description Invalid query provided */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/search': {
     /**
      * Search facilities
      * @description Searches for facilities by rental ID or name. The search query is matched against both fields using a case-insensitive contains operation. Returns up to 10 results.
@@ -2164,30 +2324,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query. Matches against rental ID or facility name. */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved facilities matching the search query. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["FacilitySearchResult"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['FacilitySearchResult'][]
+            }
+          }
+        }
         /** @description Invalid query provided */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-rental-id/{rentalId}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-rental-id/{rentalId}': {
     /**
      * Get a facility by rental ID
      * @description Returns a facility with the specified rental ID
@@ -2196,28 +2356,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The rental ID of the facility */
-          rentalId: string;
-        };
-      };
+          rentalId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the facility */
         200: {
           content: {
-            "application/json": components["schemas"]["GetFacilityByRentalIdResponse"];
-          };
-        };
+            'application/json': components['schemas']['GetFacilityByRentalIdResponse']
+          }
+        }
         /** @description Facility not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-property-code/{propertyCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-property-code/{propertyCode}': {
     /**
      * Get facilities by property code
      * @description Returns a list of facilities for the specified property code
@@ -2226,28 +2386,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The property code of the property */
-          propertyCode: string;
-        };
-      };
+          propertyCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the facilities */
         200: {
           content: {
-            "application/json": components["schemas"]["GetFacilitiesByPropertyCodeResponse"];
-          };
-        };
+            'application/json': components['schemas']['GetFacilitiesByPropertyCodeResponse']
+          }
+        }
         /** @description Facilities not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-building-code/{buildingCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-building-code/{buildingCode}': {
     /**
      * Get facilities by building code
      * @description Returns a list of facilities for the specified building code
@@ -2256,28 +2416,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The building code of the building */
-          buildingCode: string;
-        };
-      };
+          buildingCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the facilities */
         200: {
           content: {
-            "application/json": components["schemas"]["GetFacilitiesByBuildingCodeResponse"];
-          };
-        };
+            'application/json': components['schemas']['GetFacilitiesByBuildingCodeResponse']
+          }
+        }
         /** @description Facilities not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/cost-centers": {
+          content: never
+        }
+      }
+    }
+  }
+  '/cost-centers': {
     /**
      * List all cost centers
      * @description Returns a minimal list of all OneCore cost centers, sorted by code. Used to populate select lists.
@@ -2287,89 +2447,178 @@ export interface paths {
         /** @description List of cost centers */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["CostCenterSummary"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['CostCenterSummary'][]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/cost-centers/{id}/tree": {
+          content: never
+        }
+      }
+    }
+  }
+  '/cost-centers/{id}/tree': {
     /**
      * Get the management tree for a cost center
      * @description Returns the cost center, its KVV areas, properties (with addresses and
      * aggregate counts) and the Keycloak user IDs for lead, deputy and
      * responsible. Keycloak user details are NOT expanded here — that
      * composition happens in core.
+     *
+     * Responses are cached in-memory for up to one hour, so structural
+     * changes may take that long to appear.
      */
     get: {
       parameters: {
         path: {
           /** @description The cost center id */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Cost center tree */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["CostCenterTree"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['CostCenterTree']
+            }
+          }
+        }
         /** @description Cost center not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/kvv-areas": {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas': {
     /**
-     * List kvv-area codes filtered by responsible Keycloak users
-     * @description Returns the codes of kvv-areas (förvaltningsområden) whose
-     * responsibleKeycloakUserId is one of the provided user ids. Repeat the
-     * responsibleUserId query param for each user id. Returns an empty list
-     * if the param is omitted.
+     * List kvv-areas (förvaltningsområden) with their cost center
+     * @description Returns every kvv-area with its cost center (distrikt) and the
+     * responsible kvartersvärd as a Keycloak user id. When one or more
+     * `responsibleUserId` query params are given, only areas whose
+     * responsible is one of those users are returned. Keycloak user details
+     * are NOT expanded here — that composition happens in core.
      */
     get: {
       parameters: {
         query?: {
-          /** @description Keycloak user ids (repeatable) */
-          responsibleUserId?: string[];
-        };
-      };
+          /** @description Keycloak user ids (repeatable). Omit to list all areas. */
+          responsibleUserId?: string[]
+        }
+      }
       responses: {
-        /** @description List of kvv-area codes */
+        /** @description List of kvv-areas */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KvvAreaSummary"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['KvvAreaWithCostCenter'][]
+            }
+          }
+        }
         /** @description Invalid query parameters */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/kvv-areas/{id}/responsible": {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/resolve': {
+    /**
+     * Resolve the KVV-area (förvaltningsområde) and cost center of a location
+     * @description Location-level lookup that honours split properties: if the
+     * location's building carries a row in `onecore_kvv_area_exception`,
+     * that area wins; otherwise the property's `onecore_property_kvv_area`
+     * link applies. The location is given as exactly one of `rentalId`
+     * (lägenhet, bilplats, lokal), `buildingCode` (facilities and
+     * building-level errands) or `propertyCode` (markyta objects and
+     * property-level errands). Rental ids and building codes are resolved
+     * to their property via Xpand. Send the most specific key you have;
+     * the keys are not combined since they may disagree. Returns 404 when
+     * the location is unknown or nothing resolves.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Rental object id (Xpand `hyresid`). */
+          rentalId?: string
+          /** @description Building code (Xpand `bygcode`). */
+          buildingCode?: string
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode?: string
+        }
+      }
+      responses: {
+        /** @description The location's KVV-area, cost center and responsible. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /** @description Not exactly one of rentalId, buildingCode or propertyCode was given. */
+        400: {
+          content: never
+        }
+        /** @description Unknown location, or no KVV-area resolves for it. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/resolve-property': {
+    /**
+     * Resolve every KVV-area (förvaltningsområde) of a property
+     * @description Returns the distinct KVV-areas a property is covered by: the
+     * property's `onecore_property_kvv_area` link first, then the areas of
+     * its buildings' rows in `onecore_kvv_area_exception` (split
+     * properties), ordered by area code. An empty list when nothing
+     * resolves.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-areas, default first. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup'][]
+            }
+          }
+        }
+        /** @description propertyCode is missing or blank. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/{id}/responsible': {
     /**
      * Update the responsible kvartersvärd for a KVV area
      * @description Sets `responsible_keycloak_user_id` for the given KVV area and stamps
@@ -2379,43 +2628,294 @@ export interface paths {
     patch: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** Format: uuid */
-            keycloakUserId: string;
-            updatedBy: string;
-          };
-        };
-      };
+            keycloakUserId: string
+            updatedBy: string
+          }
+        }
+      }
       responses: {
         /** @description Updated KVV area */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KvvArea"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['KvvArea']
+            }
+          }
+        }
         /** @description Invalid id or body */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description KVV area not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/analyze-image": {
+          content: never
+        }
+      }
+    }
+  }
+  '/market-areas': {
+    /**
+     * List all market areas
+     * @description Returns every market area (Xpand babya, "marknadsområde"). No
+     * filters, no pagination — there are only a few dozen rows.
+     */
+    get: {
+      responses: {
+        /** @description List of market areas */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MarketArea'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects': {
+    /**
+     * List rental objects of a property or building
+     * @description Returns every rental object (residence, parking space, facility,
+     * other) under one property or one building as flat structure rows
+     * with type, subtype caption, postal address and building/staircase
+     * placement. Provide exactly one of propertyCode or buildingCode.
+     */
+    get: {
+      parameters: {
+        query?: {
+          propertyCode?: string
+          buildingCode?: string
+          /** @description Object types to exclude (repeatable) */
+          exclude?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+        }
+      }
+      responses: {
+        /** @description List of rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSummary'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/search': {
+    /**
+     * Search rental objects across several scopes
+     * @description Returns rental objects under ANY of the given scopes — cost centres,
+     * KVV-areas,
+     * marknadsområden, properties, buildings, trapphus or
+     * parkeringsområden — narrowed by object type, subtype and a free-text
+     * match on rental id, address or property name. At least one scope is
+     * required; a district-wide search is thousands of objects, so results
+     * are paginated.
+     *
+     * Cost centres and marknadsområden are resolved to property codes
+     * first, since the structure table carries neither. A split property
+     * (building-level KVV-area exception) resolves to only the side the
+     * scope covers.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          /** @description Composite buildingCode-staircaseCode */
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+          types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+          /** @description type:code pairs, e.g. residence:12 */
+          subtypes?: string[]
+          q?: string
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Matching rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSummary'][]
+              totalCount?: number
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/details': {
+    /**
+     * Listing-only values for the objects a selection covers
+     * @description Grundhyra, BRA, "annan information av vikt" and anläggnings-ID keyed
+     * by rental id. Kept apart from the objects themselves so the tree, the
+     * picker and the sidebar — which never show these — neither fetch nor
+     * hold them. Cached on a shorter TTL than the structure, since rent
+     * changes more often.
+     *
+     * Takes the same scopes as the search, but resolves all of them to
+     * property codes: the cache is keyed per property, so a trapphus costs
+     * its fastighet and nothing wider. Type and subtype filters are
+     * deliberately absent — the values are looked up by rental id, so
+     * narrowing them would only cost cache hits.
+     *
+     * An ids-only scope answers exactly those ids; any other scope (mixed
+     * ones included) answers the whole properties it touches.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          /** @description Composite buildingCode-staircaseCode */
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+        }
+      }
+      responses: {
+        /** @description Details per rental id */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectDetails'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-object-subtypes': {
+    /**
+     * List the subtype captions rental objects can carry
+     * @description The Xpand type captions ("3 rum och kök", "Centralgarage", "3G
+     * Antenner") grouped by the object type they belong to. Only subtypes
+     * in use by operating-company stock are returned, so every option
+     * matches something. Codes are unique within a type, not across types.
+     */
+    get: {
+      responses: {
+        /** @description List of subtypes */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSubtype'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/property-tree': {
+    /**
+     * Get the property tree for one grouping root
+     * @description Returns properties (with buildings, trapphus, parkeringsområden and
+     * per-type counts) beneath one grouping root. `groups` carries the
+     * intermediate level when the grouping has one — KVV-areas for
+     * costCenter — and `properties` carries them directly otherwise.
+     *
+     * Only stock belonging to an operating company is returned: Xpand
+     * moves sold properties to company 999 rather than delete-marking
+     * them, so they are filtered out here.
+     *
+     * Everything is served from in-memory caches: membership (which root
+     * holds which properties) for up to 15 minutes, the property-and-below
+     * half for up to an hour per property — so a moved property or a
+     * structural change in Xpand may take that long to appear.
+     */
+    get: {
+      parameters: {
+        query: {
+          groupBy: 'costCenter' | 'marketArea' | 'company'
+          /** @description Cost center id (must be a uuid), market area code, or company code */
+          rootId: string
+          /** @description Pass 'false' to omit the rental-object leaves */
+          includeObjects?: 'true' | 'false'
+        }
+      }
+      responses: {
+        /** @description Property tree */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyTree']
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Root not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/analyze-image': {
     /**
      * Analyze component image(s) using AI
      * @description Upload photos to identify component type, model, or condition using AI image analysis. Can accept a typeplate/label image, product photo, or both for improved accuracy.
@@ -2423,64 +2923,64 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description Base64 encoded primary image (max 10MB) - can be typeplate or product photo */
-            image: string;
+            image: string
             /** @description Optional additional base64 encoded image (max 10MB) - combine typeplate + product photo for best results */
-            additionalImage?: string;
-          };
-        };
-      };
+            additionalImage?: string
+          }
+        }
+      }
       responses: {
         /** @description Component analysis successful */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
                 /** @description Broad category (e.g., Vitvara) */
-                componentCategory?: string | null;
+                componentCategory?: string | null
                 /** @description Component type (e.g., Kylskåp, Diskmaskin, Tvättmaskin) */
-                componentType?: string | null;
+                componentType?: string | null
                 /** @description Specific variant (e.g., 60cm integrerad, Fristående 190-215 liter) */
-                componentSubtype?: string | null;
+                componentSubtype?: string | null
                 /** @description Brand/manufacturer name */
-                manufacturer?: string | null;
+                manufacturer?: string | null
                 /** @description Model name/number */
-                model?: string | null;
+                model?: string | null
                 /** @description Serial number from nameplate */
-                serialNumber?: string | null;
+                serialNumber?: string | null
                 /** @description Estimated age as text (e.g., 5-10 år) */
-                estimatedAge?: string | null;
+                estimatedAge?: string | null
                 /** @description Visual condition assessment (e.g., Gott skick) */
-                condition?: string | null;
+                condition?: string | null
                 /** @description Technical specifications from label */
-                specifications?: string | null;
+                specifications?: string | null
                 /** @description Physical dimensions if visible (e.g., 60x60x85 cm) */
-                dimensions?: string | null;
+                dimensions?: string | null
                 /** @description Warranty duration in months if visible */
-                warrantyMonths?: number | null;
+                warrantyMonths?: number | null
                 /** @description NCS color code if visible (format XXX or XXX.XXX) */
-                ncsCode?: string | null;
+                ncsCode?: string | null
                 /** @description Any other relevant visible information */
-                additionalInformation?: string | null;
+                additionalInformation?: string | null
                 /** @description AI confidence score (0.0-1.0) */
-                confidence?: number;
-              };
-            };
-          };
-        };
+                confidence?: number
+              }
+            }
+          }
+        }
         /** @description Invalid request (e.g., image too large) */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description AI analysis failed */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/apartments/{objectNumber}/temperatures": {
+          content: never
+        }
+      }
+    }
+  }
+  '/apartments/{objectNumber}/temperatures': {
     /**
      * Get indoor temperatures for an apartment
      * @description Fetches indoor temperature time series for an apartment by its
@@ -2492,42 +2992,42 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Unix timestamp (seconds) for range start. Defaults to `to - 86400`. */
-          from?: number;
+          from?: number
           /** @description Unix timestamp (seconds) for range end. Defaults to now. */
-          to?: number;
+          to?: number
           /** @description Aggregation bucket size. Defaults to "H" (hourly). */
-          interval?: "H" | "D";
-        };
+          interval?: 'H' | 'D'
+        }
         path: {
           /** @description Apartment object number (e.g. "806-032-01-0101"). */
-          objectNumber: string;
-        };
-      };
+          objectNumber: string
+        }
+      }
       responses: {
         /** @description Temperature series successfully retrieved. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ApartmentTemperaturesResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ApartmentTemperaturesResponse']
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description No apartment node found for the given object number. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/health": {
+          content: never
+        }
+      }
+    }
+  }
+  '/health': {
     /**
      * Check system health status
      * @description Retrieves the health status of the system and its subsystems.
@@ -2537,1673 +3037,1871 @@ export interface paths {
         /** @description Successful response with system health status */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /**
                * @description Name of the system.
                * @example core
                */
-              name?: string;
+              name?: string
               /**
                * @description Overall status of the system ('active', 'impaired', 'failure', 'unknown').
                * @example active
                */
-              status?: string;
-              subsystems?: ({
-                  /** @description Name of the subsystem. */
-                  name?: string;
-                  /**
-                   * @description Status of the subsystem.
-                   * @enum {string}
-                   */
-                  status?: "active" | "impaired" | "failure" | "unknown";
-                  /** @description Additional details about the subsystem status. */
-                  details?: string;
-                })[];
-            };
-          };
-        };
-      };
-    };
-  };
+              status?: string
+              subsystems?: {
+                /** @description Name of the subsystem. */
+                name?: string
+                /**
+                 * @description Status of the subsystem.
+                 * @enum {string}
+                 */
+                status?: 'active' | 'impaired' | 'failure' | 'unknown'
+                /** @description Additional details about the subsystem status. */
+                details?: string
+              }[]
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
-export type webhooks = Record<string, never>;
+export type webhooks = Record<string, never>
 
 export interface components {
   schemas: {
     Residence: {
-      id: string;
-      code: string;
-      name: string;
-      deleted: boolean;
+      id: string
+      code: string
+      name: string
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
-    };
+        toDate: string
+      }
+    }
     ResidenceDetails: {
-      id: string;
-      code: string;
-      name: string | null;
-      entrance: string | null;
-      location: string | null;
-      floor: string | null;
-      partNo: number | null;
-      part: string | null;
-      deleted: boolean;
+      id: string
+      code: string
+      name: string | null
+      entrance: string | null
+      location: string | null
+      floor: string | null
+      partNo: number | null
+      part: string | null
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
+        toDate: string
+      }
       accessibility: {
-        wheelchairAccessible: boolean;
-        elevator: boolean;
-        residenceAdapted: boolean;
-      };
+        wheelchairAccessible: boolean
+        elevator: boolean
+        residenceAdapted: boolean
+      }
       features: {
-        hygieneFacility: string | null;
+        hygieneFacility: string | null
         balcony1?: {
-          location: string;
-          type: string;
-        };
+          location: string
+          type: string
+        }
         balcony2?: {
-          location: string;
-          type: string;
-        };
-        patioLocation: string | null;
-        sauna: boolean;
-        extraToilet: boolean;
-        sharedKitchen: boolean;
-        petAllergyFree: boolean;
+          location: string
+          type: string
+        }
+        patioLocation: string | null
+        sauna: boolean
+        extraToilet: boolean
+        sharedKitchen: boolean
+        petAllergyFree: boolean
         /** @description Is the apartment checked for electric allergy intolerance? */
-        electricAllergyIntolerance: boolean;
-        smokeFree: boolean;
-        asbestos: boolean;
-      };
+        electricAllergyIntolerance: boolean
+        smokeFree: boolean
+        asbestos: boolean
+      }
       type: {
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-      };
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+      }
       residenceType: {
-        residenceTypeId: string;
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-        systemStandard: number;
-        checklistId: string | null;
-        componentTypeActionId: string | null;
-        statisticsGroupSCBId: string | null;
-        statisticsGroup2Id: string | null;
-        statisticsGroup3Id: string | null;
-        statisticsGroup4Id: string | null;
-        timestamp: string;
-      };
-      rentalInformation: ({
-        apartmentNumber: string | null;
-        rentalId: string | null;
+        residenceTypeId: string
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+        systemStandard: number
+        checklistId: string | null
+        componentTypeActionId: string | null
+        statisticsGroupSCBId: string | null
+        statisticsGroup2Id: string | null
+        statisticsGroup3Id: string | null
+        statisticsGroup4Id: string | null
+        timestamp: string
+      }
+      rentalInformation: {
+        apartmentNumber: string | null
+        rentalId: string | null
         type: {
-          code: string;
-          name: string | null;
-        };
-      }) | null;
+          code: string
+          name: string | null
+        }
+      } | null
       propertyObject: {
         energy: {
-          energyClass: number;
+          energyClass: number
           /** Format: date-time */
-          energyRegistered?: string;
+          energyRegistered?: string
           /** Format: date-time */
-          energyReceived?: string;
-          energyIndex?: number;
-        };
-        rentalId: string | null;
-        rentalInformation: ({
-          apartmentNumber: string | null;
+          energyReceived?: string
+          energyIndex?: number
+        }
+        rentalId: string | null
+        rentalInformation: {
+          apartmentNumber: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
-        rentalBlocks: ({
-            id: string;
-            blockReasonId: string | null;
-            blockReason: string | null;
-            /** Format: date-time */
-            fromDate: string;
-            /** Format: date-time */
-            toDate: string | null;
-            amount: number | null;
-          })[];
-      };
+            code: string
+            name: string | null
+          }
+        } | null
+        rentalBlocks: {
+          id: string
+          blockReasonId: string | null
+          blockReason: string | null
+          /** Format: date-time */
+          fromDate: string
+          /** Format: date-time */
+          toDate: string | null
+          amount: number | null
+        }[]
+      }
       property: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
       building: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
-      staircase: ({
-        id: string;
-        code: string;
-        name: string | null;
+        id: string | null
+        name: string | null
+        code: string | null
+      }
+      staircase: {
+        id: string
+        code: string
+        name: string | null
         features: {
-          floorPlan: string | null;
-          accessibleByElevator: boolean;
-        };
+          floorPlan: string | null
+          accessibleByElevator: boolean
+        }
         dates: {
           /** Format: date-time */
-          from: string;
+          from: string
           /** Format: date-time */
-          to: string;
-        };
-        deleted: boolean;
-        timestamp: string;
-      }) | null;
-      areaSize: number | null;
-      malarEnergiFacilityId: string | null;
-    };
+          to: string
+        }
+        deleted: boolean
+        timestamp: string
+      } | null
+      areaSize: number | null
+      malarEnergiFacilityId: string | null
+    }
+    ResidenceMedia: {
+      images: string[]
+      /** @enum {string|null} */
+      imageLevel: 'residence' | 'shared' | null
+      /** Format: uri */
+      energyDeclarationUrl: string | null
+    }
     ResidenceSearchResult: {
-      id: string;
-      code: string;
-      name: string | null;
-      deleted: boolean;
+      id: string
+      code: string
+      name: string | null
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
-      rentalId: string | null;
+        toDate: string
+      }
+      rentalId: string | null
       property: {
-        code: string | null;
-        name: string | null;
-      };
+        code: string | null
+        name: string | null
+      }
       building: {
-        code: string | null;
-        name: string | null;
-      };
-    };
+        code: string | null
+        name: string | null
+      }
+    }
     Building: {
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       buildingType: {
-        id: string | null;
-        code: string | null;
-        name: string | null;
-      };
+        id: string | null
+        code: string | null
+        name: string | null
+      }
       construction: {
-        constructionYear: number | null;
-        renovationYear: number | null;
-        valueYear: number | null;
-      };
+        constructionYear: number | null
+        renovationYear: number | null
+        valueYear: number | null
+      }
       features: {
-        heating?: string | null;
-        fireRating?: string | null;
-      };
+        heating?: string | null
+        fireRating?: string | null
+      }
       insurance: {
-        class: string | null;
-        value: number | null;
-      };
-      quantityValues?: ({
-          id: string;
-          value: number;
-          name: string;
-          unitId: string | null;
-        })[];
-      deleted: boolean;
-      property?: ({
-        name: string | null;
-        code: string;
-        id: string;
-      }) | null;
-    };
+        class: string | null
+        value: number | null
+      }
+      quantityValues?: {
+        id: string
+        value: number
+        name: string
+        unitId: string | null
+      }[]
+      deleted: boolean
+      property?: {
+        name: string | null
+        code: string
+        id?: string
+      } | null
+    }
     Property: {
-      id: string;
-      propertyObjectId: string;
-      marketAreaId: string | null;
-      districtId: string | null;
-      propertyDesignationId: string | null;
-      valueAreaId: string | null;
-      code: string;
-      designation: string;
+      id: string
+      propertyObjectId: string
+      marketAreaId: string | null
+      districtId: string | null
+      propertyDesignationId: string | null
+      valueAreaId: string | null
+      code: string
+      designation: string
       /** @description Kommun */
-      municipality: string;
-      tract: string;
-      block: string;
-      sector: string | null;
-      propertyIndexNumber: string | null;
-      congregation: string | null;
-      builtStatus: number;
-      separateAssessmentUnit: number;
-      consolidationNumber: string | null;
-      ownershipType: string;
-      registrationDate: string | null;
-      acquisitionDate: string | null;
-      isLeasehold: number;
-      leaseholdTerminationDate: string | null;
-      area: string | null;
-      purpose: string | null;
-      buildingType: string | null;
-      propertyTaxNumber: string | null;
-      mainPartAssessedValue: number;
-      includeInAssessedValue: number;
-      grading: number;
-      deleteMark: number;
+      municipality: string
+      tract: string
+      block: string
+      sector: string | null
+      propertyIndexNumber: string | null
+      congregation: string | null
+      builtStatus: number
+      separateAssessmentUnit: number
+      consolidationNumber: string | null
+      ownershipType: string
+      registrationDate: string | null
+      acquisitionDate: string | null
+      isLeasehold: number
+      leaseholdTerminationDate: string | null
+      area: string | null
+      purpose: string | null
+      buildingType: string | null
+      propertyTaxNumber: string | null
+      mainPartAssessedValue: number
+      includeInAssessedValue: number
+      grading: number
+      deleteMark: number
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string;
-      timestamp: string;
-    };
+      toDate: string
+      timestamp: string
+    }
     PropertyDetails: {
-      id: string;
-      propertyObjectId: string;
-      marketAreaId: string | null;
-      districtId: string | null;
-      propertyDesignationId: string | null;
-      valueAreaId: string | null;
-      code: string;
-      designation: string;
+      id: string
+      propertyObjectId: string
+      marketAreaId: string | null
+      districtId: string | null
+      propertyDesignationId: string | null
+      valueAreaId: string | null
+      code: string
+      designation: string
       /** @description Municipality=kommun */
-      municipality: string;
-      tract: string;
-      block: string;
-      sector: string | null;
-      propertyIndexNumber: string | null;
-      congregation: string | null;
-      builtStatus: number;
-      separateAssessmentUnit: number;
-      consolidationNumber: string | null;
-      ownershipType: string;
+      municipality: string
+      tract: string
+      block: string
+      sector: string | null
+      propertyIndexNumber: string | null
+      congregation: string | null
+      builtStatus: number
+      separateAssessmentUnit: number
+      consolidationNumber: string | null
+      ownershipType: string
       /** Format: date-time */
-      registrationDate: string | null;
-      acquisitionDate: string | null;
-      isLeasehold: number;
-      leaseholdTerminationDate: string | null;
-      area: string | null;
-      purpose: string | null;
-      buildingType: string | null;
-      propertyTaxNumber: string | null;
-      mainPartAssessedValue: number;
-      includeInAssessedValue: number;
-      grading: number;
-      deleteMark: number;
+      registrationDate: string | null
       /** Format: date-time */
-      fromDate: string;
+      acquisitionDate: string | null
+      isLeasehold: number
+      leaseholdTerminationDate: string | null
+      area: string | null
+      purpose: string | null
+      buildingType: string | null
+      propertyTaxNumber: string | null
+      mainPartAssessedValue: number
+      includeInAssessedValue: number
+      grading: number
+      deleteMark: number
       /** Format: date-time */
-      toDate: string;
-      timestamp: string;
+      fromDate: string
+      /** Format: date-time */
+      toDate: string
+      timestamp: string
       marketArea: {
-        id: string;
-        code: string;
-        name: string;
-      } | null;
+        id: string
+        code: string
+        name: string
+      } | null
       district: {
-        id: string;
-        code: string;
-        caption: string;
-      } | null;
+        id: string
+        code: string
+        caption: string
+      } | null
       propertyObject: {
-        id: string;
-        deleteMark: number;
-        timestamp: string;
-        objectTypeId: string;
-        barcode: string | null;
-        barcodeType: number;
-        condition: number;
-        conditionInspectionDate: string | null;
-        vatAdjustmentPrinciple: number;
-        energyClass: number;
-        energyRegistered: string | null;
-        energyReceived: string | null;
-        energyIndex: string | null;
-        heatingNature: number;
-      };
-      propertyValues: ({
-          value: number | null;
-          name: string;
-          unitId: string;
-        })[];
-    };
+        id: string
+        deleteMark: number
+        timestamp: string
+        objectTypeId: string
+        barcode: string | null
+        barcodeType: number
+        condition: number
+        conditionInspectionDate: string | null
+        vatAdjustmentPrinciple: number
+        energyClass: number
+        energyRegistered: string | null
+        energyReceived: string | null
+        energyIndex: string | null
+        heatingNature: number
+      }
+      propertyValues: {
+        value: number | null
+        name: string
+        unitId: string
+      }[]
+    }
     Staircase: {
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       features: {
-        floorPlan: string | null;
-        accessibleByElevator: boolean;
-      };
+        floorPlan: string | null
+        accessibleByElevator: boolean
+      }
       dates: {
         /** Format: date-time */
-        from: string;
+        from: string
         /** Format: date-time */
-        to: string;
-      };
-      deleted: boolean;
-      timestamp: string;
+        to: string
+      }
+      deleted: boolean
+      timestamp: string
       property: {
-        propertyId: string;
-        propertyName: string | null;
-        propertyCode: string;
-      };
+        propertyId: string
+        propertyName: string | null
+        propertyCode: string
+      }
       building: {
-        buildingId: string;
-        buildingName: string | null;
-        buildingCode: string;
-      };
-    };
+        buildingId: string
+        buildingName: string | null
+        buildingCode: string
+      }
+    }
     Room: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string | null;
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string | null
       usage: {
-        shared: boolean;
-        allowPeriodicWorks: boolean;
-        spaceType: number;
-      };
+        shared: boolean
+        allowPeriodicWorks: boolean
+        spaceType: number
+      }
       features: {
-        hasToilet: boolean;
-        isHeated: boolean;
-        hasThermostatValve: boolean;
-        orientation: number;
-      };
+        hasToilet: boolean
+        isHeated: boolean
+        hasThermostatValve: boolean
+        orientation: number
+      }
       dates: {
         /** Format: date-time */
-        installation: string | null;
+        installation: string | null
         /** Format: date-time */
-        from: string;
+        from: string
         /** Format: date-time */
-        to: string;
+        to: string
         /** Format: date-time */
-        availableFrom: string | null;
+        availableFrom: string | null
         /** Format: date-time */
-        availableTo: string | null;
-      };
-      sortingOrder: number;
-      deleted: boolean;
-      timestamp: string;
-      roomType: ({
-        id: string;
-        code: string;
-        name: string | null;
-        use: number;
-        optionAllowed: number;
-        isSystemStandard: number;
-        allowSmallRoomsInValuation: number;
-        timestamp: string;
-      }) | null;
-      area?: number;
-    };
+        availableTo: string | null
+      }
+      sortingOrder: number
+      deleted: boolean
+      timestamp: string
+      roomType: {
+        id: string
+        code: string
+        name: string | null
+        use: number
+        optionAllowed: number
+        isSystemStandard: number
+        allowSmallRoomsInValuation: number
+        timestamp: string
+      } | null
+      area?: number
+    }
     CreateRoomRequest: {
-      rentalId: string;
+      rentalId: string
       /** @enum {string} */
-      roomTypeCode: "BAD" | "BAL" | "BRS" | "DUSCH" | "FÖR" | "GROV" | "HALL" | "KLÄD" | "KÖK" | "KOV" | "KV" | "MAT" | "PA" | "RUM" | "TRAPP" | "UP" | "VARD" | "WC" | "WC/DU1";
-      code?: string;
-      caption?: string;
+      roomTypeCode:
+        | 'BAD'
+        | 'BAL'
+        | 'BRS'
+        | 'DUSCH'
+        | 'FÖR'
+        | 'GROV'
+        | 'HALL'
+        | 'KLÄD'
+        | 'KÖK'
+        | 'KOV'
+        | 'KV'
+        | 'MAT'
+        | 'PA'
+        | 'RUM'
+        | 'TRAPP'
+        | 'UP'
+        | 'VARD'
+        | 'WC'
+        | 'WC/DU1'
+      code?: string
+      caption?: string
       features?: {
-        hasToilet?: boolean;
-        isHeated?: boolean;
-        hasThermostatValve?: boolean;
-        orientation?: number;
-      };
+        hasToilet?: boolean
+        isHeated?: boolean
+        hasThermostatValve?: boolean
+        orientation?: number
+      }
       usage?: {
-        shared?: boolean;
-        allowPeriodicWorks?: boolean;
-        spaceType?: number;
-      };
-    };
+        shared?: boolean
+        allowPeriodicWorks?: boolean
+        spaceType?: number
+      }
+    }
     Company: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string;
-      organizationNumber: string | null;
-    };
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string
+      organizationNumber: string | null
+    }
     CompanyDetails: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string;
-      organizationNumber: string | null;
-      phone: string | null;
-      fax: string | null;
-      vatNumber?: string | null;
-      internalExternal: number;
-      fTax: number;
-      cooperativeHousingAssociation: number;
-      differentiatedAdditionalCapital: number;
-      rentAdministered: number;
-      blocked: number;
-      rentDaysPerMonth: number;
-      economicPlanApproved: number;
-      vatObligationPercent: number;
-      vatRegistered: number;
-      energyOptimization: number;
-      ownedCompany: number;
-      interestInvoice: number;
-      errorReportAdministration: number;
-      mediaBilling: number;
-      ownResponsibilityForInternalMaintenance: number;
-      subletPercentage: number;
-      subletFeeAmount: number;
-      disableQuantitiesBelowCompany: number;
-      timestamp: string;
-    };
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string
+      organizationNumber: string | null
+      phone: string | null
+      fax: string | null
+      vatNumber?: string | null
+      internalExternal: number
+      fTax: number
+      cooperativeHousingAssociation: number
+      differentiatedAdditionalCapital: number
+      rentAdministered: number
+      blocked: number
+      rentDaysPerMonth: number
+      economicPlanApproved: number
+      vatObligationPercent: number
+      vatRegistered: number
+      energyOptimization: number
+      ownedCompany: number
+      interestInvoice: number
+      errorReportAdministration: number
+      mediaBilling: number
+      ownResponsibilityForInternalMaintenance: number
+      subletPercentage: number
+      subletFeeAmount: number
+      disableQuantitiesBelowCompany: number
+      timestamp: string
+    }
     MaintenanceUnit: {
-      id: string;
-      propertyObjectId: string;
-      rentalPropertyId?: string;
-      code: string;
-      caption: string | null;
-      type: string | null;
-      estateCode: string | null;
-      estate: string | null;
-    };
+      id: string
+      propertyObjectId: string
+      rentalPropertyId?: string
+      code: string
+      caption: string | null
+      type: string | null
+      estateCode: string | null
+      estate: string | null
+    }
     ResidenceDetailed: {
-      id: string;
-      code: string;
-      name: string | null;
-      entrance: string | null;
-      location: string | null;
-      floor: string | null;
-      partNo: number | null;
-      part: string | null;
-      deleted: boolean;
+      id: string
+      code: string
+      name: string | null
+      entrance: string | null
+      location: string | null
+      floor: string | null
+      partNo: number | null
+      part: string | null
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
+        toDate: string
+      }
       accessibility: {
-        wheelchairAccessible: boolean;
-        elevator: boolean;
-        residenceAdapted: boolean;
-      };
+        wheelchairAccessible: boolean
+        elevator: boolean
+        residenceAdapted: boolean
+      }
       features: {
-        hygieneFacility: string | null;
+        hygieneFacility: string | null
         balcony1?: {
-          location: string;
-          type: string;
-        };
+          location: string
+          type: string
+        }
         balcony2?: {
-          location: string;
-          type: string;
-        };
-        patioLocation: string | null;
-        sauna: boolean;
-        extraToilet: boolean;
-        sharedKitchen: boolean;
-        petAllergyFree: boolean;
+          location: string
+          type: string
+        }
+        patioLocation: string | null
+        sauna: boolean
+        extraToilet: boolean
+        sharedKitchen: boolean
+        petAllergyFree: boolean
         /** @description Is the apartment checked for electric allergy intolerance? */
-        electricAllergyIntolerance: boolean;
-        smokeFree: boolean;
-        asbestos: boolean;
-      };
+        electricAllergyIntolerance: boolean
+        smokeFree: boolean
+        asbestos: boolean
+      }
       type: {
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-      };
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+      }
       residenceType: {
-        residenceTypeId: string;
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-        systemStandard: number;
-        checklistId: string | null;
-        componentTypeActionId: string | null;
-        statisticsGroupSCBId: string | null;
-        statisticsGroup2Id: string | null;
-        statisticsGroup3Id: string | null;
-        statisticsGroup4Id: string | null;
-        timestamp: string;
-      };
-      rentalInformation: ({
-        apartmentNumber: string | null;
-        rentalId: string | null;
+        residenceTypeId: string
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+        systemStandard: number
+        checklistId: string | null
+        componentTypeActionId: string | null
+        statisticsGroupSCBId: string | null
+        statisticsGroup2Id: string | null
+        statisticsGroup3Id: string | null
+        statisticsGroup4Id: string | null
+        timestamp: string
+      }
+      rentalInformation: {
+        apartmentNumber: string | null
+        rentalId: string | null
         type: {
-          code: string;
-          name: string | null;
-        };
-      }) | null;
+          code: string
+          name: string | null
+        }
+      } | null
       propertyObject: {
         energy: {
-          energyClass: number;
+          energyClass: number
           /** Format: date-time */
-          energyRegistered?: string;
+          energyRegistered?: string
           /** Format: date-time */
-          energyReceived?: string;
-          energyIndex?: number;
-        };
-        rentalId: string | null;
-        rentalInformation: ({
-          apartmentNumber: string | null;
+          energyReceived?: string
+          energyIndex?: number
+        }
+        rentalId: string | null
+        rentalInformation: {
+          apartmentNumber: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
-        rentalBlocks: ({
-            id: string;
-            blockReasonId: string | null;
-            blockReason: string | null;
-            /** Format: date-time */
-            fromDate: string;
-            /** Format: date-time */
-            toDate: string | null;
-            amount: number | null;
-          })[];
-      };
+            code: string
+            name: string | null
+          }
+        } | null
+        rentalBlocks: {
+          id: string
+          blockReasonId: string | null
+          blockReason: string | null
+          /** Format: date-time */
+          fromDate: string
+          /** Format: date-time */
+          toDate: string | null
+          amount: number | null
+        }[]
+      }
       property: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
       building: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
-      staircase: ({
-        id: string;
-        code: string;
-        name: string | null;
+        id: string | null
+        name: string | null
+        code: string | null
+      }
+      staircase: {
+        id: string
+        code: string
+        name: string | null
         features: {
-          floorPlan: string | null;
-          accessibleByElevator: boolean;
-        };
+          floorPlan: string | null
+          accessibleByElevator: boolean
+        }
         dates: {
           /** Format: date-time */
-          from: string;
+          from: string
           /** Format: date-time */
-          to: string;
-        };
-        deleted: boolean;
-        timestamp: string;
-      }) | null;
-      areaSize: number | null;
-      malarEnergiFacilityId: string | null;
-    };
+          to: string
+        }
+        deleted: boolean
+        timestamp: string
+      } | null
+      areaSize: number | null
+      malarEnergiFacilityId: string | null
+    }
     ResidenceSummary: {
-      id: string;
-      code: string;
-      name: string | null;
-      deleted: boolean;
-      rentalId: string;
-      buildingCode: string;
-      buildingName: string;
-      staircaseCode: string;
-      staircaseName: string;
-      elevator: number | null;
-      floor: string;
-      hygieneFacility: string | null;
-      wheelchairAccessible: number;
+      id: string
+      code: string
+      name: string | null
+      deleted: boolean
+      rentalId: string
+      buildingCode: string
+      buildingName: string
+      staircaseCode: string
+      staircaseName: string
+      elevator: number | null
+      floor: string
+      hygieneFacility: string | null
+      wheelchairAccessible: number
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string | null;
+        fromDate: string | null
         /** Format: date-time */
-        toDate: string | null;
-      };
+        toDate: string | null
+      }
       residenceType: {
-        code: string;
-        name: string;
-        roomCount: number;
-        kitchen: number;
-      };
-      quantityValues: ({
-          value: number;
-          quantityTypeId: string;
-          quantityType: {
-            name: string;
-            unitId: string | null;
-          };
-        })[];
-    };
+        code: string
+        name: string
+        roomCount: number
+        kitchen: number
+      }
+      quantityValues: {
+        value: number
+        quantityTypeId: string
+        quantityType: {
+          name: string
+          unitId: string | null
+        }
+      }[]
+    }
     GetResidenceByRentalIdResponse: {
       content: {
-        id: string;
-        code: string;
-        name: string | null;
-        entrance: string | null;
-        location: string | null;
-        floor: string | null;
-        partNo: number | null;
-        part: string | null;
-        deleted: boolean;
+        id: string
+        code: string
+        name: string | null
+        entrance: string | null
+        location: string | null
+        floor: string | null
+        partNo: number | null
+        part: string | null
+        deleted: boolean
         validityPeriod: {
           /** Format: date-time */
-          fromDate: string;
+          fromDate: string
           /** Format: date-time */
-          toDate: string;
-        };
+          toDate: string
+        }
         accessibility: {
-          wheelchairAccessible: boolean;
-          elevator: boolean;
-          residenceAdapted: boolean;
-        };
+          wheelchairAccessible: boolean
+          elevator: boolean
+          residenceAdapted: boolean
+        }
         features: {
-          hygieneFacility: string | null;
+          hygieneFacility: string | null
           balcony1?: {
-            location: string;
-            type: string;
-          };
+            location: string
+            type: string
+          }
           balcony2?: {
-            location: string;
-            type: string;
-          };
-          patioLocation: string | null;
-          sauna: boolean;
-          extraToilet: boolean;
-          sharedKitchen: boolean;
-          petAllergyFree: boolean;
+            location: string
+            type: string
+          }
+          patioLocation: string | null
+          sauna: boolean
+          extraToilet: boolean
+          sharedKitchen: boolean
+          petAllergyFree: boolean
           /** @description Is the apartment checked for electric allergy intolerance? */
-          electricAllergyIntolerance: boolean;
-          smokeFree: boolean;
-          asbestos: boolean;
-        };
+          electricAllergyIntolerance: boolean
+          smokeFree: boolean
+          asbestos: boolean
+        }
         type: {
-          code: string;
-          name: string | null;
-          roomCount: number | null;
-          kitchen: number;
-        };
+          code: string
+          name: string | null
+          roomCount: number | null
+          kitchen: number
+        }
         residenceType: {
-          residenceTypeId: string;
-          code: string;
-          name: string | null;
-          roomCount: number | null;
-          kitchen: number;
-          systemStandard: number;
-          checklistId: string | null;
-          componentTypeActionId: string | null;
-          statisticsGroupSCBId: string | null;
-          statisticsGroup2Id: string | null;
-          statisticsGroup3Id: string | null;
-          statisticsGroup4Id: string | null;
-          timestamp: string;
-        };
-        rentalInformation: ({
-          apartmentNumber: string | null;
-          rentalId: string | null;
+          residenceTypeId: string
+          code: string
+          name: string | null
+          roomCount: number | null
+          kitchen: number
+          systemStandard: number
+          checklistId: string | null
+          componentTypeActionId: string | null
+          statisticsGroupSCBId: string | null
+          statisticsGroup2Id: string | null
+          statisticsGroup3Id: string | null
+          statisticsGroup4Id: string | null
+          timestamp: string
+        }
+        rentalInformation: {
+          apartmentNumber: string | null
+          rentalId: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
+            code: string
+            name: string | null
+          }
+        } | null
         propertyObject: {
           energy: {
-            energyClass: number;
+            energyClass: number
             /** Format: date-time */
-            energyRegistered?: string;
+            energyRegistered?: string
             /** Format: date-time */
-            energyReceived?: string;
-            energyIndex?: number;
-          };
-          rentalId: string | null;
-          rentalInformation: ({
-            apartmentNumber: string | null;
+            energyReceived?: string
+            energyIndex?: number
+          }
+          rentalId: string | null
+          rentalInformation: {
+            apartmentNumber: string | null
             type: {
-              code: string;
-              name: string | null;
-            };
-          }) | null;
-          rentalBlocks: ({
-              id: string;
-              blockReasonId: string | null;
-              blockReason: string | null;
-              /** Format: date-time */
-              fromDate: string;
-              /** Format: date-time */
-              toDate: string | null;
-              amount: number | null;
-            })[];
-        };
+              code: string
+              name: string | null
+            }
+          } | null
+          rentalBlocks: {
+            id: string
+            blockReasonId: string | null
+            blockReason: string | null
+            /** Format: date-time */
+            fromDate: string
+            /** Format: date-time */
+            toDate: string | null
+            amount: number | null
+          }[]
+        }
         property: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
+          id: string | null
+          name: string | null
+          code: string | null
+        }
         building: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
-        staircase: ({
-          id: string;
-          code: string;
-          name: string | null;
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        staircase: {
+          id: string
+          code: string
+          name: string | null
           features: {
-            floorPlan: string | null;
-            accessibleByElevator: boolean;
-          };
+            floorPlan: string | null
+            accessibleByElevator: boolean
+          }
           dates: {
             /** Format: date-time */
-            from: string;
+            from: string
             /** Format: date-time */
-            to: string;
-          };
-          deleted: boolean;
-          timestamp: string;
-        }) | null;
-        areaSize: number | null;
-        malarEnergiFacilityId: string | null;
-      };
+            to: string
+          }
+          deleted: boolean
+          timestamp: string
+        } | null
+        areaSize: number | null
+        malarEnergiFacilityId: string | null
+      }
       _links: {
         self: {
-          href: string;
-        };
+          href: string
+        }
         link: {
-          href: string;
-          templated: boolean;
-        };
-      };
-    };
+          href: string
+          templated: boolean
+        }
+      }
+    }
     ParkingSpace: {
-      rentalId: string;
-      companyCode: string;
-      companyName: string;
-      managementUnitCode: string;
-      managementUnitName: string;
-      propertyCode: string;
-      propertyName: string;
-      buildingCode: string | null;
-      buildingName: string | null;
+      rentalId: string
+      companyCode: string
+      companyName: string
+      managementUnitCode: string
+      managementUnitName: string
+      propertyCode: string
+      propertyName: string
+      buildingCode: string | null
+      buildingName: string | null
       parkingSpace: {
-        propertyObjectId: string;
-        code: string;
-        name: string;
-        parkingNumber: string;
+        propertyObjectId: string
+        code: string
+        name: string
+        parkingNumber: string | null
         parkingSpaceType: {
-          code: string;
-          name: string;
-        };
-      };
-      address: ({
-        streetAddress: string | null;
-        streetAddress2: string | null;
-        postalCode: string | null;
-        city: string | null;
-      }) | null;
-    };
+          code: string
+          name: string
+        }
+      }
+      address: {
+        streetAddress: string | null
+        streetAddress2: string | null
+        postalCode: string | null
+        city: string | null
+      } | null
+    }
     ParkingSpaceSearchResult: {
-      id: string;
-      rentalId: string;
-      code: string;
-      name: string | null;
+      id: string
+      rentalId: string
+      code: string
+      name: string | null
       property: {
-        code: string | null;
-        name: string | null;
-      };
+        code: string | null
+        name: string | null
+      }
       building: {
-        code: string | null;
-        name: string | null;
-      };
-    };
+        code: string | null
+        name: string | null
+      }
+    }
     FacilityDetails: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string | null;
-      entrance: string | null;
-      deleted: boolean;
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string | null
+      entrance: string | null
+      deleted: boolean
       type: {
-        code: string;
-        name: string | null;
-      };
-      rentalInformation: ({
-        apartmentNumber: string | null;
-        rentalId: string | null;
+        code: string
+        name: string | null
+      }
+      rentalInformation: {
+        apartmentNumber: string | null
+        rentalId: string | null
         type: {
-          code: string;
-          name: string | null;
-        };
-      }) | null;
+          code: string
+          name: string | null
+        }
+      } | null
       property: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
       building: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
-      areaSize: number | null;
-    };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
+      areaSize: number | null
+    }
     FacilitySearchResult: {
-      id: string;
-      rentalId: string;
-      code: string;
-      name: string | null;
+      id: string
+      rentalId: string
+      code: string
+      name: string | null
       property: {
-        code: string | null;
-        name: string | null;
-      };
+        code: string | null
+        name: string | null
+      }
       building: {
-        code: string | null;
-        name: string | null;
-      };
-    };
+        code: string | null
+        name: string | null
+      }
+    }
     GetFacilityByRentalIdResponse: {
       content: {
-        id: string;
-        propertyObjectId: string;
-        code: string;
-        name: string | null;
-        entrance: string | null;
-        deleted: boolean;
+        id: string
+        propertyObjectId: string
+        code: string
+        name: string | null
+        entrance: string | null
+        deleted: boolean
         type: {
-          code: string;
-          name: string | null;
-        };
-        rentalInformation: ({
-          apartmentNumber: string | null;
-          rentalId: string | null;
+          code: string
+          name: string | null
+        }
+        rentalInformation: {
+          apartmentNumber: string | null
+          rentalId: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
+            code: string
+            name: string | null
+          }
+        } | null
         property: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
+          id: string | null
+          name: string | null
+          code: string | null
+        }
         building: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
-        areaSize: number | null;
-      };
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        areaSize: number | null
+      }
       _links: {
         self: {
-          href: string;
-        };
+          href: string
+        }
         link: {
-          href: string;
-          templated: boolean;
-        };
-      };
-    };
+          href: string
+          templated: boolean
+        }
+      }
+    }
     GetFacilitiesByPropertyCodeResponse: {
-      content: ({
-          id: string;
-          propertyObjectId: string;
-          code: string;
-          name: string | null;
-          entrance: string | null;
-          deleted: boolean;
+      content: {
+        id: string
+        propertyObjectId: string
+        code: string
+        name: string | null
+        entrance: string | null
+        deleted: boolean
+        type: {
+          code: string
+          name: string | null
+        }
+        rentalInformation: {
+          apartmentNumber: string | null
+          rentalId: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-          rentalInformation: ({
-            apartmentNumber: string | null;
-            rentalId: string | null;
-            type: {
-              code: string;
-              name: string | null;
-            };
-          }) | null;
-          property: {
-            id: string | null;
-            name: string | null;
-            code: string | null;
-          };
-          building: {
-            id: string | null;
-            name: string | null;
-            code: string | null;
-          };
-          areaSize: number | null;
-        })[];
+            code: string
+            name: string | null
+          }
+        } | null
+        property: {
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        building: {
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        areaSize: number | null
+      }[]
       _links: {
         self: {
-          href: string;
-        };
+          href: string
+        }
         link: {
-          href: string;
-          templated: boolean;
-        };
-      };
-    };
+          href: string
+          templated: boolean
+        }
+      }
+    }
     GetFacilitiesByBuildingCodeResponse: {
-      content: ({
-          id: string;
-          propertyObjectId: string;
-          code: string;
-          name: string | null;
-          entrance: string | null;
-          deleted: boolean;
+      content: {
+        id: string
+        propertyObjectId: string
+        code: string
+        name: string | null
+        entrance: string | null
+        deleted: boolean
+        type: {
+          code: string
+          name: string | null
+        }
+        rentalInformation: {
+          apartmentNumber: string | null
+          rentalId: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-          rentalInformation: ({
-            apartmentNumber: string | null;
-            rentalId: string | null;
-            type: {
-              code: string;
-              name: string | null;
-            };
-          }) | null;
-          property: {
-            id: string | null;
-            name: string | null;
-            code: string | null;
-          };
-          building: {
-            id: string | null;
-            name: string | null;
-            code: string | null;
-          };
-          areaSize: number | null;
-        })[];
+            code: string
+            name: string | null
+          }
+        } | null
+        property: {
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        building: {
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        areaSize: number | null
+      }[]
       _links: {
         self: {
-          href: string;
-        };
+          href: string
+        }
         link: {
-          href: string;
-          templated: boolean;
-        };
-      };
-    };
+          href: string
+          templated: boolean
+        }
+      }
+    }
     RentalBlock: {
-      id: string;
-      blockReasonId: string | null;
-      blockReason: string | null;
+      id: string
+      blockReasonId: string | null
+      blockReason: string | null
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string | null;
-      amount: number | null;
-    };
+      toDate: string | null
+      amount: number | null
+    }
     RentalBlockWithRentalObject: {
-      id: string;
-      blockReasonId: string | null;
-      blockReason: string | null;
+      id: string
+      blockReasonId: string | null
+      blockReason: string | null
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string | null;
-      amount: number | null;
-      distrikt: string | null;
+      toDate: string | null
+      amount: number | null
+      distrikt: string | null
       rentalObject: {
-        code: string | null;
-        name: string | null;
+        code: string | null
+        name: string | null
         /** @enum {string} */
-        category: "Bostad" | "Bilplats" | "Lokal" | "Förråd" | "Övrigt";
-        address: string | null;
-        rentalId: string | null;
-        residenceId: string | null;
-        yearlyRent: number;
-        type: string | null;
-      };
+        category: 'Bostad' | 'Bilplats' | 'Lokal' | 'Förråd' | 'Övrigt'
+        address: string | null
+        rentalId: string | null
+        residenceId: string | null
+        yearlyRent: number
+        type: string | null
+      }
       building: {
-        code: string | null;
-        name: string | null;
-      };
+        code: string | null
+        name: string | null
+      }
       property: {
-        code: string | null;
-        name: string | null;
-      };
-    };
+        code: string | null
+        name: string | null
+      }
+    }
     BlockReason: {
-      id: string;
-      caption: string;
-    };
+      id: string
+      caption: string
+    }
+    GetRentalIdsWithBlockResponse: {
+      content: string[]
+      _links: {
+        self: {
+          href: string
+        }
+        link: {
+          href: string
+          templated: boolean
+        }
+      }
+    }
     ComponentCategory: {
       /** Format: uuid */
-      id: string;
-      categoryName: string;
-      description: string;
-      createdAt: string;
-      updatedAt: string;
-    };
+      id: string
+      categoryName: string
+      description: string
+      createdAt: string
+      updatedAt: string
+    }
     CreateComponentCategoryRequest: {
-      categoryName: string;
-      description: string;
-    };
+      categoryName: string
+      description: string
+    }
     UpdateComponentCategoryRequest: {
-      categoryName?: string;
-      description?: string;
-    };
+      categoryName?: string
+      description?: string
+    }
     ComponentType: {
       /** Format: uuid */
-      id: string;
-      typeName: string;
+      id: string
+      typeName: string
       /** Format: uuid */
-      categoryId: string;
-      description: string | null;
-      createdAt: string;
-      updatedAt: string;
+      categoryId: string
+      description: string | null
+      createdAt: string
+      updatedAt: string
       category?: {
         /** Format: uuid */
-        id: string;
-        categoryName: string;
-        description: string;
-        createdAt: string;
-        updatedAt: string;
-      };
-    };
+        id: string
+        categoryName: string
+        description: string
+        createdAt: string
+        updatedAt: string
+      }
+    }
     ComponentSubtype: {
       /** Format: uuid */
-      id: string;
-      subTypeName: string;
+      id: string
+      subTypeName: string
       /** Format: uuid */
-      typeId: string;
-      xpandCode: string | null;
-      depreciationPrice: number;
-      technicalLifespan: number;
-      economicLifespan: number;
-      replacementIntervalMonths: number;
+      typeId: string
+      xpandCode: string | null
+      depreciationPrice: number
+      technicalLifespan: number
+      economicLifespan: number
+      replacementIntervalMonths: number
       /** @enum {string} */
-      quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-      createdAt: string;
-      updatedAt: string;
+      quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+      createdAt: string
+      updatedAt: string
       componentType?: {
         /** Format: uuid */
-        id: string;
-        typeName: string;
+        id: string
+        typeName: string
         /** Format: uuid */
-        categoryId: string;
-        description: string | null;
-        createdAt: string;
-        updatedAt: string;
+        categoryId: string
+        description: string | null
+        createdAt: string
+        updatedAt: string
         category?: {
           /** Format: uuid */
-          id: string;
-          categoryName: string;
-          description: string;
-          createdAt: string;
-          updatedAt: string;
-        };
-      };
-    };
+          id: string
+          categoryName: string
+          description: string
+          createdAt: string
+          updatedAt: string
+        }
+      }
+    }
     ComponentModel: {
       /** Format: uuid */
-      id: string;
-      modelName: string;
+      id: string
+      modelName: string
       /** Format: uuid */
-      componentSubtypeId: string;
-      currentPrice: number;
-      currentInstallPrice: number;
-      warrantyMonths: number;
-      manufacturer: string;
-      technicalSpecification: string | null;
-      installationInstructions: string | null;
-      dimensions: string | null;
-      coclassCode: string | null;
-      createdAt: string;
-      updatedAt: string;
+      componentSubtypeId: string
+      currentPrice: number
+      currentInstallPrice: number
+      warrantyMonths: number
+      manufacturer: string
+      technicalSpecification: string | null
+      installationInstructions: string | null
+      dimensions: string | null
+      coclassCode: string | null
+      createdAt: string
+      updatedAt: string
       subtype?: {
         /** Format: uuid */
-        id: string;
-        subTypeName: string;
+        id: string
+        subTypeName: string
         /** Format: uuid */
-        typeId: string;
-        xpandCode: string | null;
-        depreciationPrice: number;
-        technicalLifespan: number;
-        economicLifespan: number;
-        replacementIntervalMonths: number;
+        typeId: string
+        xpandCode: string | null
+        depreciationPrice: number
+        technicalLifespan: number
+        economicLifespan: number
+        replacementIntervalMonths: number
         /** @enum {string} */
-        quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-        createdAt: string;
-        updatedAt: string;
+        quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+        createdAt: string
+        updatedAt: string
         componentType?: {
           /** Format: uuid */
-          id: string;
-          typeName: string;
+          id: string
+          typeName: string
           /** Format: uuid */
-          categoryId: string;
-          description: string | null;
-          createdAt: string;
-          updatedAt: string;
+          categoryId: string
+          description: string | null
+          createdAt: string
+          updatedAt: string
           category?: {
             /** Format: uuid */
-            id: string;
-            categoryName: string;
-            description: string;
-            createdAt: string;
-            updatedAt: string;
-          };
-        };
-      };
-    };
+            id: string
+            categoryName: string
+            description: string
+            createdAt: string
+            updatedAt: string
+          }
+        }
+      }
+    }
     Component: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      modelId: string;
-      serialNumber: string | null;
-      specifications?: string | null;
-      additionalInformation?: string | null;
-      warrantyStartDate: string | null;
-      warrantyMonths: number;
-      priceAtPurchase: number;
-      depreciationPriceAtPurchase: number;
-      ncsCode?: string | null;
+      modelId: string
+      serialNumber: string | null
+      specifications?: string | null
+      additionalInformation?: string | null
+      warrantyStartDate: string | null
+      warrantyMonths: number
+      priceAtPurchase: number
+      depreciationPriceAtPurchase: number
+      ncsCode?: string | null
       /** @enum {string} */
-      status: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-      lastInspectionDate?: string | null;
-      quantity: number;
-      economicLifespan: number;
-      createdAt: string;
-      updatedAt: string;
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+      lastInspectionDate?: string | null
+      quantity: number
+      economicLifespan: number
+      createdAt: string
+      updatedAt: string
       model?: {
         /** Format: uuid */
-        id: string;
-        modelName: string;
+        id: string
+        modelName: string
         /** Format: uuid */
-        componentSubtypeId: string;
-        currentPrice: number;
-        currentInstallPrice: number;
-        warrantyMonths: number;
-        manufacturer: string;
-        technicalSpecification: string | null;
-        installationInstructions: string | null;
-        dimensions: string | null;
-        coclassCode: string | null;
-        createdAt: string;
-        updatedAt: string;
+        componentSubtypeId: string
+        currentPrice: number
+        currentInstallPrice: number
+        warrantyMonths: number
+        manufacturer: string
+        technicalSpecification: string | null
+        installationInstructions: string | null
+        dimensions: string | null
+        coclassCode: string | null
+        createdAt: string
+        updatedAt: string
         subtype?: {
           /** Format: uuid */
-          id: string;
-          subTypeName: string;
+          id: string
+          subTypeName: string
           /** Format: uuid */
-          typeId: string;
-          xpandCode: string | null;
-          depreciationPrice: number;
-          technicalLifespan: number;
-          economicLifespan: number;
-          replacementIntervalMonths: number;
+          typeId: string
+          xpandCode: string | null
+          depreciationPrice: number
+          technicalLifespan: number
+          economicLifespan: number
+          replacementIntervalMonths: number
           /** @enum {string} */
-          quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-          createdAt: string;
-          updatedAt: string;
+          quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+          createdAt: string
+          updatedAt: string
           componentType?: {
             /** Format: uuid */
-            id: string;
-            typeName: string;
+            id: string
+            typeName: string
             /** Format: uuid */
-            categoryId: string;
-            description: string | null;
-            createdAt: string;
-            updatedAt: string;
+            categoryId: string
+            description: string | null
+            createdAt: string
+            updatedAt: string
             category?: {
               /** Format: uuid */
-              id: string;
-              categoryName: string;
-              description: string;
-              createdAt: string;
-              updatedAt: string;
-            };
-          };
-        };
-      };
-      componentInstallations?: ({
-          /** Format: uuid */
-          id: string;
-          /** Format: uuid */
-          componentId: string;
-          spaceId: string | null;
-          /** @enum {string} */
-          spaceType: "OBJECT" | "PropertyObject";
-          installationDate: string | null;
-          deinstallationDate: string | null;
-          orderNumber?: string | null;
-          cost: number;
-          createdAt: string;
-          updatedAt: string;
-          propertyObject?: ({
-            id: string;
-            propertyStructures?: ({
-                roomId?: string | null;
-                roomCode?: string | null;
-                roomName?: string | null;
-                residenceId?: string | null;
-                residenceCode?: string | null;
-                residenceName?: string | null;
-                rentalId?: string | null;
-                buildingCode?: string | null;
-                buildingName?: string | null;
-                residence?: {
-                  id: string;
-                } | null;
-              })[];
-          }) | null;
-        })[];
-    };
+              id: string
+              categoryName: string
+              description: string
+              createdAt: string
+              updatedAt: string
+            }
+          }
+        }
+      }
+      componentInstallations?: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        componentId: string
+        spaceId: string | null
+        /** @enum {string} */
+        spaceType: 'OBJECT' | 'PropertyObject'
+        installationDate: string | null
+        deinstallationDate: string | null
+        orderNumber?: string | null
+        cost: number
+        createdAt: string
+        updatedAt: string
+        propertyObject?: {
+          id: string
+          propertyStructures?: {
+            roomId?: string | null
+            roomCode?: string | null
+            roomName?: string | null
+            residenceId?: string | null
+            residenceCode?: string | null
+            residenceName?: string | null
+            rentalId?: string | null
+            buildingCode?: string | null
+            buildingName?: string | null
+            residence?: {
+              id: string
+            } | null
+          }[]
+        } | null
+      }[]
+    }
     ComponentInstallation: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      componentId: string;
-      spaceId: string | null;
+      componentId: string
+      spaceId: string | null
       /** @enum {string} */
-      spaceType: "OBJECT" | "PropertyObject";
-      installationDate: string | null;
-      deinstallationDate: string | null;
-      orderNumber?: string | null;
-      cost: number;
-      createdAt: string;
-      updatedAt: string;
+      spaceType: 'OBJECT' | 'PropertyObject'
+      installationDate: string | null
+      deinstallationDate: string | null
+      orderNumber?: string | null
+      cost: number
+      createdAt: string
+      updatedAt: string
       component?: {
         /** Format: uuid */
-        id: string;
+        id: string
         /** Format: uuid */
-        modelId: string;
-        serialNumber: string | null;
-        specifications?: string | null;
-        additionalInformation?: string | null;
-        warrantyStartDate: string | null;
-        warrantyMonths: number;
-        priceAtPurchase: number;
-        depreciationPriceAtPurchase: number;
-        ncsCode?: string | null;
+        modelId: string
+        serialNumber: string | null
+        specifications?: string | null
+        additionalInformation?: string | null
+        warrantyStartDate: string | null
+        warrantyMonths: number
+        priceAtPurchase: number
+        depreciationPriceAtPurchase: number
+        ncsCode?: string | null
         /** @enum {string} */
-        status: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+        status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
         /** @enum {string|null} */
-        condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-        lastInspectionDate?: string | null;
-        quantity: number;
-        economicLifespan: number;
-        createdAt: string;
-        updatedAt: string;
+        condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+        lastInspectionDate?: string | null
+        quantity: number
+        economicLifespan: number
+        createdAt: string
+        updatedAt: string
         model?: {
           /** Format: uuid */
-          id: string;
-          modelName: string;
+          id: string
+          modelName: string
           /** Format: uuid */
-          componentSubtypeId: string;
-          currentPrice: number;
-          currentInstallPrice: number;
-          warrantyMonths: number;
-          manufacturer: string;
-          technicalSpecification: string | null;
-          installationInstructions: string | null;
-          dimensions: string | null;
-          coclassCode: string | null;
-          createdAt: string;
-          updatedAt: string;
+          componentSubtypeId: string
+          currentPrice: number
+          currentInstallPrice: number
+          warrantyMonths: number
+          manufacturer: string
+          technicalSpecification: string | null
+          installationInstructions: string | null
+          dimensions: string | null
+          coclassCode: string | null
+          createdAt: string
+          updatedAt: string
           subtype?: {
             /** Format: uuid */
-            id: string;
-            subTypeName: string;
+            id: string
+            subTypeName: string
             /** Format: uuid */
-            typeId: string;
-            xpandCode: string | null;
-            depreciationPrice: number;
-            technicalLifespan: number;
-            economicLifespan: number;
-            replacementIntervalMonths: number;
+            typeId: string
+            xpandCode: string | null
+            depreciationPrice: number
+            technicalLifespan: number
+            economicLifespan: number
+            replacementIntervalMonths: number
             /** @enum {string} */
-            quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-            createdAt: string;
-            updatedAt: string;
+            quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+            createdAt: string
+            updatedAt: string
             componentType?: {
               /** Format: uuid */
-              id: string;
-              typeName: string;
+              id: string
+              typeName: string
               /** Format: uuid */
-              categoryId: string;
-              description: string | null;
-              createdAt: string;
-              updatedAt: string;
+              categoryId: string
+              description: string | null
+              createdAt: string
+              updatedAt: string
               category?: {
                 /** Format: uuid */
-                id: string;
-                categoryName: string;
-                description: string;
-                createdAt: string;
-                updatedAt: string;
-              };
-            };
-          };
-        };
-        componentInstallations?: ({
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            componentId: string;
-            spaceId: string | null;
-            /** @enum {string} */
-            spaceType: "OBJECT" | "PropertyObject";
-            installationDate: string | null;
-            deinstallationDate: string | null;
-            orderNumber?: string | null;
-            cost: number;
-            createdAt: string;
-            updatedAt: string;
-            propertyObject?: ({
-              id: string;
-              propertyStructures?: ({
-                  roomId?: string | null;
-                  roomCode?: string | null;
-                  roomName?: string | null;
-                  residenceId?: string | null;
-                  residenceCode?: string | null;
-                  residenceName?: string | null;
-                  rentalId?: string | null;
-                  buildingCode?: string | null;
-                  buildingName?: string | null;
-                  residence?: {
-                    id: string;
-                  } | null;
-                })[];
-            }) | null;
-          })[];
-      };
-    };
+                id: string
+                categoryName: string
+                description: string
+                createdAt: string
+                updatedAt: string
+              }
+            }
+          }
+        }
+        componentInstallations?: {
+          /** Format: uuid */
+          id: string
+          /** Format: uuid */
+          componentId: string
+          spaceId: string | null
+          /** @enum {string} */
+          spaceType: 'OBJECT' | 'PropertyObject'
+          installationDate: string | null
+          deinstallationDate: string | null
+          orderNumber?: string | null
+          cost: number
+          createdAt: string
+          updatedAt: string
+          propertyObject?: {
+            id: string
+            propertyStructures?: {
+              roomId?: string | null
+              roomCode?: string | null
+              roomName?: string | null
+              residenceId?: string | null
+              residenceCode?: string | null
+              residenceName?: string | null
+              rentalId?: string | null
+              buildingCode?: string | null
+              buildingName?: string | null
+              residence?: {
+                id: string
+              } | null
+            }[]
+          } | null
+        }[]
+      }
+    }
     CreateComponentTypeRequest: {
-      typeName: string;
+      typeName: string
       /** Format: uuid */
-      categoryId: string;
-      description?: string;
-    };
+      categoryId: string
+      description?: string
+    }
     UpdateComponentTypeRequest: {
-      typeName?: string;
+      typeName?: string
       /** Format: uuid */
-      categoryId?: string;
-      description?: string;
-    };
+      categoryId?: string
+      description?: string
+    }
     CreateComponentSubtypeRequest: {
-      subTypeName: string;
+      subTypeName: string
       /** Format: uuid */
-      typeId: string;
-      xpandCode?: string;
+      typeId: string
+      xpandCode?: string
       /** @default 0 */
-      depreciationPrice?: number;
+      depreciationPrice?: number
       /** @default 0 */
-      technicalLifespan?: number;
+      technicalLifespan?: number
       /** @default 0 */
-      economicLifespan?: number;
+      economicLifespan?: number
       /** @default 0 */
-      replacementIntervalMonths?: number;
+      replacementIntervalMonths?: number
       /** @enum {string} */
-      quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-    };
+      quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+    }
     UpdateComponentSubtypeRequest: {
-      subTypeName?: string;
+      subTypeName?: string
       /** Format: uuid */
-      typeId?: string;
-      xpandCode?: string;
-      depreciationPrice?: number;
-      technicalLifespan?: number;
-      economicLifespan?: number;
-      replacementIntervalMonths?: number;
+      typeId?: string
+      xpandCode?: string
+      depreciationPrice?: number
+      technicalLifespan?: number
+      economicLifespan?: number
+      replacementIntervalMonths?: number
       /** @enum {string} */
-      quantityType?: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-    };
+      quantityType?: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+    }
     CreateComponentModelRequest: {
-      modelName: string;
+      modelName: string
       /** Format: uuid */
-      componentSubtypeId: string;
+      componentSubtypeId: string
       /** @default 0 */
-      currentPrice?: number;
+      currentPrice?: number
       /** @default 0 */
-      currentInstallPrice?: number;
+      currentInstallPrice?: number
       /** @default 0 */
-      warrantyMonths?: number;
+      warrantyMonths?: number
       /** @default */
-      manufacturer?: string;
-      technicalSpecification?: string;
-      installationInstructions?: string;
-      dimensions?: string;
-      coclassCode?: string;
-    };
+      manufacturer?: string
+      technicalSpecification?: string
+      installationInstructions?: string
+      dimensions?: string
+      coclassCode?: string
+    }
     UpdateComponentModelRequest: {
-      modelName?: string;
+      modelName?: string
       /** Format: uuid */
-      componentSubtypeId?: string;
-      currentPrice?: number;
-      currentInstallPrice?: number;
-      warrantyMonths?: number;
-      manufacturer?: string;
-      technicalSpecification?: string;
-      installationInstructions?: string;
-      dimensions?: string;
-      coclassCode?: string;
-    };
+      componentSubtypeId?: string
+      currentPrice?: number
+      currentInstallPrice?: number
+      warrantyMonths?: number
+      manufacturer?: string
+      technicalSpecification?: string
+      installationInstructions?: string
+      dimensions?: string
+      coclassCode?: string
+    }
     CreateComponentRequest: {
       /** Format: uuid */
-      modelId: string;
-      serialNumber?: string | null;
-      specifications?: string;
-      additionalInformation?: string;
-      warrantyStartDate?: string;
+      modelId: string
+      serialNumber?: string | null
+      specifications?: string
+      additionalInformation?: string
+      warrantyStartDate?: string
       /** @default 0 */
-      warrantyMonths?: number;
+      warrantyMonths?: number
       /** @default 0 */
-      priceAtPurchase?: number;
+      priceAtPurchase?: number
       /** @default 0 */
-      depreciationPriceAtPurchase?: number;
-      ncsCode?: string | null;
+      depreciationPriceAtPurchase?: number
+      ncsCode?: string | null
       /**
        * @default ACTIVE
        * @enum {string}
        */
-      status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
       /** @default 1 */
-      quantity?: number;
+      quantity?: number
       /** @default 0 */
-      economicLifespan?: number;
-    };
+      economicLifespan?: number
+    }
     UpdateComponentRequest: {
       /** Format: uuid */
-      modelId?: string;
-      serialNumber?: string | null;
-      specifications?: string;
-      additionalInformation?: string;
-      warrantyStartDate?: string;
-      warrantyMonths?: number;
-      priceAtPurchase?: number;
-      depreciationPriceAtPurchase?: number;
-      ncsCode?: string | null;
+      modelId?: string
+      serialNumber?: string | null
+      specifications?: string
+      additionalInformation?: string
+      warrantyStartDate?: string
+      warrantyMonths?: number
+      priceAtPurchase?: number
+      depreciationPriceAtPurchase?: number
+      ncsCode?: string | null
       /** @enum {string} */
-      status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-      quantity?: number;
-      economicLifespan?: number;
-    };
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+      quantity?: number
+      economicLifespan?: number
+    }
     CreateComponentInstallationRequest: {
       /** Format: uuid */
-      componentId: string;
-      spaceId?: string | null;
+      componentId: string
+      spaceId?: string | null
       /** @enum {string} */
-      spaceType: "OBJECT" | "PropertyObject";
-      installationDate?: string | null;
-      deinstallationDate?: string;
-      orderNumber?: string | null;
-      cost: number;
-    };
+      spaceType: 'OBJECT' | 'PropertyObject'
+      installationDate?: string | null
+      deinstallationDate?: string
+      orderNumber?: string | null
+      cost: number
+    }
     UpdateComponentInstallationRequest: {
       /** Format: uuid */
-      componentId?: string;
-      spaceId?: string | null;
+      componentId?: string
+      spaceId?: string | null
       /** @enum {string} */
-      spaceType?: "OBJECT" | "PropertyObject";
-      installationDate?: string | null;
-      deinstallationDate?: string;
-      orderNumber?: string | null;
-      cost?: number;
-    };
+      spaceType?: 'OBJECT' | 'PropertyObject'
+      installationDate?: string | null
+      deinstallationDate?: string
+      orderNumber?: string | null
+      cost?: number
+    }
     Document: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      componentModelId: string | null;
+      componentModelId: string | null
       /** Format: uuid */
-      componentInstanceId: string | null;
-      fileId: string;
-      createdAt: string;
-      updatedAt: string;
-    };
+      componentInstanceId: string | null
+      fileId: string
+      createdAt: string
+      updatedAt: string
+    }
     DocumentWithUrl: {
       /** Format: uuid */
-      id: string;
-      fileId: string;
-      originalName: string;
-      mimeType: string;
-      size: number;
-      createdAt: string;
+      id: string
+      fileId: string
+      originalName: string
+      mimeType: string
+      size: number
+      createdAt: string
       /** Format: uri */
-      url: string;
-    };
+      url: string
+    }
     AnalyzeComponentImageRequest: {
-      image: string;
-      additionalImage?: string;
-    };
+      image: string
+      additionalImage?: string
+    }
     AIComponentAnalysis: {
-      componentCategory: string | null;
-      componentType: string | null;
-      componentSubtype: string | null;
-      manufacturer: string | null;
-      model: string | null;
-      serialNumber: string | null;
-      estimatedAge: string | null;
-      condition: string | null;
-      specifications: string | null;
-      dimensions: string | null;
-      warrantyMonths: number | null;
-      ncsCode: string | null;
-      additionalInformation: string | null;
-      confidence: number;
-    };
+      componentCategory: string | null
+      componentType: string | null
+      componentSubtype: string | null
+      manufacturer: string | null
+      model: string | null
+      serialNumber: string | null
+      estimatedAge: string | null
+      condition: string | null
+      specifications: string | null
+      dimensions: string | null
+      warrantyMonths: number | null
+      ncsCode: string | null
+      additionalInformation: string | null
+      confidence: number
+    }
     CostCenterTree: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string;
-      leadKeycloakUserId: string | null;
-      deputyKeycloakUserId: string | null;
-      kvvAreas: ({
-          /** Format: uuid */
-          id: string;
-          code: string;
-          name: string | null;
-          responsibleKeycloakUserId: string | null;
-          properties: ({
-              code: string;
-              designation: string | null;
-              tract: string | null;
-              addresses: ({
-                  buildingCode: string;
-                  buildingName: string | null;
-                  buildingType: ({
-                    code: string | null;
-                    name: string | null;
-                  }) | null;
-                })[];
-              aggregates: {
-                residenceCount: number;
-                parkingCount: number;
-                entranceCount: number;
-              };
-            })[];
-        })[];
-    };
+      id: string
+      code: string
+      name: string
+      leadKeycloakUserId: string | null
+      deputyKeycloakUserId: string | null
+      kvvAreas: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+        responsibleKeycloakUserId: string | null
+        properties: {
+          code: string
+          designation: string | null
+          tract: string | null
+          buildings: {
+            buildingCode: string
+            buildingName: string | null
+            buildingType: {
+              code: string | null
+              name: string | null
+            } | null
+            staircases: {
+              code: string
+              name: string | null
+              residenceCount: number
+              parkingCount: number
+              facilityCount: number
+              otherCount: number
+            }[]
+            residenceCount: number
+            parkingCount: number
+            facilityCount: number
+            otherCount: number
+          }[]
+          parkingAreas: {
+            code: string
+            name: string | null
+            parkingCount: number
+          }[]
+          aggregates: {
+            residenceCount: number
+            parkingCount: number
+            entranceCount: number
+            facilityCount: number
+            otherCount: number
+          }
+          /** @enum {string} */
+          share?: 'default' | 'exception'
+        }[]
+      }[]
+    }
     CostCenterSummary: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string;
-    };
-    KvvAreaSummary: {
-      code: string;
-    };
+      id: string
+      code: string
+      name: string
+    }
+    KvvAreaWithCostCenter: {
+      /** Format: uuid */
+      id: string
+      code: string
+      name: string | null
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsibleKeycloakUserId: string | null
+    }
+    PropertyKvvAreaLookup: {
+      kvvArea: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+      }
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsibleKeycloakUserId: string | null
+    }
+    PropertyTree: {
+      /** @enum {string} */
+      grouping: 'costCenter' | 'marketArea' | 'company'
+      id: string
+      code: string
+      name: string | null
+      groups: {
+        id: string
+        code: string
+        name: string | null
+        responsibleKeycloakUserId: string | null
+        properties: {
+          /** @enum {string} */
+          type:
+            | 'property'
+            | 'building'
+            | 'staircase'
+            | 'parkingArea'
+            | 'residence'
+            | 'parkingSpace'
+            | 'facility'
+            | 'other'
+          code: string
+          name: string | null
+          subtypeCode: string | null
+          subtypeName: string | null
+          children?: {
+            /** @enum {string} */
+            type:
+              | 'property'
+              | 'building'
+              | 'staircase'
+              | 'parkingArea'
+              | 'residence'
+              | 'parkingSpace'
+              | 'facility'
+              | 'other'
+            code: string
+            name: string | null
+            subtypeCode: string | null
+            subtypeName: string | null
+            children?: {
+              /** @enum {string} */
+              type:
+                | 'property'
+                | 'building'
+                | 'staircase'
+                | 'parkingArea'
+                | 'residence'
+                | 'parkingSpace'
+                | 'facility'
+                | 'other'
+              code: string
+              name: string | null
+              subtypeCode: string | null
+              subtypeName: string | null
+              children?: {
+                /** @enum {string} */
+                type:
+                  | 'property'
+                  | 'building'
+                  | 'staircase'
+                  | 'parkingArea'
+                  | 'residence'
+                  | 'parkingSpace'
+                  | 'facility'
+                  | 'other'
+                code: string
+                name: string | null
+                subtypeCode: string | null
+                subtypeName: string | null
+              }[]
+            }[]
+          }[]
+          /** @enum {string} */
+          share?: 'default' | 'exception'
+        }[]
+      }[]
+    }
+    RentalObjectSubtype: {
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string
+      name: string
+    }
     PutPropertyKvvAreaBody: {
       /** Format: uuid */
-      kvvAreaId: string;
-      updatedBy?: string;
-    };
+      kvvAreaId: string
+      updatedBy?: string
+    }
     PropertyKvvAreaLink: {
-      propertyCode: string;
+      propertyCode: string
       /** Format: uuid */
-      kvvAreaId: string;
-      updatedAt: string;
-      updatedBy: string | null;
-    };
+      kvvAreaId: string
+      updatedAt: string
+      updatedBy: string | null
+    }
     KvvArea: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       /** Format: uuid */
-      costCenterId: string;
-      responsibleKeycloakUserId: string | null;
+      costCenterId: string
+      responsibleKeycloakUserId: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-      updatedBy: string | null;
-    };
+      updatedAt: string
+      updatedBy: string | null
+    }
+    MarketArea: {
+      id: string
+      code: string
+      name: string | null
+    }
+    RentalObjectSummary: {
+      rentalId: string
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string | null
+      name: string | null
+      subtypeCode: string | null
+      subtypeName: string | null
+      address: string | null
+      buildingCode: string | null
+      staircaseCode: string | null
+      staircaseName: string | null
+      parkingAreaCode: string | null
+      propertyCode: string | null
+      propertyName: string | null
+    }
+    RentalObjectDetails: {
+      rentalId: string
+      baseRent: number | null
+      area: number | null
+      additionalInfo: string | null
+      malarEnergiFacilityId: string | null
+    }
     ApartmentTemperaturePoint: {
       /** @description Unix timestamp (seconds) at the start of the aggregation bucket. */
-      time?: number;
+      time?: number
       /** @description Average temperature for the bucket. */
-      avg?: number | null;
+      avg?: number | null
       /** @description Minimum temperature for the bucket. */
-      min?: number | null;
+      min?: number | null
       /** @description Maximum temperature for the bucket. */
-      max?: number | null;
-    };
+      max?: number | null
+    }
     ApartmentTemperatureSeries: {
       /** @description EcoGuard sub-node id (one per physical sensor under the apartment node). */
-      subNodeId?: number;
+      subNodeId?: number
       /** @description EcoGuard sub-node name. */
-      subNodeName?: string;
-      points?: components["schemas"]["ApartmentTemperaturePoint"][];
-    };
+      subNodeName?: string
+      points?: components['schemas']['ApartmentTemperaturePoint'][]
+    }
     ApartmentTemperaturesResponse: {
-      objectNumber?: string;
+      objectNumber?: string
       /** @description EcoGuard apartment node id. */
-      nodeId?: number;
+      nodeId?: number
       /** @description Unix timestamp (seconds) — inclusive start of the requested range. */
-      from?: number;
+      from?: number
       /** @description Unix timestamp (seconds) — inclusive end of the requested range. */
-      to?: number;
+      to?: number
       /**
        * @description Aggregation bucket size (hourly or daily).
        * @enum {string}
        */
-      interval?: "H" | "D";
+      interval?: 'H' | 'D'
       /** @description Temperature unit reported by EcoGuard (e.g. "cel"). */
-      unit?: string;
-      series?: components["schemas"]["ApartmentTemperatureSeries"][];
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+      unit?: string
+      series?: components['schemas']['ApartmentTemperatureSeries'][]
+    }
+  }
+  responses: never
+  parameters: never
+  requestBodies: never
+  headers: never
+  pathItems: never
 }
 
-export type $defs = Record<string, never>;
+export type $defs = Record<string, never>
 
-export type external = Record<string, never>;
+export type external = Record<string, never>
 
-export type operations = Record<string, never>;
+export type operations = Record<string, never>

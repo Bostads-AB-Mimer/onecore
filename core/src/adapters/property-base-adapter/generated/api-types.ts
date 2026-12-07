@@ -1155,6 +1155,98 @@ export interface paths {
       }
     }
   }
+  '/residences/rental-id/{rentalId}/malar-energi-facility-id': {
+    /**
+     * Update or add a residence's Mälarenergi facility id.
+     * @description Upserts the "Anläggnings ID Mälarenergi" for the residence identified
+     * by the rental id. The value is stored as a free-text comment row in
+     * Xpand (cmtex) under the shared "Anläggningsid" template — the existing
+     * row is updated when present, otherwise a new one is inserted.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The rental id of the residence. */
+          rentalId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            malarEnergiFacilityId: string
+          }
+        }
+      }
+      responses: {
+        /** @description The updated Mälarenergi facility id. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                malarEnergiFacilityId?: string
+              }
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: never
+        }
+        /** @description Residence not found for the supplied rentalId. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-id/{rentalId}/media': {
+    /**
+     * Get published photos and energy declaration for a residence.
+     * @description Finds the files published on the public media host. A residence
+     * without files returns 200 with an empty list, since this searches for
+     * files rather than looking up one resource.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental id of the residence. */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description The published media, empty when nothing is published. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ResidenceMedia']
+            }
+          }
+        }
+        /** @description The rental id does not have the residence code format. */
+        400: {
+          content: {
+            'application/json': {
+              /** @example invalid-rental-id */
+              reason?: string
+            }
+          }
+        }
+        /** @description The public media host could not be reached. */
+        503: {
+          content: {
+            'application/json': {
+              /** @example media-unavailable */
+              reason?: string
+            }
+          }
+        }
+      }
+    }
+  }
   '/residences/rental-id/{rentalId}/rental-blocks': {
     /**
      * Get rental blocks by rental ID
@@ -1319,6 +1411,38 @@ export interface paths {
               }[]
             }
           }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/rental-ids': {
+    /**
+     * Rental ids carrying a matching rental block
+     * @description Lean companion to /residences/rental-blocks/search. Returns only the distinct rental ids, with no pagination, rent data or district enrichment - for consumers that need to answer "is this object blocked" in bulk.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by block reason caption (supports multiple values) */
+          blockReason?: string[]
+          /** @description true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks. */
+          active?: boolean
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved rental ids */
+        200: {
+          content: {
+            'application/json': components['schemas']['GetRentalIdsWithBlockResponse']
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
         }
         /** @description Internal server error */
         500: {
@@ -1588,6 +1712,44 @@ export interface paths {
     }
   }
   '/properties/{code}/kvv-area': {
+    /**
+     * Get the KVV-area (förvaltningsområde) and cost center of a property
+     * @deprecated
+     * @description Reverse lookup from a property code to the KVV-area it is linked to in
+     * `onecore_property_kvv_area`, the cost center (distrikt) that area
+     * belongs to, and the responsible kvartersvärd (as a Keycloak user id).
+     * Returns 404 when the property has no KVV-area link.
+     *
+     * **Deprecated.** Answers the property default only and ignores
+     * building-level exceptions on split properties. Use
+     * `GET /kvv-areas/resolve` instead. Kept until Odoo has moved over.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The property code (Xpand `Property.code`). */
+          code: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-area, cost center and responsible. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /** @description The property has no KVV-area link. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
     /**
      * Set the KVV-area (förvaltningsområde) membership of a property
      * @description Upserts the property → KVV-area link in `onecore_property_kvv_area`.
@@ -2304,6 +2466,9 @@ export interface paths {
      * aggregate counts) and the Keycloak user IDs for lead, deputy and
      * responsible. Keycloak user details are NOT expanded here — that
      * composition happens in core.
+     *
+     * Responses are cached in-memory for up to one hour, so structural
+     * changes may take that long to appear.
      */
     get: {
       parameters: {
@@ -2334,25 +2499,26 @@ export interface paths {
   }
   '/kvv-areas': {
     /**
-     * List kvv-area codes filtered by responsible Keycloak users
-     * @description Returns the codes of kvv-areas (förvaltningsområden) whose
-     * responsibleKeycloakUserId is one of the provided user ids. Repeat the
-     * responsibleUserId query param for each user id. Returns an empty list
-     * if the param is omitted.
+     * List kvv-areas (förvaltningsområden) with their cost center
+     * @description Returns every kvv-area with its cost center (distrikt) and the
+     * responsible kvartersvärd as a Keycloak user id. When one or more
+     * `responsibleUserId` query params are given, only areas whose
+     * responsible is one of those users are returned. Keycloak user details
+     * are NOT expanded here — that composition happens in core.
      */
     get: {
       parameters: {
         query?: {
-          /** @description Keycloak user ids (repeatable) */
+          /** @description Keycloak user ids (repeatable). Omit to list all areas. */
           responsibleUserId?: string[]
         }
       }
       responses: {
-        /** @description List of kvv-area codes */
+        /** @description List of kvv-areas */
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['KvvAreaSummary'][]
+              content?: components['schemas']['KvvAreaWithCostCenter'][]
             }
           }
         }
@@ -2361,6 +2527,91 @@ export interface paths {
           content: never
         }
         /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/resolve': {
+    /**
+     * Resolve the KVV-area (förvaltningsområde) and cost center of a location
+     * @description Location-level lookup that honours split properties: if the
+     * location's building carries a row in `onecore_kvv_area_exception`,
+     * that area wins; otherwise the property's `onecore_property_kvv_area`
+     * link applies. The location is given as exactly one of `rentalId`
+     * (lägenhet, bilplats, lokal), `buildingCode` (facilities and
+     * building-level errands) or `propertyCode` (markyta objects and
+     * property-level errands). Rental ids and building codes are resolved
+     * to their property via Xpand. Send the most specific key you have;
+     * the keys are not combined since they may disagree. Returns 404 when
+     * the location is unknown or nothing resolves.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Rental object id (Xpand `hyresid`). */
+          rentalId?: string
+          /** @description Building code (Xpand `bygcode`). */
+          buildingCode?: string
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode?: string
+        }
+      }
+      responses: {
+        /** @description The location's KVV-area, cost center and responsible. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /** @description Not exactly one of rentalId, buildingCode or propertyCode was given. */
+        400: {
+          content: never
+        }
+        /** @description Unknown location, or no KVV-area resolves for it. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/resolve-property': {
+    /**
+     * Resolve every KVV-area (förvaltningsområde) of a property
+     * @description Returns the distinct KVV-areas a property is covered by: the
+     * property's `onecore_property_kvv_area` link first, then the areas of
+     * its buildings' rows in `onecore_kvv_area_exception` (split
+     * properties), ordered by area code. An empty list when nothing
+     * resolves.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-areas, default first. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup'][]
+            }
+          }
+        }
+        /** @description propertyCode is missing or blank. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
         500: {
           content: never
         }
@@ -2403,6 +2654,257 @@ export interface paths {
           content: never
         }
         /** @description KVV area not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/market-areas': {
+    /**
+     * List all market areas
+     * @description Returns every market area (Xpand babya, "marknadsområde"). No
+     * filters, no pagination — there are only a few dozen rows.
+     */
+    get: {
+      responses: {
+        /** @description List of market areas */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MarketArea'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects': {
+    /**
+     * List rental objects of a property or building
+     * @description Returns every rental object (residence, parking space, facility,
+     * other) under one property or one building as flat structure rows
+     * with type, subtype caption, postal address and building/staircase
+     * placement. Provide exactly one of propertyCode or buildingCode.
+     */
+    get: {
+      parameters: {
+        query?: {
+          propertyCode?: string
+          buildingCode?: string
+          /** @description Object types to exclude (repeatable) */
+          exclude?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+        }
+      }
+      responses: {
+        /** @description List of rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSummary'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/search': {
+    /**
+     * Search rental objects across several scopes
+     * @description Returns rental objects under ANY of the given scopes — cost centres,
+     * KVV-areas,
+     * marknadsområden, properties, buildings, trapphus or
+     * parkeringsområden — narrowed by object type, subtype and a free-text
+     * match on rental id, address or property name. At least one scope is
+     * required; a district-wide search is thousands of objects, so results
+     * are paginated.
+     *
+     * Cost centres and marknadsområden are resolved to property codes
+     * first, since the structure table carries neither. A split property
+     * (building-level KVV-area exception) resolves to only the side the
+     * scope covers.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          /** @description Composite buildingCode-staircaseCode */
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+          types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+          /** @description type:code pairs, e.g. residence:12 */
+          subtypes?: string[]
+          q?: string
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Matching rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSummary'][]
+              totalCount?: number
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/details': {
+    /**
+     * Listing-only values for the objects a selection covers
+     * @description Grundhyra, BRA, "annan information av vikt" and anläggnings-ID keyed
+     * by rental id. Kept apart from the objects themselves so the tree, the
+     * picker and the sidebar — which never show these — neither fetch nor
+     * hold them. Cached on a shorter TTL than the structure, since rent
+     * changes more often.
+     *
+     * Takes the same scopes as the search, but resolves all of them to
+     * property codes: the cache is keyed per property, so a trapphus costs
+     * its fastighet and nothing wider. Type and subtype filters are
+     * deliberately absent — the values are looked up by rental id, so
+     * narrowing them would only cost cache hits.
+     *
+     * An ids-only scope answers exactly those ids; any other scope (mixed
+     * ones included) answers the whole properties it touches.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          /** @description Composite buildingCode-staircaseCode */
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+        }
+      }
+      responses: {
+        /** @description Details per rental id */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectDetails'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-object-subtypes': {
+    /**
+     * List the subtype captions rental objects can carry
+     * @description The Xpand type captions ("3 rum och kök", "Centralgarage", "3G
+     * Antenner") grouped by the object type they belong to. Only subtypes
+     * in use by operating-company stock are returned, so every option
+     * matches something. Codes are unique within a type, not across types.
+     */
+    get: {
+      responses: {
+        /** @description List of subtypes */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectSubtype'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/property-tree': {
+    /**
+     * Get the property tree for one grouping root
+     * @description Returns properties (with buildings, trapphus, parkeringsområden and
+     * per-type counts) beneath one grouping root. `groups` carries the
+     * intermediate level when the grouping has one — KVV-areas for
+     * costCenter — and `properties` carries them directly otherwise.
+     *
+     * Only stock belonging to an operating company is returned: Xpand
+     * moves sold properties to company 999 rather than delete-marking
+     * them, so they are filtered out here.
+     *
+     * Everything is served from in-memory caches: membership (which root
+     * holds which properties) for up to 15 minutes, the property-and-below
+     * half for up to an hour per property — so a moved property or a
+     * structural change in Xpand may take that long to appear.
+     */
+    get: {
+      parameters: {
+        query: {
+          groupBy: 'costCenter' | 'marketArea' | 'company'
+          /** @description Cost center id (must be a uuid), market area code, or company code */
+          rootId: string
+          /** @description Pass 'false' to omit the rental-object leaves */
+          includeObjects?: 'true' | 'false'
+        }
+      }
+      responses: {
+        /** @description Property tree */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyTree']
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Root not found */
         404: {
           content: never
         }
@@ -2714,6 +3216,13 @@ export interface components {
       areaSize: number | null
       malarEnergiFacilityId: string | null
     }
+    ResidenceMedia: {
+      images: string[]
+      /** @enum {string|null} */
+      imageLevel: 'residence' | 'shared' | null
+      /** Format: uri */
+      energyDeclarationUrl: string | null
+    }
     ResidenceSearchResult: {
       id: string
       code: string
@@ -2767,7 +3276,7 @@ export interface components {
       property?: {
         name: string | null
         code: string
-        id: string
+        id?: string
       } | null
     }
     Property: {
@@ -2830,6 +3339,7 @@ export interface components {
       ownershipType: string
       /** Format: date-time */
       registrationDate: string | null
+      /** Format: date-time */
       acquisitionDate: string | null
       isLeasehold: number
       leaseholdTerminationDate: string | null
@@ -3348,7 +3858,7 @@ export interface components {
         propertyObjectId: string
         code: string
         name: string
-        parkingNumber: string
+        parkingNumber: string | null
         parkingSpaceType: {
           code: string
           name: string
@@ -3589,6 +4099,18 @@ export interface components {
     BlockReason: {
       id: string
       caption: string
+    }
+    GetRentalIdsWithBlockResponse: {
+      content: string[]
+      _links: {
+        self: {
+          href: string
+        }
+        link: {
+          href: string
+          templated: boolean
+        }
+      }
     }
     ComponentCategory: {
       /** Format: uuid */
@@ -4133,19 +4655,40 @@ export interface components {
           code: string
           designation: string | null
           tract: string | null
-          addresses: {
+          buildings: {
             buildingCode: string
             buildingName: string | null
             buildingType: {
               code: string | null
               name: string | null
             } | null
+            staircases: {
+              code: string
+              name: string | null
+              residenceCount: number
+              parkingCount: number
+              facilityCount: number
+              otherCount: number
+            }[]
+            residenceCount: number
+            parkingCount: number
+            facilityCount: number
+            otherCount: number
+          }[]
+          parkingAreas: {
+            code: string
+            name: string | null
+            parkingCount: number
           }[]
           aggregates: {
             residenceCount: number
             parkingCount: number
             entranceCount: number
+            facilityCount: number
+            otherCount: number
           }
+          /** @enum {string} */
+          share?: 'default' | 'exception'
         }[]
       }[]
     }
@@ -4155,8 +4698,118 @@ export interface components {
       code: string
       name: string
     }
-    KvvAreaSummary: {
+    KvvAreaWithCostCenter: {
+      /** Format: uuid */
+      id: string
       code: string
+      name: string | null
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsibleKeycloakUserId: string | null
+    }
+    PropertyKvvAreaLookup: {
+      kvvArea: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+      }
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsibleKeycloakUserId: string | null
+    }
+    PropertyTree: {
+      /** @enum {string} */
+      grouping: 'costCenter' | 'marketArea' | 'company'
+      id: string
+      code: string
+      name: string | null
+      groups: {
+        id: string
+        code: string
+        name: string | null
+        responsibleKeycloakUserId: string | null
+        properties: {
+          /** @enum {string} */
+          type:
+            | 'property'
+            | 'building'
+            | 'staircase'
+            | 'parkingArea'
+            | 'residence'
+            | 'parkingSpace'
+            | 'facility'
+            | 'other'
+          code: string
+          name: string | null
+          subtypeCode: string | null
+          subtypeName: string | null
+          children?: {
+            /** @enum {string} */
+            type:
+              | 'property'
+              | 'building'
+              | 'staircase'
+              | 'parkingArea'
+              | 'residence'
+              | 'parkingSpace'
+              | 'facility'
+              | 'other'
+            code: string
+            name: string | null
+            subtypeCode: string | null
+            subtypeName: string | null
+            children?: {
+              /** @enum {string} */
+              type:
+                | 'property'
+                | 'building'
+                | 'staircase'
+                | 'parkingArea'
+                | 'residence'
+                | 'parkingSpace'
+                | 'facility'
+                | 'other'
+              code: string
+              name: string | null
+              subtypeCode: string | null
+              subtypeName: string | null
+              children?: {
+                /** @enum {string} */
+                type:
+                  | 'property'
+                  | 'building'
+                  | 'staircase'
+                  | 'parkingArea'
+                  | 'residence'
+                  | 'parkingSpace'
+                  | 'facility'
+                  | 'other'
+                code: string
+                name: string | null
+                subtypeCode: string | null
+                subtypeName: string | null
+              }[]
+            }[]
+          }[]
+          /** @enum {string} */
+          share?: 'default' | 'exception'
+        }[]
+      }[]
+    }
+    RentalObjectSubtype: {
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string
+      name: string
     }
     PutPropertyKvvAreaBody: {
       /** Format: uuid */
@@ -4183,6 +4836,34 @@ export interface components {
       /** Format: date-time */
       updatedAt: string
       updatedBy: string | null
+    }
+    MarketArea: {
+      id: string
+      code: string
+      name: string | null
+    }
+    RentalObjectSummary: {
+      rentalId: string
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string | null
+      name: string | null
+      subtypeCode: string | null
+      subtypeName: string | null
+      address: string | null
+      buildingCode: string | null
+      staircaseCode: string | null
+      staircaseName: string | null
+      parkingAreaCode: string | null
+      propertyCode: string | null
+      propertyName: string | null
+    }
+    RentalObjectDetails: {
+      rentalId: string
+      baseRent: number | null
+      area: number | null
+      additionalInfo: string | null
+      malarEnergiFacilityId: string | null
     }
     ApartmentTemperaturePoint: {
       /** @description Unix timestamp (seconds) at the start of the aggregation bucket. */

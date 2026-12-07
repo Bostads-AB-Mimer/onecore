@@ -5,13 +5,22 @@ import {
   InvoicePaymentEvent,
   InvoiceRow,
   InvoiceTransactionType,
+  MiscellaneousInvoice,
+  MiscellaneousInvoiceBaseItem,
+  PaymentSyncEvent,
+  RentInvoiceRow,
 } from '@onecore/types'
 
-export const InvoiceFactory = Factory.define<Invoice>(() => {
+export const InvoiceFactory = Factory.define<Invoice>((options) => {
+  const invoiceId =
+    options.params.invoiceId ?? `55230331503045${options.sequence}`
+
   return {
-    invoiceId: '552303315030452',
-    leaseId: '705-025-03-0205/01',
+    invoiceId,
+    leaseIds: ['705-025-03-0205/01'],
     reference: 'P123456',
+    recipientContactCode: 'P123456',
+    recipientName: 'Test Tenant',
     amount: 7687.77,
     fromDate: new Date('2023-03-01T00:00:00.000Z'),
     toDate: new Date('2023-03-31T00:00:00.000Z'),
@@ -23,7 +32,10 @@ export const InvoiceFactory = Factory.define<Invoice>(() => {
     transactionTypeName: 'HYRA',
     type: 'Regular',
     source: 'legacy',
-    invoiceRows: [],
+    invoiceRows: InvoiceRowFactory.buildList(1, {
+      invoiceNumber: invoiceId,
+      amount: 7687.77,
+    }),
     credit: null,
   }
 })
@@ -53,6 +65,44 @@ export const InvoiceRowFactory = Factory.define<InvoiceRow>(() => ({
   printGroupLabel: '1234567890',
 }))
 
+export const RentInvoiceRowFactory = Factory.define<RentInvoiceRow>(() => ({
+  type: 'Rent',
+  invoiceNumber: '5500000001',
+  text: 'Hyra bostad',
+  rentType: null,
+  code: 'HYRAB',
+  rowType: 0,
+  amount: 1000,
+  reduction: 0,
+  vat: 0,
+  fromDate: new Date('2026-12-01'),
+  toDate: new Date('2026-12-31'),
+  printGroup: null,
+}))
+
+export const MiscellaneousInvoiceBaseItemFactory =
+  Factory.define<MiscellaneousInvoiceBaseItem>(() => ({
+    text: 'Skadedjursbekämpning',
+    amount: 500,
+    quantity: 1,
+    unitPrice: 500,
+    costCentre: '12345',
+  }))
+
+export const MiscellaneousInvoiceFactory = Factory.define<MiscellaneousInvoice>(
+  () => ({
+    invoiceId: '552303315030452',
+    invoiceDate: new Date('2023-02-15T00:00:00.000Z'),
+    leaseId: '705-025-03-0205/01',
+    amount: 500,
+    reference: 'P123456',
+    ourReference: 'Jane Doe',
+    description: 'Skadedjursbekämpning',
+    invoiceBaseItems: [MiscellaneousInvoiceBaseItemFactory.build()],
+    invoiceFileUrl: 'https://xledger.example.com/files/12345',
+  })
+)
+
 export const InvoicePaymentEventFactory = Factory.define<InvoicePaymentEvent>(
   ({ sequence }) => ({
     amount: 100,
@@ -63,5 +113,12 @@ export const InvoicePaymentEventFactory = Factory.define<InvoicePaymentEvent>(
     type: 'OCR',
     matchId: sequence,
     slTransactionType: 'ELECTRONIC_PAYMENT',
+  })
+)
+
+export const PaymentSyncEventFactory = Factory.define<PaymentSyncEvent>(
+  ({ sequence }) => ({
+    ...InvoicePaymentEventFactory.build({ matchId: sequence }),
+    cursor: `cursor-${sequence}`,
   })
 )

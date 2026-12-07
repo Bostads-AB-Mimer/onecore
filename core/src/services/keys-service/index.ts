@@ -13,6 +13,7 @@ import { routes as keyEventRoutes } from './key-events'
 import { routes as keyBundleRoutes } from './key-bundles'
 import { routes as daxRoutes } from './dax'
 import { routes as scanReceiptRoutes } from './scan-receipt'
+import { routes as moveInOutRoutes } from './move-in-out'
 
 const {
   KeySchema,
@@ -40,6 +41,7 @@ const {
   UpdateKeyLoanRequestSchema,
   CreateKeySystemRequestSchema,
   UpdateKeySystemRequestSchema,
+  DeactivateKeySystemResponseSchema,
   CreateLogRequestSchema,
   CreateKeyNoteRequestSchema,
   UpdateKeyNoteRequestSchema,
@@ -62,6 +64,8 @@ const {
   NotFoundResponseSchema,
   BadRequestResponseSchema,
   SchemaDownloadUrlResponseSchema,
+  MoveInOutStatusSchema,
+  MoveInOutRowSchema,
 } = keys
 
 /**
@@ -115,6 +119,11 @@ export const routes = (router: KoaRouter) => {
   registerSchema('UpdateKeyLoanRequest', UpdateKeyLoanRequestSchema)
   registerSchema('CreateKeySystemRequest', CreateKeySystemRequestSchema)
   registerSchema('UpdateKeySystemRequest', UpdateKeySystemRequestSchema)
+  registerSchema(
+    'DeactivateKeySystemResponse',
+    DeactivateKeySystemResponseSchema,
+    { KeySystem: KeySystemSchema, Key: KeySchema }
+  )
   registerSchema('CreateLogRequest', CreateLogRequestSchema)
   registerSchema('CreateKeyNoteRequest', CreateKeyNoteRequestSchema)
   registerSchema('UpdateKeyNoteRequest', UpdateKeyNoteRequestSchema)
@@ -143,13 +152,16 @@ export const routes = (router: KoaRouter) => {
   registerSchema('Card', CardSchema)
   registerSchema('CardDetails', CardDetailsSchema)
   registerSchema('QueryCardOwnersParams', QueryCardOwnersParamsSchema)
+  registerSchema('MoveInOutStatus', MoveInOutStatusSchema)
+  registerSchema('MoveInOutRow', MoveInOutRowSchema)
 
   // Register pagination schemas
   registerSchema('PaginationMeta', PaginationMetaSchema)
   registerSchema('PaginationLinks', PaginationLinksSchema)
   registerSchema('PaginatedResponse', PaginatedResponseSchema)
 
-  // Mount sub-routers
+  // Mount sub-routers (move-in-out before keys so /keys/:id does not swallow it)
+  moveInOutRoutes(router)
   keyLoanRoutes(router)
   keyRoutes(router)
   keySystemRoutes(router)

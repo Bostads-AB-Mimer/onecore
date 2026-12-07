@@ -4,38 +4,30 @@ import {
   sendNonScoredParkingSpaceDeniedEmail,
 } from '../../../adapters/communication-adapter'
 import { ProcessResult, ProcessStatus } from '../../../common/types'
-import { ListingStatus } from '@onecore/types'
+import { leasing, ListingStatus, ReplyToOfferErrorCodes } from '@onecore/types'
 import {
   createLease,
   getContactByContactCode,
   getCreditInformation,
   getActiveListingByRentalObjectCode,
+  getTenantByContactCode,
+  getLeasesByContactCode,
   getParkingSpaceByCode,
   updateListingStatus,
 } from '../../../adapters/leasing-adapter'
+import { decideParkingSpaceVat } from '../../../services/lease-service/helpers/lease'
+import { calculateVacantFrom } from '../../../common/helpers'
 import { logger } from '@onecore/utilities'
 import { getInvoicesSentToDebtCollection } from '../../../adapters/economy-adapter'
 import dayjs from 'dayjs'
 
-//
 // PROCESS (Create lease for external parking space)
-//
-// Description: Applicant books parking space marked as external, automatic check is performed, contract is created in Xpand
-// Steps:
-// 1. Get parking space from mimer.nu API
-// 2. Get applicant from onecore-leasing
-// 3a. If applicant has no contracts, perform external credit check in onecore-leasing
-// 3b. If applicant has contracts, perform internal credit check by fetching payment history from onecore-leasing
-// 4. If credit check is approved, create contract by calling Xpand soap service
-// 5a. If contract is created successfully, notify applicant and role uthyrning using onecore-communication
-// 5b. If contract could not be created, notify applicant and role uthyrning using onecore-communication
-// 6. If credit check is rejected, notify applicant and role uthyrning using onecore-communication
-// 7. If a technical error occurs, return error code.
-//
+// See DOCS_Create_Lease_for_None_Scored_Parking_Space.md for the full flow.
 export const createLeaseForExternalParkingSpace = async (
   parkingSpaceId: string,
   contactId: string,
-  startDate: string | undefined
+  startDate: string | undefined,
+  triggeredBy?: string
 ): Promise<ProcessResult<unknown, unknown>> => {
   const log: string[] = [
     `Ansökan om extern bilplats`,
@@ -66,6 +58,17 @@ export const createLeaseForExternalParkingSpace = async (
     // Fetch rental object separately (listing doesn't include full rental object data)
     const parkingSpaceResult = await getParkingSpaceByCode(parkingSpaceId)
 
+    if (!parkingSpaceResult.ok && parkingSpaceResult.err === 'unavailable') {
+      return {
+        processStatus: ProcessStatus.failed,
+        // A service the process depends on is temporarily down; trying again later may work.
+        error: 'service-unavailable',
+        httpStatus: 503,
+        response: {
+          message: `The rent and vacancy date of rental object ${parkingSpaceId} could not be fetched.`,
+        },
+      }
+    }
     if (!parkingSpaceResult.ok || !parkingSpaceResult.data) {
       return {
         processStatus: ProcessStatus.failed,
@@ -78,6 +81,13 @@ export const createLeaseForExternalParkingSpace = async (
     }
 
     const rentalObject = parkingSpaceResult.data
+
+    // Without a start date the lease starts when the parking space is free,
+    // as in the internal flow, not today: a lease from today on a space that
+    // is still leased would be refused.
+    const leaseStartDate =
+      startDate ??
+      calculateVacantFrom({ ...listing, rentalObject }).toISOString()
 
     if (listing.rentalRule != 'NON_SCORED') {
       return {
@@ -124,8 +134,23 @@ export const createLeaseForExternalParkingSpace = async (
     }
 
     let creditCheck = false
-    const applicantHasNoLease =
-      !applicantContact.leaseIds || applicantContact.leaseIds.length == 0
+
+    // Applicants with any lease that has not ended (any object type) count as
+    // existing tenants and get the internal payment-history check.
+    const applicantLeases = await getLeasesByContactCode(
+      applicantContact.contactCode,
+      {
+        status: [
+          'current',
+          'upcoming',
+          'about-to-end',
+          'preliminary-terminated',
+          'pending-signature',
+          'not-sent',
+        ],
+      }
+    )
+    const applicantHasNoLease = applicantLeases.length === 0
 
     if (applicantHasNoLease) {
       const creditInformation = await getCreditInformation(
@@ -150,6 +175,7 @@ export const createLeaseForExternalParkingSpace = async (
         logger.error(
           {
             err: debtCollectionInvoices.err,
+            status: debtCollectionInvoices.statusCode,
             rentalObjectCode: listing.rentalObjectCode,
             contactCode: applicantContact.contactCode,
           },
@@ -158,7 +184,8 @@ export const createLeaseForExternalParkingSpace = async (
         return {
           processStatus: ProcessStatus.failed,
           error: 'fetch-invoices-failed',
-          httpStatus: 500,
+          // 503 tells the caller that trying again later may work.
+          httpStatus: debtCollectionInvoices.err === 'unavailable' ? 503 : 500,
           response: {
             message: `Could not fetch invoices for applicant.`,
           },
@@ -176,12 +203,75 @@ export const createLeaseForExternalParkingSpace = async (
 
     if (creditCheck) {
       // Step 4A. Create lease
+      const tenantResult = await getTenantByContactCode(
+        applicantContact.contactCode
+      )
+      const vatDecision = decideParkingSpaceVat(
+        rentalObject.residentialAreaCode,
+        tenantResult
+      )
+
+      if (!vatDecision.ok) {
+        // VAT depends on the tenant's housing contracts. Without them we
+        // cannot decide, so no lease is created rather than one with VAT.
+        log.push(
+          `Kunde inte hämta sökandens bostadskontrakt för momsbedömningen. Inget kontrakt skapades.`
+        )
+        logger.error(
+          {
+            err: tenantResult.ok ? undefined : tenantResult.err,
+            rentalObjectCode: listing.rentalObjectCode,
+            contactCode: applicantContact.contactCode,
+          },
+          'Could not get tenant to decide VAT for parking space lease'
+        )
+        return {
+          processStatus: ProcessStatus.failed,
+          error: vatDecision.err,
+          httpStatus: 500,
+          response: {
+            message: `Could not get the applicant's housing contracts to decide VAT. No lease was created.`,
+          },
+        }
+      }
+
+      const vat = vatDecision.data
+
+      log.push(
+        `Momsbedömning: ${leasing.v1.ParkingSpaceVatDecisionLabel[vat.reason]}`
+      )
       const createLeaseResult = await createLease(
         listing.rentalObjectCode,
         applicantContact.contactCode,
-        startDate != undefined ? startDate : new Date().toISOString(),
-        '001'
+        leaseStartDate,
+        '001',
+        vat.includeVAT
       )
+
+      if (
+        !createLeaseResult.ok &&
+        createLeaseResult.err ===
+          ReplyToOfferErrorCodes.RentalObjectNotAvailable
+      ) {
+        log.push(
+          `Bilplats ${listing.rentalObjectCode} är inte ledig från startdatumet. Den är uthyrd då, eller så finns redan ett kontrakt på den (utkast, skickat för påskrift eller signerat), kanske för samma sökande om ett tidigare försök skapade kontraktet. Inget nytt kontrakt skapades.`
+        )
+        logger.warn(
+          {
+            rentalObjectCode: listing.rentalObjectCode,
+            contactCode: applicantContact.contactCode,
+          },
+          'Rental object is not available from the lease start date'
+        )
+        return {
+          processStatus: ProcessStatus.failed,
+          error: ReplyToOfferErrorCodes.RentalObjectNotAvailable,
+          httpStatus: 409,
+          response: {
+            message: `Rental object is not available from the lease start date.`,
+          },
+        }
+      }
 
       if (!createLeaseResult.ok) {
         log.push(
@@ -208,10 +298,6 @@ export const createLeaseForExternalParkingSpace = async (
       const leaseId = createLeaseResult.data
 
       log.push(`Kontrakt skapat: ${leaseId}`)
-
-      log.push(
-        'Kontrollera om moms ska läggas på kontraktet. Detta måste göras manuellt innan det skickas för påskrift.'
-      )
 
       //update listing status
       const updateListingResult = await updateListingStatus(
@@ -240,15 +326,17 @@ export const createLeaseForExternalParkingSpace = async (
       if (applicantContact.emailAddress) {
         await sendNonScoredParkingSpaceApprovedEmail({
           to: applicantContact.emailAddress,
+          contactCode: applicantContact.contactCode,
+          triggeredBy,
           subject: 'Godkänd ansökan om bilplats',
           text: 'Din ansökan om bilplats har godkänts.',
           leaseId: leaseId,
           address: rentalObject.address,
-          availableFrom: startDate ?? new Date().toISOString(),
+          availableFrom: leaseStartDate,
           parkingSpaceId: listing.rentalObjectCode,
           objectId: listing.id.toString(),
           type: rentalObject.objectTypeCaption ?? 'Bilplats',
-          rent: String(rentalObject.monthlyRent ?? ''),
+          rent: String(rentalObject.availabilityInfo?.rent?.amount ?? ''),
         })
       }
       await sendNotificationToRole(
@@ -264,6 +352,7 @@ export const createLeaseForExternalParkingSpace = async (
           leaseId,
           message: 'Parking space lease created.',
           creditCheckType: applicantHasNoLease ? 'extern' : 'intern',
+          vat,
         },
         httpStatus: 200,
       }
@@ -275,14 +364,16 @@ export const createLeaseForExternalParkingSpace = async (
       if (applicantContact.emailAddress) {
         await sendNonScoredParkingSpaceDeniedEmail({
           to: applicantContact.emailAddress,
+          contactCode: applicantContact.contactCode,
+          triggeredBy,
           subject: 'Nekad ansökan om bilplats',
           text: 'Din ansökan om bilplats kunde inte godkännas.',
           address: rentalObject.address,
-          availableFrom: startDate ?? new Date().toISOString(),
+          availableFrom: leaseStartDate,
           parkingSpaceId: listing.rentalObjectCode,
           objectId: listing.id.toString(),
           type: rentalObject.objectTypeCaption ?? 'Bilplats',
-          rent: String(rentalObject.monthlyRent ?? ''),
+          rent: String(rentalObject.availabilityInfo?.rent?.amount ?? ''),
         })
       }
       await sendNotificationToRole(

@@ -1,13 +1,15 @@
 import request from 'supertest'
 import KoaRouter from '@koa/router'
 import Koa from 'koa'
+import bodyParser from 'koa-bodyparser'
+
 import * as tenantLeaseAdapter from '../../../adapters/leasing-adapter'
 import * as propertyManagementAdapter from '../../../adapters/property-management-adapter'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
 import * as workOrderAdapter from '../../../adapters/work-order-adapter'
+import * as logWrites from '../../../adapters/communication-adapter/log-writes'
 import { routes } from '../index'
-import bodyParser from 'koa-bodyparser'
 import * as factory from '../../../../test/factories'
 import * as schemas from '../schemas'
 
@@ -37,7 +39,7 @@ describe('work-order-service index', () => {
       )
 
       expect(res.status).toBe(200)
-      expect(getLeaseSpy).toHaveBeenCalledWith('123', 'true')
+      expect(getLeaseSpy).toHaveBeenCalledWith('123')
       expect(getRentalPropertyInfoSpy).toHaveBeenCalledWith('123-456-789')
       expect(res.body.content).toBeDefined()
     })
@@ -48,7 +50,7 @@ describe('work-order-service index', () => {
         .mockResolvedValue(rentalPropertyInfoMock)
 
       const getLeasesForPropertyIdSpy = jest
-        .spyOn(tenantLeaseAdapter, 'getLeasesForPropertyId')
+        .spyOn(tenantLeaseAdapter, 'getLeasesByRentalObjectCode')
         .mockResolvedValue([leaseMock])
 
       const res = await request(app.callback()).get(
@@ -58,16 +60,17 @@ describe('work-order-service index', () => {
       expect(res.status).toBe(200)
       expect(getRentalPropertyInfoSpy).toHaveBeenCalledWith('123-456-789')
       expect(getLeasesForPropertyIdSpy).toHaveBeenCalledWith('123-456-789', {
-        includeUpcomingLeases: true,
-        includeTerminatedLeases: false,
-        includeContacts: true,
+        status: ['current', 'upcoming'],
       })
       expect(res.body.content).toBeDefined()
     })
 
     it('should handle pnr case', async () => {
-      const getLeasesForPnrSpy = jest
-        .spyOn(tenantLeaseAdapter, 'getLeasesForPnr')
+      const getContactForPnrSpy = jest
+        .spyOn(tenantLeaseAdapter, 'getContactForPnr')
+        .mockResolvedValue(contactMock)
+      const getLeasesForContactCodeSpy = jest
+        .spyOn(tenantLeaseAdapter, 'getLeasesByContactCode')
         .mockResolvedValue([leaseMock])
 
       const getRentalPropertyInfoSpy = jest
@@ -79,11 +82,13 @@ describe('work-order-service index', () => {
       )
 
       expect(res.status).toBe(200)
-      expect(getLeasesForPnrSpy).toHaveBeenCalledWith('123', {
-        includeUpcomingLeases: true,
-        includeTerminatedLeases: false,
-        includeContacts: true,
-      })
+      expect(getContactForPnrSpy).toHaveBeenCalledWith('123')
+      expect(getLeasesForContactCodeSpy).toHaveBeenCalledWith(
+        contactMock.contactCode,
+        {
+          status: ['current', 'upcoming'],
+        }
+      )
       expect(getRentalPropertyInfoSpy).toHaveBeenCalledWith('123-456-789')
       expect(res.body.content).toBeDefined()
     })
@@ -93,7 +98,7 @@ describe('work-order-service index', () => {
         .spyOn(tenantLeaseAdapter, 'getContactByPhoneNumber')
         .mockResolvedValue(contactMock)
       const getLeasesForContactCodeSpy = jest
-        .spyOn(tenantLeaseAdapter, 'getLeasesForContactCode')
+        .spyOn(tenantLeaseAdapter, 'getLeasesByContactCode')
         .mockResolvedValue([leaseMock])
 
       const getRentalPropertyInfoSpy = jest
@@ -107,17 +112,16 @@ describe('work-order-service index', () => {
       expect(res.status).toBe(200)
       expect(getContactByPhoneNumberSpy).toHaveBeenCalledWith('1234567890')
       expect(getLeasesForContactCodeSpy).toHaveBeenCalledWith('P158770', {
-        includeUpcomingLeases: true,
-        includeTerminatedLeases: false,
-        includeContacts: false,
+        status: ['current', 'upcoming'],
       })
+
       expect(getRentalPropertyInfoSpy).toHaveBeenCalledWith('123-456-789')
       expect(res.body.content).toBeDefined()
     })
 
     it('should handle contactCode case', async () => {
       const getLeasesForContactCodeSpy = jest
-        .spyOn(tenantLeaseAdapter, 'getLeasesForContactCode')
+        .spyOn(tenantLeaseAdapter, 'getLeasesByContactCode')
         .mockResolvedValue([leaseMock])
 
       const getRentalPropertyInfoSpy = jest
@@ -130,9 +134,7 @@ describe('work-order-service index', () => {
 
       expect(res.status).toBe(200)
       expect(getLeasesForContactCodeSpy).toHaveBeenCalledWith('P965339', {
-        includeUpcomingLeases: true,
-        includeTerminatedLeases: false,
-        includeContacts: true,
+        status: ['current', 'upcoming'],
       })
       expect(getRentalPropertyInfoSpy).toHaveBeenCalledWith('123-456-789')
       expect(res.body.content).toBeDefined()
@@ -158,6 +160,25 @@ describe('work-order-service index', () => {
       expect(res.body.content).toHaveProperty('workOrders')
       expect(res.body.content.workOrders).toHaveLength(1)
       expect(getWorkOrdersByContactCodeSpy).toHaveBeenCalledWith('P174958')
+    })
+
+    // Mina sidor disables the close button on this flag, via the .NET API.
+    it('should expose a pending close request as closeRequestPending', async () => {
+      jest
+        .spyOn(workOrderAdapter, 'getWorkOrdersByContactCode')
+        .mockResolvedValue({
+          ok: true,
+          data: [
+            factory.externalOdooWorkOrder.build({ CloseRequestPending: true }),
+          ],
+        })
+
+      const res = await request(app.callback()).get(
+        '/work-orders/by-contact-code/P174958'
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content.workOrders[0].closeRequestPending).toBe(true)
     })
     it('should return 500 if error', async () => {
       const getWorkOrdersByContactCodeSpy = jest
@@ -300,6 +321,67 @@ describe('work-order-service index', () => {
     })
   })
 
+  describe('GET /work-orders/by-code/:code', () => {
+    const odooWorkOrderMock = factory.externalOdooWorkOrder.build({
+      Code: 'od-12345',
+      Url: 'https://odoo.example.com/web#id=12345&model=maintenance.request&view_type=form',
+    })
+
+    it('should return the work order and pass the code through unchanged', async () => {
+      const getWorkOrderByCodeSpy = jest
+        .spyOn(workOrderAdapter, 'getWorkOrderByCode')
+        .mockResolvedValue({ ok: true, data: odooWorkOrderMock })
+
+      const res = await request(app.callback()).get(
+        '/work-orders/by-code/od-12345'
+      )
+
+      expect(res.status).toBe(200)
+      expect(() =>
+        schemas.CoreWorkOrderSchema.parse(res.body.content)
+      ).not.toThrow()
+      expect(res.body.content.code).toBe('od-12345')
+      expect(getWorkOrderByCodeSpy).toHaveBeenCalledWith('od-12345')
+    })
+
+    it('should accept a bare numeric code without the od- prefix', async () => {
+      const getWorkOrderByCodeSpy = jest
+        .spyOn(workOrderAdapter, 'getWorkOrderByCode')
+        .mockResolvedValue({ ok: true, data: odooWorkOrderMock })
+
+      const res = await request(app.callback()).get(
+        '/work-orders/by-code/12345'
+      )
+
+      expect(res.status).toBe(200)
+      expect(getWorkOrderByCodeSpy).toHaveBeenCalledWith('12345')
+    })
+
+    it('should return 404 when the work order is not found', async () => {
+      jest
+        .spyOn(workOrderAdapter, 'getWorkOrderByCode')
+        .mockResolvedValue({ ok: false, err: 'not-found' })
+
+      const res = await request(app.callback()).get(
+        '/work-orders/by-code/od-99999'
+      )
+
+      expect(res.status).toBe(404)
+    })
+
+    it('should return 500 on an unknown error', async () => {
+      jest
+        .spyOn(workOrderAdapter, 'getWorkOrderByCode')
+        .mockResolvedValue({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback()).get(
+        '/work-orders/by-code/od-12345'
+      )
+
+      expect(res.status).toBe(500)
+    })
+  })
+
   describe('GET /work-orders/by-rental-property-id/:rentalPropertyId', () => {
     it('should return work orders by rental property id', async () => {
       const getWorkOrdersByRentalPropertyIdSpy = jest
@@ -329,6 +411,7 @@ describe('work-order-service index', () => {
                 },
               ],
               UseMasterKey: false,
+              CloseRequestPending: false,
               Messages: [],
               DueDate: null,
             },
@@ -397,6 +480,7 @@ describe('work-order-service index', () => {
                 },
               ],
               UseMasterKey: false,
+              CloseRequestPending: false,
               Messages: [],
               DueDate: null,
               Url: 'http://example.com',
@@ -614,6 +698,77 @@ describe('work-order-service index', () => {
     })
   })
 
+  describe('POST /work-orders/:workOrderId/close-request', () => {
+    it('forwards a close request without a reason', async () => {
+      const requestCloseSpy = jest
+        .spyOn(workOrderAdapter, 'requestCloseWorkOrder')
+        .mockResolvedValue({ ok: true, data: null })
+
+      const res = await request(app.callback()).post(
+        '/work-orders/13/close-request'
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.message).toBeDefined()
+      expect(requestCloseSpy).toHaveBeenLastCalledWith('13', undefined)
+    })
+
+    it('forwards the reason the tenant gave', async () => {
+      const requestCloseSpy = jest
+        .spyOn(workOrderAdapter, 'requestCloseWorkOrder')
+        .mockResolvedValue({ ok: true, data: null })
+
+      const res = await request(app.callback())
+        .post('/work-orders/13/close-request')
+        .send({ reason: 'Felet har försvunnit' })
+
+      expect(res.status).toBe(200)
+      expect(requestCloseSpy).toHaveBeenLastCalledWith(
+        '13',
+        'Felet har försvunnit'
+      )
+    })
+
+    it('returns 409 when a close request is refused', async () => {
+      jest
+        .spyOn(workOrderAdapter, 'requestCloseWorkOrder')
+        .mockResolvedValue({ ok: false, err: 'conflict' })
+
+      const res = await request(app.callback()).post(
+        '/work-orders/13/close-request'
+      )
+
+      expect(res.status).toBe(409)
+      expect(res.body.error).toBe('close-request-conflict')
+    })
+
+    it('returns 500 when the work-order service fails', async () => {
+      jest
+        .spyOn(workOrderAdapter, 'requestCloseWorkOrder')
+        .mockResolvedValue({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback()).post(
+        '/work-orders/13/close-request'
+      )
+
+      expect(res.status).toBe(500)
+    })
+
+    it('returns 400 and does not call the service when the reason is not a string', async () => {
+      const requestCloseSpy = jest
+        .spyOn(workOrderAdapter, 'requestCloseWorkOrder')
+        .mockResolvedValue({ ok: true, data: null })
+      requestCloseSpy.mockClear()
+
+      const res = await request(app.callback())
+        .post('/work-orders/13/close-request')
+        .send({ reason: 42 })
+
+      expect(res.status).toBe(400)
+      expect(requestCloseSpy).not.toHaveBeenCalled()
+    })
+  })
+
   describe('POST /work-orders/:workOrderId/update', () => {
     const workOrderId = '13'
     const message = 'test'
@@ -797,6 +952,7 @@ describe('work-order-service index', () => {
                 },
               ],
               UseMasterKey: false,
+              CloseRequestPending: false,
               Messages: [],
               DueDate: null,
               Url: 'http://example.com',
@@ -896,6 +1052,58 @@ describe('work-order-service index', () => {
         buildingId,
         { limit: undefined, skip: undefined, sortAscending: undefined }
       )
+    })
+  })
+
+  describe('POST /work-orders/log-my-pages-message', () => {
+    it('writes a my-pages dispatch row for the tenant', async () => {
+      const logSpy = jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: true, data: { dispatchId: 'dispatch-1' } })
+
+      const res = await request(app.callback())
+        .post('/work-orders/log-my-pages-message')
+        .send({
+          workOrderCode: 'od-12345',
+          contactCode: 'P123456',
+          text: 'Vi har bokat in ett besök på tisdag.',
+          triggeredByUser: 'Anna Handläggare',
+        })
+
+      expect(res.status).toBe(200)
+      expect(logSpy).toHaveBeenCalledWith({
+        channel: 'my-pages',
+        fromAddress: 'Mimer',
+        body: 'Vi har bokat in ett besök på tisdag.',
+        messageType: 'work_order_tenant_my_pages',
+        provider: 'odoo',
+        triggeredByUser: 'Anna Handläggare',
+        workOrderCode: 'od-12345',
+        recipients: [
+          {
+            contactCode: 'P123456',
+            toAddress: 'Mina sidor',
+            status: 'delivered',
+          },
+        ],
+      })
+    })
+
+    it('rejects a request missing contactCode or text', async () => {
+      const logSpy = jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: true, data: { dispatchId: 'dispatch-1' } })
+      // jest.spyOn re-wraps the same underlying mock across `it` blocks in
+      // this file (no global clearMocks), so start from a clean call count
+      // rather than one carried over from the previous test.
+      logSpy.mockClear()
+
+      const res = await request(app.callback())
+        .post('/work-orders/log-my-pages-message')
+        .send({ workOrderCode: 'od-12345' })
+
+      expect(res.status).toBe(400)
+      expect(logSpy).not.toHaveBeenCalled()
     })
   })
 })

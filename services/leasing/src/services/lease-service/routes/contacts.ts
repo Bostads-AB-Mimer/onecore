@@ -13,6 +13,8 @@ import {
   getContactByPhoneNumber,
 } from '../adapters/xpand/tenant-lease-adapter'
 
+import { syncTenant } from '../adapters/tenfast/tenfast-adapter'
+import { boundTenfastCalls } from '../adapters/tenfast/tenfast-api'
 import {
   addApplicantToToWaitingList,
   removeApplicantFromWaitingList,
@@ -51,11 +53,33 @@ export const routes = (router: KoaRouter) => {
    *             schema:
    *               type: object
    *               properties:
-   *                 data:
+   *                 content:
    *                   type: array
+   *                   description: At most 10 contacts matching the search query.
    *                   items:
    *                     type: object
-   *                   description: The array of contacts matching the search query.
+   *                     properties:
+   *                       contactCode:
+   *                         type: string
+   *                       fullName:
+   *                         type: string
+   *                         description: Empty for a protected identity, whose name is never shown.
+   *                       protectedIdentity:
+   *                         type: boolean
+   *                         description: The contact has a protected identity (skyddad identitet).
+   *                       isTenant:
+   *                         type: boolean
+   *                         description: |
+   *                           Holds a current or upcoming housing lease (Bostadskontrakt
+   *                           or Kooperativ hyresrätt) as lease holder, the same rule
+   *                           as the customer page. Ended, annulled and other lease
+   *                           types don't count.
+   *                       isParkingSpaceApplicant:
+   *                         type: boolean
+   *                         description: Stands in the internal parking space queue.
+   *                       nationalRegistrationNumber:
+   *                         type: string
+   *                         description: Only returned by a phone number search.
    *       400:
    *         description: Bad request. The query parameter 'q' must be a string.
    *       500:
@@ -443,7 +467,11 @@ export const routes = (router: KoaRouter) => {
    *                   type: object
    *                   description: The tenant data.
    *       404:
-   *         description: Not found.
+   *         description: >
+   *           No tenant found for this contact code. The response body `type`
+   *           distinguishes the cause: `contact-not-found`, `contact-not-tenant`,
+   *           `tenfast-tenant-not-found`, `contact-leases-not-found` or
+   *           `no-valid-housing-contract`.
    *       500:
    *         description: Internal server error. Failed to retrieve Tenant information.
    */
@@ -464,11 +492,11 @@ export const routes = (router: KoaRouter) => {
       }
 
       if (result.err === 'no-valid-housing-contract') {
-        ctx.status = 500
+        ctx.status = 404
         ctx.body = {
           type: result.err,
           title: 'No valid housing contract found',
-          status: 500,
+          status: 404,
           detail: 'No active or upcoming contract found.',
           ...metadata,
         } satisfies RouteErrorResponse
@@ -476,12 +504,36 @@ export const routes = (router: KoaRouter) => {
       }
 
       if (result.err === 'contact-not-tenant') {
-        ctx.status = 500
+        ctx.status = 404
         ctx.body = {
           type: result.err,
           title: 'Contact is not a tenant',
-          status: 500,
+          status: 404,
           detail: 'No active or upcoming contract found.',
+          ...metadata,
+        } satisfies RouteErrorResponse
+        return
+      }
+
+      if (result.err === 'contact-leases-not-found') {
+        ctx.status = 404
+        ctx.body = {
+          type: result.err,
+          title: 'Contact has no leases',
+          status: 404,
+          detail: 'No leases found for contact.',
+          ...metadata,
+        } satisfies RouteErrorResponse
+        return
+      }
+
+      if (result.err === 'tenfast-tenant-not-found') {
+        ctx.status = 404
+        ctx.body = {
+          type: result.err,
+          title: 'Contact has no tenant in Tenfast',
+          status: 404,
+          detail: 'No tenant found in Tenfast for contact.',
           ...metadata,
         } satisfies RouteErrorResponse
         return
@@ -632,6 +684,12 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      if (!res.ok && res.err == 'waiting-list-type-not-found') {
+        ctx.status = 500
+        ctx.body = { error: 'Waiting list type does not exist in Xpand' }
+        return
+      }
+
       ctx.status = 201
       ctx.body = {
         message: 'Applicant successfully added to waiting list',
@@ -702,21 +760,39 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      if (!res.ok && res.err == 'waiting-list-type-not-found') {
+        ctx.status = 500
+        ctx.body = { error: 'Waiting list type does not exist in Xpand' }
+        return
+      }
+
       //add to waitinglist
-      await addApplicantToToWaitingList(
+      const addResult = await addApplicantToToWaitingList(
         ctx.params.contactCode,
         request.waitingListType as WaitingListType
       )
 
-      if (!res.ok && res.err == 'unknown') {
+      // Note: these check `addResult`, not `res`. They previously re-tested the
+      // remove result, so a failed add reported success and left the contact
+      // removed from the queue without being re-added.
+      if (!addResult.ok && addResult.err == 'unknown') {
         ctx.status = 500
         ctx.body = { error: 'Unknown error' }
         return
       }
 
-      if (!res.ok && res.err == 'waiting-list-type-not-implemented') {
+      if (
+        !addResult.ok &&
+        addResult.err == 'waiting-list-type-not-implemented'
+      ) {
         ctx.status = 404
         ctx.body = { error: 'Waiting List Type not Implemented' }
+        return
+      }
+
+      if (!addResult.ok && addResult.err == 'waiting-list-type-not-found') {
+        ctx.status = 500
+        ctx.body = { error: 'Waiting list type does not exist in Xpand' }
         return
       }
 
@@ -1115,6 +1191,55 @@ export const routes = (router: KoaRouter) => {
       ctx.status = result.data.operation === 'created' ? 201 : 200
       ctx.body = {
         content: result.data.comment,
+        ...metadata,
+      }
+    }
+  )
+
+  /**
+   * @swagger
+   * /contacts/{contactCode}/sync:
+   *   post:
+   *     summary: Sync a contact to tenFAST
+   *     description: Triggers tenFAST to pull the latest contact data from ONECore and update the matching hyresgast (and any relations referencing the externalId).
+   *     tags: [Contacts]
+   *     parameters:
+   *       - in: path
+   *         name: contactCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The contact code to sync
+   *     responses:
+   *       200:
+   *         description: Contact synced successfully to tenFAST
+   *       500:
+   *         description: Failed to sync contact to tenFAST
+   */
+  router.post(
+    '(.*)/contacts/:contactCode/sync',
+    boundTenfastCalls,
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      const { contactCode } = ctx.params
+
+      const result = await syncTenant(contactCode)
+
+      if (!result.ok) {
+        ctx.status = 500
+        ctx.body = {
+          type: 'tenfast-error',
+          title: `Could not sync tenant to tenFAST: ${result.err}`,
+          status: 500,
+          ...metadata,
+        } satisfies RouteErrorResponse
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = {
+        content: result.data,
+        skipped: result.data === null,
         ...metadata,
       }
     }

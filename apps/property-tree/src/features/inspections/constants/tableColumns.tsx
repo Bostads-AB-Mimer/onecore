@@ -6,7 +6,9 @@
  */
 
 import type { ReactNode } from 'react'
-import { ExternalLink, Eye, Loader2, Play, PlayCircle } from 'lucide-react'
+import { Eye, Loader2, Play, PlayCircle } from 'lucide-react'
+
+import { findMainPhoneNumber } from '@/entities/tenant'
 
 import { components } from '@/services/api/core/generated/api-types'
 
@@ -21,6 +23,7 @@ import {
   SelectValue,
 } from '@/shared/ui/Select'
 
+import { formatInspectorName } from '../lib/inspectorIdentity'
 import {
   canResume,
   canStart,
@@ -49,9 +52,8 @@ export interface InspectionTableColumn {
  */
 function getMainPhoneNumber(inspection: Inspection): string {
   return (
-    inspection.lease?.tenants?.[0]?.phoneNumbers?.find(
-      (number) => number.isMainNumber
-    )?.phoneNumber || 'N/A'
+    findMainPhoneNumber(inspection.lease?.tenants?.[0]?.phoneNumbers)
+      ?.phoneNumber || 'N/A'
   )
 }
 
@@ -85,11 +87,16 @@ export function createInspectorColumn(
           onValueChange={(value) => onUpdateInspector(inspection.id, value)}
         >
           <SelectTrigger className="h-8 w-[180px] py-6">
-            <SelectValue placeholder="Välj besiktningsman" />
+            {/* Render the stored value directly: rows written before the
+                canonical "Name (YYxxxx)" format (MIM-1851) hold bare names
+                that no longer match any option value and would show blank. */}
+            <SelectValue placeholder="Välj besiktningsman">
+              {inspection.inspector || null}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {inspectors.map((user) => {
-              const name = `${user.firstName} ${user.lastName}`
+              const name = formatInspectorName(user)
               return (
                 <SelectItem key={user.id} value={name}>
                   {name}

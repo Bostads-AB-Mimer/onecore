@@ -1,27 +1,80 @@
-// fetch is stable in Node.js 20 LTS but eslint-plugin-n still flags it as experimental
-/* eslint-disable n/no-unsupported-features/node-builtins */
 import config from '../../../common/config'
-import { ParkingSpaceOfferSms, WorkOrderSms, BulkSms } from '@onecore/types'
+import { ParkingSpaceOfferSms, WorkOrderSms } from '@onecore/types'
 import { logger } from '@onecore/utilities'
 import striptags from 'striptags'
 import he from 'he'
 
+import { ProviderResponseError } from './provider-error'
+
 // SMS sender ID registered with Infobip
 const SMS_SENDER = 'Mimer'
+
+// Builds the per-message `webhooks` block for an SMS send so Tele2/Infobip
+// pushes the delivery report to our endpoint. Returns an empty object when no
+// public URL is configured (dev without a tunnel) so the send is unaffected.
+// The webhook secret rides in the URL because per-message webhooks have no
+// header slot; our webhook validates it (see verifyWebhookAuth).
+const buildDeliveryWebhook = (): {
+  webhooks?: { delivery: { url: string }; contentType: string }
+} => {
+  const reportUrl = config.infobip.smsDeliveryReportUrl
+  if (!reportUrl) return {}
+
+  // The token and the URL are a pair: a per-message webhook can only carry the
+  // secret in the URL. Without a token the report would arrive unauthenticated
+  // and be rejected (401) by a webhook that enforces auth — so skip loudly
+  // rather than request a report that silently never lands.
+  if (!config.infobip.webhookToken) {
+    logger.warn(
+      'sms-adapter.buildDeliveryWebhook: smsDeliveryReportUrl set without webhookToken; skipping delivery webhook'
+    )
+    return {}
+  }
+
+  // Build via the URL API so an existing query string is preserved and the
+  // token is correctly encoded.
+  const reportUrlWithToken = new URL(reportUrl)
+  reportUrlWithToken.searchParams.set('token', config.infobip.webhookToken)
+
+  return {
+    webhooks: {
+      delivery: { url: reportUrlWithToken.toString() },
+      contentType: 'application/json',
+    },
+  }
+}
+
+// Response from POSTing to Infobip's /sms/3/messages (outbound SMS send).
+export type InfobipSendSmsResponse = {
+  messages: Array<{
+    to: string
+    messageId: string
+    status: {
+      groupId: number
+      groupName: string
+      id: number
+      name: string
+      description: string
+    }
+  }>
+}
 
 // SMS is sent via the Tele2 instance of the Infobip SMS platform.
 // Same /sms/3/messages contract as Infobip, but uses the separate
 // Tele2 procurement credentials (config.tele2). Email still uses config.infobip.
+// `signal` lets the scheduled-sends worker bound the call.
 const sendSmsV3 = async (
   destinations: { to: string }[],
-  text: string
-): Promise<unknown> => {
+  text: string,
+  signal?: AbortSignal
+): Promise<InfobipSendSmsResponse> => {
   const baseUrl = config.tele2.baseUrl.replace(/\/$/, '') // Remove trailing slash
   const url = `${baseUrl}/sms/3/messages`
   const apiKey = config.tele2.apiKey
   logger.info({ url }, 'Sending SMS via v3 API')
   const response = await fetch(url, {
     method: 'POST',
+    signal,
     headers: {
       Authorization: `App ${apiKey}`,
       'Content-Type': 'application/json',
@@ -32,6 +85,10 @@ const sendSmsV3 = async (
           sender: SMS_SENDER,
           destinations,
           content: { text },
+          // Per-message delivery webhook: SMS runs through Tele2's separate
+          // Infobip account, which our Mimer subscription can't see, so we ask
+          // for the delivery report per send.
+          ...buildDeliveryWebhook(),
         },
       ],
     }),
@@ -39,10 +96,10 @@ const sendSmsV3 = async (
 
   if (!response.ok) {
     const errorBody = await response.text()
-    throw new Error(`Infobip SMS API error: ${response.status} - ${errorBody}`)
+    throw new ProviderResponseError('infobip-sms', response.status, errorBody)
   }
 
-  return response.json()
+  return response.json() as Promise<InfobipSendSmsResponse>
 }
 
 export const sendParkingSpaceOfferSms = async (sms: ParkingSpaceOfferSms) => {
@@ -52,7 +109,7 @@ export const sendParkingSpaceOfferSms = async (sms: ParkingSpaceOfferSms) => {
     logger.info('SMS sent successfully')
     return response
   } catch (error) {
-    logger.error(error, 'Error sending SMS')
+    logger.error({ err: error }, 'sms-adapter.sendParkingSpaceOfferSms')
     throw error
   }
 }
@@ -70,12 +127,16 @@ export const sendWorkOrderSms = async (sms: WorkOrderSms) => {
     logger.info('Work order SMS sent successfully')
     return response
   } catch (error) {
-    logger.error(error, 'Error sending SMS')
+    logger.error({ err: error }, 'sms-adapter.sendWorkOrderSms')
     throw error
   }
 }
 
-export const sendBulkSms = async (sms: BulkSms) => {
+export const sendBulkSms = async (sms: {
+  phoneNumbers: string[]
+  text: string
+  signal?: AbortSignal
+}) => {
   logger.info(
     {
       recipientCount: sms.phoneNumbers.length,
@@ -88,14 +149,14 @@ export const sendBulkSms = async (sms: BulkSms) => {
     const destinations = sms.phoneNumbers.map((phone: string) => ({
       to: phone,
     }))
-    const response = await sendSmsV3(destinations, sms.text)
+    const response = await sendSmsV3(destinations, sms.text, sms.signal)
     logger.info(
       { recipientCount: sms.phoneNumbers.length },
-      'Bulk SMS sent successfully'
+      'Bulk SMS submitted to Infobip'
     )
     return response
   } catch (error) {
-    logger.error(error, 'Error sending bulk SMS')
+    logger.error({ err: error }, 'sms-adapter.sendBulkSms')
     throw error
   }
 }

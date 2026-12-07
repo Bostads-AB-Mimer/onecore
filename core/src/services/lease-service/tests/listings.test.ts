@@ -5,10 +5,12 @@ import bodyParser from 'koa-bodyparser'
 
 import { routes } from '../index'
 import * as tenantLeaseAdapter from '../../../adapters/leasing-adapter'
+import * as communicationAdapter from '../../../adapters/communication-adapter'
 
 import * as factory from '../../../../test/factories'
 import {
   ApplicantStatus,
+  CreateOfferErrorCodes,
   GetActiveOfferByListingIdErrorCodes,
   ListingStatus,
   UpdateListingStatusErrorCodes,
@@ -269,6 +271,57 @@ describe('GET /listings', () => {
       content: [expect.objectContaining({ id: 1337 })],
     })
     expect(res.body.content).toHaveLength(1)
+  })
+
+  it('shows only NON_SCORED listings to a tenant who has given notice on their only housing contract', async () => {
+    const listings = [
+      factory.listing.build({
+        id: 1337,
+        rentalObjectCode: '12345',
+        rentalRule: 'SCORED',
+      }),
+      factory.listing.build({
+        id: 1339,
+        rentalObjectCode: '32345',
+        rentalRule: 'NON_SCORED',
+      }),
+    ]
+    const parkingSpaces = [
+      factory.vacantParkingSpace.build({
+        rentalObjectCode: '12345',
+        residentialAreaCode: 'AREA123',
+      }),
+      factory.vacantParkingSpace.build({
+        rentalObjectCode: '32345',
+        residentialAreaCode: 'AREA123',
+      }),
+    ]
+
+    jest
+      .spyOn(tenantLeaseAdapter, 'getListings')
+      .mockResolvedValueOnce({ ok: true, data: listings })
+
+    jest
+      .spyOn(tenantLeaseAdapter, 'getParkingSpaces')
+      .mockResolvedValueOnce({ ok: true, data: parkingSpaces })
+
+    jest
+      .spyOn(tenantLeaseAdapter, 'getTenantByContactCode')
+      .mockResolvedValueOnce({
+        ok: true,
+        data: factory.tenant.build({
+          currentHousingContract: { residentialArea: { code: 'AREA123' } },
+          upcomingHousingContract: undefined,
+          isAboutToLeave: true,
+        }),
+      })
+
+    const res = await request(app.callback()).get(
+      '/listings?validToRentForContactCode=abc123'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([expect.objectContaining({ id: 1339 })])
   })
 
   it('responds with 500 on error', async () => {
@@ -689,5 +742,86 @@ describe('PUT /listings/:listingId/status', () => {
       .send({ status: ListingStatus.Closed })
 
     expect(res.status).toBe(200)
+  })
+})
+
+describe('POST /listings/:listingId/offers', () => {
+  it('responds with 201 on success', async () => {
+    const listing = factory.listing.build({ status: ListingStatus.Expired })
+    jest
+      .spyOn(tenantLeaseAdapter, 'getListingByListingId')
+      .mockResolvedValue(listing)
+    jest.spyOn(tenantLeaseAdapter, 'getParkingSpaceByCode').mockResolvedValue({
+      ok: true,
+      data: factory.vacantParkingSpace
+        .params({ rentalObjectCode: listing.rentalObjectCode })
+        .build(),
+    })
+    jest
+      .spyOn(tenantLeaseAdapter, 'getDetailedApplicantsByListingId')
+      .mockResolvedValueOnce({
+        ok: true,
+        data: factory.detailedApplicant.buildList(1),
+      })
+    jest
+      .spyOn(tenantLeaseAdapter, 'getContactByContactCode')
+      .mockResolvedValueOnce({ ok: true, data: factory.contact.build() })
+    jest
+      .spyOn(tenantLeaseAdapter, 'validatePropertyRentalRules')
+      .mockResolvedValue({
+        ok: true,
+        data: { reason: '', applicationType: 'Additional' },
+      })
+    jest
+      .spyOn(tenantLeaseAdapter, 'validateResidentialAreaRentalRules')
+      .mockResolvedValue({
+        ok: true,
+        data: { reason: '', applicationType: 'Additional' },
+      })
+    jest
+      .spyOn(tenantLeaseAdapter, 'createOffer')
+      .mockResolvedValueOnce({ ok: true, data: factory.offer.build() })
+    jest
+      .spyOn(communicationAdapter, 'sendParkingSpaceOfferEmail')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    const res = await request(app.callback()).post('/listings/1/offers')
+
+    expect(res.status).toBe(201)
+  })
+
+  it('responds with 404 when there is no eligible applicant, not 500', async () => {
+    const listing = factory.listing.build({ status: ListingStatus.Expired })
+    jest
+      .spyOn(tenantLeaseAdapter, 'getListingByListingId')
+      .mockResolvedValue(listing)
+    jest.spyOn(tenantLeaseAdapter, 'getParkingSpaceByCode').mockResolvedValue({
+      ok: true,
+      data: factory.vacantParkingSpace
+        .params({ rentalObjectCode: listing.rentalObjectCode })
+        .build(),
+    })
+    jest
+      .spyOn(tenantLeaseAdapter, 'getDetailedApplicantsByListingId')
+      .mockResolvedValueOnce({ ok: true, data: [] })
+    jest
+      .spyOn(tenantLeaseAdapter, 'updateListingStatus')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    const res = await request(app.callback()).post('/listings/1/offers')
+
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe(CreateOfferErrorCodes.NoApplicants)
+  })
+
+  it('responds with 500 for an actual technical failure', async () => {
+    jest
+      .spyOn(tenantLeaseAdapter, 'getListingByListingId')
+      .mockResolvedValue(undefined)
+
+    const res = await request(app.callback()).post('/listings/1/offers')
+
+    expect(res.status).toBe(500)
+    expect(res.body.error).toBe(CreateOfferErrorCodes.NoListing)
   })
 })

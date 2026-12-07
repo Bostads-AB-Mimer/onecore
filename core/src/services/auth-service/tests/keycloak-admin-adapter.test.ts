@@ -9,6 +9,8 @@ const rolesUrl = (role: string) =>
   `${url}/admin/realms/${realm}/roles/${encodeURIComponent(role)}/groups`
 const membersUrl = (groupId: string) =>
   `${url}/admin/realms/${realm}/groups/${encodeURIComponent(groupId)}/members`
+const childrenUrl = (groupId: string) =>
+  `${url}/admin/realms/${realm}/groups/${encodeURIComponent(groupId)}/children`
 
 const mockServer = setupServer()
 
@@ -36,7 +38,6 @@ describe('keycloak-admin-adapter', () => {
   beforeEach(() => {
     jest.resetModules()
     jest.doMock('@onecore/utilities', () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ax = require('axios')
       return {
         logger: {
@@ -55,7 +56,7 @@ describe('keycloak-admin-adapter', () => {
         generateRouteMetadata: jest.fn(),
       }
     })
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+
     getUsersByRole = require('../keycloak-admin-adapter').getUsersByRole
   })
 
@@ -76,6 +77,9 @@ describe('keycloak-admin-adapter', () => {
         http.get(rolesUrl('admin'), () =>
           HttpResponse.json([{ id: 'g1' }], { status: 200 })
         ),
+        http.get(childrenUrl('g1'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
         http.get(membersUrl('g1'), () =>
           HttpResponse.json([user], { status: 200 })
         )
@@ -95,6 +99,12 @@ describe('keycloak-admin-adapter', () => {
         http.get(rolesUrl('admin'), () =>
           HttpResponse.json([{ id: 'g1' }, { id: 'g2' }], { status: 200 })
         ),
+        http.get(childrenUrl('g1'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(childrenUrl('g2'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
         http.get(membersUrl('g1'), () =>
           HttpResponse.json([alice, bob], { status: 200 })
         ),
@@ -106,6 +116,148 @@ describe('keycloak-admin-adapter', () => {
       const result = await getUsersByRole('admin')
 
       expect(result).toEqual({ ok: true, data: [alice, bob] })
+    })
+
+    it('includes members of subgroups of role-mapped groups', async () => {
+      const alice = { id: 'u1', username: 'alice' }
+      const bob = { id: 'u2', username: 'bob' }
+      const carol = { id: 'u3', username: 'carol' }
+
+      mockServer.use(
+        tokenHandler(),
+        http.get(rolesUrl('admin'), () =>
+          HttpResponse.json([{ id: 'parent' }], { status: 200 })
+        ),
+        http.get(childrenUrl('parent'), () =>
+          HttpResponse.json([{ id: 'sub-a' }, { id: 'sub-b' }], { status: 200 })
+        ),
+        http.get(childrenUrl('sub-a'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(childrenUrl('sub-b'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(membersUrl('parent'), () =>
+          HttpResponse.json([alice], { status: 200 })
+        ),
+        http.get(membersUrl('sub-a'), () =>
+          HttpResponse.json([bob], { status: 200 })
+        ),
+        http.get(membersUrl('sub-b'), () =>
+          HttpResponse.json([carol], { status: 200 })
+        )
+      )
+
+      const result = await getUsersByRole('admin')
+
+      if (!result.ok) throw new Error('expected ok')
+      expect(result.data).toEqual(expect.arrayContaining([alice, bob, carol]))
+      expect(result.data).toHaveLength(3)
+    })
+
+    it('descends recursively into nested subgroups', async () => {
+      const alice = { id: 'u1', username: 'alice' }
+      const grandchildMember = { id: 'u2', username: 'deep' }
+
+      mockServer.use(
+        tokenHandler(),
+        http.get(rolesUrl('admin'), () =>
+          HttpResponse.json([{ id: 'parent' }], { status: 200 })
+        ),
+        http.get(childrenUrl('parent'), () =>
+          HttpResponse.json([{ id: 'child' }], { status: 200 })
+        ),
+        http.get(childrenUrl('child'), () =>
+          HttpResponse.json([{ id: 'grandchild' }], { status: 200 })
+        ),
+        http.get(childrenUrl('grandchild'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(membersUrl('parent'), () =>
+          HttpResponse.json([alice], { status: 200 })
+        ),
+        http.get(membersUrl('child'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(membersUrl('grandchild'), () =>
+          HttpResponse.json([grandchildMember], { status: 200 })
+        )
+      )
+
+      const result = await getUsersByRole('admin')
+
+      if (!result.ok) throw new Error('expected ok')
+      expect(result.data).toEqual(
+        expect.arrayContaining([alice, grandchildMember])
+      )
+      expect(result.data).toHaveLength(2)
+    })
+
+    it('deduplicates a user present in both parent and subgroup', async () => {
+      const alice = { id: 'u1', username: 'alice' }
+
+      mockServer.use(
+        tokenHandler(),
+        http.get(rolesUrl('admin'), () =>
+          HttpResponse.json([{ id: 'parent' }], { status: 200 })
+        ),
+        http.get(childrenUrl('parent'), () =>
+          HttpResponse.json([{ id: 'child' }], { status: 200 })
+        ),
+        http.get(childrenUrl('child'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(membersUrl('parent'), () =>
+          HttpResponse.json([alice], { status: 200 })
+        ),
+        http.get(membersUrl('child'), () =>
+          HttpResponse.json([alice], { status: 200 })
+        )
+      )
+
+      const result = await getUsersByRole('admin')
+
+      expect(result).toEqual({ ok: true, data: [alice] })
+    })
+
+    it('pages through /children when a group has more than 100 subgroups', async () => {
+      const member = { id: 'sub-member', username: 'sub-member' }
+      const pageOne = Array.from({ length: 100 }, (_, i) => ({
+        id: `sub-${i}`,
+      }))
+      const pageTwo = [{ id: 'sub-100' }]
+
+      mockServer.use(
+        tokenHandler(),
+        http.get(rolesUrl('admin'), () =>
+          HttpResponse.json([{ id: 'parent' }], { status: 200 })
+        ),
+        http.get(childrenUrl('parent'), ({ request }) => {
+          const u = new URL(request.url)
+          const first = Number(u.searchParams.get('first') ?? '0')
+          if (first === 0) return HttpResponse.json(pageOne, { status: 200 })
+          if (first === 100) return HttpResponse.json(pageTwo, { status: 200 })
+          return HttpResponse.json([], { status: 200 })
+        }),
+        // Every subgroup reports no further children
+        http.get(/\/groups\/[^/]+\/children$/, () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        http.get(membersUrl('parent'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
+        // sub-100 has the only member; every other subgroup is empty
+        http.get(membersUrl('sub-100'), () =>
+          HttpResponse.json([member], { status: 200 })
+        ),
+        http.get(/\/groups\/[^/]+\/members$/, () =>
+          HttpResponse.json([], { status: 200 })
+        )
+      )
+
+      const result = await getUsersByRole('admin')
+
+      expect(result).toEqual({ ok: true, data: [member] })
     })
 
     it('returns empty array when role has no groups', async () => {
@@ -134,6 +286,9 @@ describe('keycloak-admin-adapter', () => {
           }
           return HttpResponse.json([{ id: 'g1' }], { status: 200 })
         }),
+        http.get(childrenUrl('g1'), () =>
+          HttpResponse.json([], { status: 200 })
+        ),
         http.get(membersUrl('g1'), () =>
           HttpResponse.json([user], { status: 200 })
         )
@@ -250,7 +405,6 @@ describe('keycloak-admin-adapter', () => {
   describe('listAllUsers', () => {
     let listAllUsers: typeof import('../keycloak-admin-adapter').listAllUsers
     beforeEach(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       listAllUsers = require('../keycloak-admin-adapter').listAllUsers
     })
 
@@ -283,9 +437,8 @@ describe('keycloak-admin-adapter', () => {
     let getUserById: typeof import('../keycloak-admin-adapter').getUserById
     let updateUser: typeof import('../keycloak-admin-adapter').updateUser
     beforeEach(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       getUserById = require('../keycloak-admin-adapter').getUserById
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       updateUser = require('../keycloak-admin-adapter').updateUser
     })
 
@@ -299,6 +452,32 @@ describe('keycloak-admin-adapter', () => {
       const r = await getUserById('u1')
       if (!r.ok) throw new Error('expected ok')
       expect(r.data.id).toBe('u1')
+    })
+
+    it('treats a 404 as an error even when a global validateStatus accepts 4xx', async () => {
+      // leasing-adapter sets `axios.defaults.validateStatus` to accept <500
+      // process-wide. Without an explicit validateStatus, Keycloak's 404 body
+      // would come back as a successful "user" object.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const ax = require('axios')
+      const axios = ax.default ?? ax
+      const original = axios.defaults.validateStatus
+      axios.defaults.validateStatus = (s: number) => s >= 200 && s < 500
+
+      try {
+        mockServer.use(
+          tokenHandler(),
+          http.get(`${url}/admin/realms/${realm}/users/missing`, () =>
+            HttpResponse.json({ error: 'User not found' }, { status: 404 })
+          )
+        )
+
+        const r = await getUserById('missing')
+
+        expect(r.ok).toBe(false)
+      } finally {
+        axios.defaults.validateStatus = original
+      }
     })
 
     it('sends full UserRepresentation on PUT', async () => {

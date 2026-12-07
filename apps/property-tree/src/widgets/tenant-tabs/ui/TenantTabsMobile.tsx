@@ -3,17 +3,22 @@ import {
   FileText,
   Home,
   Key,
+  Mail,
   MessageSquare,
   Receipt,
   StickyNote,
+  Users,
 } from 'lucide-react'
+import { parseAsString, useQueryState } from 'nuqs'
 
 import {
+  TenantCommunicationTabContent,
   TenantKeyLoans,
   TenantLeasesTabContent,
   TenantLedgerTabContent,
   TenantNotesTabContent,
   TenantQueueSystemTabContent,
+  TenantRelatedContactsTabContent,
 } from '@/features/tenants'
 import { WorkOrdersTabContent } from '@/features/work-orders'
 
@@ -29,7 +34,7 @@ interface TenantTabsMobileProps {
   leases: Lease[]
   rentalProperties: Record<string, RentalPropertyInfo | null>
   contactCode: string
-  tenantName: string
+  nationalRegistrationNumber: string
   isLoadingLeases: boolean
   isLoadingProperties: boolean
 }
@@ -38,10 +43,14 @@ export const TenantTabsMobile = ({
   leases,
   rentalProperties,
   contactCode,
-  tenantName,
+  nationalRegistrationNumber,
   isLoadingLeases,
   isLoadingProperties,
 }: TenantTabsMobileProps) => {
+  // Honor `?tab=` deep links (e.g. from invoice search hits) like desktop
+  // TenantTabs does; nested content such as the ledger reads `?open=` itself.
+  const [tab] = useQueryState('tab', parseAsString.withDefault('contracts'))
+
   const accordionItems: MobileAccordionItem[] = [
     {
       id: 'contracts',
@@ -60,12 +69,7 @@ export const TenantTabsMobile = ({
       id: 'queue',
       icon: Home,
       title: 'Uthyrning',
-      content: (
-        <TenantQueueSystemTabContent
-          contactCode={contactCode}
-          tenantName={tenantName}
-        />
-      ),
+      content: <TenantQueueSystemTabContent contactCode={contactCode} />,
     },
     {
       id: 'work-orders',
@@ -82,7 +86,12 @@ export const TenantTabsMobile = ({
       id: 'ledger',
       icon: Receipt,
       title: 'Fakturor & betalningar',
-      content: <TenantLedgerTabContent contactCode={contactCode} />,
+      content: (
+        <TenantLedgerTabContent
+          contactCode={contactCode}
+          nationalRegistrationNumber={nationalRegistrationNumber}
+        />
+      ),
     },
     {
       id: 'notes',
@@ -91,17 +100,39 @@ export const TenantTabsMobile = ({
       content: <TenantNotesTabContent contactCode={contactCode} />,
     },
     {
+      id: 'communication',
+      icon: Mail,
+      title: 'Kommunikationslogg',
+      content: <TenantCommunicationTabContent contactCode={contactCode} />,
+    },
+    {
       id: 'keys',
       icon: Key,
       title: 'Nyckellån',
-      content: <TenantKeyLoans contactCode={contactCode} leases={leases} />,
+      content: (
+        <TenantKeyLoans
+          contactCode={contactCode}
+          leases={leases}
+          isLoadingLeases={isLoadingLeases}
+        />
+      ),
+    },
+    {
+      id: 'related',
+      icon: Users,
+      title: 'Relaterade kontakter',
+      content: <TenantRelatedContactsTabContent contactCode={contactCode} />,
     },
   ]
+
+  const initialOpen = accordionItems.some((item) => item.id === tab)
+    ? tab
+    : 'contracts'
 
   return (
     <MobileAccordion
       items={accordionItems}
-      defaultOpen={['contracts']}
+      defaultOpen={[initialOpen]}
       className="space-y-3"
     />
   )

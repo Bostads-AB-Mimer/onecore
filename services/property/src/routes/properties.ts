@@ -4,17 +4,19 @@
  * course, there are always exceptions).
  */
 import KoaRouter from '@koa/router'
-import { generateRouteMetadata } from '@onecore/utilities'
+import { generateRouteMetadata, logger } from '@onecore/utilities'
 import { z } from 'zod'
 
-import { etagMiddleware } from '../middleware/etag'
 import {
   getProperties,
   getPropertyByCode,
   getPropertyValuesByPropertyObjectId,
   searchProperties,
 } from '../adapters/property-adapter'
-import { upsertPropertyKvvArea } from '../adapters/kvv-area-adapter'
+import {
+  getKvvAreaByPropertyCode,
+  upsertPropertyKvvArea,
+} from '../adapters/kvv-area-adapter'
 import {
   propertiesQueryParamsSchema,
   PropertyDetailsSchema,
@@ -23,6 +25,7 @@ import {
 import {
   PutPropertyKvvAreaBodySchema,
   PropertyKvvAreaLinkSchema,
+  PropertyKvvAreaLookupSchema,
 } from '../types/kvv-area'
 import { parseRequest } from '../middleware/parse-request'
 
@@ -34,7 +37,6 @@ import { parseRequest } from '../middleware/parse-request'
  *     description: Operations related to properties
  */
 export const routes = (router: KoaRouter) => {
-  router.use(etagMiddleware())
   /**
    * @swagger
    * /properties:
@@ -261,6 +263,79 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 500
       const errorMessage = err instanceof Error ? err.message : 'unknown error'
       ctx.body = { reason: errorMessage, ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /properties/{code}/kvv-area:
+   *   get:
+   *     summary: Get the KVV-area (förvaltningsområde) and cost center of a property
+   *     description: |
+   *       Reverse lookup from a property code to the KVV-area it is linked to in
+   *       `onecore_property_kvv_area`, the cost center (distrikt) that area
+   *       belongs to, and the responsible kvartersvärd (as a Keycloak user id).
+   *       Returns 404 when the property has no KVV-area link.
+   *
+   *       **Deprecated.** Answers the property default only and ignores
+   *       building-level exceptions on split properties. Use
+   *       `GET /kvv-areas/resolve` instead. Kept until Odoo has moved over.
+   *     deprecated: true
+   *     tags:
+   *       - Properties
+   *     parameters:
+   *       - in: path
+   *         name: code
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The property code (Xpand `Property.code`).
+   *     responses:
+   *       200:
+   *         description: The property's KVV-area, cost center and responsible.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/PropertyKvvAreaLookup'
+   *       404:
+   *         description: The property has no KVV-area link.
+   *       500:
+   *         description: Internal server error.
+   */
+  // Deprecated: property default only, blind to split-property exceptions.
+  // Remove once Odoo calls GET /kvv-areas/resolve (its only caller).
+  router.get('(.*)/properties/:code/kvv-area', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const propertyCode = ctx.params.code
+
+    try {
+      const lookup = await getKvvAreaByPropertyCode(propertyCode)
+
+      if (!lookup) {
+        ctx.status = 404
+        ctx.body = {
+          reason: 'Property has no KVV-area',
+          code: 'PROPERTY_KVV_AREA_NOT_FOUND',
+          ...metadata,
+        }
+        return
+      }
+
+      ctx.body = {
+        content: PropertyKvvAreaLookupSchema.parse(lookup),
+        ...metadata,
+      }
+    } catch (err) {
+      logger.error({ err, propertyCode }, 'properties.getKvvAreaByPropertyCode')
+      ctx.status = 500
+      ctx.body = {
+        reason: 'Internal server error',
+        code: 'KVV_AREA_LOOKUP_FAILED',
+        ...metadata,
+      }
     }
   })
 

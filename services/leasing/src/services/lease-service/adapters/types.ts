@@ -75,6 +75,7 @@ export type DbComment = {
   AuthorName: string
   AuthorId: string
   CreatedAt: Date
+  UpdatedAt: Date | null
   Type: 'COMMENT' | 'WARNING' | 'STOP'
   Comment: string
 }
@@ -82,6 +83,14 @@ export type DbComment = {
 export type DbListingTextContent = {
   Id: string
   RentalObjectCode: string
+  ContentBlocks: string
+  CreatedAt: Date
+  UpdatedAt: Date
+}
+
+export type DbListingAreaTextContent = {
+  Id: string
+  MarketAreaCode: string
   ContentBlocks: string
   CreatedAt: Date
   UpdatedAt: Date

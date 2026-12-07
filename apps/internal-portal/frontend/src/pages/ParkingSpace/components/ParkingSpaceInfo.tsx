@@ -5,6 +5,7 @@ import currency from 'currency.js'
 import { useParkingSpaceListing } from '../hooks/useParkingSpaceListing'
 import { printVacantFrom } from '../../../common/formattingUtils'
 import { ListingStatus } from '@onecore/types'
+import { ListingTextContentIconLink } from '../../../components'
 
 export const ParkingSpaceInfo = (props: { listingId: number }) => {
   const { data: parkingSpaceListing } = useParkingSpaceListing({
@@ -62,6 +63,18 @@ export const ParkingSpaceInfo = (props: { listingId: number }) => {
               </a>
             </Box>
           </Box>
+          <Box
+            display="flex"
+            justifyContent="space-between"
+            alignItems="center"
+            flex="1"
+          >
+            <Typography>Annonsinnehåll</Typography>
+            <ListingTextContentIconLink
+              rentalObjectCode={parkingSpaceListing.rentalObjectCode}
+              hasTextContent={parkingSpaceListing.hasListingTextContent}
+            />
+          </Box>
           <Box height="50px" />
           <Box display="flex" justifyContent="space-between" flex="1">
             <Typography>Skyltnummer</Typography>
@@ -109,10 +122,30 @@ export const ParkingSpaceInfo = (props: { listingId: number }) => {
             </Box>
           </Box>
           <Box display="flex" justifyContent="space-between" flex="1">
+            <Typography>Hyresform</Typography>
+            <Box>
+              <Typography fontWeight="bold">
+                {parkingSpaceListing.rentalObject.availabilityInfo
+                  ?.rentalTenureType?.name || '-'}
+              </Typography>
+            </Box>
+          </Box>
+          <Box display="flex" justifyContent="space-between" flex="1">
+            <Typography>Uthyrningstyp</Typography>
+            <Box>
+              <Typography fontWeight="bold">
+                {parkingSpaceListing.rentalObject.availabilityInfo?.rentalTags
+                  ?.map((t) => t.name)
+                  .join(', ') || '-'}
+              </Typography>
+            </Box>
+          </Box>
+          <Box display="flex" justifyContent="space-between" flex="1">
             <Typography>Hyra</Typography>
             <Box>
               <Typography fontWeight="bold">{`${numberFormatter.format(
-                parkingSpaceListing.rentalObject.monthlyRent
+                parkingSpaceListing.rentalObject.availabilityInfo?.rent
+                  ?.amount ?? 0
               )}/mån`}</Typography>
             </Box>
           </Box>
@@ -122,7 +155,8 @@ export const ParkingSpaceInfo = (props: { listingId: number }) => {
               <Box>
                 <Typography fontWeight="bold">{`${numberFormatter.format(
                   currency(
-                    parkingSpaceListing.rentalObject.monthlyRent
+                    parkingSpaceListing.rentalObject.availabilityInfo?.rent
+                      ?.amount ?? 0
                   ).multiply(1.25).value
                 )}/mån`}</Typography>
               </Box>
@@ -170,7 +204,8 @@ export const ParkingSpaceInfo = (props: { listingId: number }) => {
                 <Typography fontWeight="bold">
                   {printVacantFrom(
                     dateFormatter,
-                    parkingSpaceListing.rentalObject.vacantFrom
+                    parkingSpaceListing.rentalObject.availabilityInfo
+                      ?.vacantFrom
                   )}
                 </Typography>
               </Box>

@@ -2,6 +2,7 @@ import { AxiosError, HttpStatusCode } from 'axios'
 import {
   Contact,
   CreateNoteOfInterestErrorCodes,
+  CreateOfferErrorCodes,
   DetailedApplicant,
   GetActiveOfferByListingIdErrorCodes,
   Listing,
@@ -9,6 +10,7 @@ import {
   Offer,
   OfferWithOfferApplicants,
   ReplyToOfferErrorCodes,
+  RentalPropertyInfo,
   Tenant,
   leasing,
   schemas,
@@ -117,7 +119,10 @@ const removeApplicant = async (applicantId: string) => {
 const getContactsDataBySearchQuery = async (
   q: string
 ): Promise<
-  AdapterResult<Array<Pick<Contact, 'fullName' | 'contactCode'>>, unknown>
+  AdapterResult<
+    Array<Pick<Contact, 'fullName' | 'contactCode' | 'protectedIdentity'>>,
+    unknown
+  >
 > => {
   try {
     const result = await getFromCore<{ content: Array<Contact> }>({
@@ -150,8 +155,15 @@ const getTenantByContactCode = async (
 
     return { ok: true, data: result.content }
   } catch (err) {
-    if (err instanceof AxiosError && err.response?.status === 500) {
-      return { ok: false, err: err.response?.data?.type, statusCode: 500 }
+    if (err instanceof AxiosError && err.response?.data?.type) {
+      // 404 carries the expected not-a-tenant outcomes (contact-not-found,
+      // contact-not-tenant, no-valid-housing-contract); other statuses pass
+      // their semantic type through as well.
+      return {
+        ok: false,
+        err: err.response.data.type,
+        statusCode: err.response.status,
+      }
     }
 
     return { ok: false, err, statusCode: 500 }
@@ -286,7 +298,7 @@ const createNoteOfInterestForInternalParkingSpace = async (params: {
 
 const createOffer = async (params: {
   listingId: string
-}): Promise<AdapterResult<unknown, unknown>> => {
+}): Promise<AdapterResult<unknown, CreateOfferErrorCodes | 'unknown'>> => {
   try {
     const response = await getFromCore<any>({
       method: 'post',
@@ -296,7 +308,29 @@ const createOffer = async (params: {
 
     return { ok: true, data: response.data.content }
   } catch (err) {
-    return { ok: false, err, statusCode: 500 }
+    const axiosError = err as AxiosError<{ error?: CreateOfferErrorCodes }>
+    if (
+      axiosError.response?.status === HttpStatusCode.NotFound &&
+      axiosError.response.data?.error === CreateOfferErrorCodes.NoApplicants
+    ) {
+      return {
+        ok: false,
+        err: CreateOfferErrorCodes.NoApplicants,
+        statusCode: 404,
+      }
+    }
+    if (
+      axiosError.response?.status === HttpStatusCode.ServiceUnavailable &&
+      axiosError.response.data?.error ===
+        CreateOfferErrorCodes.ServiceUnavailable
+    ) {
+      return {
+        ok: false,
+        err: CreateOfferErrorCodes.ServiceUnavailable,
+        statusCode: 503,
+      }
+    }
+    return { ok: false, err: 'unknown', statusCode: 500 }
   }
 }
 
@@ -610,6 +644,31 @@ const removeComment = async (
   }
 }
 
+type UpdateCommentRequest = z.infer<
+  typeof leasing.v1.UpdateCommentRequestParamsSchema
+>
+
+const updateComment = async (
+  threadId: CommentThreadId,
+  commentId: number,
+  comment: UpdateCommentRequest
+): Promise<AdapterResult<Comment, 'unknown' | 'not-found'>> => {
+  try {
+    const response = await getFromCore<{ content: Comment }>({
+      method: 'put',
+      url: `${coreBaseUrl}/comments/${threadId.targetType}/thread/${threadId.targetId}/${commentId}`,
+      data: comment,
+    })
+
+    return { ok: true, data: response.data.content }
+  } catch (err) {
+    if (err instanceof AxiosError && err.response?.status === 404) {
+      return { ok: false, err: 'not-found', statusCode: 404 }
+    }
+    return { ok: false, err: 'unknown', statusCode: 500 }
+  }
+}
+
 const getVacantParkingSpaces = async (): Promise<
   AdapterResult<RentalObject[], unknown>
 > => {
@@ -665,28 +724,64 @@ async function getLeasesByContactCode(contactCode: string) {
   return { ok: true, data: response.data.content }
 }
 
+type CreatedNonScoredLease = {
+  leaseId?: string
+  creditCheckType?: string
+  // Missing when core's answer has no valid VAT decision. The lease exists
+  // then anyway, so it is not treated as a failure.
+  vat?: leasing.v1.ParkingSpaceVatDecision
+}
+
 const createLeaseForNonScoredParkingSpace = async (params: {
   parkingSpaceId: string
   contactCode: string
   startDate: string
 }): Promise<
   AdapterResult<
-    unknown,
+    CreatedNonScoredLease,
     | 'internal-credit-check-failed'
     | 'external-credit-check-failed'
     | 'invalid-address'
     | 'already-has-lease'
+    | 'parking-space-not-found'
+    | 'rental-object-not-found'
+    | 'parkingspace-not-external'
+    | 'applicant-not-found'
+    | 'fetch-invoices-failed'
+    | 'create-lease-failed'
+    | 'rental-object-not-available'
+    | 'get-tenant-failed'
     | 'unknown'
   >
 > => {
   try {
-    const response = await getFromCore<any>({
+    const response = await getFromCore<{
+      content?: { leaseId?: string; creditCheckType?: string; vat?: unknown }
+    }>({
       method: 'post',
       url: `${coreBaseUrl}/parking-spaces/${params.parkingSpaceId}/leases`,
       data: { contactCode: params.contactCode, startDate: params.startDate },
     })
 
-    return { ok: true, data: response.data.content }
+    const content = response.data.content
+    // safeParse, not parse: the lease is already created, so a malformed VAT
+    // decision must not turn the answer into an error.
+    const vat = leasing.v1.ParkingSpaceVatDecisionSchema.safeParse(content?.vat)
+    if (!vat.success) {
+      logger.warn(
+        { parkingSpaceId: params.parkingSpaceId },
+        'core-adapter.createLeaseForNonScoredParkingSpace: no valid VAT decision in response'
+      )
+    }
+
+    return {
+      ok: true,
+      data: {
+        leaseId: content?.leaseId,
+        creditCheckType: content?.creditCheckType,
+        vat: vat.success ? vat.data : undefined,
+      },
+    }
   } catch (err) {
     if (err instanceof AxiosError && err.response?.data) {
       const statusCode = err.response.status
@@ -694,24 +789,27 @@ const createLeaseForNonScoredParkingSpace = async (params: {
       const errorCode =
         err.response.data?.error || err.response.data?.content?.errorCode
 
-      // Handle both 400 BadRequest and 404 NotFound for validation errors
-      if (statusCode === HttpStatusCode.BadRequest || statusCode === 404) {
-        // Map error codes from core service
-        if (errorCode === 'internal-credit-check-failed') {
-          return { ok: false, err: 'internal-credit-check-failed', statusCode }
-        }
-        if (errorCode === 'external-credit-check-failed') {
-          return { ok: false, err: 'external-credit-check-failed', statusCode }
-        }
-        if (
-          errorCode === 'invalid-address' ||
-          errorCode === 'applicant-missing-address'
-        ) {
+      // Map known error codes from core service regardless of status code —
+      // core returns 404 for some validation errors and 500 for some
+      // technical failures, but both carry a specific, user-facing reason.
+      // `internal-error` (core's own catch-all) is intentionally excluded —
+      // it carries no more information than 'unknown' does.
+      switch (errorCode) {
+        case 'internal-credit-check-failed':
+        case 'external-credit-check-failed':
+        case 'already-has-lease':
+        case 'parking-space-not-found':
+        case 'rental-object-not-found':
+        case 'parkingspace-not-external':
+        case 'applicant-not-found':
+        case 'fetch-invoices-failed':
+        case 'create-lease-failed':
+        case 'rental-object-not-available':
+        case 'get-tenant-failed':
+          return { ok: false, err: errorCode, statusCode }
+        case 'invalid-address':
+        case 'applicant-missing-address':
           return { ok: false, err: 'invalid-address', statusCode }
-        }
-        if (errorCode === 'already-has-lease') {
-          return { ok: false, err: 'already-has-lease', statusCode }
-        }
       }
     }
 
@@ -727,26 +825,58 @@ type UpdateListingTextContentRequest = z.infer<
   typeof leasing.v1.UpdateListingTextContentRequestSchema
 >
 
+// Error codes for the listing text content and listing area text content
+// functions:
+//   'bad-request'    core rejected the request body (400)
+//   'not-found'      no text content for the rental object / market area (404)
+//   'conflict'       text content already exists for the rental object /
+//                    market area (409)
+//   'request-failed' core answered with an unexpected status, or the request
+//                    itself failed (5xx, network error)
+type TextContentError =
+  'bad-request' | 'not-found' | 'conflict' | 'request-failed'
+
+const toTextContentError = (
+  err: unknown,
+  context: string
+): { ok: false; err: TextContentError; statusCode: number } => {
+  const status = err instanceof AxiosError ? err.response?.status : undefined
+  switch (status) {
+    case HttpStatusCode.BadRequest:
+      return { ok: false, err: 'bad-request', statusCode: 400 }
+    case HttpStatusCode.NotFound:
+      return { ok: false, err: 'not-found', statusCode: 404 }
+    case HttpStatusCode.Conflict:
+      return { ok: false, err: 'conflict', statusCode: 409 }
+    default:
+      // Only unexpected failures are logged. 400/404/409 are expected
+      // outcomes (404 in particular is the normal state for an object
+      // without text content) and would drown real errors.
+      logger.error({ err }, context)
+      return { ok: false, err: 'request-failed', statusCode: 500 }
+  }
+}
+
 const getListingTextContentByRentalObjectCode = async (
   rentalObjectCode: string
-): Promise<AdapterResult<ListingTextContent, 'not-found' | 'unknown'>> => {
+): Promise<AdapterResult<ListingTextContent, TextContentError>> => {
   try {
     const response = await getFromCore<{ content: ListingTextContent }>({
       method: 'get',
-      url: `${coreBaseUrl}/listing-text-content/${rentalObjectCode}`,
+      url: `${coreBaseUrl}/listing-text-content/${encodeURIComponent(rentalObjectCode)}`,
     })
     return { ok: true, data: response.data.content }
   } catch (err) {
-    if (err instanceof AxiosError && err.response?.status === 404) {
-      return { ok: false, err: 'not-found', statusCode: 404 }
-    }
-    return { ok: false, err: 'unknown', statusCode: 500 }
+    return toTextContentError(
+      err,
+      'core-adapter.getListingTextContentByRentalObjectCode'
+    )
   }
 }
 
 const createListingTextContent = async (
   data: CreateListingTextContentRequest
-): Promise<AdapterResult<ListingTextContent, 'conflict' | 'unknown'>> => {
+): Promise<AdapterResult<ListingTextContent, TextContentError>> => {
   try {
     const response = await getFromCore<{ content: ListingTextContent }>({
       method: 'post',
@@ -755,54 +885,45 @@ const createListingTextContent = async (
     })
     return { ok: true, data: response.data.content }
   } catch (err) {
-    if (err instanceof AxiosError && err.response?.status === 409) {
-      return { ok: false, err: 'conflict', statusCode: 409 }
-    }
-    return { ok: false, err: 'unknown', statusCode: 500 }
+    return toTextContentError(err, 'core-adapter.createListingTextContent')
   }
 }
 
 const updateListingTextContent = async (
   rentalObjectCode: string,
   data: UpdateListingTextContentRequest
-): Promise<AdapterResult<ListingTextContent, 'not-found' | 'unknown'>> => {
+): Promise<AdapterResult<ListingTextContent, TextContentError>> => {
   try {
     const response = await getFromCore<{ content: ListingTextContent }>({
       method: 'put',
-      url: `${coreBaseUrl}/listing-text-content/${rentalObjectCode}`,
+      url: `${coreBaseUrl}/listing-text-content/${encodeURIComponent(rentalObjectCode)}`,
       data,
     })
     return { ok: true, data: response.data.content }
   } catch (err) {
-    if (err instanceof AxiosError && err.response?.status === 404) {
-      return { ok: false, err: 'not-found', statusCode: 404 }
-    }
-    return { ok: false, err: 'unknown', statusCode: 500 }
+    return toTextContentError(err, 'core-adapter.updateListingTextContent')
   }
 }
 
 const deleteListingTextContent = async (
   rentalObjectCode: string
-): Promise<AdapterResult<null, 'not-found' | 'unknown'>> => {
+): Promise<AdapterResult<null, TextContentError>> => {
   try {
     await getFromCore({
       method: 'delete',
-      url: `${coreBaseUrl}/listing-text-content/${rentalObjectCode}`,
+      url: `${coreBaseUrl}/listing-text-content/${encodeURIComponent(rentalObjectCode)}`,
     })
     return { ok: true, data: null }
   } catch (err) {
-    if (err instanceof AxiosError && err.response?.status === 404) {
-      return { ok: false, err: 'not-found', statusCode: 404 }
-    }
-    return { ok: false, err: 'unknown', statusCode: 500 }
+    return toTextContentError(err, 'core-adapter.deleteListingTextContent')
   }
 }
 
 const getRentalPropertyByCode = async (
   rentalObjectCode: string
-): Promise<AdapterResult<any, 'not-found' | 'unknown'>> => {
+): Promise<AdapterResult<RentalPropertyInfo, 'not-found' | 'unknown'>> => {
   try {
-    const response = await getFromCore<{ content: any }>({
+    const response = await getFromCore<{ content: RentalPropertyInfo }>({
       method: 'get',
       url: `${coreBaseUrl}/rental-properties/by-rental-object-code/${rentalObjectCode}`,
     })
@@ -815,9 +936,96 @@ const getRentalPropertyByCode = async (
   }
 }
 
+type ListingAreaTextContent = z.infer<
+  typeof leasing.v1.ListingAreaTextContentSchema
+>
+type CreateListingAreaTextContentRequest = z.infer<
+  typeof leasing.v1.CreateListingAreaTextContentRequestSchema
+>
+type UpdateListingAreaTextContentRequest = z.infer<
+  typeof leasing.v1.UpdateListingAreaTextContentRequestSchema
+>
+
+const listListingAreaTextContent = async (): Promise<
+  AdapterResult<ListingAreaTextContent[], TextContentError>
+> => {
+  try {
+    const response = await getFromCore<{ content: ListingAreaTextContent[] }>({
+      method: 'get',
+      url: `${coreBaseUrl}/listing-area-text-content`,
+    })
+    return { ok: true, data: response.data.content }
+  } catch (err) {
+    return toTextContentError(err, 'core-adapter.listListingAreaTextContent')
+  }
+}
+
+const getListingAreaTextContentByMarketAreaCode = async (
+  marketAreaCode: string
+): Promise<AdapterResult<ListingAreaTextContent, TextContentError>> => {
+  try {
+    const response = await getFromCore<{ content: ListingAreaTextContent }>({
+      method: 'get',
+      url: `${coreBaseUrl}/listing-area-text-content/${encodeURIComponent(marketAreaCode)}`,
+    })
+    return { ok: true, data: response.data.content }
+  } catch (err) {
+    return toTextContentError(
+      err,
+      'core-adapter.getListingAreaTextContentByMarketAreaCode'
+    )
+  }
+}
+
+const createListingAreaTextContent = async (
+  data: CreateListingAreaTextContentRequest
+): Promise<AdapterResult<ListingAreaTextContent, TextContentError>> => {
+  try {
+    const response = await getFromCore<{ content: ListingAreaTextContent }>({
+      method: 'post',
+      url: `${coreBaseUrl}/listing-area-text-content`,
+      data,
+    })
+    return { ok: true, data: response.data.content }
+  } catch (err) {
+    return toTextContentError(err, 'core-adapter.createListingAreaTextContent')
+  }
+}
+
+const updateListingAreaTextContent = async (
+  marketAreaCode: string,
+  data: UpdateListingAreaTextContentRequest
+): Promise<AdapterResult<ListingAreaTextContent, TextContentError>> => {
+  try {
+    const response = await getFromCore<{ content: ListingAreaTextContent }>({
+      method: 'put',
+      url: `${coreBaseUrl}/listing-area-text-content/${encodeURIComponent(marketAreaCode)}`,
+      data,
+    })
+    return { ok: true, data: response.data.content }
+  } catch (err) {
+    return toTextContentError(err, 'core-adapter.updateListingAreaTextContent')
+  }
+}
+
+const deleteListingAreaTextContent = async (
+  marketAreaCode: string
+): Promise<AdapterResult<null, TextContentError>> => {
+  try {
+    await getFromCore({
+      method: 'delete',
+      url: `${coreBaseUrl}/listing-area-text-content/${encodeURIComponent(marketAreaCode)}`,
+    })
+    return { ok: true, data: null }
+  } catch (err) {
+    return toTextContentError(err, 'core-adapter.deleteListingAreaTextContent')
+  }
+}
+
 export {
   addComment,
   removeComment,
+  updateComment,
   getListingsWithApplicants,
   getListingWithApplicants,
   removeApplicant,
@@ -849,4 +1057,9 @@ export {
   updateListingTextContent,
   deleteListingTextContent,
   getRentalPropertyByCode,
+  listListingAreaTextContent,
+  getListingAreaTextContentByMarketAreaCode,
+  createListingAreaTextContent,
+  updateListingAreaTextContent,
+  deleteListingAreaTextContent,
 }

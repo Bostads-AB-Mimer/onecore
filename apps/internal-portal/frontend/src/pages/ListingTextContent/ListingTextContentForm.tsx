@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import {
+  Alert,
   Box,
   Button,
   TextField,
@@ -12,13 +13,20 @@ import {
 import SaveIcon from '@mui/icons-material/Save'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteIcon from '@mui/icons-material/Delete'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { AxiosError } from 'axios'
 
 import { ContentBlocksList } from './components/ContentBlocksList'
 import { ListingPreview } from './components/ListingPreview'
 import { ContentBlock } from './components/ContentBlockEditor'
+import { ReadOnlyContentBlocks } from './components/ReadOnlyContentBlocks'
 import {
   useListingTextContent,
   useCreateListingTextContent,
@@ -26,12 +34,26 @@ import {
   useDeleteListingTextContent,
 } from './hooks/useListingTextContent'
 import { useValidateRentalObject } from './hooks/useValidateRentalObject'
+import {
+  fromApiBlocks,
+  toApiBlocks,
+  hasInvalidBlock,
+  expandInvalidBlocks,
+} from './utils/contentBlocks'
+import { roomCountFromProperty } from './utils/templates'
+import { listingTextTemplates } from './templates/listingTextTemplates'
+import { getReturnTo } from '../../utils/navigationState'
 
 const ListingTextContentForm = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const { rentalObjectCode } = useParams<{ rentalObjectCode: string }>()
   const [searchParams] = useSearchParams()
   const codeFromQuery = searchParams.get('code')
+
+  // Where "Tillbaka" leads: the view the user opened the editor from (passed
+  // as router state by e.g. ListingTextContentIconLink), else the search page.
+  const returnTo = getReturnTo(location.state, '/annonsinnehall')
 
   const isEditMode = !!rentalObjectCode
   const [objectCode, setObjectCode] = useState<string>(
@@ -39,34 +61,56 @@ const ListingTextContentForm = () => {
   )
   const [blocks, setBlocks] = useState<ContentBlock[]>([])
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  // Per-block validation errors are only shown after a failed save attempt.
+  const [showValidationErrors, setShowValidationErrors] = useState(false)
 
   // Validate rental object code
   const validationQuery = useValidateRentalObject(objectCode)
 
-  // Fetch existing data in edit mode
+  // Fetch the lookup (object text + market-area text) in edit mode, and in
+  // create mode for the (debounced) object number that actually validated.
+  const validatedCode = validationQuery.validatedCode?.trim()
+  const lookupCode = isEditMode
+    ? rentalObjectCode
+    : validationQuery.data != null && validatedCode
+      ? validatedCode
+      : undefined
+
+  // Suggests how many room sections a template should start with.
+  const suggestedRoomCount = roomCountFromProperty(
+    validationQuery.data?.property
+  )
+
+  // In create mode the object number must be confirmed to exist before
+  // saving; a failed lookup (not just a 404) also blocks the save.
+  const objectNotFound = !isEditMode && validationQuery.data === null
+  const objectLookupFailed = !isEditMode && validationQuery.isError
+  // The lookup answers for the debounced code, so a code that is still being
+  // debounced or fetched is not verified yet even though neither flag above
+  // is set.
+  const objectVerified =
+    isEditMode ||
+    (validationQuery.data != null && validatedCode === objectCode.trim())
   const {
     data: existingData,
     isLoading: isLoadingExisting,
     error: loadError,
-  } = useListingTextContent(isEditMode ? rentalObjectCode : undefined)
+  } = useListingTextContent(lookupCode)
 
   // Mutations
   const createMutation = useCreateListingTextContent()
   const updateMutation = useUpdateListingTextContent()
   const deleteMutation = useDeleteListingTextContent()
 
-  // Load existing data when in edit mode
+  // Load existing content into the editor once the lookup resolves. Only in
+  // edit mode - in create mode the lookup is used to warn about existing
+  // content, not to pre-populate the form.
   useEffect(() => {
-    if (existingData) {
-      setObjectCode(existingData.rentalObjectCode)
-      setBlocks(
-        existingData.contentBlocks.map((block, index) => ({
-          ...block,
-          id: `block-${index}`,
-        }))
-      )
+    if (isEditMode && existingData?.content) {
+      setObjectCode(existingData.content.rentalObjectCode)
+      setBlocks(fromApiBlocks(existingData.content.contentBlocks))
     }
-  }, [existingData])
+  }, [isEditMode, existingData])
 
   const handleSubmit = async () => {
     if (!objectCode.trim()) {
@@ -74,9 +118,18 @@ const ListingTextContentForm = () => {
       return
     }
 
-    // Check if rental object code is valid
-    if (!isEditMode && validationQuery.data === false) {
+    if (objectNotFound) {
       toast.error('Objektsnumret finns inte i systemet')
+      return
+    }
+
+    if (objectLookupFailed) {
+      toast.error('Objektsnumret kunde inte verifieras, försök igen')
+      return
+    }
+
+    if (!objectVerified) {
+      toast.error('Objektsnumret verifieras fortfarande, försök igen strax')
       return
     }
 
@@ -85,44 +138,18 @@ const ListingTextContentForm = () => {
       return
     }
 
-    // Validate blocks
-    const hasInvalidBlock = blocks.some((block) => {
-      if (block.type === 'link') {
-        // Link blocks need both name and valid URL
-        if (!block.name?.trim() || !block.url?.trim()) return true
-        try {
-          new URL(block.url)
-          return false
-        } catch {
-          return true
-        }
-      } else {
-        // Text blocks need content
-        return !block.content?.trim()
-      }
-    })
-
-    if (hasInvalidBlock) {
+    if (hasInvalidBlock(blocks)) {
+      // Minimized blocks would hide the errors, so expand the invalid ones.
+      setBlocks(expandInvalidBlocks(blocks))
+      setShowValidationErrors(true)
       toast.error('Kontrollera att alla block har giltigt innehåll')
       return
     }
 
+    setShowValidationErrors(false)
+
     try {
-      // Format blocks for API - remove the id field and ensure correct structure
-      const contentBlocks = blocks.map((block) => {
-        if (block.type === 'link') {
-          return {
-            type: block.type,
-            name: block.name || '',
-            url: block.url || '',
-          }
-        } else {
-          return {
-            type: block.type,
-            content: block.content || '',
-          }
-        }
-      })
+      const contentBlocks = toApiBlocks(blocks)
 
       if (isEditMode && rentalObjectCode) {
         await updateMutation.mutateAsync({
@@ -136,7 +163,11 @@ const ListingTextContentForm = () => {
           contentBlocks,
         })
         toast.success('Annonsinnehåll skapat!')
-        navigate(`/annonsinnehall/${objectCode}/redigera`, { replace: true })
+        // Forward the origin so "Tillbaka" still works after the redirect.
+        navigate(`/annonsinnehall/${objectCode}/redigera`, {
+          replace: true,
+          state: location.state,
+        })
       }
     } catch (error) {
       if (error instanceof AxiosError) {
@@ -159,7 +190,7 @@ const ListingTextContentForm = () => {
     try {
       await deleteMutation.mutateAsync({ rentalObjectCode })
       toast.success('Annonsinnehåll raderat')
-      navigate('/annonsinnehall')
+      navigate(returnTo)
     } catch (error) {
       toast.error('Ett fel inträffade vid radering')
     }
@@ -170,7 +201,10 @@ const ListingTextContentForm = () => {
     updateMutation.isPending ||
     deleteMutation.isPending
 
-  if (isLoadingExisting) {
+  // Only edit mode waits for the lookup. In create mode it merely feeds the
+  // "already exists" alert and the market-area panel, and unmounting the form
+  // here would blank the object-number field while the user is typing.
+  if (isEditMode && isLoadingExisting) {
     return (
       <Box display="flex" justifyContent="center" padding={4}>
         <CircularProgress />
@@ -178,18 +212,29 @@ const ListingTextContentForm = () => {
     )
   }
 
-  if (loadError && isEditMode) {
+  // In edit mode, an object with no listing text has nothing to edit here.
+  if (isEditMode && (loadError || existingData?.content === null)) {
     return (
       <Box padding={3}>
         <Typography color="error" gutterBottom>
           Kunde inte ladda annonsinnehåll
         </Typography>
-        <Button variant="contained" onClick={() => navigate('/annonsinnehall')}>
+        <Button variant="contained" onClick={() => navigate(returnTo)}>
           Tillbaka
         </Button>
       </Box>
     )
   }
+
+  const marketArea = existingData?.marketArea ?? null
+  const areaContent = existingData?.areaContent ?? null
+  const marketAreaLabel = marketArea?.name ?? marketArea?.code ?? ''
+
+  // In create mode, the lookup can reveal that the typed object number
+  // already has listing text - creating would just 409, so point to the
+  // existing entry instead.
+  const hasExistingContent =
+    !isEditMode && existingData != null && existingData.content !== null
 
   return (
     <Box>
@@ -203,7 +248,7 @@ const ListingTextContentForm = () => {
           <Button
             variant="outlined"
             startIcon={<ArrowBackIcon />}
-            onClick={() => navigate('/annonsinnehall')}
+            onClick={() => navigate(returnTo)}
           >
             Tillbaka
           </Button>
@@ -251,7 +296,7 @@ const ListingTextContentForm = () => {
             variant="contained"
             startIcon={<SaveIcon />}
             onClick={handleSubmit}
-            disabled={isSaving}
+            disabled={isSaving || hasExistingContent}
           >
             {isSaving ? 'Sparar...' : 'Spara'}
           </Button>
@@ -273,9 +318,8 @@ const ListingTextContentForm = () => {
                   placeholder="Ange objektsnummer..."
                   disabled={isEditMode}
                   error={
-                    !isEditMode &&
                     objectCode.trim().length > 0 &&
-                    validationQuery.data === false
+                    (objectNotFound || objectLookupFailed)
                   }
                   helperText={
                     isEditMode
@@ -284,23 +328,103 @@ const ListingTextContentForm = () => {
                         ? 'Ange ett objektsnummer'
                         : validationQuery.isLoading
                           ? 'Verifierar objektsnummer...'
-                          : validationQuery.data === false
+                          : objectNotFound
                             ? 'Objektsnumret hittas inte'
-                            : validationQuery.data === true
-                              ? 'Objektsnumret är giltigt'
-                              : 'Ange ett objektsnummer'
+                            : objectLookupFailed
+                              ? 'Objektsnumret kunde inte verifieras'
+                              : validationQuery.data != null
+                                ? 'Objektsnumret är giltigt'
+                                : 'Ange ett objektsnummer'
                   }
                 />
               </Box>
 
-              <ContentBlocksList blocks={blocks} onBlocksChange={setBlocks} />
+              {hasExistingContent && (
+                <Alert
+                  severity="info"
+                  action={
+                    <Button
+                      component={Link}
+                      to={`/annonsinnehall/${objectCode.trim()}/redigera`}
+                      state={location.state}
+                      size="small"
+                    >
+                      Öppna befintligt
+                    </Button>
+                  }
+                >
+                  Annonsinnehåll finns redan för detta objektsnummer.
+                </Alert>
+              )}
+
+              <ContentBlocksList
+                blocks={blocks}
+                onBlocksChange={setBlocks}
+                templates={listingTextTemplates}
+                suggestedRoomCount={suggestedRoomCount}
+                showValidationErrors={showValidationErrors}
+              />
+
+              {marketArea && (
+                <Paper variant="outlined" sx={{ padding: 2 }}>
+                  <Stack spacing={1.5}>
+                    <Box>
+                      <Typography variant="subtitle1">
+                        Områdestext – {marketAreaLabel}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Visas automatiskt efter objektets text i alla annonser i
+                        området. Redigeras under Områdestexter.
+                      </Typography>
+                    </Box>
+
+                    {areaContent ? (
+                      <>
+                        <ReadOnlyContentBlocks
+                          blocks={areaContent.contentBlocks}
+                        />
+                        <Box>
+                          <Button
+                            component={Link}
+                            to={`/omradestexter/${marketArea.code}/redigera`}
+                            variant="outlined"
+                            size="small"
+                          >
+                            Redigera områdestext
+                          </Button>
+                        </Box>
+                      </>
+                    ) : (
+                      <Stack spacing={1}>
+                        <Typography color="text.secondary">
+                          Ingen områdestext finns för {marketAreaLabel} ännu.
+                        </Typography>
+                        <Box>
+                          <Button
+                            component={Link}
+                            to={`/omradestexter/ny?code=${marketArea.code}`}
+                            variant="outlined"
+                            size="small"
+                          >
+                            Skapa områdestext
+                          </Button>
+                        </Box>
+                      </Stack>
+                    )}
+                  </Stack>
+                </Paper>
+              )}
             </Stack>
           </Paper>
         </Grid>
 
         <Grid item xs={12} md={5}>
           <Box position="sticky" top={16}>
-            <ListingPreview blocks={blocks} rentalObjectCode={objectCode} />
+            <ListingPreview
+              blocks={blocks}
+              areaBlocks={areaContent?.contentBlocks}
+              rentalObjectCode={objectCode}
+            />
           </Box>
         </Grid>
       </Grid>

@@ -1,18 +1,31 @@
 import KoaRouter from '@koa/router'
+import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
+import { logger, generateRouteMetadata } from '@onecore/utilities'
+import { z } from 'zod'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyManagementAdapter from '../../adapters/property-management-adapter'
 import * as workOrderAdapter from '../../adapters/work-order-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
+import { logOutboundDispatch } from '../../adapters/communication-adapter/log-writes'
 import * as schemas from './schemas'
 import { registerSchema } from '../../utils/openapi'
-
-import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
-import { logger, generateRouteMetadata } from '@onecore/utilities'
 
 interface RentalPropertyInfoWithLeases extends RentalPropertyInfo {
   leases: Lease[]
 }
+
+/*
+  Work-order creation requires apartment fields (maintenance.rental.property in
+  Odoo). We know rentalPropertyInfo.property is of type ApartmentInfo when the
+  type is 'Lägenhet', but that is not reflected in the RentalPropertyInfo type,
+  so we do a little narrowing.
+*/
+const rentalPropertyIsApartment = (
+  rentalPropertyInfo: RentalPropertyInfo
+): rentalPropertyInfo is RentalPropertyInfo & {
+  property: ApartmentInfo
+} => rentalPropertyInfo.type === 'Lägenhet'
 
 /**
  * @swagger
@@ -32,6 +45,15 @@ interface RentalPropertyInfoWithLeases extends RentalPropertyInfo {
 export const routes = (router: KoaRouter) => {
   registerSchema('WorkOrder', schemas.CoreWorkOrderSchema)
   registerSchema('XpandWorkOrder', schemas.CoreXpandWorkOrderSchema)
+  registerSchema('MaintenanceTeam', schemas.MaintenanceTeamSchema)
+  registerSchema(
+    'CreateInspectionWorkOrdersRequest',
+    schemas.CreateInspectionWorkOrdersRequestSchema
+  )
+  registerSchema(
+    'CreateInspectionWorkOrdersResponse',
+    schemas.CreateInspectionWorkOrdersResponseSchema
+  )
 
   /**
    * @swagger
@@ -130,13 +152,9 @@ export const routes = (router: KoaRouter) => {
 
     const handlers: { [key: string]: () => Promise<void> } = {
       rentalObjectId: async () => {
-        const leases = await leasingAdapter.getLeasesForPropertyId(
+        const leases = await leasingAdapter.getLeasesByRentalObjectCode(
           ctx.params.identifier,
-          {
-            includeUpcomingLeases: true,
-            includeTerminatedLeases: false,
-            includeContacts: true,
-          }
+          { status: ['current', 'upcoming'] }
         )
         if (leases && leases.length > 0) {
           await getRentalPropertyInfoWithLeases(leases)
@@ -155,21 +173,19 @@ export const routes = (router: KoaRouter) => {
       },
       leaseId: async () => {
         const lease = await leasingAdapter.getLease(
-          encodeURIComponent(ctx.params.identifier),
-          'true'
+          encodeURIComponent(ctx.params.identifier)
         )
         if (lease) {
           await getRentalPropertyInfoWithLeases([lease])
         }
       },
       pnr: async () => {
-        const leases = await leasingAdapter.getLeasesForPnr(
-          ctx.params.identifier,
-          {
-            includeUpcomingLeases: true,
-            includeTerminatedLeases: false,
-            includeContacts: true,
-          }
+        const contact = await leasingAdapter.getContactForPnr(
+          ctx.params.identifier
+        )
+        const leases = await leasingAdapter.getLeasesByContactCode(
+          contact.contactCode,
+          { status: ['current', 'upcoming'] }
         )
         if (leases) {
           await getRentalPropertyInfoWithLeases(leases)
@@ -180,13 +196,9 @@ export const routes = (router: KoaRouter) => {
           ctx.params.identifier
         )
         if (contact) {
-          const leases = await leasingAdapter.getLeasesForContactCode(
+          const leases = await leasingAdapter.getLeasesByContactCode(
             contact.contactCode,
-            {
-              includeUpcomingLeases: true,
-              includeTerminatedLeases: false,
-              includeContacts: false,
-            }
+            { status: ['current', 'upcoming'] }
           )
           if (leases) {
             await getRentalPropertyInfoWithLeases(leases)
@@ -194,13 +206,9 @@ export const routes = (router: KoaRouter) => {
         }
       },
       contactCode: async () => {
-        const leases = await leasingAdapter.getLeasesForContactCode(
+        const leases = await leasingAdapter.getLeasesByContactCode(
           ctx.params.identifier,
-          {
-            includeUpcomingLeases: true,
-            includeTerminatedLeases: false,
-            includeContacts: true,
-          }
+          { status: ['current', 'upcoming'] }
         )
         if (leases) {
           await getRentalPropertyInfoWithLeases(leases)
@@ -290,37 +298,37 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                contactCode: v.ContactCode,
-                description: v.Description,
-                detailsCaption: v.DetailsCaption,
-                externalResource: v.ExternalResource,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                hiddenFromMyPages: v.HiddenFromMyPages,
-                workOrderRows: v.WorkOrderRows.map((row) => ({
-                  description: row.Description,
-                  locationCode: row.LocationCode,
-                  equipmentCode: row.EquipmentCode,
-                })),
-                messages: v.Messages?.map((message) => ({
-                  id: message.id,
-                  body: message.body,
-                  messageType: message.messageType,
-                  author: message.author,
-                  createDate: new Date(message.createDate),
-                })),
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              contactCode: v.ContactCode,
+              description: v.Description,
+              detailsCaption: v.DetailsCaption,
+              externalResource: v.ExternalResource,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+              closeRequestPending: v.CloseRequestPending,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              maintenanceTeam: v.MaintenanceTeam,
+              hiddenFromMyPages: v.HiddenFromMyPages,
+              workOrderRows: v.WorkOrderRows.map((row) => ({
+                description: row.Description,
+                locationCode: row.LocationCode,
+                equipmentCode: row.EquipmentCode,
+              })),
+              messages: v.Messages?.map((message) => ({
+                id: message.id,
+                body: message.body,
+                messageType: message.messageType,
+                author: message.author,
+                createDate: new Date(message.createDate),
+              })),
+            })),
           },
           ...metadata,
         }
@@ -399,30 +407,30 @@ export const routes = (router: KoaRouter) => {
           ctx.body = {
             content: {
               totalCount: result.data.length,
-              workOrders: result.data.map(
-                (v): schemas.CoreWorkOrder => ({
-                  accessCaption: v.AccessCaption,
-                  caption: v.Caption,
-                  code: v.Code,
-                  dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                  contactCode: v.ContactCode,
-                  description: v.Description,
-                  detailsCaption: v.DetailsCaption,
-                  externalResource: v.ExternalResource,
-                  id: v.Id,
-                  lastChanged: new Date(v.LastChanged),
-                  priority: v.Priority,
-                  registered: new Date(v.Registered),
-                  rentalObjectCode: v.RentalObjectCode,
-                  status: v.Status,
-                  url: v.Url,
-                  workOrderRows: v.WorkOrderRows.map((row) => ({
-                    description: row.Description,
-                    locationCode: row.LocationCode,
-                    equipmentCode: row.EquipmentCode,
-                  })),
-                })
-              ),
+              workOrders: result.data.map((v): schemas.CoreWorkOrder => ({
+                accessCaption: v.AccessCaption,
+                caption: v.Caption,
+                code: v.Code,
+                dueDate: v.DueDate ? new Date(v.DueDate) : null,
+                maintenanceTeam: v.MaintenanceTeam,
+                contactCode: v.ContactCode,
+                description: v.Description,
+                detailsCaption: v.DetailsCaption,
+                externalResource: v.ExternalResource,
+                id: v.Id,
+                lastChanged: new Date(v.LastChanged),
+                priority: v.Priority,
+                registered: new Date(v.Registered),
+                rentalObjectCode: v.RentalObjectCode,
+                status: v.Status,
+                closeRequestPending: v.CloseRequestPending,
+                url: v.Url,
+                workOrderRows: v.WorkOrderRows.map((row) => ({
+                  description: row.Description,
+                  locationCode: row.LocationCode,
+                  equipmentCode: row.EquipmentCode,
+                })),
+              })),
             },
             ...metadata,
           }
@@ -503,30 +511,30 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                contactCode: v.ContactCode,
-                description: v.Description,
-                detailsCaption: v.DetailsCaption,
-                externalResource: v.ExternalResource,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-                url: v.Url,
-                workOrderRows: v.WorkOrderRows.map((row) => ({
-                  description: row.Description,
-                  locationCode: row.LocationCode,
-                  equipmentCode: row.EquipmentCode,
-                })),
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              maintenanceTeam: v.MaintenanceTeam,
+              contactCode: v.ContactCode,
+              description: v.Description,
+              detailsCaption: v.DetailsCaption,
+              externalResource: v.ExternalResource,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+              closeRequestPending: v.CloseRequestPending,
+              url: v.Url,
+              workOrderRows: v.WorkOrderRows.map((row) => ({
+                description: row.Description,
+                locationCode: row.LocationCode,
+                equipmentCode: row.EquipmentCode,
+              })),
+            })),
           },
           ...metadata,
         }
@@ -606,30 +614,30 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                contactCode: v.ContactCode,
-                description: v.Description,
-                detailsCaption: v.DetailsCaption,
-                externalResource: v.ExternalResource,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-                url: v.Url,
-                workOrderRows: v.WorkOrderRows.map((row) => ({
-                  description: row.Description,
-                  locationCode: row.LocationCode,
-                  equipmentCode: row.EquipmentCode,
-                })),
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              maintenanceTeam: v.MaintenanceTeam,
+              contactCode: v.ContactCode,
+              description: v.Description,
+              detailsCaption: v.DetailsCaption,
+              externalResource: v.ExternalResource,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+              closeRequestPending: v.CloseRequestPending,
+              url: v.Url,
+              workOrderRows: v.WorkOrderRows.map((row) => ({
+                description: row.Description,
+                locationCode: row.LocationCode,
+                equipmentCode: row.EquipmentCode,
+              })),
+            })),
           },
           ...metadata,
         }
@@ -712,30 +720,30 @@ export const routes = (router: KoaRouter) => {
           ctx.body = {
             content: {
               totalCount: result.data.length,
-              workOrders: result.data.map(
-                (v): schemas.CoreWorkOrder => ({
-                  accessCaption: v.AccessCaption,
-                  caption: v.Caption,
-                  code: v.Code,
-                  dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                  contactCode: v.ContactCode,
-                  description: v.Description,
-                  detailsCaption: v.DetailsCaption,
-                  externalResource: v.ExternalResource,
-                  id: v.Id,
-                  lastChanged: new Date(v.LastChanged),
-                  priority: v.Priority,
-                  registered: new Date(v.Registered),
-                  rentalObjectCode: v.RentalObjectCode,
-                  status: v.Status,
-                  url: v.Url,
-                  workOrderRows: v.WorkOrderRows.map((row) => ({
-                    description: row.Description,
-                    locationCode: row.LocationCode,
-                    equipmentCode: row.EquipmentCode,
-                  })),
-                })
-              ),
+              workOrders: result.data.map((v): schemas.CoreWorkOrder => ({
+                accessCaption: v.AccessCaption,
+                caption: v.Caption,
+                code: v.Code,
+                dueDate: v.DueDate ? new Date(v.DueDate) : null,
+                maintenanceTeam: v.MaintenanceTeam,
+                contactCode: v.ContactCode,
+                description: v.Description,
+                detailsCaption: v.DetailsCaption,
+                externalResource: v.ExternalResource,
+                id: v.Id,
+                lastChanged: new Date(v.LastChanged),
+                priority: v.Priority,
+                registered: new Date(v.Registered),
+                rentalObjectCode: v.RentalObjectCode,
+                status: v.Status,
+                closeRequestPending: v.CloseRequestPending,
+                url: v.Url,
+                workOrderRows: v.WorkOrderRows.map((row) => ({
+                  description: row.Description,
+                  locationCode: row.LocationCode,
+                  equipmentCode: row.EquipmentCode,
+                })),
+              })),
             },
             ...metadata,
           }
@@ -849,21 +857,19 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreXpandWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                contactCode: v.ContactCode,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreXpandWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              contactCode: v.ContactCode,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+            })),
           },
           ...metadata,
         }
@@ -961,21 +967,19 @@ export const routes = (router: KoaRouter) => {
           ctx.body = {
             content: {
               totalCount: result.data.length,
-              workOrders: result.data.map(
-                (v): schemas.CoreXpandWorkOrder => ({
-                  accessCaption: v.AccessCaption,
-                  caption: v.Caption,
-                  code: v.Code,
-                  contactCode: v.ContactCode,
-                  id: v.Id,
-                  lastChanged: new Date(v.LastChanged),
-                  priority: v.Priority,
-                  dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                  registered: new Date(v.Registered),
-                  rentalObjectCode: v.RentalObjectCode,
-                  status: v.Status,
-                })
-              ),
+              workOrders: result.data.map((v): schemas.CoreXpandWorkOrder => ({
+                accessCaption: v.AccessCaption,
+                caption: v.Caption,
+                code: v.Code,
+                contactCode: v.ContactCode,
+                id: v.Id,
+                lastChanged: new Date(v.LastChanged),
+                priority: v.Priority,
+                dueDate: v.DueDate ? new Date(v.DueDate) : null,
+                registered: new Date(v.Registered),
+                rentalObjectCode: v.RentalObjectCode,
+                status: v.Status,
+              })),
             },
             ...metadata,
           }
@@ -1074,21 +1078,19 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreXpandWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                contactCode: v.ContactCode,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreXpandWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              contactCode: v.ContactCode,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+            })),
           },
           ...metadata,
         }
@@ -1183,21 +1185,19 @@ export const routes = (router: KoaRouter) => {
         ctx.body = {
           content: {
             totalCount: result.data.length,
-            workOrders: result.data.map(
-              (v): schemas.CoreXpandWorkOrder => ({
-                accessCaption: v.AccessCaption,
-                caption: v.Caption,
-                code: v.Code,
-                contactCode: v.ContactCode,
-                id: v.Id,
-                lastChanged: new Date(v.LastChanged),
-                priority: v.Priority,
-                dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                registered: new Date(v.Registered),
-                rentalObjectCode: v.RentalObjectCode,
-                status: v.Status,
-              })
-            ),
+            workOrders: result.data.map((v): schemas.CoreXpandWorkOrder => ({
+              accessCaption: v.AccessCaption,
+              caption: v.Caption,
+              code: v.Code,
+              contactCode: v.ContactCode,
+              id: v.Id,
+              lastChanged: new Date(v.LastChanged),
+              priority: v.Priority,
+              dueDate: v.DueDate ? new Date(v.DueDate) : null,
+              registered: new Date(v.Registered),
+              rentalObjectCode: v.RentalObjectCode,
+              status: v.Status,
+            })),
           },
           ...metadata,
         }
@@ -1313,21 +1313,19 @@ export const routes = (router: KoaRouter) => {
           ctx.body = {
             content: {
               totalCount: result.data.length,
-              workOrders: result.data.map(
-                (v): schemas.CoreXpandWorkOrder => ({
-                  accessCaption: v.AccessCaption,
-                  caption: v.Caption,
-                  code: v.Code,
-                  contactCode: v.ContactCode,
-                  id: v.Id,
-                  lastChanged: new Date(v.LastChanged),
-                  priority: v.Priority,
-                  dueDate: v.DueDate ? new Date(v.DueDate) : null,
-                  registered: new Date(v.Registered),
-                  rentalObjectCode: v.RentalObjectCode,
-                  status: v.Status,
-                })
-              ),
+              workOrders: result.data.map((v): schemas.CoreXpandWorkOrder => ({
+                accessCaption: v.AccessCaption,
+                caption: v.Caption,
+                code: v.Code,
+                contactCode: v.ContactCode,
+                id: v.Id,
+                lastChanged: new Date(v.LastChanged),
+                priority: v.Priority,
+                dueDate: v.DueDate ? new Date(v.DueDate) : null,
+                registered: new Date(v.Registered),
+                rentalObjectCode: v.RentalObjectCode,
+                status: v.Status,
+              })),
             },
             ...metadata,
           }
@@ -1353,6 +1351,113 @@ export const routes = (router: KoaRouter) => {
       }
     }
   )
+
+  /**
+   * @swagger
+   * /work-orders/by-code/{code}:
+   *   get:
+   *     summary: Get a single work order by its errand code
+   *     tags:
+   *       - Work Order Service
+   *     description: >
+   *       Retrieves a single Odoo work order (errand) by its code. The code may be
+   *       provided with or without the `od-` prefix (e.g. `od-12345` or `12345`).
+   *     parameters:
+   *       - in: path
+   *         name: code
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The errand code, with or without the `od-` prefix.
+   *     responses:
+   *       '200':
+   *         description: Successfully retrieved the work order.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/WorkOrder'
+   *       '404':
+   *         description: Work order not found.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Work order not found
+   *       '500':
+   *         description: Internal server error. Failed to retrieve the work order.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/work-orders/by-code/:code', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    try {
+      const result = await workOrderAdapter.getWorkOrderByCode(ctx.params.code)
+
+      if (result.ok) {
+        const v = result.data
+        ctx.status = 200
+        ctx.body = {
+          content: {
+            accessCaption: v.AccessCaption,
+            caption: v.Caption,
+            code: v.Code,
+            dueDate: v.DueDate ? new Date(v.DueDate) : null,
+            maintenanceTeam: v.MaintenanceTeam,
+            contactCode: v.ContactCode,
+            description: v.Description,
+            detailsCaption: v.DetailsCaption,
+            externalResource: v.ExternalResource,
+            id: v.Id,
+            lastChanged: new Date(v.LastChanged),
+            priority: v.Priority,
+            registered: new Date(v.Registered),
+            rentalObjectCode: v.RentalObjectCode,
+            status: v.Status,
+            closeRequestPending: v.CloseRequestPending,
+            url: v.Url,
+            workOrderRows: v.WorkOrderRows.map((row) => ({
+              description: row.Description,
+              locationCode: row.LocationCode,
+              equipmentCode: row.EquipmentCode,
+            })),
+          } satisfies schemas.CoreWorkOrder,
+          ...metadata,
+        }
+        return
+      }
+
+      if (result.err === 'not-found') {
+        ctx.status = 404
+        ctx.body = { error: 'Work order not found', ...metadata }
+        return
+      }
+
+      logger.error(
+        { err: result.err, metadata },
+        'Error getting work order by code'
+      )
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+    } catch (error) {
+      logger.error(error, 'Error getting work order by code')
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+    }
+  })
 
   /**
    * @swagger
@@ -1588,16 +1693,6 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      /*
-        We know that rentalPropertyInfo.property is of type ApartmentInfo here,
-        but that is not reflected in the RentalPropertyInfo type, so we do a little narrowing
-      */
-      const rentalPropertyIsApartment = (
-        rentalPropertyInfo: RentalPropertyInfo
-      ): rentalPropertyInfo is RentalPropertyInfo & {
-        property: ApartmentInfo
-      } => rentalPropertyInfo.type === 'Lägenhet'
-
       if (!rentalPropertyIsApartment(rentalPropertyInfo)) {
         ctx.status = 400
         ctx.body = {
@@ -1631,10 +1726,19 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      // Work-order API expects Xpand's 0/1 for isMainNumber (external consumers
+      // depend on it) — convert from the boolean our contact endpoints now return
+      const tenantForWorkOrder = {
+        ...tenant.data,
+        phoneNumbers: tenant.data.phoneNumbers?.map((p) => ({
+          ...p,
+          isMainNumber: Number(p.isMainNumber),
+        })),
+      }
+
       const result = await workOrderAdapter.createWorkOrder({
         rentalProperty: rentalPropertyInfo,
-        // @ts-expect-error phoneNumbers.isMainNumber is typed as boolean, but it is actually a number
-        tenant: tenant.data,
+        tenant: tenantForWorkOrder,
         // @ts-expect-error leaseStartDate and other dates are typed as Date, but they are actually strings
         lease,
         details: {
@@ -1663,6 +1767,145 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 500
       ctx.body = {
         error: 'Failed to create new work orders',
+        ...metadata,
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /work-orders/maintenance-teams:
+   *   get:
+   *     summary: List maintenance teams (resursgrupper)
+   *     tags:
+   *       - Work Order Service
+   *     description: Returns the selectable Odoo maintenance teams (resursgrupper) for the inspection work-order picker.
+   *     responses:
+   *       '200':
+   *         description: Maintenance teams retrieved successfully
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/MaintenanceTeam'
+   *       '500':
+   *         description: Internal server error.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/work-orders/maintenance-teams', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await workOrderAdapter.getMaintenanceTeams()
+
+    if (!result.ok) {
+      logger.error({ err: result.err }, 'Error fetching maintenance teams')
+      ctx.status = 500
+      ctx.body = { error: 'Failed to fetch maintenance teams', ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { content: result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /work-orders/from-inspection:
+   *   post:
+   *     summary: Create work orders from an inspection (one per resursgrupp)
+   *     tags:
+   *       - Work Order Service
+   *     description: >
+   *       Resolves the apartment from rentalObjectCode, then creates one work order
+   *       per resursgrupp group. Each group is an independent Odoo commit, so the
+   *       response reports per-group success/failure.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             $ref: '#/components/schemas/CreateInspectionWorkOrdersRequest'
+   *     responses:
+   *       '200':
+   *         description: Work orders processed (see per-group results)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/CreateInspectionWorkOrdersResponse'
+   *       '400':
+   *         description: Bad request (invalid body or not an apartment).
+   *       '404':
+   *         description: Rental property not found.
+   *       '500':
+   *         description: Internal server error.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/work-orders/from-inspection', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    try {
+      const { rentalObjectCode, inspectionId, groups } =
+        schemas.CreateInspectionWorkOrdersRequestSchema.parse(ctx.request.body)
+
+      const rentalPropertyInfo =
+        await propertyManagementAdapter.getRentalPropertyInfo(rentalObjectCode)
+      if (!rentalPropertyInfo) {
+        ctx.status = 404
+        ctx.body = { reason: 'Rental property not found', ...metadata }
+        return
+      }
+
+      if (!rentalPropertyIsApartment(rentalPropertyInfo)) {
+        ctx.status = 400
+        ctx.body = {
+          reason: 'Rental property is not an apartment',
+          ...metadata,
+        }
+        return
+      }
+
+      const result = await workOrderAdapter.createInspectionWorkOrders({
+        rentalProperty: rentalPropertyInfo,
+        inspectionId,
+        groups,
+      })
+
+      if (!result.ok) {
+        logger.error(
+          { err: result.err },
+          'Error creating inspection work orders'
+        )
+        ctx.status = 500
+        ctx.body = {
+          error: 'Failed to create inspection work orders',
+          ...metadata,
+        }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: result.data, ...metadata }
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        ctx.status = 400
+        ctx.body = {
+          reason: 'Invalid request body',
+          error: error.issues.map(({ message, path }) => ({ message, path })),
+          ...metadata,
+        }
+        return
+      }
+      logger.error({ err: error }, 'Error creating inspection work orders')
+      ctx.status = 500
+      ctx.body = {
+        error: 'Failed to create inspection work orders',
         ...metadata,
       }
     }
@@ -1822,6 +2065,126 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
+   * /work-orders/{workOrderId}/close-request:
+   *   post:
+   *     summary: Request, on the tenant's behalf, that a work order be closed
+   *     tags:
+   *       - Work Order Service
+   *     description: |
+   *       Asks for the Odoo work order to be closed. The handler of the case
+   *       decides in Odoo; nothing is closed here. Used by Mina sidor via the
+   *       .NET API. Staff close with /work-orders/{workOrderId}/close.
+   *     parameters:
+   *       - in: path
+   *         name: workOrderId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The Odoo id of the work order.
+   *     requestBody:
+   *       required: false
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               reason:
+   *                 type: string
+   *                 maxLength: 1000
+   *                 description: Optional reason from the tenant, shown to the handler.
+   *     responses:
+   *       '200':
+   *         description: Close request recorded.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 message:
+   *                   type: string
+   *                   example: Close requested for work order with ID {workOrderId}
+   *       '400':
+   *         description: The request body is malformed, or the reason is longer than 1000 characters.
+   *       '409':
+   *         description: Refused. A request is already pending, or the work order is closed or hidden from Mina sidor.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: close-request-conflict
+   *                 reason:
+   *                   type: string
+   *                   enum: [already_pending, closed, hidden]
+   *                   description: Why Odoo refused, so the caller can tell the tenant.
+   *       '500':
+   *         description: Internal server error. The work-order service or Odoo failed.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 message:
+   *                   type: string
+   *                   example: Failed to request close of work order with ID {workOrderId}
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/work-orders/:workOrderId/close-request', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { workOrderId } = ctx.params
+
+    // An empty POST has no body at all. That is a request without a reason.
+    const body = schemas.CloseWorkOrderRequestSchema.safeParse(
+      ctx.request.body ?? {}
+    )
+    if (!body.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: body.error.issues.map(({ message, path }) => ({
+          message,
+          path,
+        })),
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await workOrderAdapter.requestCloseWorkOrder(
+      workOrderId,
+      body.data.reason
+    )
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = {
+        message: `Close requested for work order with ID ${workOrderId}`,
+        ...metadata,
+      }
+      return
+    }
+
+    if (result.err === 'conflict') {
+      ctx.status = 409
+      ctx.body = {
+        error: 'close-request-conflict',
+        reason: result.reason,
+        ...metadata,
+      }
+      return
+    }
+
+    ctx.status = 500
+    ctx.body = {
+      message: `Failed to request close of work order with ID ${workOrderId}`,
+      ...metadata,
+    }
+  })
+
+  /**
+   * @swagger
    * /work-orders/send-sms:
    *   post:
    *     summary: Send SMS for a work order
@@ -1841,6 +2204,9 @@ export const routes = (router: KoaRouter) => {
    *               text:
    *                 type: string
    *                 description: The message to be sent via SMS.
+   *               workOrderCode:
+   *                 type: string
+   *                 description: od-<odoo id> of the errand, used to link the communication-log entry to the Odoo errand.
    *     responses:
    *       '200':
    *         description: Successfully sent the SMS.
@@ -1877,7 +2243,14 @@ export const routes = (router: KoaRouter) => {
    */
   router.post('/work-orders/send-sms', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const { phoneNumber, text, externalContractorName } = ctx.request.body
+    const {
+      phoneNumber,
+      text,
+      externalContractorName,
+      contactCode,
+      triggeredByUser,
+      workOrderCode,
+    } = ctx.request.body
 
     if (!phoneNumber || !text) {
       ctx.status = 400
@@ -1893,6 +2266,9 @@ export const routes = (router: KoaRouter) => {
         phoneNumber,
         text,
         externalContractorName,
+        contactCode,
+        triggeredByUser,
+        workOrderCode,
       })
 
       if (result.ok) {
@@ -1946,6 +2322,9 @@ export const routes = (router: KoaRouter) => {
    *               text:
    *                 type: string
    *                 description: The message to be sent in the email.
+   *               workOrderCode:
+   *                 type: string
+   *                 description: od-<odoo id> of the errand, used to link the communication-log entry to the Odoo errand.
    *     responses:
    *       '200':
    *         description: Successfully sent the email.
@@ -1982,7 +2361,15 @@ export const routes = (router: KoaRouter) => {
    */
   router.post('/work-orders/send-email', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const { to, subject, text, externalContractorName } = ctx.request.body
+    const {
+      to,
+      subject,
+      text,
+      externalContractorName,
+      contactCode,
+      triggeredByUser,
+      workOrderCode,
+    } = ctx.request.body
 
     if (to === undefined || subject === undefined || text === undefined) {
       ctx.status = 400
@@ -1999,6 +2386,9 @@ export const routes = (router: KoaRouter) => {
       subject,
       text,
       externalContractorName,
+      contactCode,
+      triggeredByUser,
+      workOrderCode,
     })
 
     if (result.ok) {
@@ -2018,6 +2408,108 @@ export const routes = (router: KoaRouter) => {
         message: `Failed to send email to ${to}, status: ${result.statusCode}`,
         ...metadata,
       }
+    }
+  })
+
+  // Sender label on the dispatch row. Mirrors the SMS sender constant in the
+  // communication service — a Mina sidor message has no real from-address.
+  const MY_PAGES_FROM_ADDRESS = 'Mimer'
+  // The column is NOT NULL and there is no address to publish to; the real
+  // recipient is carried by contactCode.
+  const MY_PAGES_TO_ADDRESS = 'Mina sidor'
+
+  /**
+   * @swagger
+   * /work-orders/log-my-pages-message:
+   *   post:
+   *     summary: Log a message published to a tenant's Mina sidor
+   *     tags:
+   *       - Work Order Service
+   *     description: >
+   *       Records a work-order message that was published to Mina sidor without
+   *       an SMS or email notification. Nothing is sent — the message is
+   *       already visible to the tenant by existing in Odoo; this only writes
+   *       the communication log entry. Called by Odoo.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [workOrderCode, contactCode, text]
+   *             properties:
+   *               workOrderCode:
+   *                 type: string
+   *                 description: od-<odoo id> of the errand, e.g. od-12345.
+   *               contactCode:
+   *                 type: string
+   *                 description: The tenant the message was published to.
+   *               text:
+   *                 type: string
+   *                 description: The message body.
+   *               triggeredByUser:
+   *                 type: string
+   *                 description: The Odoo user who published the message.
+   *     responses:
+   *       '200':
+   *         description: Log entry written.
+   *       '400':
+   *         description: Bad request. Missing or invalid parameters.
+   *       '500':
+   *         description: Failed to write the log entry.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/work-orders/log-my-pages-message', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { workOrderCode, contactCode, text, triggeredByUser } =
+      ctx.request.body
+
+    if (!workOrderCode || !contactCode || !text) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'Bad request: workOrderCode, contactCode and text are required',
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await logOutboundDispatch({
+      channel: 'my-pages',
+      fromAddress: MY_PAGES_FROM_ADDRESS,
+      body: text,
+      messageType: 'work_order_tenant_my_pages',
+      provider: 'odoo',
+      triggeredByUser,
+      workOrderCode,
+      recipients: [
+        {
+          contactCode,
+          toAddress: MY_PAGES_TO_ADDRESS,
+          // 'delivered' on write: a Mina sidor publication has no delivery
+          // webhook, and 'sent' would read as in flight in the dispatch centre.
+          status: 'delivered',
+        },
+      ],
+    })
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = {
+        message: `Logged Mina sidor message for ${workOrderCode}`,
+        ...metadata,
+      }
+      return
+    }
+
+    logger.error(
+      { error: result.err, workOrderCode },
+      'Failed to log Mina sidor message'
+    )
+    ctx.status = result.statusCode ?? 500
+    ctx.body = {
+      message: `Failed to log Mina sidor message for ${workOrderCode}`,
+      ...metadata,
     }
   })
 }

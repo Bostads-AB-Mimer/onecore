@@ -14,6 +14,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 
 import Home from './pages/Home/Home'
 import SiteHeader from './components/SiteHeader'
+import PageTitle from './components/PageTitle'
 import Login from './pages/Login/Login'
 import MaterialChoiceDetails from './pages/MaterialChoiceDetails/MaterialChoiceDetails'
 import ParkingSpaces from './pages/ParkingSpaces'
@@ -24,6 +25,8 @@ import SearchParkingSpaces from './pages/ParkingSpaces/search'
 import PublishParkingSpacesPage from './pages/PublishParkingSpacesListings/PublishParkingSpacesListingsPage'
 import ListingTextContent from './pages/ListingTextContent'
 import ListingTextContentForm from './pages/ListingTextContent/ListingTextContentForm'
+import ListingAreaTextContent from './pages/ListingAreaTextContent'
+import ListingAreaTextContentForm from './pages/ListingAreaTextContent/ListingAreaTextContentForm'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,6 +64,7 @@ function App() {
           <Grid container sx={{ marginBottom: 2, marginTop: 0 }}>
             <Grid item xs={0.5} />
             <Grid item xs={11}>
+              <PageTitle />
               <SiteHeader />
               <Routes>
                 <Route element={<PageBase />}>
@@ -92,6 +96,18 @@ function App() {
                   <Route
                     path="/annonsinnehall/:rentalObjectCode/redigera"
                     element={<ListingTextContentForm />}
+                  />
+                  <Route
+                    path="/omradestexter"
+                    element={<ListingAreaTextContent />}
+                  />
+                  <Route
+                    path="/omradestexter/ny"
+                    element={<ListingAreaTextContentForm />}
+                  />
+                  <Route
+                    path="/omradestexter/:marketAreaCode/redigera"
+                    element={<ListingAreaTextContentForm />}
                   />
                   <Route path="/logout" element={<Login />} />
                 </Route>

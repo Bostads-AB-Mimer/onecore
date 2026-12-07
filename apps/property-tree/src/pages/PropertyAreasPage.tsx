@@ -33,6 +33,8 @@ import {
   mapProperties,
 } from '@/features/property-areas/utils/treeMappers'
 
+import { KVV_AREA_RESOLVE_QUERY_KEY } from '@/entities/kvv-area'
+
 import type { components } from '@/services/api/core/generated/api-types'
 
 import { useIsMobile } from '@/shared/hooks/useMobile'
@@ -201,13 +203,16 @@ export function PropertyAreasPage() {
 
   const totals = kvvAreaList.reduce(
     (acc, k) => ({
-      properties: acc.properties + k.propertyCount,
       entrances: acc.entrances + k.entranceCount,
       residences: acc.residences + k.residenceCount,
       parking: acc.parking + k.parkingCount,
     }),
-    { properties: 0, entrances: 0, residences: 0, parking: 0 }
+    { entrances: 0, residences: 0, parking: 0 }
   )
+  // Distinct codes: a split property is a card in two areas but one fastighet.
+  const totalProperties = new Set(
+    tree?.kvvAreas.flatMap((a) => a.properties.map((p) => p.code)) ?? []
+  ).size
 
   const pendingPropertyCodes = useMemo(
     () => new Set(pendingChanges.map((c) => c.propertyCode)),
@@ -221,8 +226,7 @@ export function PropertyAreasPage() {
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const data = event.active.data.current as
-        | { type?: string; propertyCode?: string }
-        | undefined
+        { type?: string; propertyCode?: string } | undefined
       if (data?.type !== 'property' || !data.propertyCode) return
 
       // Find the displayed card so the overlay can mirror it 1:1.
@@ -244,11 +248,9 @@ export function PropertyAreasPage() {
       if (!over) return
 
       const activeData = active.data.current as
-        | { type?: string; propertyCode?: string }
-        | undefined
+        { type?: string; propertyCode?: string } | undefined
       const overData = over.data.current as
-        | { type?: string; kvvAreaId?: string }
-        | undefined
+        { type?: string; kvvAreaId?: string } | undefined
 
       if (activeData?.type !== 'property') return
       if (overData?.type !== 'column') return
@@ -313,7 +315,10 @@ export function PropertyAreasPage() {
         })
       )
     )
-    await queryClient.invalidateQueries({ queryKey: ['costCenterTree'] })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['costCenterTree'] }),
+      queryClient.invalidateQueries({ queryKey: [KVV_AREA_RESOLVE_QUERY_KEY] }),
+    ])
 
     const failed = results.filter((r) => r.status === 'rejected').length
     const succeeded = results.length - failed
@@ -408,7 +413,7 @@ export function PropertyAreasPage() {
                       title="Fastigheter"
                     >
                       <Building2 className="h-4 w-4 text-muted-foreground" />
-                      {totals.properties}
+                      {totalProperties}
                     </span>
                     <span
                       className="flex items-center gap-1.5"

@@ -3,6 +3,9 @@ import { Pagination } from '@src/adapters'
 import { ContactCode, NationalIdNumber } from '@src/domain'
 import { ContactTypeFilter, ObjectKey } from '@src/domain/contact'
 
+import { nationalIdPrefixes } from '@src/domain/search-term'
+
+import { currentInvoiceAddress } from './address-sql'
 import { DbContactRow } from './db-model'
 
 const CONTACT_CODE = 'cmctc.cmctckod'
@@ -25,7 +28,6 @@ const wildcard = (column: string, wc: string): [string, string[]] => [
   `${column} COLLATE Latin1_General_100_CI_AI LIKE ?`,
   [`%${wc}%`],
 ]
-
 /**
  * Utility-function that generates the arguments for knex.whereRaw
  * for WHERE-criteria of the type `<column> IN (...)` where both
@@ -179,6 +181,106 @@ export const contactObjectKeysForEmailAddress = async (
 }
 
 /**
+ * Strips the separators Xpand allows inside `persorgnr` so a stored value can
+ * be compared against a digit-only identity number.
+ *
+ * Measured against the test database: of ~115 000 rows, most private
+ * individuals are stored as twelve unseparated digits, but ~7 000 rows hold ten
+ * digits, 77 carry a hyphen, and a handful of private individuals are stored in
+ * the ten-digit form. Comparing raw values would silently miss every one of
+ * those.
+ *
+ * SQL Server has no REGEXP_REPLACE in the versions we target, hence the nested
+ * REPLACE calls.
+ */
+const NORMALISED_NATIONAL_ID_SQL = `REPLACE(REPLACE(REPLACE(${NATIONAL_ID_NUMBER}, '-', ''), '+', ''), ' ', '')`
+
+/**
+ * Finds the contact code of an existing contact with the given national ID
+ * number, in either its ten- or twelve-digit form.
+ *
+ * This exists for the duplicate check performed before creating a contact.
+ * Creating a contact in Xpand cannot be undone, so a false negative here
+ * produces a permanent duplicate — which is why both sides of the comparison
+ * are normalised rather than trusting the stored format.
+ *
+ * Deliberately does not filter on `deletemark`: the rest of this service reads
+ * deleted contacts too, and for a duplicate check the conservative choice is to
+ * report a match rather than let a second contact be created.
+ *
+ * @param db - The Knex database connection to use
+ * @param forms - The ten- and twelve-digit forms to match against
+ * @returns The contact code of the first match, or null when there is none
+ */
+export const contactCodeForNationalId = async (
+  db: knex.Knex,
+  forms: { tenDigits: string; twelveDigits: string }
+): Promise<ContactCode | null> => {
+  const row = await db('cmctc')
+    .select({ contactCode: CONTACT_CODE })
+    .whereRaw(`${NORMALISED_NATIONAL_ID_SQL} IN (?, ?)`, [
+      forms.twelveDigits,
+      forms.tenDigits,
+    ])
+    .first()
+
+  return row?.contactCode ?? null
+}
+
+// Table key of cmctc in cmlog.keydbtbl
+const CONTACT_TABLE_KEY = '_RXJ0UWYHC'
+
+// cmlog categories (logcat) that record sent messages, not contact changes
+const SKIPPED_CONTACT_CHANGE_LOGCATS = [
+  'SMS har skapats',
+  'E-post skickat',
+  'Skickad via SMS',
+]
+
+/**
+ * Retrieves the contacts changed since the given timestamp, each with the
+ * latest cmlog time for it.
+ *
+ * A cmlog row counts when it belongs to the contact table, its logmemo starts
+ * with "Kontakt " and it was logged after `since`. The contact is found
+ * through cmlog.keycode = cmctc.keycmctc, so the code is the one the contact
+ * has now, not the one written in logmemo.
+ * Rows whose logcat is a sent-message category are skipped; rows with no
+ * logcat are kept. Ordered by timestamp ascending.
+ *
+ * @param db - The Knex database connection to use
+ * @param since - The timestamp to query changes from, or null for all rows
+ * @returns A promise that resolves to contact codes with timestamps
+ */
+export const cmlogContactChanges = async (
+  db: knex.Knex,
+  since: Date | null
+): Promise<{ contactCode: string; timestamp: Date }[]> => {
+  const query = db
+    .from('cmlog')
+    .innerJoin('cmctc', 'cmlog.keycode', 'cmctc.keycmctc')
+    .where('cmlog.keydbtbl', CONTACT_TABLE_KEY)
+    .whereLike('cmlog.logmemo', 'Kontakt %')
+    .where((qb) =>
+      qb
+        .whereNull('cmlog.logcat')
+        .orWhereNotIn('cmlog.logcat', SKIPPED_CONTACT_CHANGE_LOGCATS)
+    )
+    .select({ contactCode: db.raw('RTRIM(cmctc.cmctckod)') })
+    .select({ timestamp: db.raw('MAX(cmlog.logtime)') })
+    .groupBy('cmctc.cmctckod')
+    .orderByRaw('MAX(cmlog.logtime) asc, cmctc.cmctckod asc')
+
+  if (since) query.andWhere('cmlog.logtime', '>', since)
+
+  const rows = await query
+  return rows.map((row) => ({
+    contactCode: String(row.contactCode).trim(),
+    timestamp: row.timestamp as Date,
+  }))
+}
+
+/**
  * Fluent query builder for contacts, tailored to the requirements
  * of the Contacts repository, and thus supports those and absolutely
  * nothing else.
@@ -208,6 +310,7 @@ export const contactsQuery = () => {
   let wildcards: string[] = []
   let contactType: ContactTypeFilter = 'any'
   let objectKeyFilter: ContactCode[] = []
+  let contactCodeFilter: ContactCode[] = []
 
   /**
    * Applies the base cmctc-only criteria/filters to a knex
@@ -238,14 +341,17 @@ export const contactsQuery = () => {
       qb.andWhereRaw(...trimInCriteria('cmctc.keycmobj', objectKeyFilter))
     }
 
+    if (contactCodeFilter.length) {
+      qb.andWhereRaw(...trimInCriteria('cmctc.cmctckod', contactCodeFilter))
+    }
+
     Object.keys(wheres).forEach((key) => {
       if (key === NATIONAL_ID_NUMBER) {
-        qb.andWhere((b) => {
-          b.where(key, wheres[key]).orWhereRaw(
-            `REPLACE(TRANSLATE(${NATIONAL_ID_NUMBER}, '0123456789', '##########'), '#', '') = ?`,
-            [wheres[key]]
-          )
-        })
+        const candidates: string[] = wheres[key]
+        qb.andWhereRaw(
+          `${NORMALISED_NATIONAL_ID_SQL} IN (${candidates.map(() => '?').join(', ')})`,
+          candidates
+        )
       } else {
         qb.andWhere(key, wheres[key])
       }
@@ -258,6 +364,10 @@ export const contactsQuery = () => {
    *
    * Queries that use multiple wildcards will call this function
    * once for each wildcard.
+   *
+   * Every word must hit the contact row (code, a name field, or the national
+   * id by prefix when the word is digit-like), or the whole string must hit
+   * an address line.
    */
   const wildcardUnion = (db: knex.Knex, wc: string) => {
     const words = wc.split(/\s+/).filter(Boolean)
@@ -268,13 +378,18 @@ export const contactsQuery = () => {
       .modify(baseFilters)
       .modify((qb) => {
         for (const word of words) {
-          qb.andWhere((b) =>
-            b
-              .whereRaw(...wildcard('cmctckod', word))
+          const nidPrefixes = nationalIdPrefixes(word)
+          qb.andWhere((b) => {
+            b.whereRaw(...wildcard('cmctckod', word))
               .orWhereRaw(...wildcard('fnamn', word))
               .orWhereRaw(...wildcard('enamn', word))
               .orWhereRaw(...wildcard('cmctcben', word))
-          )
+            for (const nidPrefix of nidPrefixes) {
+              b.orWhereRaw(`${NORMALISED_NATIONAL_ID_SQL} LIKE ?`, [
+                `${nidPrefix}%`,
+              ])
+            }
+          })
         }
       })
 
@@ -283,7 +398,8 @@ export const contactsQuery = () => {
       .from('cmadr')
       .join('cmctc', 'cmadr.keycode', 'cmctc.keycmobj')
       .modify(baseFilters)
-      .whereNull('cmadr.tdate')
+      // Search only the rows the contact is returned with.
+      .andWhere(currentInvoiceAddress(db))
       .andWhere((b) =>
         b
           .whereRaw(...wildcard('cmadr.adress1', wc))
@@ -319,10 +435,19 @@ export const contactsQuery = () => {
     },
 
     /**
-     * Adds a WHERE-criteria for single national ID number.
+     * Adds a WHERE-criteria for multiple contact codes.
      */
-    hasNationalId(nid: NationalIdNumber) {
-      wheres[NATIONAL_ID_NUMBER] = nid
+    withContactCodeIn(codes: ContactCode[]) {
+      contactCodeFilter = codes
+      return this
+    },
+
+    /**
+     * Adds a WHERE-criteria for a national ID number. Accepts multiple
+     * candidate forms (e.g. ten- and twelve-digit) to match any of them.
+     */
+    hasNationalId(nid: NationalIdNumber | NationalIdNumber[]) {
+      wheres[NATIONAL_ID_NUMBER] = Array.isArray(nid) ? nid : [nid]
       return this
     },
 
@@ -494,9 +619,10 @@ export const contactsQuery = () => {
         })
         .from('page')
         .join('cmctc', 'cmctc.keycmobj', 'page.keycmobj')
-        .leftJoin('cmctc as trustee', 'cmctc.keycmctc2', 'trustee.keycmctc')
         .leftJoin('cmadr', (join) => {
-          join.on('cmadr.keycode', 'cmctc.keycmobj').andOnNull('cmadr.tdate')
+          join
+            .on('cmadr.keycode', 'cmctc.keycmobj')
+            .andOn(currentInvoiceAddress(db))
         })
         .leftJoin('cmeml', 'cmeml.keycmobj', 'cmctc.keycmobj')
         .leftJoin('cmtel', 'cmtel.keycmobj', 'cmctc.keycmobj')
@@ -511,8 +637,6 @@ export const contactsQuery = () => {
           'cmctc.keycmctc as contactKey',
           'cmctc.lagsokt as protectedIdentity',
           'cmctc.utslag as specialAttention',
-          'trustee.cmctcben as trusteeName',
-          'trustee.cmctckod as trusteeId',
           'cmadr.keycmadr as addressId',
           'cmadr.region',
           'cmadr.adress1',

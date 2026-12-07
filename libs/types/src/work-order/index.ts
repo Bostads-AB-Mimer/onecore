@@ -1,5 +1,8 @@
 import { Lease, RentalPropertyInfo, Tenant } from '../types'
 
+export * from './schema'
+export * from './types'
+
 interface WorkOrder {
   AccessCaption: string
   Caption: string
@@ -91,15 +94,6 @@ interface OdooWorkOrder {
   hidden_from_my_pages: boolean
 }
 
-interface OdooWorkOrderMessage {
-  id: number
-  res_id: number
-  body: string
-  message_type: string
-  author_id: [number, string]
-  create_date: string
-}
-
 export type {
   WorkOrder,
   WorkOrderMessage,
@@ -109,5 +103,4 @@ export type {
   CreateWorkOrderImage,
   CreateWorkOrderMessage,
   OdooWorkOrder,
-  OdooWorkOrderMessage,
 }

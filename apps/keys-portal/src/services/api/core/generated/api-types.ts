@@ -3,9 +3,8 @@
  * Do not make direct changes to the file.
  */
 
-
 export interface paths {
-  "/auth/generatehash": {
+  '/auth/generatehash': {
     /**
      * Generates a salt and hashes the given password using that salt.
      * @description Generates a salt and hashes the given password using that salt. Pass cleartext password as query parameter.
@@ -14,18 +13,18 @@ export interface paths {
       parameters: {
         query: {
           /** @description The cleartext password that should be hashed */
-          password: string;
-        };
-      };
+          password: string
+        }
+      }
       responses: {
         /** @description Hashed password and salt */
         200: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/generatetoken": {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/generatetoken': {
     /**
      * Generates a JWT token
      * @description Validates username and password from request body and returns a JWT token.
@@ -33,41 +32,41 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/x-www-form-urlencoded": {
-            username?: string;
-            password?: string;
-          };
-        };
-      };
+          'application/x-www-form-urlencoded': {
+            username?: string
+            password?: string
+          }
+        }
+      }
       responses: {
         /** @description A valid JWT token */
         200: {
           content: {
-            "application/json": {
-              token?: string;
-            };
-          };
-        };
+            'application/json': {
+              token?: string
+            }
+          }
+        }
         /** @description Bad request */
         400: {
           content: {
-            "application/json": {
-              errorMessage?: string;
-            };
-          };
-        };
+            'application/json': {
+              errorMessage?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/auth/login": {
+            'application/json': {
+              message?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/auth/login': {
     /**
      * Redirects to Keycloak login
      * @description Redirects the user to the Keycloak login page
@@ -76,12 +75,12 @@ export interface paths {
       responses: {
         /** @description Redirect to Keycloak login */
         302: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/callback": {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/callback': {
     /**
      * OAuth callback endpoint
      * @description Handles the OAuth callback from Keycloak
@@ -89,21 +88,21 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
-            code?: string;
-            redirectUri?: string;
-          };
-        };
-      };
+          'application/json': {
+            code?: string
+            redirectUri?: string
+          }
+        }
+      }
       responses: {
         /** @description User profile information */
         200: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/logout": {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/logout': {
     /**
      * Logout endpoint
      * @description Clears authentication cookies and redirects to Keycloak logout
@@ -112,12 +111,12 @@ export interface paths {
       responses: {
         /** @description Redirect to login page */
         302: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/profile": {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/profile': {
     /**
      * Get user profile
      * @description Returns the authenticated user's profile information
@@ -126,16 +125,20 @@ export interface paths {
       responses: {
         /** @description User profile information */
         200: {
-          content: never;
-        };
-        /** @description Unauthorized */
+          content: never
+        }
+        /** @description Unauthorized, or the token is expired or can't be verified */
         401: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/refresh": {
+          content: never
+        }
+        /** @description Keycloak's signing keys can't be fetched, so the token can't be verified */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/refresh': {
     /**
      * Refresh access token
      * @description Uses refresh_token cookie to get new access_token
@@ -144,16 +147,16 @@ export interface paths {
       responses: {
         /** @description Token refreshed successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Invalid or expired refresh token */
         401: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/auth/roles/{roleName}/users": {
+          content: never
+        }
+      }
+    }
+  }
+  '/auth/roles/{roleName}/users': {
     /**
      * Get users by realm role (via group membership)
      * @description Returns all users that belong to groups assigned the given Keycloak realm role. Users are deduplicated across groups.
@@ -162,120 +165,796 @@ export interface paths {
       parameters: {
         path: {
           /** @description The name of the Keycloak realm role */
-          roleName: string;
-        };
-      };
+          roleName: string
+        }
+      }
       responses: {
         /** @description List of users with the given role */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeycloakUser"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['KeycloakUser'][]
+            }
+          }
+        }
         /** @description Unauthorized */
         401: {
-          content: never;
-        };
-        /** @description Forbidden — insufficient permissions to query role members */
+          content: never
+        }
+        /** @description Forbidden — the user lacks the api-access role */
         403: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Role not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-        /** @description Keycloak unreachable */
+          content: never
+        }
+        /** @description Keycloak's admin API is unreachable, so the users can't be listed */
         502: {
-          content: never;
-        };
-      };
-    };
-  };
-  "openapi": {
-  };
-  "security": {
-  };
-  "/sendBulkSms": {
+          content: never
+        }
+        /** @description Keycloak's signing keys can't be fetched, so the token can't be verified */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  openapi: {}
+  '/release-notes': {
     /**
-     * Send SMS to multiple contacts
-     * @description Send SMS messages to multiple phone numbers
+     * List release notes
+     * @description Pinned notes first, then newest. Open to every authenticated user.
+     * `includeDrafts` is honoured only for callers holding the
+     * `release-notes:write` realm role; it is ignored otherwise.
+     * `capabilities.canManage` tells the client whether to show admin UI.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Only notes concerning this app */
+          app?:
+            | 'general'
+            | 'property-tree'
+            | 'keys-portal'
+            | 'internal-portal'
+            | 'mina-sidor'
+            | 'sok-ledigt'
+            | 'odoo'
+            | 'core'
+            | 'leasing'
+            | 'property'
+            | 'work-order'
+            | 'keys'
+            | 'communication'
+            | 'contacts'
+            | 'inspection'
+            | 'economy'
+          /** @description Include drafts and scheduled notes (requires release-notes:write) */
+          includeDrafts?: boolean
+        }
+      }
+      responses: {
+        /** @description List of release notes */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['ReleaseNote'][]
+              capabilities: components['schemas']['ReleaseNoteCapabilities']
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Create a release note
+     * @description Requires the `release-notes:write` realm role. Omit `publishedAt`
+     * (or pass null) to save a draft. `createdBy` is taken from the token.
      */
     post: {
       requestBody: {
         content: {
-          "application/json": {
-            /** @description Array of phone numbers */
-            phoneNumbers: string[];
-            /** @description SMS message content */
-            text: string;
-          };
-        };
-      };
+          'application/json': components['schemas']['CreateReleaseNote']
+        }
+      }
+      responses: {
+        /** @description The created release note */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ReleaseNote']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Caller lacks the `release-notes:write` role */
+        403: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/release-notes/{id}': {
+    /**
+     * Update a release note
+     * @description Requires the `release-notes:write` realm role. Only the supplied
+     * fields change. Pass `publishedAt: null` to unpublish.
+     */
+    put: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateReleaseNote']
+        }
+      }
+      responses: {
+        /** @description The updated release note */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ReleaseNote']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Caller lacks the `release-notes:write` role */
+        403: {
+          content: never
+        }
+        /** @description Release note not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Delete a release note
+     * @description Requires the `release-notes:write` realm role.
+     */
+    delete: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Release note deleted */
+        204: {
+          content: never
+        }
+        /** @description Caller lacks the `release-notes:write` role */
+        403: {
+          content: never
+        }
+        /** @description Release note not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/message-templates': {
+    /**
+     * List message templates
+     * @description Alphabetical. `status=active` (default) hides archived templates; `archived` lists only those; `all` lists both.
+     */
+    get: {
+      parameters: {
+        query?: {
+          status?: 'active' | 'archived' | 'all'
+        }
+      }
+      responses: {
+        /** @description Templates */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate'][]
+            }
+          }
+        }
+        /** @description Invalid status filter */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Create an SMS template
+     * @description Name must be unique among active templates (409 TEMPLATE_NAME_TAKEN otherwise).
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateMessageTemplate']
+        }
+      }
+      responses: {
+        /** @description The created template */
+        201: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description TEMPLATE_NAME_TAKEN */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/message-templates/{id}': {
+    /** Get a message template */
+    get: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description The template (archived ones resolve too) */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate']
+            }
+          }
+        }
+        /** @description TEMPLATE_NOT_FOUND */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Update a template in place
+     * @description Only the supplied fields change. Past dispatches keep their sent text; only the "Mall" label follows a rename.
+     */
+    put: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateMessageTemplate']
+        }
+      }
+      responses: {
+        /** @description The updated template */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate']
+            }
+          }
+        }
+        /** @description Invalid or empty request body */
+        400: {
+          content: never
+        }
+        /** @description TEMPLATE_NOT_FOUND */
+        404: {
+          content: never
+        }
+        /** @description TEMPLATE_NAME_TAKEN */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/message-templates/{id}/archive': {
+    /**
+     * Archive a template
+     * @description Hidden from the picker and the default list; past dispatches still show its name. Idempotent.
+     */
+    post: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description The archived template */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate']
+            }
+          }
+        }
+        /** @description TEMPLATE_NOT_FOUND */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/message-templates/{id}/restore': {
+    /**
+     * Restore an archived template
+     * @description Makes it active again; 409 TEMPLATE_NAME_TAKEN when an active template holds the name.
+     */
+    post: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description The restored template */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageTemplate']
+            }
+          }
+        }
+        /** @description TEMPLATE_NOT_FOUND */
+        404: {
+          content: never
+        }
+        /** @description TEMPLATE_NAME_TAKEN */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/customers/{contactCode}/messages': {
+    /**
+     * Get the communication timeline for a customer
+     * @description Returns every message_recipient row owned by the given contactCode, each paired with its parent dispatch. Newest first.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description Customer id (contactCode) */
+          contactCode: string
+        }
+      }
+      responses: {
+        /** @description Array of (dispatch + recipient) pairs, newest first */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CustomerMessage'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/dispatches': {
+    /**
+     * Search and list dispatches
+     * @description Paginated dispatch search. Filters by content (q), channel, messageType, derived status, source (manual/automatic), sendAt range, contactCode, minRecipients, and audience codes (district/building/area). Newest first by default.
+     */
+    get: {
+      parameters: {
+        query?: {
+          q?: string
+          channel?: string[]
+          messageType?: string[]
+          status?: string[]
+          source?: 'manual' | 'automatic'
+          sendAtFrom?: string
+          sendAtTo?: string
+          contactCode?: string
+          minRecipients?: number
+          audienceDistrictNames?: string[]
+          audienceBuildingCodes?: string[]
+          audienceAreaCodes?: string[]
+          sortBy?: 'sendAt' | 'recipientCount' | 'createdAt'
+          sortOrder?: 'asc' | 'desc'
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Paginated dispatches */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['DispatchListItem'][]
+              _meta: components['schemas']['PaginationMeta']
+              _links: components['schemas']['PaginationLinks'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/dispatches/{id}/recipients': {
+    /**
+     * Paginated recipients of a dispatch
+     * @description Page through a dispatch's recipients, optionally filtered by status or a toAddress/contactCode substring. Use instead of the full dispatch-by-id read for large bulks.
+     */
+    get: {
+      parameters: {
+        query?: {
+          status?: string[]
+          q?: string
+          page?: number
+          limit?: number
+        }
+        path: {
+          /** @description Dispatch id (UUID) */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Paginated recipients */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['MessageRecipient'][]
+              _meta: components['schemas']['PaginationMeta']
+              _links: components['schemas']['PaginationLinks'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/dispatches/{id}': {
+    /** Get a dispatch and its recipients by dispatch id */
+    get: {
+      parameters: {
+        path: {
+          /** @description Dispatch id (UUID) */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Dispatch + recipients */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['DispatchWithRecipients']
+            }
+          }
+        }
+        /** @description Dispatch not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  security: {}
+  '/sendBulkSms': {
+    /**
+     * Send SMS to multiple contacts
+     * @description Either `phoneNumbers` or `recipients` is required. Pass `recipients` (with contactCode) for per-customer audit logging.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            phoneNumbers?: string[]
+            recipients?: {
+              contactCode?: string
+              phoneNumber: string
+            }[]
+            text: string
+            /**
+             * Format: date-time
+             * @description ISO 8601 instant with offset/Z. Schedules the send (max 90 days ahead); omit for immediate.
+             */
+            sendAt?: string
+            logMeta?: {
+              audienceCriteria?: {
+                [key: string]: unknown
+              }
+              templateId?: string
+            }
+          }
+        }
+      }
       responses: {
         /** @description SMS sent successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["BulkSmsResult"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['BulkSmsResult']
+              /** @description Non-blocking issues (e.g. communication-log write failed); the SMS was still sent. */
+              warnings?: string[]
+            }
+          }
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/sendBulkEmail": {
+          content: never
+        }
+      }
+    }
+  }
+  '/sendBulkEmail': {
     /**
      * Send email to multiple contacts
-     * @description Send email messages to multiple email addresses
+     * @description Either `emails` or `recipients` is required. Pass `recipients` (with contactCode) for per-customer audit logging.
      */
     post: {
       requestBody: {
         content: {
-          "application/json": {
-            /** @description Array of email addresses */
-            emails: string[];
-            /** @description Email subject */
-            subject: string;
-            /** @description Email message content */
-            text: string;
-          };
-        };
-      };
+          'application/json': {
+            emails?: string[]
+            recipients?: {
+              contactCode?: string
+              emailAddress: string
+            }[]
+            subject: string
+            text: string
+            /**
+             * Format: date-time
+             * @description ISO 8601 instant with offset/Z. Schedules the send (max 5 days ahead, Infobip's email limit); omit for immediate.
+             */
+            sendAt?: string
+            logMeta?: {
+              audienceCriteria?: {
+                [key: string]: unknown
+              }
+              templateId?: string
+            }
+          }
+        }
+      }
       responses: {
         /** @description Email sent successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["BulkEmailResult"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['BulkEmailResult']
+              /** @description Non-blocking issues (e.g. communication-log write failed); the email was still sent. */
+              warnings?: string[]
+            }
+          }
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/getLinearTickets": {
+          content: never
+        }
+      }
+    }
+  }
+  '/webhooks/infobip': {
+    /**
+     * Infobip email delivery-report webhook
+     * @description Receives Infobip email delivery reports and forwards them to the communication service for processing. Authenticated via a Keycloak service account holding the `infobip-webhook` realm role (enforced in app.ts). SMS delivery reports do NOT use this route — they hit the communication service directly (Tele2 per-message webhook + token).
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': Record<string, never>
+        }
+      }
+      responses: {
+        /** @description Delivery report accepted */
+        200: {
+          content: never
+        }
+        /** @description Missing or invalid Keycloak credentials / role */
+        401: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/dispatches/{id}/cancel': {
+    /**
+     * Cancel a scheduled dispatch
+     * @description Marks the dispatch's still-scheduled recipients as cancelled so the scheduled-sends worker never sends them. Works for SMS and email alike, also on a partly processed dispatch. Idempotent for already-cancelled dispatches.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description Dispatch id (UUID) */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Cancelled */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                dispatchId?: string
+                cancelledRecipients?: number
+              }
+            }
+          }
+        }
+        /** @description Dispatch not found */
+        404: {
+          content: never
+        }
+        /** @description No scheduled recipient is left (ALREADY_PROCESSED); nothing was changed */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/dispatches/{id}/reschedule': {
+    /**
+     * Move a scheduled dispatch to a new send time
+     * @description Updates the dispatch's sendAt, earlier or later, for SMS and email alike. The new time must follow the rules in /communication-log/schedule-config (future, within max days ahead, on a 10-minute slot, outside blocked hours). Only while no recipient has been claimed or sent.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description Dispatch id (UUID) */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /**
+             * Format: date-time
+             * @description New send time as ISO 8601 instant with offset/Z.
+             */
+            sendAt: string
+          }
+        }
+      }
+      responses: {
+        /** @description Rescheduled */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                dispatchId?: string
+                sendAt?: string
+              }
+            }
+          }
+        }
+        /** @description sendAt breaks a scheduling rule (SCHEDULING_DISABLED, SEND_AT_IN_PAST, SEND_AT_TOO_FAR_AHEAD, SEND_AT_OFF_SLOT, SEND_AT_IN_BLOCKED_HOURS, SEND_AT_TOO_SOON) */
+        400: {
+          content: never
+        }
+        /** @description Dispatch not found */
+        404: {
+          content: never
+        }
+        /** @description A recipient was already claimed or sent (ALREADY_PROCESSED); nothing was changed */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/communication-log/schedule-config': {
+    /**
+     * Scheduling rules for scheduled sends
+     * @description The rules the communication service enforces on sendAt, so a picker can offer only valid times. enabled=false hides scheduling entirely. Times are wall-clock in timeZone.
+     */
+    get: {
+      responses: {
+        /** @description Scheduling rules */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ScheduleConfig']
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/getLinearTickets': {
     /**
      * Get Linear tickets with mimer-visible label
      * @description Fetch Linear issues that have the mimer-visible label
@@ -284,24 +963,24 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Number of tickets to fetch */
-          first?: number;
+          first?: number
           /** @description Cursor for pagination */
-          after?: string;
-        };
-      };
+          after?: string
+        }
+      }
       responses: {
         /** @description Linear tickets fetched successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/createLinearErrand": {
+          content: never
+        }
+      }
+    }
+  }
+  '/createLinearErrand': {
     /**
      * Create a new Linear errand
      * @description Create a new issue in Linear with specified team, project, and labels
@@ -309,33 +988,33 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description Errand title */
-            title: string;
+            title: string
             /** @description Errand description */
-            description: string;
+            description: string
             /** @description Label ID for category (Bug, Improvement, etc.) */
-            categoryLabelId: string;
-          };
-        };
-      };
+            categoryLabelId: string
+          }
+        }
+      }
       responses: {
         /** @description Linear errand created successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/getLinearLabels": {
+          content: never
+        }
+      }
+    }
+  }
+  '/getLinearLabels': {
     /**
      * Get Linear category labels
      * @description Fetch available category labels (Bug, Improvement, new feature)
@@ -344,16 +1023,16 @@ export interface paths {
       responses: {
         /** @description Linear labels fetched successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/health": {
+          content: never
+        }
+      }
+    }
+  }
+  '/health': {
     /**
      * Check system health status
      * @description Retrieves the health status of the system and its subsystems.
@@ -363,101 +1042,1296 @@ export interface paths {
         /** @description Successful response with system health status */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /**
                * @description Name of the system.
                * @example core
                */
-              name?: string;
+              name?: string
               /**
                * @description Overall status of the system ('active', 'impaired', 'failure', 'unknown').
                * @example active
                */
-              status?: string;
-              subsystems?: ({
-                  /** @description Name of the subsystem. */
-                  name?: string;
+              status?: string
+              subsystems?: {
+                /** @description Name of the subsystem. */
+                name?: string
+                /**
+                 * @description Status of the subsystem.
+                 * @enum {string}
+                 */
+                status?: 'active' | 'impaired' | 'failure' | 'unknown'
+                /** @description Additional details about the subsystem status. */
+                details?: string
+              }[]
+            }
+          }
+        }
+      }
+    }
+  }
+  '/listing-text-content/{rentalObjectCode}': {
+    /**
+     * Get listing text content by rental object code
+     * @description Fetch the listing text content for a specific rental object.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental object code to fetch text content for. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Listing text content object */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingTextContent']
+            }
+          }
+        }
+        /** @description Listing text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Update listing text content
+     * @description Update existing listing text content.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The rental object code of the listing text content to update. */
+          rentalObjectCode: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateListingTextContentRequest']
+        }
+      }
+      responses: {
+        /** @description Listing text content updated successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingTextContent']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Listing text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Delete listing text content
+     * @description Delete listing text content.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The rental object code of the listing text content to delete. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Listing text content deleted successfully */
+        200: {
+          content: never
+        }
+        /** @description Listing text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/listing-text-content': {
+    /**
+     * Create listing text content
+     * @description Create new listing text content for a rental object.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateListingTextContentRequest']
+        }
+      }
+      responses: {
+        /** @description Listing text content created successfully */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingTextContent']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Listing text content already exists for rental object code */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/vacant-parkingspaces': {
+    /**
+     * Get all vacant parking spaces
+     * @description Retrieves a list of all vacant parking spaces.
+     */
+    get: {
+      responses: {
+        /** @description A list of vacant parking spaces. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                rentalObjectCode?: string
+                address?: string
+                rent?: {
+                  amount?: number
+                }
+                propertyCaption?: string
+                propertyCode?: string
+                residentialAreaCode?: string
+                residentialAreaCaption?: string
+                objectTypeCaption?: string
+                objectTypeCode?: string
+                /** Format: date-time */
+                vacantFrom?: string
+                districtCaption?: string
+                districtCode?: string
+                braArea?: number
+                /**
+                 * @description Whether listing text content exists for the
+                 * parking space. Omitted if the text content
+                 * lookup in leasing failed.
+                 */
+                hasListingTextContent?: boolean
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error. Failed to retrieve vacant parking spaces. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description Error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/rental-objects/by-code/{rentalObjectCode}': {
+    /**
+     * Get a rental object by code
+     * @description Fetches a rental object by Rental Object Code.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the rental object to fetch. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rental object. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                rentalObjectCode?: string
+                address?: string
+                rent?: {
+                  amount?: number
+                }
+                propertyCaption?: string
+                propertyCode?: string
+                residentialAreaCode?: string
+                residentialAreaCaption?: string
+                objectTypeCaption?: string
+                objectTypeCode?: string
+                /** Format: date-time */
+                vacantFrom?: string
+                districtCaption?: string
+                districtCode?: string
+                braArea?: number
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error. Failed to fetch rental object. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/rental-objects/by-code/{rentalObjectCode}/availability': {
+    /**
+     * Get availability for a rental object
+     * @description Fetches availability for a rental object by Rental Object Code.
+     * The rent total (rent.amount, rent.vat) is the rent of today, unless
+     * a later move-in day is known. For a parking space that day is its
+     * vacantFrom. For other rental objects vacantFrom is not set, so the
+     * caller gives the day as rentAt. The total is then the sum of the
+     * rent rows in force that day with includedInRent set.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /**
+           * @description The day to give the rent total for (yyyy-mm-dd), for rental
+           * objects that are not parking spaces. Left out, today or earlier
+           * gives the rent of today. Ignored for parking spaces.
+           */
+          rentAt?: string
+        }
+        path: {
+          /** @description The rental object code of the availability to fetch. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rental object availability. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                rentalObjectCode?: string
+                /** Format: date-time */
+                vacantFrom?: string | null
+                rent?: {
+                  amount?: number
+                  vat?: number
                   /**
-                   * @description Status of the subsystem.
-                   * @enum {string}
+                   * Format: date-time
+                   * @description The day the total (amount, vat) is the rent of.
+                   * Today when the total was not recalculated for
+                   * the move-in day, which also happens when the
+                   * rows for that day look incomplete.
                    */
-                  status?: "active" | "impaired" | "failure" | "unknown";
-                  /** @description Additional details about the subsystem status. */
-                  details?: string;
-                })[];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/leases/search": {
+                  asOf?: string
+                  rows?: Record<string, never>[]
+                }
+              }
+            }
+          }
+        }
+        /** @description rentAt is not a valid day (error invalid-rent-at). */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error?: 'invalid-rent-at'
+            }
+          }
+        }
+        /** @description Not found. The availability of the specified rental object was not found. */
+        404: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to fetch rental object availability. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/rental-objects/by-code/{rentalObjectCode}/rent': {
+    /**
+     * Get rent for a rental object
+     * @description Fetches the rental object's configured rent from Tenfast, independent of any lease. Works for vacant objects.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental object code to fetch rent for. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rental object rent. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectRentInfo']
+            }
+          }
+        }
+        /** @description Not found. The specified rental object was not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. Failed to fetch rental object rent. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/by-code/{rentalObjectCode}/rent-legacy': {
+    /**
+     * Get legacy (Xpand) rent for a rental object
+     * @description Fetches the rental object's rent rows from Xpand, converted to monthly amounts. Used to compare against Tenfast during the transition.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental object code to fetch legacy rent for. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the legacy rental object rent. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalObjectRentInfo']
+            }
+          }
+        }
+        /** @description Not found. No rent rows exist in Xpand for the specified rental object. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. Failed to fetch legacy rental object rent. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/availabilities': {
+    /**
+     * Get availabilities for rental objects
+     * @description Fetches availabilities for rental objects by Rental Object Codes.
+     * The rent total (rent.amount, rent.vat) is the rent of today, unless
+     * a later move-in day is known. For a parking space that day is its
+     * vacantFrom. For other rental objects vacantFrom is not set, so the
+     * caller gives the day in rentAtByRentalObjectCode. The total is then
+     * the sum of the rent rows in force that day with includedInRent set.
+     */
+    post: {
+      requestBody?: {
+        content: {
+          'application/json': {
+            /**
+             * @description Array of rental object codes to include.
+             * @example [
+             *   "ABC123",
+             *   "DEF456",
+             *   "GHI789"
+             * ]
+             */
+            rentalObjectCodes?: string[]
+            /**
+             * @description The day to give the rent total for (yyyy-mm-dd), per
+             * rental object code, for rental objects that are not
+             * parking spaces. A code left out, today or earlier gives
+             * the rent of today. Ignored for parking spaces. Codes
+             * are matched without regard to case or surrounding
+             * blanks. rent.asOf in the response says which day each
+             * total is the rent of.
+             *
+             * @example {
+             *   "ABC123": "2027-01-16"
+             * }
+             */
+            rentAtByRentalObjectCode?: {
+              [key: string]: string
+            }
+          }
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rental object availabilities. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                rentalObjectCode?: string
+                /** Format: date-time */
+                vacantFrom?: string | null
+                rent?: {
+                  amount?: number
+                  vat?: number
+                  /**
+                   * Format: date-time
+                   * @description The day the total (amount, vat) is the rent
+                   * of. Today when the total was not recalculated
+                   * for the move-in day, which also happens when
+                   * the rows for that day look incomplete.
+                   */
+                  asOf?: string
+                  rows?: Record<string, never>[]
+                }
+              }[]
+            }
+          }
+        }
+        /**
+         * @description The request body is invalid, such as a rentAtByRentalObjectCode
+         * value that is not a valid day. The body lists the invalid
+         * fields (status and data). If only the leasing service rejects
+         * the request, the body is an error code instead (error).
+         */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              status?: 'error'
+              data?: {
+                message?: string
+                path?: string[]
+              }[]
+              /** @enum {string} */
+              error?: 'invalid-request'
+            }
+          }
+        }
+        /** @description Not found. The availability of the specified rental object was not found. */
+        404: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to fetch rental object availabilities. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/listings': {
+    /**
+     * Get listings
+     * @description Retrieves a list of listings.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description The listing category, either PARKING_SPACE, APARTMENT or STORAGE. */
+          listingCategory?: string
+          /** @description true for published listings, false for unpublished listings. */
+          published?: boolean
+          /** @description The rental rule for the listings, either SCORED or NON_SCORED. */
+          rentalRule?: string
+          /** @description A contact code to filter out listings that are not valid to rent for the contact. */
+          validToRentForContactCode?: string
+          /** @description A Rental Object Code to filter the listings. */
+          rentalObjectCode?: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested list of listings. */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/listings/{listingId}': {
+    /**
+     * Delete a Listing by ID
+     * @description Deletes a listing by it's ID.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description ID of the listing to delete. */
+          listingId: number
+        }
+      }
+      responses: {
+        /** @description Successfully deleted listing. */
+        200: {
+          content: never
+        }
+        /** @description Conflict. */
+        409: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/listings/{listingId}/status': {
+    /**
+     * Update a listings status by ID
+     * @description Updates a listing status by it's ID.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description ID of the listing to delete. */
+          listingId: number
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': Record<string, never>
+        }
+      }
+      responses: {
+        /** @description Successfully updated listing. */
+        200: {
+          content: never
+        }
+        /** @description Listing not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              /** @description The error message. */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/listings/{listingId}/offers': {
+    /**
+     * Create an offer for a listing
+     * @description Creates an offer for the specified listing.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The ID of the listing to create an offer for. */
+          listingId: string
+        }
+      }
+      responses: {
+        /** @description Offer creation successful. */
+        201: {
+          content: never
+        }
+        /** @description No eligible applicant found for the listing. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. Failed to create the offer. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/listings/{listingId}/applicants/details': {
+    /**
+     * Get listing by ID with detailed applicants
+     * @description Retrieves a listing by ID along with detailed information about its applicants.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the listing to fetch along with detailed applicant information. */
+          listingId: string
+        }
+      }
+      responses: {
+        /** @description Successful retrieval of the listing with detailed applicant information. */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/listings/{id}': {
+    /**
+     * Get listing by ID
+     * @description Retrieves details of a listing based on the provided ID.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the listing to retrieve. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested listing details. */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/listings-with-applicants': {
+    /**
+     * Get listings with applicants
+     * @description Retrieves a list of listings along with their associated applicants.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filters listings by one of the above types. Must be one of the specified values. */
+          type?: 'published' | 'ready-for-offer' | 'offered' | 'historical'
+        }
+      }
+      responses: {
+        /** @description Successful response with listings and their applicants. */
+        200: {
+          content: {
+            'application/json': Record<string, never>[]
+          }
+        }
+        /** @description Internal server error. Failed to retrieve listings with applicants. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/listings/batch': {
+    /**
+     * Create multiple listings
+     * @description Create multiple listings in a single request.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            listings: {
+              rentalObjectCode: string
+              /** Format: date-time */
+              publishedFrom: string
+              /** Format: date-time */
+              publishedTo: string
+              /** @enum {string} */
+              status:
+                | 'ACTIVE'
+                | 'INACTIVE'
+                | 'CLOSED'
+                | 'ASSIGNED'
+                | 'EXPIRED'
+                | 'NO_APPLICANTS'
+              /** @enum {string} */
+              rentalRule: 'SCORED' | 'NON_SCORED'
+              /** @enum {string} */
+              listingCategory: 'PARKING_SPACE' | 'APARTMENT' | 'STORAGE'
+            }[]
+          }
+        }
+      }
+      responses: {
+        /** @description All listings created successfully. */
+        201: {
+          content: {
+            'application/json': {
+              content?: Record<string, never>[]
+            }
+          }
+        }
+        /** @description Partial success. Some listings created, some failed. */
+        207: {
+          content: never
+        }
+        /** @description Bad request. Invalid input data. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. Failed to create listings. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/building-managers': {
+    /**
+     * Get all building managers
+     * @description Returns a list of all building managers (Kvartersvärd) with their code, name and district.
+     */
+    get: {
+      responses: {
+        /** @description List of building managers */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                code?: string
+                name?: string
+                district?: string
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/for-csc': {
+    /**
+     * Get all tenants with info required for Customer Score Card (CSC), including their leases and related entities
+     * @description Returns a list of residential leases, including contact and rental object info. Filters out protected identities, deceased tenants, and certain property types/estates. The filtering runs after paging, so a page can hold fewer rows than `limit` while more pages remain; page until `_meta.page * _meta.limit >= _meta.totalRecords`.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number. Values below 1 count as 1. */
+          page?: number
+          /** @description Leases per page, before filtering. Values above 500 count as 500, values below 1 as 1. */
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved residential leases for the CSC report */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CustomerScoreCardInfoSchema'][]
+              _meta?: {
+                /** @description Current residential leases, before filtering */
+                totalRecords?: number
+                page?: number
+                /** @description The page size used */
+                limit?: number
+                /** @description Rows on this page, after filtering */
+                count?: number
+              }
+            }
+          }
+        }
+        /** @description Invalid query parameters, e.g. a page or limit that is not a number */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+        /** @description The lease service is warming up; try again shortly */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/search': {
     /**
      * Search and filter leases
-     * @description Search leases with comprehensive filtering options including text search, object type, status, date ranges, and property hierarchy filters.
+     * @description Search leases with comprehensive filtering options.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Free-text search (contract ID, PNR, contact code) */
+          q?: string
+          /** @description Search by tenant name */
+          name?: string
+          /** @description Search by rental object address */
+          address?: string
+          /** @description Object types (bostad, parkering, lokal, ovrigt) */
+          objectType?: string[]
+          /** @description Contract status filter */
+          status?: (
+            | 'current'
+            | 'active'
+            | 'upcoming'
+            | 'abouttoend'
+            | 'ended'
+            | 'pendingsignature'
+            | 'preliminaryterminated'
+            | 'notsent'
+          )[]
+          /** @description Lease type filter */
+          leaseType?: string[]
+          /** @description Parking space type filter */
+          parkingSpaceType?: string[]
+          /** @description Minimum start date (YYYY-MM-DD) */
+          startDateFrom?: string
+          /** @description Maximum start date (YYYY-MM-DD) */
+          startDateTo?: string
+          /** @description Minimum end date (YYYY-MM-DD) */
+          endDateFrom?: string
+          /** @description Maximum end date (YYYY-MM-DD) */
+          endDateTo?: string
+          /** @description Property/estate names */
+          property?: string[]
+          /** @description Building codes */
+          buildingCodes?: string[]
+          /** @description Area codes (Område) */
+          areaCodes?: string[]
+          /** @description District names */
+          districtNames?: string[]
+          /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
+          buildingManager?: string[]
+          /** @description Page number */
+          page?: number
+          /** @description Items per page */
+          limit?: number
+          /** @description Sort field */
+          sortBy?:
+            | 'leaseStartDate'
+            | 'lastDebitDate'
+            | 'leaseId'
+            | 'address'
+            | 'objectType'
+            | 'rentalObjectCode'
+            | 'tenantName'
+          /** @description Sort direction */
+          sortOrder?: 'asc' | 'desc'
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved lease search results with pagination */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['LeaseSearchResult'][]
+              _meta?: components['schemas']['PaginationMeta']
+              _links?: components['schemas']['PaginationLinks'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/by-rental-object-code/{rentalObjectCode}': {
+    /**
+     * Get leases with related entities for a specific rental object code.
+     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified rental property id.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated list of statuses to filter by. Valid values are current, upcoming, about-to-end, ended. Default is all statuses. */
+          status?: string
+          /** @description Whether to include contact information in the response */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description Rental object code of the building/residence to fetch leases for. */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Successful response with leases and related entities */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Lease'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/leases/by-pnr/{pnr}': {
+    /**
+     * Get leases with related entities for a specific Personal Number (PNR)
+     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified Personal Number (PNR).
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated list of statuses to filter by. Valid values are current, upcoming, about-to-end, ended. Default is all statuses. */
+          status?: string
+          /** @description Whether to include contact information in the response */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description Personal Number (PNR) of the individual to fetch leases for. */
+          pnr: string
+        }
+      }
+      responses: {
+        /** @description Successful response with leases and related entities */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Lease'][]
+            }
+          }
+        }
+      }
+    }
+  }
+  '/leases/by-contact-code/{contactCode}': {
+    /**
+     * Get leases with related entities for a specific contact code
+     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified contact code.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated list of statuses to filter by. Valid values are current, upcoming, about-to-end, ended. Default is all statuses. */
+          status?: string
+          /** @description Whether to include contact information in the response */
+          includeContacts?: boolean
+          /** @description Also return leases where the contact is the current sublet tenant (andrahandshyresgäst). */
+          includeSubletLeases?: boolean
+        }
+        path: {
+          /** @description Contact code of the individual to fetch leases for. */
+          contactCode: string
+        }
+      }
+      responses: {
+        /** @description Successful response with leases and related entities */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Lease'][]
+            }
+          }
+        }
+      }
+    }
+  }
+  '/leases/export': {
+    /**
+     * Export leases to Excel
+     * @description Export lease search results to Excel file. Uses same filters as /leases/search but without pagination.
      */
     get: {
       parameters: {
         query?: {
           /** @description Free-text search (contract ID, tenant name, PNR, contact code, address) */
-          q?: string;
-          /** @description Object types (e.g., residence, parking)) */
-          objectType?: string[];
+          q?: string
+          /** @description Search by tenant name */
+          name?: string
+          /** @description Search by rental object address */
+          address?: string
+          /** @description Object types (e.g., residence, parking) */
+          objectType?: string[]
           /** @description Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended) */
-          status?: ("0" | "1" | "2" | "3")[];
+          status?: string[]
+          /** @description Lease type filter */
+          leaseType?: string[]
+          /** @description Parking space type filter */
+          parkingSpaceType?: string[]
           /** @description Minimum start date (YYYY-MM-DD) */
-          startDateFrom?: string;
+          startDateFrom?: string
           /** @description Maximum start date (YYYY-MM-DD) */
-          startDateTo?: string;
+          startDateTo?: string
           /** @description Minimum end date (YYYY-MM-DD) */
-          endDateFrom?: string;
+          endDateFrom?: string
           /** @description Maximum end date (YYYY-MM-DD) */
-          endDateTo?: string;
+          endDateTo?: string
           /** @description Property/estate names */
-          property?: string[];
+          property?: string[]
           /** @description Building codes */
-          buildingCodes?: string[];
+          buildingCodes?: string[]
           /** @description Area codes (Område) */
-          areaCodes?: string[];
+          areaCodes?: string[]
           /** @description District names */
-          districtNames?: string[];
+          districtNames?: string[]
           /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
-          buildingManager?: string[];
-          /** @description Page number */
-          page?: number;
-          /** @description Items per page */
-          limit?: number;
-          /** @description Include Upphört (ended) contracts. Excluded by default for performance. */
-          includeEnded?: boolean;
+          buildingManager?: string[]
           /** @description Sort field */
-          sortBy?: "leaseStartDate" | "lastDebitDate" | "leaseId" | "address" | "objectType" | "rentalObjectCode";
+          sortBy?:
+            | 'leaseStartDate'
+            | 'lastDebitDate'
+            | 'leaseId'
+            | 'address'
+            | 'objectType'
+            | 'rentalObjectCode'
+            | 'tenantName'
           /** @description Sort direction */
-          sortOrder?: "asc" | "desc";
-        };
-      };
+          sortOrder?: 'asc' | 'desc'
+        }
+      }
       responses: {
-        /** @description Successfully retrieved lease search results with pagination */
+        /** @description Excel file download */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["LeaseSearchResult"][];
-              _meta?: components["schemas"]["PaginationMeta"];
-              _links?: components["schemas"]["PaginationLinks"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters */
-        400: {
-          content: never;
-        };
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/leases/parking-space-types": {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/{id}': {
+    /**
+     * Get lease by ID
+     * @description Retrieves lease details along with related entities based on the provided ID.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Whether to include contact information in the response */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description The ID of the lease to retrieve. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested lease and related entities */
+        200: {
+          content: {
+            'application/json': {
+              data?: Record<string, never>
+            }
+          }
+        }
+      }
+    }
+  }
+  '/leases/batch': {
+    /**
+     * Get multiple leases by id
+     * @description Retrieves leases for a batch of lease ids in a single call.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            leaseIds: string[]
+          }
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested leases */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Lease'][]
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/{leaseId}/home-insurance': {
+    /** Get home insurance for a lease */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the lease. */
+          leaseId: string
+        }
+      }
+      responses: {
+        /** @description Home insurance retrieved. */
+        200: {
+          content: never
+        }
+        /** @description Lease or home insurance not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+    /** Add home insurance to a lease */
+    post: {
+      parameters: {
+        path: {
+          /** @description The ID of the lease. */
+          leaseId: string
+        }
+      }
+      responses: {
+        /** @description Successfully added home insurance. */
+        201: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/{leaseId}/home-insurance/offer': {
+    /** Get home insurance offer for a lease */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the lease. */
+          leaseId: string
+        }
+      }
+      responses: {
+        /** @description Home insurance offer retrieved. */
+        200: {
+          content: never
+        }
+        /** @description Lease or rental object not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/{leaseId}/home-insurance/cancel': {
+    /** Cancel home insurance for a lease */
+    post: {
+      parameters: {
+        path: {
+          /** @description The ID of the lease. */
+          leaseId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /**
+             * Format: date-time
+             * @description Desired end date for home insurance.
+             */
+            endDate: string
+          }
+        }
+      }
+      responses: {
+        /** @description Home insurance cancelled. */
+        200: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/keys-export': {
+    /**
+     * Export all leases for a property as Excel, enriched with key name(s)
+     * @description Returns an .xlsx file with one row per lease matching the property filter,
+     * enriched with the key name(s) from the keys service.
+     * Optional buildingCode filter narrows to a single building.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property designation (fastighetsbeteckning), e.g. "ALLMOGEKULTUREN 1" */
+          property: string
+          buildingCode?: string
+        }
+      }
+      responses: {
+        /** @description Excel file */
+        200: {
+          content: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/parking-space-types': {
     /**
      * Get all parking space types
      * @description Returns a list of all parking space types (P-platstyper).
@@ -467,218 +2341,169 @@ export interface paths {
         /** @description List of parking space types */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                  code?: string;
-                  caption?: string;
-                }[];
-            };
-          };
-        };
+                code?: string
+                caption?: string
+              }[]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/leases/export": {
-    /**
-     * Export leases to Excel
-     * @description Export lease search results to Excel file. Uses same filters as /leases/search but without pagination.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Free-text search (contract ID, tenant name, PNR, contact code, address) */
-          q?: string;
-          /** @description Object types (e.g., residence, parking) */
-          objectType?: string[];
-          /** @description Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended) */
-          status?: ("0" | "1" | "2" | "3")[];
-          /** @description Minimum start date (YYYY-MM-DD) */
-          startDateFrom?: string;
-          /** @description Maximum start date (YYYY-MM-DD) */
-          startDateTo?: string;
-          /** @description Minimum end date (YYYY-MM-DD) */
-          endDateFrom?: string;
-          /** @description Maximum end date (YYYY-MM-DD) */
-          endDateTo?: string;
-          /** @description Property/estate names */
-          property?: string[];
-          /** @description Building codes */
-          buildingCodes?: string[];
-          /** @description Area codes (Område) */
-          areaCodes?: string[];
-          /** @description District names */
-          districtNames?: string[];
-          /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
-          buildingManager?: string[];
-        };
-      };
-      responses: {
-        /** @description Excel file download */
-        200: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/from-lease-search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/from-lease-search': {
     /**
      * Get contacts matching lease search filters
-     * @description Retrieves contact information for tenants matching the given lease search filters.
+     * @description Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact with protected identity and for a contact the contacts service has no record of.
      */
     get: {
       parameters: {
         query?: {
           /** @description Free-text search (contract ID, tenant name, PNR, contact code, address) */
-          q?: string;
+          q?: string
+          /** @description Search by tenant name */
+          name?: string
+          /** @description Search by rental object address */
+          address?: string
           /** @description Object types (e.g., residence, parking) */
-          objectType?: string[];
-          /** @description Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended) */
-          status?: ("0" | "1" | "2" | "3")[];
+          objectType?: string[]
+          /** @description Contract status filter */
+          status?: (
+            | 'current'
+            | 'active'
+            | 'upcoming'
+            | 'abouttoend'
+            | 'ended'
+            | 'pendingsignature'
+            | 'preliminaryterminated'
+            | 'notsent'
+          )[]
+          /** @description Lease type filter */
+          leaseType?: string[]
+          /** @description Parking space type filter */
+          parkingSpaceType?: string[]
           /** @description Minimum start date (YYYY-MM-DD) */
-          startDateFrom?: string;
+          startDateFrom?: string
           /** @description Maximum start date (YYYY-MM-DD) */
-          startDateTo?: string;
+          startDateTo?: string
           /** @description Minimum end date (YYYY-MM-DD) */
-          endDateFrom?: string;
+          endDateFrom?: string
           /** @description Maximum end date (YYYY-MM-DD) */
-          endDateTo?: string;
+          endDateTo?: string
           /** @description Property/estate names */
-          property?: string[];
+          property?: string[]
           /** @description Building codes */
-          buildingCodes?: string[];
+          buildingCodes?: string[]
           /** @description Area codes (Område) */
-          areaCodes?: string[];
+          areaCodes?: string[]
           /** @description District names */
-          districtNames?: string[];
+          districtNames?: string[]
           /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
-          buildingManager?: string[];
-        };
-      };
+          buildingManager?: string[]
+          /** @description Sort field */
+          sortBy?:
+            | 'leaseStartDate'
+            | 'lastDebitDate'
+            | 'leaseId'
+            | 'address'
+            | 'objectType'
+            | 'rentalObjectCode'
+            | 'tenantName'
+          /** @description Sort direction */
+          sortOrder?: 'asc' | 'desc'
+        }
+      }
       responses: {
         /** @description Successful response with contact information */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ContactInfo"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/leases/by-rental-property-id/{rentalPropertyId}": {
-    /**
-     * Get leases with related entities for a specific rental property id
-     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified rental property id.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Whether to include upcoming leases in the response */
-          includeUpcomingLeases?: boolean;
-          /** @description Whether to include terminated leases in the response */
-          includeTerminatedLeases?: boolean;
-          /** @description Whether to include contact information in the response */
-          includeContacts?: boolean;
-          /** @description Whether to include rent information in the response */
-          includeRentInfo?: boolean;
-        };
-        path: {
-          /** @description Rental roperty id of the building/residence to fetch leases for. */
-          rentalPropertyId: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with leases and related entities */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Lease"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ContactInfo'][]
+            }
+          }
+        }
         /** @description Invalid query parameters */
         400: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/leases/by-pnr/{pnr}": {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+        /** @description Phone and e-mail could not be read from the contacts service (error contacts-lookup-failed). No contacts are returned. */
+        502: {
+          content: never
+        }
+        /** @description The lease service is still loading its leases. Retry shortly. */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/leases/by-lease-id/{leaseId}/preliminary-termination': {
     /**
-     * Get leases with related entities for a specific Personal Number (PNR)
-     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified Personal Number (PNR).
+     * Preliminary termination of a lease
+     * @description Initiates a preliminary termination for the specified lease.
      */
-    get: {
+    post: {
       parameters: {
-        query?: {
-          /** @description Whether to include upcoming leases in the response */
-          includeUpcomingLeases?: boolean;
-          /** @description Whether to include terminated leases in the response */
-          includeTerminatedLeases?: boolean;
-        };
         path: {
-          /** @description Personal Number (PNR) of the individual to fetch leases for. */
-          pnr: string;
-        };
-      };
+          /** @description The unique identifier of the lease to terminate. */
+          leaseId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description The contact code of the tenant */
+            contactCode: string
+            /**
+             * Format: date-time
+             * @description The last debit date for the lease
+             */
+            lastDebitDate: string
+            /**
+             * Format: date-time
+             * @description The desired move-out date
+             */
+            desiredMoveDate: string
+            /**
+             * @description The reason for the termination
+             * @default Uppsägning av hyresgäst
+             */
+            reason?: string
+          }
+        }
+      }
       responses: {
-        /** @description Successful response with leases and related entities */
+        /** @description Preliminary termination initiated successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Lease"][];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/leases/by-contact-code/{contactCode}": {
-    /**
-     * Get leases with related entities for a specific contact code
-     * @description Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified contact code.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Whether to include upcoming leases in the response */
-          includeUpcomingLeases?: boolean;
-          /** @description Whether to include terminated leases in the response */
-          includeTerminatedLeases?: boolean;
-        };
-        path: {
-          /** @description Contact code of the individual to fetch leases for. */
-          contactCode: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with leases and related entities */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Lease"][];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/consumer-reports/by-pnr/{pnr}": {
+            'application/json': Record<string, never>
+          }
+        }
+        /** @description Invalid request body or tenant missing valid email address */
+        400: {
+          content: never
+        }
+        /** @description Lease not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. Failed to terminate lease. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/consumer-reports/by-pnr/{pnr}': {
     /**
      * Get consumer report for a specific Personal Number (PNR)
      * @description Retrieves credit information and consumer report for the specified Personal Number (PNR).
@@ -687,20 +2512,20 @@ export interface paths {
       parameters: {
         path: {
           /** @description Personal Number (PNR) of the individual to fetch credit information for. */
-          pnr: string;
-        };
-      };
+          pnr: string
+        }
+      }
       responses: {
         /** @description Successful response with credit information and consumer report */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/contacts/by-pnr/{pnr}": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/contacts/by-pnr/{pnr}': {
     /**
      * Get contact information for a specific Personal Number (PNR)
      * @description Retrieves contact information associated with the specified Personal Number (PNR).
@@ -709,20 +2534,20 @@ export interface paths {
       parameters: {
         path: {
           /** @description Personal Number (PNR) of the individual to fetch contact information for. */
-          pnr: string;
-        };
-      };
+          pnr: string
+        }
+      }
       responses: {
         /** @description Successful response with contact information */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/offers": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/offers': {
     /**
      * Get offers for a contact
      * @description Retrieves all offers associated with a specific contact based on the provided contact code.
@@ -731,28 +2556,28 @@ export interface paths {
       parameters: {
         path: {
           /** @description The unique code identifying the contact. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successful response with a list of offers for the contact. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': Record<string, never>
+          }
+        }
         /** @description The contact was not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve offers. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/comments": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/comments': {
     /**
      * Get comments for a contact
      * @description Retrieves all comments/notes for a contact from Xpand
@@ -761,57 +2586,57 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter by comment type. If omitted, returns all comment types. */
-          commentType?: "Standard" | "Sökande";
-        };
+          commentType?: 'Standard' | 'Sökande'
+        }
         path: {
           /**
            * @description The unique code identifying the contact.
            * @example P086890
            */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved comments */
         200: {
           content: {
-            "application/json": {
-              content?: ({
-                  contactKey?: string;
-                  contactCode?: string;
-                  commentKey?: string;
-                  id?: number;
-                  commentType?: string | null;
-                  /** @description Array of individual notes parsed from comment text */
-                  notes?: ({
-                      /**
-                       * Format: date
-                       * @description Date in YYYY-MM-DD format
-                       */
-                      date?: string | null;
-                      /** @description Time in HH:MM format */
-                      time?: string | null;
-                      /** @description Author initials (6 letters) or "Notering utan signatur" */
-                      author?: string;
-                      /** @description Note content (plain text) */
-                      text?: string;
-                    })[];
-                  priority?: number | null;
-                  kind?: number | null;
-                })[];
-            };
-          };
-        };
+            'application/json': {
+              content?: {
+                contactKey?: string
+                contactCode?: string
+                commentKey?: string
+                id?: number
+                commentType?: string | null
+                /** @description Array of individual notes parsed from comment text */
+                notes?: {
+                  /**
+                   * Format: date
+                   * @description Date in YYYY-MM-DD format
+                   */
+                  date?: string | null
+                  /** @description Time in HH:MM format */
+                  time?: string | null
+                  /** @description Author initials (6 letters) or "Notering utan signatur" */
+                  author?: string
+                  /** @description Note content (plain text) */
+                  text?: string
+                }[]
+                priority?: number | null
+                kind?: number | null
+              }[]
+            }
+          }
+        }
         /** @description Contact not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Create or append to contact comment
      * @description Creates a new comment if none exists for the contact, or appends to existing comment in Xpand
@@ -823,56 +2648,56 @@ export interface paths {
            * @description The unique code identifying the contact
            * @example P086890
            */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /**
              * @description Plain text content of the note
              * @example Customer contacted regarding lease renewal
              */
-            content: string;
+            content: string
             /**
              * @description Author name or code (1-50 characters)
              * @example DAVLIN
              */
-            author: string;
+            author: string
             /**
              * @description Type of comment. Defaults to 'Standard' if not specified.
              * @default Standard
              * @enum {string}
              */
-            commentType?: "Standard" | "Sökande";
-          };
-        };
-      };
+            commentType?: 'Standard' | 'Sökande'
+          }
+        }
+      }
       responses: {
         /** @description Comment updated successfully (appended to existing comment) */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Comment created successfully (new comment) */
         201: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Invalid request body (validation failed) */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Contact not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/offers/{offerId}/applicants/{contactCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/offers/{offerId}/applicants/{contactCode}': {
     /**
      * Get a specific offer for an applicant
      * @description Retrieve details of a specific offer associated with an applicant using contact code and offer ID.
@@ -881,30 +2706,30 @@ export interface paths {
       parameters: {
         path: {
           /** @description The unique ID of the offer. */
-          offerId: string;
+          offerId: string
           /** @description The unique code identifying the applicant. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Details of the specified offer. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': Record<string, never>
+          }
+        }
         /** @description Offer not found for the specified contact code and offer ID. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve the offer. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/offers/by-listing-id/{listingId}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/offers/by-listing-id/{listingId}': {
     /**
      * Get offers for a specific listing
      * @description Get all offers for a listing.
@@ -913,24 +2738,24 @@ export interface paths {
       parameters: {
         path: {
           /** @description The unique ID of the listing. */
-          listingId: number;
-        };
-      };
+          listingId: number
+        }
+      }
       responses: {
         /** @description A list of offers. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': Record<string, never>
+          }
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/offers/by-listing-id/{listingId}/active": {
+          content: never
+        }
+      }
+    }
+  }
+  '/offers/by-listing-id/{listingId}/active': {
     /**
      * Gets active offer for a specific listing
      * @description Get an offer for a listing.
@@ -939,24 +2764,24 @@ export interface paths {
       parameters: {
         path: {
           /** @description The unique ID of the listing. */
-          listingId: number;
-        };
-      };
+          listingId: number
+        }
+      }
       responses: {
         /** @description The active offer. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': Record<string, never>
+          }
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/search': {
     /**
      * Search contacts by name, PNR, contact code, or email
      * @description Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
@@ -965,30 +2790,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description Search query - can be contact code, personal registration number, name, or email (if query contains "@"). */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description Successful response with search results */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Contact"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Contact'][]
+            }
+          }
+        }
         /** @description Bad request. The query parameter 'q' must be a string. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve contacts. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/for-identity-check": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/for-identity-check': {
     /**
      * Get contacts for deceased/protected identity check
      * @description Returns paginated list of person contacts eligible for deceased/protected identity verification. Note - Results are validated using the personnummer package, so the actual count may be fewer than the requested limit if invalid personnummer are filtered out.
@@ -997,38 +2822,38 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number (starts from 1) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
-        };
-      };
+          limit?: number
+        }
+      }
       responses: {
         /** @description Successfully retrieved contacts for identity check. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["IdentityCheckContact"][];
+            'application/json': {
+              content?: components['schemas']['IdentityCheckContact'][]
               _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
               _links?: {
-                  href?: string;
-                  rel?: string;
-                }[];
-            };
-          };
-        };
+                href?: string
+                rel?: string
+              }[]
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}': {
     /**
      * Get contact by contact code
      * @description Retrieves a contact based on the provided contact code.
@@ -1037,22 +2862,22 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code used to identify the contact. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successful response with the requested contact */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Contact"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/tenants/by-contact-code/{contactCode}": {
+            'application/json': {
+              content?: components['schemas']['Contact']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/tenants/by-contact-code/{contactCode}': {
     /**
      * Get tenant by contact code
      * @description Retrieves a tenant based on the provided contact code.
@@ -1061,31 +2886,31 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code used to identify the contact. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved tenant information. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The tenant data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
-        /** @description Not found. */
+              data?: Record<string, never>
+            }
+          }
+        }
+        /** @description No tenant found for this contact code. The response body `type` distinguishes the cause: `contact-not-found`, `contact-not-tenant` or `no-valid-housing-contract`. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve Tenant information. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/by-phone-number/{pnr}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/by-phone-number/{pnr}': {
     /**
      * Get contact by phone number
      * @description Retrieves a contact based on the provided phone number.
@@ -1094,44 +2919,20 @@ export interface paths {
       parameters: {
         path: {
           /** @description The phone number used to identify the contact. */
-          pnr: string;
-        };
-      };
+          pnr: string
+        }
+      }
       responses: {
         /** @description Successful response with the requested contact */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/leases/{id}": {
-    /**
-     * Get lease by ID
-     * @description Retrieves lease details along with related entities based on the provided ID.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the lease to retrieve. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested lease and related entities */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Lease"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/offers/{offerId}/accept": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/offers/{offerId}/accept': {
     /**
      * Accept an offer
      * @description Accepts an offer for the contact of the contactCode provided
@@ -1140,22 +2941,26 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the offer to accept */
-          offerId: string;
-        };
-      };
+          offerId: string
+        }
+      }
       responses: {
         /** @description Offer accepted successful. */
         202: {
-          content: never;
-        };
+          content: never
+        }
+        /** @description The rental object is not available from the lease start date, so no lease was created. error is rental-object-not-available. */
+        409: {
+          content: never
+        }
         /** @description Internal server error. Failed to accept the offer. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/offers/{offerId}/deny": {
+          content: never
+        }
+      }
+    }
+  }
+  '/offers/{offerId}/deny': {
     /**
      * Deny an offer
      * @description Denies an offer
@@ -1164,46 +2969,22 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the offer to deny */
-          offerId: string;
-        };
-      };
+          offerId: string
+        }
+      }
       responses: {
         /** @description Offer denied successful. */
         202: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to deny the offer. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/offers/{offerId}/expire": {
-    /**
-     * Expire an offer
-     * @description Expires an offer
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the offer to expire */
-          offerId: string;
-        };
-      };
-      responses: {
-        /** @description Offer expired successful. */
-        202: {
-          content: never;
-        };
-        /** @description Internal server error. Failed to expire the offer. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/applicants": {
+          content: never
+        }
+      }
+    }
+  }
+  '/applicants': {
     /**
      * Get applicants by contact code
      * @description Retrieves applicants based on the contact code.
@@ -1212,20 +2993,20 @@ export interface paths {
       parameters: {
         query: {
           /** @description The contact code used to fetch applicants. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successful retrieval of applicants. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/applicants/validate-rental-rules/property/{contactCode}/{rentalObjectCode}": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/applicants/validate-rental-rules/property/{contactCode}/{rentalObjectCode}': {
     /**
      * Validate property rental rules for applicant
      * @description Validate property rental rules for an applicant based on contact code and listing ID.
@@ -1234,61 +3015,61 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code of the applicant. */
-          contactCode: string;
+          contactCode: string
           /** @description The xpand rental object code of the property. */
-          rentalObjectCode: number;
-        };
-      };
+          rentalObjectCode: number
+        }
+      }
       responses: {
         /** @description No property rental rules apply to this property. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Additional - applicant is eligible for applying for an additional parking space. Replace - applicant is eligible for replacing their current parking space in the same residential area or property. */
-              applicationType?: string;
+              applicationType?: string
               /** @example No property rental rules applies to this property. */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Rental object code is not a parking space. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Rental object code entity is not a parking space. */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Applicant is not eligible for the property based on property rental rules. */
         403: {
           content: {
-            "application/json": {
-              reason?: string;
-            };
-          };
-        };
+            'application/json': {
+              reason?: string
+            }
+          }
+        }
         /** @description Listing, property info, or applicant not found. */
         404: {
           content: {
-            "application/json": {
-              reason?: string;
-            };
-          };
-        };
+            'application/json': {
+              reason?: string
+            }
+          }
+        }
         /** @description An error occurred while validating property rental rules. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example An error occurred while validating property rental rules. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/applicants/validate-rental-rules/residential-area/{contactCode}/{districtCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/applicants/validate-rental-rules/residential-area/{contactCode}/{districtCode}': {
     /**
      * Validate residential area rental rules for applicant
      * @description Validate residential area rental rules for an applicant based on contact code and district code.
@@ -1297,52 +3078,52 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code of the applicant. */
-          contactCode: string;
+          contactCode: string
           /** @description The xpand district code of the residential area to validate against. */
-          districtCode: string;
-        };
-      };
+          districtCode: string
+        }
+      }
       responses: {
         /** @description Either no residential area rental rules apply or applicant is eligible to apply for parking space. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Additional - applicant is eligible for applying for an additional parking space. Replace - applicant is eligible for replacing their current parking space in the same residential area or property. */
-              applicationType?: string;
-              reason?: string;
-            };
-          };
-        };
+              applicationType?: string
+              reason?: string
+            }
+          }
+        }
         /** @description Applicant is not eligible for the listing based on residential area rental rules. */
         403: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Applicant does not have any current or upcoming housing contracts in the residential area. */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Listing or applicant not found. */
         404: {
           content: {
-            "application/json": {
-              reason?: string;
-            };
-          };
-        };
+            'application/json': {
+              reason?: string
+            }
+          }
+        }
         /** @description An error occurred while validating residential area rental rules. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example An error occurred while validating residential area rental rules. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/applicants-with-listings/by-contact-code/{contactCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/applicants-with-listings/by-contact-code/{contactCode}': {
     /**
      * Get applicants with listings by contact code
      * @description Retrieves applicants along with their listings based on the contact code.
@@ -1351,20 +3132,20 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code used to fetch applicants and their associated listings. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successful retrieval of applicants with their listings. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/applicants/{contactCode}/{listingId}": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/applicants/{contactCode}/{listingId}': {
     /**
      * Get applicant by contact code and listing ID
      * @description Retrieves an applicant by their contact code and listing ID.
@@ -1373,22 +3154,22 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code of the applicant. */
-          contactCode: string;
+          contactCode: string
           /** @description The ID of the listing associated with the applicant. */
-          listingId: string;
-        };
-      };
+          listingId: string
+        }
+      }
       responses: {
         /** @description Successful retrieval of the applicant. */
         200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/applicants/{applicantId}/by-manager": {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/applicants/{applicantId}/by-manager': {
     /**
      * Withdraw applicant by manager
      * @description Withdraws an applicant by the manager using the applicant ID.
@@ -1397,32 +3178,32 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the applicant to be withdrawn. */
-          applicantId: string;
-        };
-      };
+          applicantId: string
+        }
+      }
       responses: {
         /** @description Successful withdrawal of the applicant by manager. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Applicant successfully withdrawn by manager. */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to withdraw the applicant. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Error message describing the issue. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/applicants/{applicantId}/by-user/{contactCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/applicants/{applicantId}/by-user/{contactCode}': {
     /**
      * Withdraw applicant by user
      * @description Withdraws an applicant by the user identified by contact code and applicant ID.
@@ -1431,34 +3212,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the applicant to be withdrawn. */
-          applicantId: string;
+          applicantId: string
           /** @description The contact code of the user initiating the withdrawal. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successful withdrawal of the applicant by user. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Applicant successfully withdrawn by user. */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to withdraw the applicant. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Error message describing the issue. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/application-profile": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/application-profile': {
     /**
      * Gets an application profile by contact code
      * @description Retrieve application profile information by contact code.
@@ -1467,31 +3248,31 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code associated with the application profile. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved application profile. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The application profile data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
+              data?: Record<string, never>
+            }
+          }
+        }
         /** @description Not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve application profile information. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/application-profile/admin": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/application-profile/admin': {
     /**
      * Creates or updates an application profile by contact code
      * @description Create or update application profile information by contact code.
@@ -1500,41 +3281,41 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code associated with the application profile. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": Record<string, never>;
-        };
-      };
+          'application/json': Record<string, never>
+        }
+      }
       responses: {
         /** @description Successfully updated application profile. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The application profile data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
+              data?: Record<string, never>
+            }
+          }
+        }
         /** @description Successfully created application profile. */
         201: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The application profile data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
+              data?: Record<string, never>
+            }
+          }
+        }
         /** @description Internal server error. Failed to update application profile information. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/application-profile/client": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/application-profile/client': {
     /**
      * Creates or updates an application profile by contact code
      * @description Create or update application profile information by contact code.
@@ -1543,41 +3324,41 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code associated with the application profile. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": Record<string, never>;
-        };
-      };
+          'application/json': Record<string, never>
+        }
+      }
       responses: {
         /** @description Successfully updated application profile. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The application profile data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
+              data?: Record<string, never>
+            }
+          }
+        }
         /** @description Successfully created application profile. */
         201: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @description The application profile data. */
-              data?: Record<string, never>;
-            };
-          };
-        };
+              data?: Record<string, never>
+            }
+          }
+        }
         /** @description Internal server error. Failed to update application profile information. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/contacts/{contactCode}/{rentalObjectCode}/verify-application": {
+          content: never
+        }
+      }
+    }
+  }
+  '/contacts/{contactCode}/{rentalObjectCode}/verify-application': {
     /**
      * Validate max num residents.
      * @description Checks if application is allowed based on current number of residents.
@@ -1586,726 +3367,32 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code associated with the application profile. */
-          contactCode: string;
+          contactCode: string
           /** @description The rental object code associated with the rental property. */
-          rentalObjectCode: string;
-        };
-      };
+          rentalObjectCode: string
+        }
+      }
       responses: {
         /** @description Application allowed. */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Application not allowed. */
         403: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Not found. */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. Failed to retrieve application profile information. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/leases/keys-export": {
-    /**
-     * Export all leases for a property as Excel, enriched with key name(s)
-     * @description Returns an .xlsx file with one row per lease matching the property filter,
-     * enriched with the key name(s) from the keys service.
-     * Optional buildingCode filter narrows to a single building.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description Property designation (fastighetsbeteckning), e.g. "ALLMOGEKULTUREN 1" */
-          property: string;
-          buildingCode?: string;
-        };
-      };
-      responses: {
-        /** @description Excel file */
-        200: {
-          content: {
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
-          };
-        };
-        /** @description Invalid query parameters */
-        400: {
-          content: never;
-        };
-        /** @description Server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/listings": {
-    /**
-     * Get listings
-     * @description Retrieves a list of listings.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description The listing category, either PARKING_SPACE, APARTMENT or STORAGE. */
-          listingCategory?: string;
-          /** @description true for published listings, false for unpublished listings. */
-          published?: boolean;
-          /** @description The rental rule for the listings, either SCORED or NON_SCORED. */
-          rentalRule?: string;
-          /** @description A contact code to filter out listings that are not valid to rent for the contact. */
-          validToRentForContactCode?: string;
-          /** @description A Rental Object Code to filter the listings. */
-          rentalObjectCode?: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested list of listings. */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/listings/{listingId}": {
-    /**
-     * Delete a Listing by ID
-     * @description Deletes a listing by it's ID.
-     */
-    delete: {
-      parameters: {
-        path: {
-          /** @description ID of the listing to delete. */
-          listingId: number;
-        };
-      };
-      responses: {
-        /** @description Successfully deleted listing. */
-        200: {
-          content: never;
-        };
-        /** @description Conflict. */
-        409: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: {
-            "application/json": {
-              /** @description The error message. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/listings/{listingId}/status": {
-    /**
-     * Update a listings status by ID
-     * @description Updates a listing status by it's ID.
-     */
-    put: {
-      parameters: {
-        path: {
-          /** @description ID of the listing to delete. */
-          listingId: number;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": Record<string, never>;
-        };
-      };
-      responses: {
-        /** @description Successfully updated listing. */
-        200: {
-          content: never;
-        };
-        /** @description Listing not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: {
-            "application/json": {
-              /** @description The error message. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/listings/{listingId}/offers": {
-    /**
-     * Create an offer for a listing
-     * @description Creates an offer for the specified listing.
-     */
-    post: {
-      parameters: {
-        path: {
-          /** @description The ID of the listing to create an offer for. */
-          listingId: string;
-        };
-      };
-      responses: {
-        /** @description Offer creation successful. */
-        201: {
-          content: never;
-        };
-        /** @description Internal server error. Failed to create the offer. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/listings/{listingId}/applicants/details": {
-    /**
-     * Get listing by ID with detailed applicants
-     * @description Retrieves a listing by ID along with detailed information about its applicants.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the listing to fetch along with detailed applicant information. */
-          listingId: string;
-        };
-      };
-      responses: {
-        /** @description Successful retrieval of the listing with detailed applicant information. */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/listings/{id}": {
-    /**
-     * Get listing by ID
-     * @description Retrieves details of a listing based on the provided ID.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the listing to retrieve. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested listing details. */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/listings-with-applicants": {
-    /**
-     * Get listings with applicants
-     * @description Retrieves a list of listings along with their associated applicants.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filters listings by one of the above types. Must be one of the specified values. */
-          type?: "published" | "ready-for-offer" | "offered" | "historical";
-        };
-      };
-      responses: {
-        /** @description Successful response with listings and their applicants. */
-        200: {
-          content: {
-            "application/json": Record<string, never>[];
-          };
-        };
-        /** @description Internal server error. Failed to retrieve listings with applicants. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/listings/batch": {
-    /**
-     * Create multiple listings
-     * @description Create multiple listings in a single request.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": {
-            listings: ({
-                rentalObjectCode: string;
-                /** Format: date-time */
-                publishedFrom: string;
-                /** Format: date-time */
-                publishedTo: string;
-                /** @enum {string} */
-                status: "ACTIVE" | "INACTIVE" | "CLOSED" | "ASSIGNED" | "EXPIRED" | "NO_APPLICANTS";
-                /** @enum {string} */
-                rentalRule: "SCORED" | "NON_SCORED";
-                /** @enum {string} */
-                listingCategory: "PARKING_SPACE" | "APARTMENT" | "STORAGE";
-              })[];
-          };
-        };
-      };
-      responses: {
-        /** @description All listings created successfully. */
-        201: {
-          content: {
-            "application/json": {
-              content?: Record<string, never>[];
-            };
-          };
-        };
-        /** @description Partial success. Some listings created, some failed. */
-        207: {
-          content: never;
-        };
-        /** @description Bad request. Invalid input data. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. Failed to create listings. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/vacant-parkingspaces": {
-    /**
-     * Get all vacant parking spaces
-     * @description Retrieves a list of all vacant parking spaces.
-     */
-    get: {
-      responses: {
-        /** @description A list of vacant parking spaces. */
-        200: {
-          content: {
-            "application/json": {
-              content?: {
-                  rentalObjectCode?: string;
-                  address?: string;
-                  monthlyRent?: number;
-                  propertyCaption?: string;
-                  propertyCode?: string;
-                  residentialAreaCode?: string;
-                  residentialAreaCaption?: string;
-                  objectTypeCaption?: string;
-                  objectTypeCode?: string;
-                  /** Format: date-time */
-                  vacantFrom?: string;
-                  districtCaption?: string;
-                  districtCode?: string;
-                  braArea?: number;
-                }[];
-            };
-          };
-        };
-        /** @description Internal server error. Failed to retrieve vacant parking spaces. */
-        500: {
-          content: {
-            "application/json": {
-              /** @description Error message. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/rental-objects/by-code/{rentalObjectCode}": {
-    /**
-     * Get a rental object by code
-     * @description Fetches a rental object by Rental Object Code.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the rental object to fetch. */
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the rental object. */
-        200: {
-          content: {
-            "application/json": {
-              content?: {
-                  rentalObjectCode?: string;
-                  address?: string;
-                  monthlyRent?: number;
-                  propertyCaption?: string;
-                  propertyCode?: string;
-                  residentialAreaCode?: string;
-                  residentialAreaCaption?: string;
-                  objectTypeCaption?: string;
-                  objectTypeCode?: string;
-                  /** Format: date-time */
-                  vacantFrom?: string;
-                  districtCaption?: string;
-                  districtCode?: string;
-                  braArea?: number;
-                }[];
-            };
-          };
-        };
-        /** @description Internal server error. Failed to fetch rental object. */
-        500: {
-          content: {
-            "application/json": {
-              /** @description The error message. */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/listing-text-content/{rentalObjectCode}": {
-    /**
-     * Get listing text content by rental object code
-     * @description Fetch the listing text content for a specific rental object.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The rental object code to fetch text content for. */
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description Listing text content object */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ListingTextContent"];
-            };
-          };
-        };
-        /** @description Listing text content not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-    /**
-     * Update listing text content
-     * @description Update existing listing text content.
-     */
-    put: {
-      parameters: {
-        path: {
-          /** @description The rental object code of the listing text content to update. */
-          rentalObjectCode: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateListingTextContentRequest"];
-        };
-      };
-      responses: {
-        /** @description Listing text content updated successfully */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ListingTextContent"];
-            };
-          };
-        };
-        /** @description Invalid request body */
-        400: {
-          content: never;
-        };
-        /** @description Listing text content not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-    /**
-     * Delete listing text content
-     * @description Delete listing text content.
-     */
-    delete: {
-      parameters: {
-        path: {
-          /** @description The rental object code of the listing text content to delete. */
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description Listing text content deleted successfully */
-        200: {
-          content: never;
-        };
-        /** @description Listing text content not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/listing-text-content": {
-    /**
-     * Create listing text content
-     * @description Create new listing text content for a rental object.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateListingTextContentRequest"];
-        };
-      };
-      responses: {
-        /** @description Listing text content created successfully */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ListingTextContent"];
-            };
-          };
-        };
-        /** @description Invalid request body */
-        400: {
-          content: never;
-        };
-        /** @description Listing text content already exists for rental object code */
-        409: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}/floorplan": {
-    /**
-     * Get floor plan for a rental property
-     * @description Returns the floor plan image for the specified rental property.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the rental property. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved floor plan image */
-        200: {
-          content: {
-            "image/jpeg": string;
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}/material-options": {
-    /** Get room types with material options by rental property ID */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to fetch room types for */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with room types and their material options */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}/material-options/{materialOptionId}": {
-    /** Get material option by ID for a specific rental property */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to fetch material options from */
-          id: string;
-          /** @description ID of the material option to fetch */
-          materialOptionId: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested material option */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{apartmentId}/contracts/{contractId}/material-choices": {
-    /** Get material choices for a specific apartment and contract */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the apartment to fetch material choices for */
-          apartmentId: string;
-          /** @description ID of the contract to fetch material choices for */
-          contractId: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested material choices */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}/rooms-with-material-choices": {
-    /** Get rooms with material choices for a specific rental property */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to fetch rooms with material choices for */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested rooms and their material choices */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}/material-choices": {
-    /**
-     * Get material choices for a specific rental property
-     * @description Retrieve material choices associated with a rental property identified by {id}.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to fetch material choices for. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with the requested material choices */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-    /**
-     * Save material choices for a rental property
-     * @description Saves material choices for a specific rental property.
-     */
-    post: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to save material choices for. */
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": Record<string, never>;
-        };
-      };
-      responses: {
-        /** @description Material choices successfully saved */
-        200: {
-          content: {
-            "application/json": Record<string, never>;
-          };
-        };
-      };
-    };
-  };
-  "/material-choice-statuses": {
-    /**
-     * Get material choice statuses for rental properties
-     * @description Retrieves statuses of material choices associated with rental properties. Optionally includes rental property details if specified in query parameter.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Optional parameter to include rental property details in response. */
-          includeRentalProperties?: "true";
-        };
-      };
-      responses: {
-        /** @description Successful response with material choice statuses */
-        200: {
-          content: {
-            "application/json": unknown[];
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/{id}": {
-    /**
-     * Get rental property by ID
-     * @description Retrieves details of a rental property based on the provided ID.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description ID of the rental property to fetch. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successful response with rental property details */
-        200: {
-          content: {
-            "application/json": {
-              data?: Record<string, never>;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/parking-spaces/{parkingSpaceId}/leases": {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/{parkingSpaceId}/leases': {
     /**
      * Create lease for an external parking space
      * @description Creates a new lease for the specified external parking space.
@@ -2314,38 +3401,69 @@ export interface paths {
       parameters: {
         path: {
           /** @description ID of the parking space for which the lease is being created. */
-          parkingSpaceId: string;
-        };
-      };
+          parkingSpaceId: string
+        }
+      }
       responses: {
         /** @description Lease successfully created */
-        201: {
+        200: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': {
+              content?: {
+                leaseId?: string
+                message?: string
+                /** @enum {string} */
+                creditCheckType?: 'extern' | 'intern'
+                /** @description Whether the lease got VAT, and why. No VAT when the tenant has a current or upcoming housing contract in the parking space's residential area. */
+                vat?: {
+                  includeVAT?: boolean
+                  /** @enum {string} */
+                  reason?:
+                    | 'housing-contract-in-area'
+                    | 'no-housing-contract-in-area'
+                    | 'not-a-tenant'
+                }
+              }
+            }
+          }
+        }
         /** @description Bad request */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Parking space id is missing. It needs to be passed in the url. */
-              message?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
+              message?: string
+            }
+          }
+        }
+        /** @description The rental object is not available from the start date, so no lease was created. error is rental-object-not-available. */
+        409: {
+          content: never
+        }
+        /** @description Internal server error. error is get-tenant-failed when the applicant's housing contracts could not be fetched to decide VAT; no lease was created then. */
         500: {
           content: {
-            "application/json": {
-              /** @example A technical error has occured. */
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/parking-spaces/{parkingSpaceId}/note-of-interests": {
+            'application/json': {
+              /** @enum {string} */
+              error?:
+                | 'get-tenant-failed'
+                | 'fetch-invoices-failed'
+                | 'create-lease-failed'
+                | 'internal-error'
+              content?: {
+                message?: string
+              }
+            }
+          }
+        }
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable. error is fetch-invoices-failed. Trying again later may work. */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/{parkingSpaceId}/note-of-interests': {
     /**
      * Create a note of interest for an internal parking space
      * @description Creates a new note of interest for the specified internal parking space.
@@ -2354,38 +3472,440 @@ export interface paths {
       parameters: {
         path: {
           /** @description ID of the parking space for which the note of interest is being created. */
-          parkingSpaceId: string;
-        };
-      };
+          parkingSpaceId: string
+        }
+      }
       responses: {
         /** @description Note of interest successfully created */
         201: {
           content: {
-            "application/json": Record<string, never>;
-          };
-        };
+            'application/json': Record<string, never>
+          }
+        }
         /** @description Bad request */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Contact code is missing. It needs to be passed in the body (contactCode) */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example A technical error has occured. */
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/rental-properties/by-rental-object-code/{rentalObjectCode}": {
+              message?: string
+            }
+          }
+        }
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable (errorCode service-unavailable). Trying again later may work. */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/comments/{targetType}/thread/{targetId}/{commentId}': {
+    /**
+     * Update a comment in a comment thread
+     * @description Update the text and/or type of an existing comment in the comment
+     * thread identified by targetType/targetId and the comment id.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The object type that the comment thread belongs to. */
+          targetType: string
+          /** @description The object id that the comment thread belongs to. */
+          targetId: number
+          /** @description The unique ID of the comment to update. */
+          commentId: number
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            type: 'COMMENT' | 'WARNING' | 'STOP'
+            comment: string
+          }
+        }
+      }
+      responses: {
+        /** @description The updated comment */
+        200: {
+          content: {
+            'application/json': {
+              /** @description The updated comment */
+              content?: Record<string, never>
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description The comment was not found in the given thread */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/listing-area-text-content': {
+    /**
+     * List listing area text content
+     * @description Fetch the listing text content for all market areas.
+     */
+    get: {
+      responses: {
+        /** @description List of listing area text content objects */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingAreaTextContent'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Create listing area text content
+     * @description Create new listing text content for a market area.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateListingAreaTextContentRequest']
+        }
+      }
+      responses: {
+        /** @description Listing area text content created successfully */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingAreaTextContent']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Listing area text content already exists for market area code */
+        409: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/listing-area-text-content/{marketAreaCode}': {
+    /**
+     * Get listing area text content by market area code
+     * @description Fetch the listing text content for a specific market area.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The market area code to fetch text content for. */
+          marketAreaCode: string
+        }
+      }
+      responses: {
+        /** @description Listing area text content object */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingAreaTextContent']
+            }
+          }
+        }
+        /** @description Listing area text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Update listing area text content
+     * @description Update existing listing text content for a market area.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The market area code of the listing text content to update. */
+          marketAreaCode: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateListingAreaTextContentRequest']
+        }
+      }
+      responses: {
+        /** @description Listing area text content updated successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ListingAreaTextContent']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Listing area text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Delete listing area text content
+     * @description Delete listing area text content.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The market area code of the listing text content to delete. */
+          marketAreaCode: string
+        }
+      }
+      responses: {
+        /** @description Listing area text content deleted successfully */
+        200: {
+          content: never
+        }
+        /** @description Listing area text content not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}/floorplan': {
+    /**
+     * Get floor plan for a rental property
+     * @description Returns the floor plan image for the specified rental property.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the rental property. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved floor plan image */
+        200: {
+          content: {
+            'image/jpeg': string
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}/material-options': {
+    /** Get room types with material options by rental property ID */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to fetch room types for */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with room types and their material options */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}/material-options/{materialOptionId}': {
+    /** Get material option by ID for a specific rental property */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to fetch material options from */
+          id: string
+          /** @description ID of the material option to fetch */
+          materialOptionId: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested material option */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{apartmentId}/contracts/{contractId}/material-choices': {
+    /** Get material choices for a specific apartment and contract */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the apartment to fetch material choices for */
+          apartmentId: string
+          /** @description ID of the contract to fetch material choices for */
+          contractId: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested material choices */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}/rooms-with-material-choices': {
+    /** Get rooms with material choices for a specific rental property */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to fetch rooms with material choices for */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested rooms and their material choices */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}/material-choices': {
+    /**
+     * Get material choices for a specific rental property
+     * @description Retrieve material choices associated with a rental property identified by {id}.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to fetch material choices for. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with the requested material choices */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+    /**
+     * Save material choices for a rental property
+     * @description Saves material choices for a specific rental property.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to save material choices for. */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': Record<string, never>
+        }
+      }
+      responses: {
+        /** @description Material choices successfully saved */
+        200: {
+          content: {
+            'application/json': Record<string, never>
+          }
+        }
+      }
+    }
+  }
+  '/material-choice-statuses': {
+    /**
+     * Get material choice statuses for rental properties
+     * @description Retrieves statuses of material choices associated with rental properties. Optionally includes rental property details if specified in query parameter.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Optional parameter to include rental property details in response. */
+          includeRentalProperties?: 'true'
+        }
+      }
+      responses: {
+        /** @description Successful response with material choice statuses */
+        200: {
+          content: {
+            'application/json': unknown[]
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/{id}': {
+    /**
+     * Get rental property by ID
+     * @description Retrieves details of a rental property based on the provided ID.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description ID of the rental property to fetch. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successful response with rental property details */
+        200: {
+          content: {
+            'application/json': {
+              data?: Record<string, never>
+            }
+          }
+        }
+      }
+    }
+  }
+  '/rental-properties/by-rental-object-code/{rentalObjectCode}': {
     /**
      * Get rental property information from Xpand
      * @description Retrieves detailed information about a rental property from Xpand based on the provided rental object code.
@@ -2394,32 +3914,32 @@ export interface paths {
       parameters: {
         path: {
           /** @description Rental object code used to identify the specific rental property in Xpand. */
-          rentalObjectCode: string;
-        };
-      };
+          rentalObjectCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved rental property information */
         200: {
           content: {
-            "application/json": components["schemas"]["RentalPropertyResponse"];
-          };
-        };
+            'application/json': components['schemas']['RentalPropertyResponse']
+          }
+        }
         /** @description Rental property not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-rental-property-id/{rentalPropertyId}/{type}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-rental-property-id/{rentalPropertyId}/{type}': {
     /**
      * Get maintenance units for a rental property
      * @description Retrieves maintenance units for a specific rental property, optionally filtered by type.
@@ -2428,22 +3948,22 @@ export interface paths {
       parameters: {
         path: {
           /** @description ID of the rental property to fetch maintenance units for. */
-          rentalPropertyId: string;
+          rentalPropertyId: string
           /** @description Optional type filter for maintenance units. */
-          type: string;
-        };
-      };
+          type: string
+        }
+      }
       responses: {
         /** @description Successful response with maintenance units */
         200: {
           content: {
-            "application/json": unknown[];
-          };
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-contact-code/{contactCode}": {
+            'application/json': unknown[]
+          }
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-contact-code/{contactCode}': {
     /**
      * Get maintenance units by contact code.
      * @description Returns all maintenance units belonging to a contact code.
@@ -2452,33 +3972,33 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code for which to retrieve maintenance units. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the maintenance units. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                  ok?: boolean;
-                  data?: components["schemas"]["MaintenanceUnit"][];
-                }[];
-            };
-          };
-        };
+                ok?: boolean
+                data?: components['schemas']['MaintenanceUnit'][]
+              }[]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/work-orders/data/{identifier}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/work-orders/data/{identifier}': {
     /**
      * Get work order data by different identifiers
      * @description Retrieves work order data along with associated leases based on the provided identifier type.
@@ -2487,50 +4007,51 @@ export interface paths {
       parameters: {
         query: {
           /** @description The type of the identifier used to fetch work order data. */
-          handler: "rentalObjectId" | "leaseId" | "pnr" | "phoneNumber" | "contactCode";
-        };
+          handler:
+            'rentalObjectId' | 'leaseId' | 'pnr' | 'phoneNumber' | 'contactCode'
+        }
         path: {
           /** @description The identifier value for fetching work order data. */
-          identifier: string;
-        };
-      };
+          identifier: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work order data. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                  rentalPropertyId?: string;
-                  leases?: {
-                      leaseId?: string;
-                      rentalPropertyId?: string;
-                    }[];
-                }[];
-            };
-          };
-        };
+                rentalPropertyId?: string
+                leases?: {
+                  leaseId?: string
+                  rentalPropertyId?: string
+                }[]
+              }[]
+            }
+          }
+        }
         /** @description Invalid handler */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Invalid handler */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work order data. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/by-contact-code/{contactCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-contact-code/{contactCode}': {
     /**
      * Get work orders by contact code
      * @description Retrieves work orders based on the provided contact code.
@@ -2539,34 +4060,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The contact code used to fetch work orders. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["WorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['WorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/by-rental-property-id/{rentalPropertyId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-rental-property-id/{rentalPropertyId}': {
     /**
      * Get work orders by rental property id
      * @description Retrieves work orders based on the provided rental property id.
@@ -2575,34 +4096,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The rental property id used to fetch work orders. */
-          rentalPropertyId: string;
-        };
-      };
+          rentalPropertyId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["WorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['WorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/by-property-id/{propertyId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-property-id/{propertyId}': {
     /**
      * Get work orders by property id
      * @description Retrieves work orders based on the provided property id.
@@ -2611,34 +4132,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The property id used to fetch work orders. */
-          propertyId: string;
-        };
-      };
+          propertyId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["WorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['WorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/by-building-id/{buildingId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-building-id/{buildingId}': {
     /**
      * Get work orders by building id
      * @description Retrieves work orders based on the provided building id.
@@ -2647,34 +4168,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The building id used to fetch work orders. */
-          buildingId: string;
-        };
-      };
+          buildingId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["WorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['WorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/by-maintenance-unit-code/{maintenanceUnitCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-maintenance-unit-code/{maintenanceUnitCode}': {
     /**
      * Get work orders by maintenance unit code
      * @description Retrieves work orders based on the provided maintenance unit code.
@@ -2683,34 +4204,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The maintenance unit code used to fetch work orders. */
-          maintenanceUnitCode: string;
-        };
-      };
+          maintenanceUnitCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["WorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['WorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/by-contact-code/{contactCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/by-contact-code/{contactCode}': {
     /**
      * Get work orders by contact code from xpand
      * @description Retrieves work orders from xpand based on the provided contact code.
@@ -2719,42 +4240,42 @@ export interface paths {
       parameters: {
         query?: {
           /** @description The number of work orders to skip. */
-          skip?: number;
+          skip?: number
           /** @description The number of work orders to fetch. */
-          limit?: number;
+          limit?: number
           /** @description Whether to sort the work orders by ascending creation date. */
-          sortAscending?: boolean;
-        };
+          sortAscending?: boolean
+        }
         path: {
           /** @description The contact code used to fetch work orders. */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["XpandWorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['XpandWorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/by-rental-property-id/{rentalPropertyId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/by-rental-property-id/{rentalPropertyId}': {
     /**
      * Get work orders by rental property id from xpand
      * @description Retrieves work orders based on the provided rental property id.
@@ -2763,34 +4284,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The rental property id used to fetch work orders. */
-          rentalPropertyId: string;
-        };
-      };
+          rentalPropertyId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["XpandWorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['XpandWorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/by-property-id/{propertyId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/by-property-id/{propertyId}': {
     /**
      * Get work orders by property id from xpand
      * @description Retrieves work orders based on the provided property id.
@@ -2799,34 +4320,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The property id used to fetch work orders. */
-          propertyId: string;
-        };
-      };
+          propertyId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["XpandWorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['XpandWorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/by-building-id/{buildingId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/by-building-id/{buildingId}': {
     /**
      * Get work orders by building id from xpand
      * @description Retrieves work orders based on the provided building id.
@@ -2835,34 +4356,34 @@ export interface paths {
       parameters: {
         path: {
           /** @description The building id used to fetch work orders. */
-          buildingId: string;
-        };
-      };
+          buildingId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["XpandWorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['XpandWorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/by-maintenance-unit-code/{maintenanceUnitCode}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/by-maintenance-unit-code/{maintenanceUnitCode}': {
     /**
      * Get work orders by maintenance unit code from xpand
      * @description Retrieves work orders based on the provided maintenance unit code.
@@ -2871,42 +4392,84 @@ export interface paths {
       parameters: {
         query?: {
           /** @description The number of work orders to skip. */
-          skip?: number;
+          skip?: number
           /** @description The number of work orders to fetch. */
-          limit?: number;
+          limit?: number
           /** @description Whether to sort the work orders by ascending creation date. */
-          sortAscending?: boolean;
-        };
+          sortAscending?: boolean
+        }
         path: {
           /** @description The maintenance unit code used to fetch work orders. */
-          maintenanceUnitCode: string;
-        };
-      };
+          maintenanceUnitCode: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work orders. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                totalCount?: number;
-                workOrders?: components["schemas"]["XpandWorkOrder"][];
-              };
-            };
-          };
-        };
+                totalCount?: number
+                workOrders?: components['schemas']['XpandWorkOrder'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work orders. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/xpand/{code}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/by-code/{code}': {
+    /**
+     * Get a single work order by its errand code
+     * @description Retrieves a single Odoo work order (errand) by its code. The code may be provided with or without the `od-` prefix (e.g. `od-12345` or `12345`).
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The errand code, with or without the `od-` prefix. */
+          code: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the work order. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['WorkOrder']
+            }
+          }
+        }
+        /** @description Work order not found. */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Work order not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to retrieve the work order. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/xpand/{code}': {
     /**
      * Get work order details by rental property id from xpand
      * @description Retrieves work order details.
@@ -2915,40 +4478,40 @@ export interface paths {
       parameters: {
         path: {
           /** @description The work order code to fetch details for. */
-          code: string;
-        };
-      };
+          code: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved work order. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["XpandWorkOrder"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['XpandWorkOrder']
+            }
+          }
+        }
         /** @description Work order not found. */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Work order not found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve work order. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders': {
     /**
      * Create a new work order
      * @description Creates a new work order.
@@ -2956,64 +4519,121 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description The contact code of the tenant. */
-            ContactCode?: string;
+            ContactCode?: string
             /** @description The rental property ID. */
-            RentalObjectCode?: string;
+            RentalObjectCode?: string
             Rows?: {
-                /** @description The location code of the work order. */
-                LocationCode?: string;
-              }[];
+              /** @description The location code of the work order. */
+              LocationCode?: string
+            }[]
             /** @description Access options for the work order. */
-            AccessOptions?: Record<string, never>;
+            AccessOptions?: Record<string, never>
             /** @description Pet information for the work order. */
-            Pet?: Record<string, never>;
-            Images?: string[];
-          };
-        };
-      };
+            Pet?: Record<string, never>
+            Images?: string[]
+          }
+        }
+      }
       responses: {
         /** @description Successfully created the work order. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Work order created */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Bad request. Missing or invalid parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example ContactCode is missing */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Not found. Rental property or active lease not found. */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Rental property not found */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to create the work order. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Failed to create a new work order */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/{workOrderId}/update": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/maintenance-teams': {
+    /**
+     * List maintenance teams (resursgrupper)
+     * @description Returns the selectable Odoo maintenance teams (resursgrupper) for the inspection work-order picker.
+     */
+    get: {
+      responses: {
+        /** @description Maintenance teams retrieved successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceTeam'][]
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/work-orders/from-inspection': {
+    /**
+     * Create work orders from an inspection (one per resursgrupp)
+     * @description Resolves the apartment from rentalObjectCode, then creates one work order per resursgrupp group. Each group is an independent Odoo commit, so the response reports per-group success/failure.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateInspectionWorkOrdersRequest']
+        }
+      }
+      responses: {
+        /** @description Work orders processed (see per-group results) */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CreateInspectionWorkOrdersResponse']
+            }
+          }
+        }
+        /** @description Bad request (invalid body or not an apartment). */
+        400: {
+          content: never
+        }
+        /** @description Rental property not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/work-orders/{workOrderId}/update': {
     /**
      * Update a work order with a message
      * @description Adds a message to the specified work order.
@@ -3022,49 +4642,49 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the work order to be updated. */
-          workOrderId: string;
-        };
-      };
+          workOrderId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description The message to be added to the work order. */
-            message?: string;
-          };
-        };
-      };
+            message?: string
+          }
+        }
+      }
       responses: {
         /** @description Successfully added the message to the work order. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Message added to work order with ID {workOrderId} */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Bad request. Missing or invalid parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Message is missing from the request body */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to add the message to the work order. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Failed to add message to work order with ID {workOrderId} */
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/{workOrderId}/close": {
+              message?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/{workOrderId}/close': {
     /**
      * Close a work order
      * @description Closes a work order based on the provided work order ID.
@@ -3073,32 +4693,94 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the work order to be closed. */
-          workOrderId: string;
-        };
-      };
+          workOrderId: string
+        }
+      }
       responses: {
         /** @description Successfully closed the work order. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Work order with ID {workOrderId} updated successfully */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to close the work order. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Failed to update work order with ID {workOrderId} */
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/send-sms": {
+              message?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/{workOrderId}/close-request': {
+    /**
+     * Request, on the tenant's behalf, that a work order be closed
+     * @description Asks for the Odoo work order to be closed. The handler of the case
+     * decides in Odoo; nothing is closed here. Used by Mina sidor via the
+     * .NET API. Staff close with /work-orders/{workOrderId}/close.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The Odoo id of the work order. */
+          workOrderId: string
+        }
+      }
+      requestBody?: {
+        content: {
+          'application/json': {
+            /** @description Optional reason from the tenant, shown to the handler. */
+            reason?: string
+          }
+        }
+      }
+      responses: {
+        /** @description Close request recorded. */
+        200: {
+          content: {
+            'application/json': {
+              /** @example Close requested for work order with ID {workOrderId} */
+              message?: string
+            }
+          }
+        }
+        /** @description The request body is malformed, or the reason is longer than 1000 characters. */
+        400: {
+          content: never
+        }
+        /** @description Refused. A request is already pending, or the work order is closed or hidden from Mina sidor. */
+        409: {
+          content: {
+            'application/json': {
+              /** @example close-request-conflict */
+              error?: string
+              /**
+               * @description Why Odoo refused, so the caller can tell the tenant.
+               * @enum {string}
+               */
+              reason?: 'already_pending' | 'closed' | 'hidden'
+            }
+          }
+        }
+        /** @description Internal server error. The work-order service or Odoo failed. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Failed to request close of work order with ID {workOrderId} */
+              message?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/send-sms': {
     /**
      * Send SMS for a work order
      * @description Sends an SMS message to the specified phone number for a work order.
@@ -3106,46 +4788,48 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description The phone number to send the SMS to. */
-            phoneNumber?: string;
+            phoneNumber?: string
             /** @description The message to be sent via SMS. */
-            text?: string;
-          };
-        };
-      };
+            text?: string
+            /** @description od-<odoo id> of the errand, used to link the communication-log entry to the Odoo errand. */
+            workOrderCode?: string
+          }
+        }
+      }
       responses: {
         /** @description Successfully sent the SMS. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Sms sent to {phoneNumber} */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Bad request. Missing or invalid parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Bad request: phoneNumber and message are required */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to send the SMS. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Unexpected error sending sms to {phoneNumber} */
-              message?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/work-orders/send-email": {
+              message?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/send-email': {
     /**
      * Send email for a work order
      * @description Sends an email to the specified recipient for a work order.
@@ -3153,48 +4837,2018 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description The email address of the recipient. */
-            to?: string;
+            to?: string
             /** @description The subject of the email. */
-            subject?: string;
+            subject?: string
             /** @description The message to be sent in the email. */
-            text?: string;
-          };
-        };
-      };
+            text?: string
+            /** @description od-<odoo id> of the errand, used to link the communication-log entry to the Odoo errand. */
+            workOrderCode?: string
+          }
+        }
+      }
       responses: {
         /** @description Successfully sent the email. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Email sent to {to} */
-              message?: string;
-            };
-          };
-        };
+              message?: string
+            }
+          }
+        }
         /** @description Bad request. Missing or invalid parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Bad request: to, subject, and message are required */
-              reason?: string;
-            };
-          };
-        };
+              reason?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to send the email. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Failed to send email to {to}, status: {statusCode} */
-              text?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/components/by-room/{roomId}": {
+              text?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/work-orders/log-my-pages-message': {
+    /**
+     * Log a message published to a tenant's Mina sidor
+     * @description Records a work-order message that was published to Mina sidor without an SMS or email notification. Nothing is sent — the message is already visible to the tenant by existing in Odoo; this only writes the communication log entry. Called by Odoo.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description od-<odoo id> of the errand, e.g. od-12345. */
+            workOrderCode: string
+            /** @description The tenant the message was published to. */
+            contactCode: string
+            /** @description The message body. */
+            text: string
+            /** @description The Odoo user who published the message. */
+            triggeredByUser?: string
+          }
+        }
+      }
+      responses: {
+        /** @description Log entry written. */
+        200: {
+          content: never
+        }
+        /** @description Bad request. Missing or invalid parameters. */
+        400: {
+          content: never
+        }
+        /** @description Failed to write the log entry. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects': {
+    /**
+     * List rental objects of a property or building
+     * @description Returns every rental object (residence, parking space, facility,
+     * other) under one property or one building as flat structure rows
+     * with type, subtype caption, postal address and building/staircase
+     * placement. Provide exactly one of propertyCode or buildingCode.
+     */
+    get: {
+      parameters: {
+        query?: {
+          propertyCode?: string
+          buildingCode?: string
+          /** @description Object types to exclude (repeatable) */
+          exclude?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+        }
+      }
+      responses: {
+        /** @description List of rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['RentalObjectSummary'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/search': {
+    /**
+     * Search rental objects across several scopes
+     * @description Rental objects under ANY of the given scopes — cost centres,
+     * marknadsområden, properties, buildings, trapphus, parkeringsområden —
+     * narrowed by type, subtype and a free-text match on rental id, address
+     * or property name. At least one scope is required, and results are
+     * paginated since a district is thousands of objects.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+          types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+          subtypes?: string[]
+          q?: string
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Matching rental objects */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['RentalObjectSummary'][]
+              totalCount: number
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/details': {
+    /**
+     * Listing-only values for the objects a selection covers
+     * @description Grundhyra, BRA, "annan information av vikt" and anläggnings-ID per
+     * rental id. Separate from the objects themselves so pages that don't
+     * show these never fetch them. Takes the same scopes as the search,
+     * minus the type and subtype filters: the values are looked up by
+     * rental id, so narrowing them would only cost cache hits.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          /** @description One KVV-area's share of a split property, as kvvAreaId:propertyCode */
+          propertyShares?: string[]
+          buildingCodes?: string[]
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+        }
+      }
+      responses: {
+        /** @description Details per rental id */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['RentalObjectDetails'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-object-subtypes': {
+    /**
+     * List rental object subtype captions
+     * @description Subtype captions grouped by object type, limited to those in use by
+     * operating-company stock. Codes are unique within a type only.
+     */
+    get: {
+      responses: {
+        /** @description List of subtypes */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['RentalObjectSubtype'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rental-objects/search/export': {
+    /**
+     * Export a rental-object search as Excel
+     * @description Every rental object the search would return, across all pages, as an
+     * .xlsx with the listing values (grundhyra, BRA, annan information,
+     * anläggnings-ID) filled in. Takes the search's scopes and filters;
+     * page and limit are ignored.
+     */
+    get: {
+      parameters: {
+        query?: {
+          costCenterIds?: string[]
+          kvvAreaIds?: string[]
+          marketAreaCodes?: string[]
+          propertyCodes?: string[]
+          buildingCodes?: string[]
+          staircaseCodes?: string[]
+          parkingAreaCodes?: string[]
+          /** @description Individually picked objects, max 200 */
+          rentalIds?: string[]
+          types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
+          subtypes?: string[]
+          q?: string
+        }
+      }
+      responses: {
+        /** @description Excel file */
+        200: {
+          content: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/property-tree': {
+    /**
+     * Get the property tree for one grouping root
+     * @description Properties with their buildings, trapphus, parkeringsområden and
+     * per-type counts, beneath one grouping root. `groups` carries the
+     * intermediate level when the grouping has one (KVV-areas for
+     * costCenter); otherwise properties hang directly off the root.
+     *
+     * Only operating-company stock is returned — Xpand moves sold
+     * properties to a pseudo-company rather than delete-marking them.
+     */
+    get: {
+      parameters: {
+        query: {
+          groupBy: 'costCenter' | 'marketArea' | 'company'
+          /** @description Cost center id (uuid), market area code, or company code */
+          rootId: string
+          /** @description Pass 'false' to omit the rental-object leaves */
+          includeObjects?: 'true' | 'false'
+        }
+      }
+      responses: {
+        /** @description Property tree */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['PropertyTree']
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Root not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties/{propertyCode}/kvv-area': {
+    /**
+     * Get the KVV-area (förvaltningsområde) and district of a property
+     * @deprecated
+     * @description Reverse lookup from a property code to the KVV-area it belongs to,
+     * the cost center (distrikt) of that area and the responsible
+     * kvartersvärd (hydrated from Keycloak; `null` if unset or if Keycloak
+     * is unreachable). Used by Odoo to stamp maintenance requests with
+     * their district. 404 when the property has no KVV-area link.
+     *
+     * **Deprecated.** Answers the property default only and ignores
+     * building-level exceptions on split properties. Use
+     * `GET /kvv-areas/resolve` instead. Kept until Odoo has moved over.
+     */
+    get: {
+      parameters: {
+        path: {
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description KVV-area, cost center and responsible for the property */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /**
+         * @description Property has no KVV-area link. The body carries
+         * `code: PROPERTY_KVV_AREA_NOT_FOUND` so callers can tell this
+         * apart from a routing 404.
+         */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Set the KVV-area (förvaltningsområde) of a property
+     * @description Sets the KVV-area a property belongs to. Cross-cost-center moves are
+     * allowed without validation. Requires the `property-areas:write` realm
+     * role (see MIM-1788).
+     */
+    put: {
+      parameters: {
+        path: {
+          propertyCode: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['PutPropertyKvvAreaBody']
+        }
+      }
+      responses: {
+        /** @description Property → KVV-area link upserted */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLink']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Missing `property-areas:write` role */
+        403: {
+          content: never
+        }
+        /** @description Property or KVV-area not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/resolve': {
+    /**
+     * Resolve the KVV-area (förvaltningsområde) and district of a location
+     * @description Location-level lookup for split properties: if the location's
+     * building carries a KVV-area exception, that area wins over the
+     * property's link. Give exactly one of `rentalId` (lägenhet, bilplats,
+     * lokal), `buildingCode` (facilities and building-level errands) or
+     * `propertyCode` (markyta objects and property-level errands). Send
+     * the most specific key you have; the keys are not combined since they
+     * may disagree. The responsible kvartersvärd is hydrated from Keycloak
+     * (`null` if unset or unreachable). This is the per-errand lookup Odoo
+     * should use; `GET /properties/{code}/kvv-area` answers the property
+     * default only.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Rental object id. */
+          rentalId?: string
+          /** @description Building code. */
+          buildingCode?: string
+          /** @description Property code. */
+          propertyCode?: string
+        }
+      }
+      responses: {
+        /** @description KVV-area, cost center and responsible for the location */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup']
+            }
+          }
+        }
+        /** @description Not exactly one of rentalId, buildingCode or propertyCode was given */
+        400: {
+          content: never
+        }
+        /**
+         * @description Unknown location or no KVV-area resolves. The body carries
+         * `code: KVV_AREA_NOT_FOUND` so callers can tell this apart from
+         * a routing 404.
+         */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/market-areas': {
+    /**
+     * List market areas
+     * @description Returns every market area (Xpand babya, "marknadsområde"). No
+     * filters, no pagination — there are only a few dozen rows.
+     */
+    get: {
+      responses: {
+        /** @description List of market areas */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MarketArea'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas': {
+    /**
+     * List kvv-areas (förvaltningsområden) with cost center and responsible
+     * @description Returns every kvv-area with its cost center (distrikt) and the
+     * responsible kvartersvärd hydrated from Keycloak (`null` if unset or
+     * if Keycloak is unreachable). Repeat `responsibleUserId` to restrict
+     * the list to areas whose responsible is one of the given Keycloak user
+     * ids; omit it to list all areas.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Keycloak user ids (repeatable). Omit to list all areas. */
+          responsibleUserId?: string[]
+        }
+      }
+      responses: {
+        /** @description List of kvv-areas */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KvvAreaWithResponsible'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/kvv-areas/{id}/responsible': {
+    /**
+     * Update the responsible kvartersvärd for a KVV area
+     * @description Requires the `property-areas:write` realm role. The target user (by
+     * `keycloakUserId`) must hold the `property-manager` role in Keycloak;
+     * a 400 is returned otherwise. On success the updated area is returned
+     * with the new responsible user hydrated.
+     */
+    patch: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            keycloakUserId: string
+          }
+        }
+      }
+      responses: {
+        /** @description Updated KVV area with hydrated responsible user */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PatchedKvvArea']
+            }
+          }
+        }
+        /** @description Invalid body or target user is not a property manager */
+        400: {
+          content: never
+        }
+        /** @description Caller lacks the `property-areas:write` role */
+        403: {
+          content: never
+        }
+        /** @description KVV area not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings': {
+    /**
+     * Get all buildings for a specific property
+     * @description Retrieves all buildings associated with a given property code.
+     * Returns detailed information about each building including its code, name,
+     * construction details, and associated property information.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The code of the property. */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the buildings. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Building'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/buildings/{id}': {
+    /**
+     * Get detailed information about a specific building
+     * @description Retrieves comprehensive information about a building using its unique building id.
+     * Returns details including construction year, renovation history, insurance information,
+     * and associated property data.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The unique id of the building */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved building information */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Building']
+            }
+          }
+        }
+        /** @description Building not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Building not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/buildings/by-building-code/{buildingCode}': {
+    /**
+     * Get building by building code
+     * @description Retrieves building data by building code
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the building */
+          buildingCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved building */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Building']
+            }
+          }
+        }
+        /** @description Building not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Building not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/buildings/by-property-code/{propertyCode}': {
+    /**
+     * Get buildings by property code
+     * @description Retrieves buildings by property code
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the property to fetch buildings for */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved buildings */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Building'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/companies': {
+    /**
+     * Get all companies
+     * @description Retrieves companies from property base
+     */
+    get: {
+      responses: {
+        /** @description Successfully retrieved companies */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Company'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/companies/{organizationNumber}': {
+    /**
+     * Get detailed information about a specific company
+     * @description Retrieves comprehensive information about a company using its organization number.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The organization number of the company. */
+          organizationNumber: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved company information */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CompanyDetails']
+            }
+          }
+        }
+        /** @description Company not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Company not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences': {
+    /**
+     * Get residences by building code and (optional) staircase code
+     * @description Retrieves residences by building code and (optional) staircase code
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Code for the building to fetch residences from */
+          buildingCode: string
+          /** @description Code for the staircase to fetch residences from */
+          staircaseCode?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved residences */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Residence'][]
+            }
+          }
+        }
+        /** @description Missing building code or invalid query parameters */
+        400: {
+          content: {
+            'application/json': {
+              error?: Record<string, never>
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/properties': {
+    /**
+     * Get properties by company code and (optional) tract
+     * @description Retrieves properties by company code and (optional) tract
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The code of the company that owns the properties. */
+          companyCode: string
+          /** @description Optional filter to get properties in a specific tract. */
+          tract?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved properties */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Property'][]
+            }
+          }
+        }
+        /** @description Missing company code or invalid query parameters */
+        400: {
+          content: {
+            'application/json': {
+              error?: Record<string, never>
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/properties/search': {
+    /**
+     * Search properties
+     * @description Retrieves a list of all real estate properties by name.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description The search query. */
+          q?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved list of properties. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Property'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/properties/{propertyCode}': {
+    /**
+     * Get property by property code
+     * @description Retrieves property by property code
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the property */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved property */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Property']
+            }
+          }
+        }
+        /** @description Property not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Property not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/by-rental-id/{rentalId}': {
+    /**
+     * Get residence data by residence rental id
+     * @description Retrieves residence data by residence rental id
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description Rental id for the residence to fetch */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved residence. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ResidenceDetails']
+            }
+          }
+        }
+        /** @description Residence not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Residence not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to retrieve residence data. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/by-rental-id/{rentalId}/media': {
+    /**
+     * Get published photos and energy declaration for a residence
+     * @description Returns 200 with an empty list when nothing is published. imageLevel
+     * is 'shared' when the photos are published for a coarser code level
+     * and may show the building rather than this residence.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description Rental id of the residence */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description The published media, empty when nothing is published. */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['ResidenceMedia']
+            }
+          }
+        }
+        /** @description The rental id does not have the residence code format. */
+        400: {
+          content: {
+            'application/json': {
+              /** @example invalid-rental-id */
+              reason?: string
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+        /** @description The public media host could not be reached. */
+        503: {
+          content: {
+            'application/json': {
+              /** @example media-unavailable */
+              reason?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/by-rental-id/{rentalId}/malar-energi-facility-id': {
+    /**
+     * Update or add a residence's Mälarenergi facility id.
+     * @description Forwards to property-base-service which upserts the "Anläggnings ID
+     * Mälarenergi" comment row (cmtex) in Xpand for the residence.
+     */
+    put: {
+      parameters: {
+        path: {
+          rentalId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            malarEnergiFacilityId: string
+          }
+        }
+      }
+      responses: {
+        /** @description The updated Mälarenergi facility id. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                malarEnergiFacilityId?: string
+              }
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: never
+        }
+        /** @description Residence not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/by-rental-id/{rentalId}': {
+    /**
+     * Get rental blocks by rental ID
+     * @description Retrieves rental blocks by rental ID
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter rental blocks by active status. true = currently active blocks, false = ended blocks. If omitted, include all blocks. */
+          active?: boolean
+        }
+        path: {
+          /** @description Rental id to fetch rental blocks for */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved rental blocks. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalBlock'][]
+            }
+          }
+        }
+        /** @description Rental ID not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Rental ID not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to retrieve rental blocks. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/export': {
+    /**
+     * Export rental blocks to Excel
+     * @description Generates and downloads an Excel file with all rental blocks matching the filters
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Search term */
+          q?: string
+          /** @description Filter by category (supports multiple values) */
+          kategori?: string[]
+          /** @description Filter by district (supports multiple values) */
+          distrikt?: string[]
+          /** @description Filter by block reason (supports multiple values) */
+          blockReason?: string[]
+          /** @description Filter by property (supports multiple values) */
+          fastighet?: string[]
+          /** @description Filter by start date */
+          fromDateGte?: string
+          /** @description Filter by end date */
+          toDateLte?: string
+          /** @description Filter by active status. true = currently active blocks, false = ended blocks. If omitted, all blocks. */
+          active?: boolean
+        }
+      }
+      responses: {
+        /** @description Excel file download */
+        200: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/search': {
+    /**
+     * Search rental blocks with server-side filtering
+     * @description Search and filter rental blocks. Searches by rentalId and address.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Search term (searches rentalId, address) */
+          q?: string
+          /** @description Comma-separated fields to search (default rentalId,address,propertyName,blockReason) */
+          fields?: string
+          /** @description Filter by category (Bostad, Bilplats, Lokal, Förråd) - supports multiple values */
+          kategori?: string[]
+          /** @description Filter by district (supports multiple values) */
+          distrikt?: string[]
+          /** @description Filter by block reason (supports multiple values) */
+          blockReason?: string[]
+          /** @description Filter by property code/name (supports multiple values) */
+          fastighet?: string[]
+          /** @description Filter blocks starting on or after this date */
+          fromDateGte?: string
+          /** @description Filter blocks ending on or before this date */
+          toDateLte?: string
+          /** @description Filter by active status. true = currently active blocks, false = ended blocks. If omitted, all blocks. */
+          active?: boolean
+          page?: number
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Successfully searched rental blocks */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalBlockWithRentalObject'][]
+              _meta?: {
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
+              _links?: {
+                href?: string
+                /** @enum {string} */
+                rel?: 'self' | 'first' | 'last' | 'prev' | 'next'
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/all': {
+    /**
+     * Get all rental blocks (paginated)
+     * @description Retrieves all rental blocks for residences across the system with pagination support
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter rental blocks by active status. true = currently active blocks, false = ended blocks. If omitted, include all blocks. */
+          active?: boolean
+          /** @description Page number (1-indexed) */
+          page?: number
+          /** @description Number of items per page */
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved all rental blocks. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['RentalBlockWithRentalObject'][]
+              _meta?: {
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
+              _links?: {
+                href?: string
+                /** @enum {string} */
+                rel?: 'self' | 'first' | 'last' | 'prev' | 'next'
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/residences/rental-blocks/rental-ids': {
+    /**
+     * Rental ids carrying a matching rental block
+     * @description Lean bulk lookup - distinct rental ids only, no pagination or enrichment. Used by Odoo to render the "Spärr skadedjur" badge on every kanban card from a single call.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by block reason caption (supports multiple values) */
+          blockReason?: string[]
+          /** @description true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks. */
+          active?: boolean
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved rental ids */
+        200: {
+          content: {
+            'application/json': components['schemas']['RentalIdsWithBlockResponse']
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/block-reasons': {
+    /**
+     * Get all block reasons
+     * @description Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+     */
+    get: {
+      responses: {
+        /** @description Successfully retrieved block reasons */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                id?: string
+                caption?: string
+              }[]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/search': {
+    /**
+     * Search residences
+     * @description Searches for residences by rental object id.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The search query (rental object id). */
+          q: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved residences matching the search query. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ResidenceSearchResult'][]
+            }
+          }
+        }
+        /** @description Invalid query provided */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/residences/summary/by-building-code/{buildingCode}': {
+    /**
+     * Get residences by building code, optionally filtered by staircase code.
+     * @description Returns all residences belonging to a specific building, optionally filtered by staircase code.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description The code of the staircase (optional). */
+          staircaseCode?: string
+        }
+        path: {
+          /** @description The building code of the building. */
+          buildingCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the residences. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ResidenceSummary'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/staircases': {
+    /**
+     * Get staircases for a building
+     * @description Retrieves staircases for a building
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Code for the building to fetch staircases for */
+          buildingCode: string
+          /** @description The code of the staircase (optional). */
+          staircaseCode?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved staircases. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Staircase'][]
+            }
+          }
+        }
+        /** @description Missing buildingCode */
+        400: {
+          content: {
+            'application/json': {
+              /** @example Missing buildingCode */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/rooms': {
+    /**
+     * Get rooms by rental id.
+     * @description Returns all rooms belonging to a residence.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The rental id of the residence. */
+          rentalId: string
+          /** @description The code of the room (optional). */
+          roomCode?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rooms. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Room'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Create a room for a residence.
+     * @description Forwards to property-base-service which performs a transactional
+     * 3-table Xpand write (cmobj, barum, babuf). Returns the created
+     * Room in the same shape as GET /rooms.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateRoomRequest']
+        }
+      }
+      responses: {
+        /** @description Room created. */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Room']
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: never
+        }
+        /** @description Residence not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/rooms/by-facility-id/{facilityId}': {
+    /**
+     * Get rooms by facility id.
+     * @description Returns all rooms belonging to a facility.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The id of the facility. */
+          facilityId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the rooms. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Room'][]
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/by-rental-id/{rentalId}': {
+    /**
+     * Get parking space data by rentalId
+     * @description Retrieves parking space data by rentalId
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description Rental id to fetch parking space for */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved parking space. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ParkingSpace']
+            }
+          }
+        }
+        /** @description Parking space not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @example Parking space not found */
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. Failed to retrieve parking space data. */
+        500: {
+          content: {
+            'application/json': {
+              /** @example Internal server error */
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-rental-id/{rentalId}': {
+    /**
+     * Get maintenance units by rental id.
+     * @description Returns all maintenance units belonging to a rental property.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the rental property for which to retrieve maintenance units. */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the maintenance units. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-building-code/{buildingCode}': {
+    /**
+     * Get maintenance units by building code.
+     * @description Returns all maintenance units belonging to a building.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the building for which to retrieve maintenance units. */
+          buildingCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the maintenance units. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-rental-id/{rentalId}': {
+    /**
+     * Get facility by rental id.
+     * @description Returns facility.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The rental id of the facility. */
+          rentalId: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the facility. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['FacilityDetails']
+            }
+          }
+        }
+        /** @description Not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-property-code/{code}': {
+    /**
+     * Get maintenance units by property code.
+     * @description Returns all maintenance units belonging to a property.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the property for which to retrieve maintenance units. */
+          code: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the maintenance units. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/by-code/{code}': {
+    /**
+     * Get a maintenance unit by its code
+     * @description Returns a single maintenance unit by its unique code.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the maintenance unit to retrieve. */
+          code: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the maintenance unit. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit']
+            }
+          }
+        }
+        /** @description Maintenance unit not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/maintenance-units/search': {
+    /**
+     * Search maintenance units
+     * @description Searches for maintenance units by code.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The search query (maintenance unit code). */
+          q: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved maintenance units matching the search query. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['MaintenanceUnit'][]
+            }
+          }
+        }
+        /** @description Invalid query provided */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-property-code/{propertyCode}': {
+    /**
+     * Get facilities by property code.
+     * @description Returns all facilities belonging to a property.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the property for which to retrieve facilities. */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the facilities. */
+        200: {
+          content: {
+            'application/json': {
+              content?: Record<string, never>[]
+            }
+          }
+        }
+        /** @description Facilities not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/by-building-code/{buildingCode}': {
+    /**
+     * Get facilities by building code.
+     * @description Returns all facilities belonging to a building.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The code of the building for which to retrieve facilities. */
+          buildingCode: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved the facilities. */
+        200: {
+          content: {
+            'application/json': {
+              content?: Record<string, never>[]
+            }
+          }
+        }
+        /** @description Facilities not found. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/facilities/search': {
+    /**
+     * Search facilities
+     * @description Searches for facilities by rental id.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The search query (rental id). */
+          q: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved facilities matching the search query. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['FacilitySearchResult'][]
+            }
+          }
+        }
+        /** @description Invalid query provided */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/parking-spaces/search': {
+    /**
+     * Search parking spaces
+     * @description Searches for parking spaces by rental id.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The search query (rental id). */
+          q: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved parking spaces matching the search query. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ParkingSpaceSearchResult'][]
+            }
+          }
+        }
+        /** @description Invalid query provided */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/apartments/{objectNumber}/temperatures': {
+    /**
+     * Get indoor temperatures for an apartment
+     * @description Fetches indoor temperature time series for an apartment by its object
+     * number, sourced from the EcoGuard "Curves" platform. Each series entry
+     * corresponds to one sub-node (sensor) under the apartment node, with
+     * avg/min/max merged per time bucket. Defaults to the last 24 hours at
+     * hourly intervals.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Unix timestamp (seconds) for range start. Defaults to `to - 86400`. */
+          from?: number
+          /** @description Unix timestamp (seconds) for range end. Defaults to now. */
+          to?: number
+          /** @description Aggregation bucket size. Defaults to "H" (hourly). */
+          interval?: 'H' | 'D'
+        }
+        path: {
+          /** @description Apartment object number (e.g. "806-032-01-0101"). */
+          objectNumber: string
+        }
+      }
+      responses: {
+        /** @description Temperature series successfully retrieved. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['ApartmentTemperaturesResponse']
+            }
+          }
+        }
+        /** @description Invalid query parameters. */
+        400: {
+          content: never
+        }
+        /** @description No apartment node found for the given object number. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/cost-centers': {
+    /**
+     * List all cost centers
+     * @description Returns all OneCore cost centers in a minimal shape suitable for select lists.
+     */
+    get: {
+      responses: {
+        /** @description List of cost centers */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CostCenterSummary'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/cost-centers/{id}/tree': {
+    /**
+     * Get a cost center management tree
+     * @description Returns the cost center with KVV areas, properties (buildings,
+     * parkeringsområden + aggregates)
+     * and Keycloak-expanded lead, deputy and responsible users. If Keycloak is
+     * unreachable, the tree is returned with user fields set to null.
+     */
+    get: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Cost center tree */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CostCenterTree']
+            }
+          }
+        }
+        /** @description Cost center not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/by-room/{roomId}': {
     /**
      * Get components by room ID
      * @description Returns all components currently installed in a specific space via their installation records.
@@ -3204,40 +6858,40 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the room */
-          roomId: string;
-        };
-      };
+          roomId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the components list */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component'][]
+            }
+          }
+        }
         /** @description Room not found */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Room not found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-categories": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-categories': {
     /**
      * Get all component categories
      * @description Top-level groupings for building components (e.g., Ventilation, VVS, Vitvaror, Tak). Use categoryId to filter component types.
@@ -3245,21 +6899,21 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          page?: number;
-          limit?: number;
-        };
-      };
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component categories */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"][];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentCategory'][]
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component category
      * @description Creates a new top-level category for organizing component types.
@@ -3267,22 +6921,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentCategoryRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentCategoryRequest']
+        }
+      }
       responses: {
         /** @description Component category created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-categories/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-categories/{id}': {
     /**
      * Get component category by ID
      * @description Returns a single category with its name and metadata.
@@ -3290,24 +6944,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component category details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
         /** @description Component category not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component category
      * @description Updates category name or metadata.
@@ -3315,25 +6969,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentCategoryRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentCategoryRequest']
+        }
+      }
       responses: {
         /** @description Component category updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentCategory"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentCategory']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component category
      * @description Removes a category. Will fail if category has associated types.
@@ -3341,18 +6995,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component category deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-types": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-types': {
     /**
      * Get all component types
      * @description Specific kinds of components within a category (e.g., Diskmaskin, Värmepump, Takbeläggning). Filter by categoryId to get types for a specific category.
@@ -3361,22 +7015,22 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter types by category ID */
-          categoryId?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          categoryId?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component types */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"][];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentType'][]
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component type
      * @description Creates a new type within a category. Requires categoryId.
@@ -3384,22 +7038,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentTypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentTypeRequest']
+        }
+      }
       responses: {
         /** @description Component type created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-types/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-types/{id}': {
     /**
      * Get component type by ID
      * @description Returns a single type with its category relationship.
@@ -3407,24 +7061,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component type details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
         /** @description Component type not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component type
      * @description Updates type name or category assignment.
@@ -3432,25 +7086,25 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentTypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentTypeRequest']
+        }
+      }
       responses: {
         /** @description Component type updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentType"];
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              content?: components['schemas']['ComponentType']
+            }
+          }
+        }
+      }
+    }
     /**
      * Delete a component type
      * @description Removes a type. Will fail if type has associated subtypes.
@@ -3458,18 +7112,18 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component type deleted */
         204: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-subtypes": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-subtypes': {
     /**
      * Get all component subtypes
      * @description Variants of a type with lifecycle data including depreciation price, technical/economic lifespan, and replacement interval. Filter by typeId or subtypeName.
@@ -3478,30 +7132,30 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter subtypes by type ID */
-          typeId?: string;
+          typeId?: string
           /** @description Search subtypes by name (case-insensitive) */
-          subtypeName?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          subtypeName?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component subtypes */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"][];
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component subtype
      * @description Creates a subtype with lifecycle parameters. Requires typeId.
@@ -3509,22 +7163,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentSubtypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentSubtypeRequest']
+        }
+      }
       responses: {
         /** @description Component subtype created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-subtypes/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-subtypes/{id}': {
     /**
      * Get component subtype by ID
      * @description Returns subtype with full lifecycle and cost planning data.
@@ -3532,24 +7186,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component subtype details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
         /** @description Component subtype not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component subtype
      * @description Updates subtype specifications or lifecycle data.
@@ -3557,29 +7211,29 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentSubtypeRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentSubtypeRequest']
+        }
+      }
       responses: {
         /** @description Component subtype updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentSubtype"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentSubtype']
+            }
+          }
+        }
         /** @description Component subtype not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a component subtype
      * @description Removes a subtype. Will fail if subtype has associated models.
@@ -3587,22 +7241,22 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component subtype deleted */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component subtype not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models': {
     /**
      * Get all component models
      * @description Specific manufacturer products with pricing, warranty, specifications, and dimensions. Filter by subtypeId, manufacturer, or modelName.
@@ -3611,32 +7265,32 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter models by component type ID */
-          componentTypeId?: string;
+          componentTypeId?: string
           /** @description Filter models by subtype ID */
-          subtypeId?: string;
+          subtypeId?: string
           /** @description Filter models by manufacturer name */
-          manufacturer?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          manufacturer?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component models */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"][];
+            'application/json': {
+              content?: components['schemas']['ComponentModel'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component model
      * @description Creates a manufacturer product entry. Requires subtypeId.
@@ -3644,49 +7298,49 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentModelRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentModelRequest']
+        }
+      }
       responses: {
         /** @description Component model created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/documents/component-models/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/documents/component-models/{id}': {
     /** Get all documents for a component model */
     get: {
       parameters: {
         path: {
           /** @description Component model ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Array of documents with presigned URLs */
         200: {
           content: {
-            "application/json": components["schemas"]["DocumentWithUrl"][];
-          };
-        };
+            'application/json': components['schemas']['DocumentWithUrl'][]
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models/{id}': {
     /**
      * Get component model by ID
      * @description Returns full model details including specs and current pricing.
@@ -3694,24 +7348,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component model details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component model
      * @description Updates model pricing, specs, or warranty info.
@@ -3719,29 +7373,29 @@ export interface paths {
     put: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentModelRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentModelRequest']
+        }
+      }
       responses: {
         /** @description Component model updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel']
+            }
+          }
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a component model
      * @description Removes a model. Will fail if model has associated components.
@@ -3749,22 +7403,22 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component model deleted */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component model not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models/surface": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models/surface': {
     /**
      * Get surface component models (Ytskikt hierarchy)
      * @description Returns all ComponentModels under the Ytskikt category with full Subtype → Type → Category hierarchy populated. Subtypes whose name starts with "Ospecificera" sort first within each Type.
@@ -3774,19 +7428,19 @@ export interface paths {
         /** @description List of surface component models */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentModel"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentModel'][]
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components': {
     /**
      * Get all components
      * @description Physical units with serial numbers and status. Filter by modelId, status (ACTIVE/INACTIVE/MAINTENANCE/DECOMMISSIONED), or serialNumber.
@@ -3794,31 +7448,31 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          modelId?: string;
-          status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+          modelId?: string
+          status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
           /** @description Search by serial number (case-insensitive partial match) */
-          serialNumber?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          serialNumber?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of components */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"][];
+            'application/json': {
+              content?: components['schemas']['Component'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component
      * @description Registers a new physical unit. Requires modelId and serialNumber.
@@ -3826,22 +7480,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentRequest']
+        }
+      }
       responses: {
         /** @description Component created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/components/{id}": {
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/components/{id}': {
     /**
      * Get component by ID
      * @description Returns full component details including purchase info, warranty dates, and current status.
@@ -3849,24 +7503,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component
      * @description Updates component status, warranty dates, or other attributes.
@@ -3875,29 +7529,29 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentRequest']
+        }
+      }
       responses: {
         /** @description Component updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Component"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Component']
+            }
+          }
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a component
      * @description Removes a component record. Automatically deletes associated installation records.
@@ -3905,22 +7559,22 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component deleted */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/{id}/inspection-state": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/{id}/inspection-state': {
     /**
      * Update component inspection state
      * @description Updates component condition and last inspection date
@@ -3929,40 +7583,40 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component instance ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @enum {string} */
-            condition: "GOOD" | "FAIR" | "DAMAGED";
+            condition: 'GOOD' | 'FAIR' | 'DAMAGED'
             /** Format: date-time */
-            lastInspectionDate: string;
-          };
-        };
-      };
+            lastInspectionDate: string
+          }
+        }
+      }
       responses: {
         /** @description Component inspection state updated */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-installations": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-installations': {
     /**
      * Get all component installations
      * @description Placement records linking components to property locations (spaceId). A component can be moved between locations over time. Filter by componentId, spaceId, or buildingPartId.
@@ -3970,30 +7624,30 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          componentId?: string;
-          spaceId?: string;
-          buildingPartId?: string;
-          page?: number;
-          limit?: number;
-        };
-      };
+          componentId?: string
+          spaceId?: string
+          buildingPartId?: string
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
         /** @description List of component installations */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"][];
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation'][]
               pagination?: {
-                page?: number;
-                limit?: number;
-                total?: number;
-                totalPages?: number;
-              };
-            };
-          };
-        };
-      };
-    };
+                page?: number
+                limit?: number
+                total?: number
+                totalPages?: number
+              }
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new component installation
      * @description Records a component being installed at a location. Requires componentId and spaceId.
@@ -4001,22 +7655,22 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateComponentInstallationRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateComponentInstallationRequest']
+        }
+      }
       responses: {
         /** @description Component installation created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/component-installations/{id}": {
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
+      }
+    }
+  }
+  '/component-installations/{id}': {
     /**
      * Get component installation by ID
      * @description Returns installation record with dates, location, order number, and cost.
@@ -4024,24 +7678,24 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component installation details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
         /** @description Component installation not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Update a component installation
      * @description Updates installation details or records deinstallation date.
@@ -4050,29 +7704,29 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component installation ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateComponentInstallationRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateComponentInstallationRequest']
+        }
+      }
       responses: {
         /** @description Component installation updated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ComponentInstallation"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ComponentInstallation']
+            }
+          }
+        }
         /** @description Component installation not found */
         404: {
-          content: never;
-        };
-      };
-    };
+          content: never
+        }
+      }
+    }
     /**
      * Delete a component installation
      * @description Removes an installation record.
@@ -4080,22 +7734,22 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Component installation deleted */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Component installation not found */
         404: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/{id}/upload": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/{id}/upload': {
     /**
      * Upload a file to a component
      * @description Attach photos or documents to a specific component (e.g., installation photos, receipts).
@@ -4104,92 +7758,92 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description Base64 encoded file data */
-            fileData: string;
+            fileData: string
             /** @description Original file name */
-            fileName: string;
+            fileName: string
             /** @description MIME type of the file */
-            contentType: string;
+            contentType: string
             /** @description Optional caption for the file */
-            caption?: string;
-          };
-        };
-      };
+            caption?: string
+          }
+        }
+      }
       responses: {
         /** @description File uploaded successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Bad request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents/component-instances/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents/component-instances/{id}': {
     /** Get all documents for a component */
     get: {
       parameters: {
         path: {
           /** @description Component ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Array of documents with presigned URLs */
         200: {
           content: {
-            "application/json": components["schemas"]["DocumentWithUrl"][];
-          };
-        };
+            'application/json': components['schemas']['DocumentWithUrl'][]
+          }
+        }
         /** @description Component not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/documents/{id}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/documents/{id}': {
     /** Delete a document by ID */
     delete: {
       parameters: {
         path: {
           /** @description Document ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Document deleted successfully */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Document not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/component-models/{id}/upload": {
+          content: never
+        }
+      }
+    }
+  }
+  '/component-models/{id}/upload': {
     /**
      * Upload a document to a component model
      * @description Attach product documentation, manuals, or spec sheets to a model for reference.
@@ -4198,38 +7852,38 @@ export interface paths {
       parameters: {
         path: {
           /** @description Component model ID */
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description Base64 encoded file data */
-            fileData: string;
+            fileData: string
             /** @description Original file name */
-            fileName: string;
+            fileName: string
             /** @description MIME type of the file */
-            contentType: string;
-          };
-        };
-      };
+            contentType: string
+          }
+        }
+      }
       responses: {
         /** @description Document uploaded successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Bad request */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/components/analyze-image": {
+          content: never
+        }
+      }
+    }
+  }
+  '/components/analyze-image': {
     /**
      * Analyze component image(s) using AI
      * @description Upload photos to identify component type, model, or condition using AI image analysis. Can accept a typeplate/label image, product photo, or both for improved accuracy.
@@ -4237,30 +7891,30 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["AnalyzeComponentImageRequest"];
-        };
-      };
+          'application/json': components['schemas']['AnalyzeComponentImageRequest']
+        }
+      }
       responses: {
         /** @description Component analysis successful */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["AIComponentAnalysis"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['AIComponentAnalysis']
+            }
+          }
+        }
         /** @description Invalid request (e.g., image too large, missing required fields) */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description AI analysis failed */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/processes/add-component": {
+          content: never
+        }
+      }
+    }
+  }
+  '/processes/add-component': {
     /**
      * Add a component with model, instance, and installation
      * @description Unified process to add a component. This handles:
@@ -4276,1542 +7930,99 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": {
+          'application/json': {
             /** @description Model name (used to find existing model or create new one) */
-            modelName: string;
+            modelName: string
             /**
              * Format: uuid
              * @description Subtype ID (must exist)
              */
-            componentSubtypeId: string;
+            componentSubtypeId: string
             /** @description Required if model doesn't exist */
-            manufacturer?: string;
+            manufacturer?: string
             /** @description Required if model doesn't exist */
-            currentPrice?: number;
+            currentPrice?: number
             /** @description Required if model doesn't exist */
-            currentInstallPrice?: number;
+            currentInstallPrice?: number
             /** @description Required if model doesn't exist */
-            modelWarrantyMonths?: number;
-            technicalSpecification?: string;
-            dimensions?: string;
-            coclassCode?: string;
-            serialNumber: string;
-            specifications?: string;
-            additionalInformation?: string;
+            modelWarrantyMonths?: number
+            technicalSpecification?: string
+            dimensions?: string
+            coclassCode?: string
+            serialNumber: string
+            specifications?: string
+            additionalInformation?: string
             /**
              * Format: date-time
              * @description ISO-8601 DateTime format (e.g., 2026-01-01T00:00:00.000Z)
              */
-            warrantyStartDate?: string;
-            componentWarrantyMonths: number;
-            priceAtPurchase: number;
-            depreciationPriceAtPurchase: number;
-            economicLifespan: number;
+            warrantyStartDate?: string
+            componentWarrantyMonths: number
+            priceAtPurchase: number
+            depreciationPriceAtPurchase: number
+            economicLifespan: number
             /** @default 1 */
-            quantity?: number;
+            quantity?: number
             /** @description NCS color code */
-            ncsCode?: string;
+            ncsCode?: string
             /**
              * @default ACTIVE
              * @enum {string}
              */
-            status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+            status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
             /**
              * @description Physical condition of the component (optional)
              * @enum {string|null}
              */
-            condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
+            condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
             /** @description Where to install the component */
-            spaceId: string;
+            spaceId: string
             /** @enum {string} */
-            spaceType: "OBJECT" | "PropertyObject";
-            installationDate: string;
-            orderNumber?: string;
-            installationCost: number;
-          };
-        };
-      };
+            spaceType: 'OBJECT' | 'PropertyObject'
+            installationDate: string
+            orderNumber?: string
+            installationCost: number
+          }
+        }
+      }
       responses: {
         /** @description Component added successfully */
         201: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                modelCreated?: boolean;
+                modelCreated?: boolean
                 model?: {
-                  id?: string;
-                  modelName?: string;
-                  manufacturer?: string;
-                };
+                  id?: string
+                  modelName?: string
+                  manufacturer?: string
+                }
                 component?: {
-                  id?: string;
-                  serialNumber?: string;
-                  status?: string;
-                };
+                  id?: string
+                  serialNumber?: string
+                  status?: string
+                }
                 installation?: {
-                  id?: string;
-                  spaceId?: string;
-                  installationDate?: string;
-                };
-              };
-            };
-          };
-        };
+                  id?: string
+                  spaceId?: string
+                  installationDate?: string
+                }
+              }
+            }
+          }
+        }
         /** @description Validation error or missing required model fields */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/cost-centers": {
-    /**
-     * List all cost centers
-     * @description Returns all OneCore cost centers in a minimal shape suitable for select lists.
-     */
-    get: {
-      responses: {
-        /** @description List of cost centers */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["CostCenterSummary"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/cost-centers/{id}/tree": {
-    /**
-     * Get a cost center management tree
-     * @description Returns the cost center with KVV areas, properties (addresses + aggregates)
-     * and Keycloak-expanded lead, deputy and responsible users. If Keycloak is
-     * unreachable, the tree is returned with user fields set to null.
-     */
-    get: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Cost center tree */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["CostCenterTree"];
-            };
-          };
-        };
-        /** @description Cost center not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings": {
-    /**
-     * Get all buildings for a specific property
-     * @description Retrieves all buildings associated with a given property code.
-     * Returns detailed information about each building including its code, name,
-     * construction details, and associated property information.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The code of the property. */
-          propertyCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the buildings. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Building"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/buildings/{id}": {
-    /**
-     * Get detailed information about a specific building
-     * @description Retrieves comprehensive information about a building using its unique building id.
-     * Returns details including construction year, renovation history, insurance information,
-     * and associated property data.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The unique id of the building */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved building information */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Building"];
-            };
-          };
-        };
-        /** @description Building not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Building not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/buildings/by-building-code/{buildingCode}": {
-    /**
-     * Get building by building code
-     * @description Retrieves building data by building code
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the building */
-          buildingCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved building */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Building"];
-            };
-          };
-        };
-        /** @description Building not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Building not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/buildings/by-property-code/{propertyCode}": {
-    /**
-     * Get buildings by property code
-     * @description Retrieves buildings by property code
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the property to fetch buildings for */
-          propertyCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved buildings */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Building"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/companies": {
-    /**
-     * Get all companies
-     * @description Retrieves companies from property base
-     */
-    get: {
-      responses: {
-        /** @description Successfully retrieved companies */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Company"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/companies/{organizationNumber}": {
-    /**
-     * Get detailed information about a specific company
-     * @description Retrieves comprehensive information about a company using its organization number.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The organization number of the company. */
-          organizationNumber: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved company information */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["CompanyDetails"];
-            };
-          };
-        };
-        /** @description Company not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Company not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/residences": {
-    /**
-     * Get residences by building code and (optional) staircase code
-     * @description Retrieves residences by building code and (optional) staircase code
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description Code for the building to fetch residences from */
-          buildingCode: string;
-          /** @description Code for the staircase to fetch residences from */
-          staircaseCode?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved residences */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Residence"][];
-            };
-          };
-        };
-        /** @description Missing building code or invalid query parameters */
-        400: {
-          content: {
-            "application/json": {
-              error?: Record<string, never>;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/properties": {
-    /**
-     * Get properties by company code and (optional) tract
-     * @description Retrieves properties by company code and (optional) tract
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The code of the company that owns the properties. */
-          companyCode: string;
-          /** @description Optional filter to get properties in a specific tract. */
-          tract?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved properties */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Property"][];
-            };
-          };
-        };
-        /** @description Missing company code or invalid query parameters */
-        400: {
-          content: {
-            "application/json": {
-              error?: Record<string, never>;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/properties/search": {
-    /**
-     * Search properties
-     * @description Retrieves a list of all real estate properties by name.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description The search query. */
-          q?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved list of properties. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Property"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties/{propertyCode}": {
-    /**
-     * Get property by property code
-     * @description Retrieves property by property code
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the property */
-          propertyCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved property */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Property"];
-            };
-          };
-        };
-        /** @description Property not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Property not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/residences/by-rental-id/{rentalId}": {
-    /**
-     * Get residence data by residence rental id
-     * @description Retrieves residence data by residence rental id
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description Rental id for the residence to fetch */
-          rentalId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved residence. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ResidenceDetails"];
-            };
-          };
-        };
-        /** @description Residence not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Residence not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error. Failed to retrieve residence data. */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/by-rental-id/{rentalId}": {
-    /**
-     * Get rental blocks by rental ID
-     * @description Retrieves rental blocks by rental ID
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter rental blocks by active status. true = currently active blocks, false = ended blocks. If omitted, include all blocks. */
-          active?: boolean;
-        };
-        path: {
-          /** @description Rental id to fetch rental blocks for */
-          rentalId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved rental blocks. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlock"][];
-            };
-          };
-        };
-        /** @description Rental ID not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Rental ID not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error. Failed to retrieve rental blocks. */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/export": {
-    /**
-     * Export rental blocks to Excel
-     * @description Generates and downloads an Excel file with all rental blocks matching the filters
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Search term */
-          q?: string;
-          /** @description Filter by category (supports multiple values) */
-          kategori?: string[];
-          /** @description Filter by district (supports multiple values) */
-          distrikt?: string[];
-          /** @description Filter by block reason (supports multiple values) */
-          blockReason?: string[];
-          /** @description Filter by property (supports multiple values) */
-          fastighet?: string[];
-          /** @description Filter by start date */
-          fromDateGte?: string;
-          /** @description Filter by end date */
-          toDateLte?: string;
-          /** @description Filter by active status. true = currently active blocks, false = ended blocks. If omitted, all blocks. */
-          active?: boolean;
-        };
-      };
-      responses: {
-        /** @description Excel file download */
-        200: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/search": {
-    /**
-     * Search rental blocks with server-side filtering
-     * @description Search and filter rental blocks. Searches by rentalId and address.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Search term (searches rentalId, address) */
-          q?: string;
-          /** @description Comma-separated fields to search (default rentalId,address,propertyName,blockReason) */
-          fields?: string;
-          /** @description Filter by category (Bostad, Bilplats, Lokal, Förråd) - supports multiple values */
-          kategori?: string[];
-          /** @description Filter by district (supports multiple values) */
-          distrikt?: string[];
-          /** @description Filter by block reason (supports multiple values) */
-          blockReason?: string[];
-          /** @description Filter by property code/name (supports multiple values) */
-          fastighet?: string[];
-          /** @description Filter blocks starting on or after this date */
-          fromDateGte?: string;
-          /** @description Filter blocks ending on or before this date */
-          toDateLte?: string;
-          /** @description Filter by active status. true = currently active blocks, false = ended blocks. If omitted, all blocks. */
-          active?: boolean;
-          page?: number;
-          limit?: number;
-        };
-      };
-      responses: {
-        /** @description Successfully searched rental blocks */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlockWithRentalObject"][];
-              _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
-              _links?: ({
-                  href?: string;
-                  /** @enum {string} */
-                  rel?: "self" | "first" | "last" | "prev" | "next";
-                })[];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/rental-blocks/all": {
-    /**
-     * Get all rental blocks (paginated)
-     * @description Retrieves all rental blocks for residences across the system with pagination support
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter rental blocks by active status. true = currently active blocks, false = ended blocks. If omitted, include all blocks. */
-          active?: boolean;
-          /** @description Page number (1-indexed) */
-          page?: number;
-          /** @description Number of items per page */
-          limit?: number;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved all rental blocks. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["RentalBlockWithRentalObject"][];
-              _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
-              _links?: ({
-                  href?: string;
-                  /** @enum {string} */
-                  rel?: "self" | "first" | "last" | "prev" | "next";
-                })[];
-            };
-          };
-        };
-        /** @description Internal server error. */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/residences/block-reasons": {
-    /**
-     * Get all block reasons
-     * @description Returns all available block reasons for rental blocks. Used for filtering dropdowns.
-     */
-    get: {
-      responses: {
-        /** @description Successfully retrieved block reasons */
-        200: {
-          content: {
-            "application/json": {
-              content?: {
-                  id?: string;
-                  caption?: string;
-                }[];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/search": {
-    /**
-     * Search residences
-     * @description Searches for residences by rental object id.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The search query (rental object id). */
-          q: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved residences matching the search query. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ResidenceSearchResult"][];
-            };
-          };
-        };
-        /** @description Invalid query provided */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/residences/summary/by-building-code/{buildingCode}": {
-    /**
-     * Get residences by building code, optionally filtered by staircase code.
-     * @description Returns all residences belonging to a specific building, optionally filtered by staircase code.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description The code of the staircase (optional). */
-          staircaseCode?: string;
-        };
-        path: {
-          /** @description The building code of the building. */
-          buildingCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the residences. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ResidenceSummary"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/staircases": {
-    /**
-     * Get staircases for a building
-     * @description Retrieves staircases for a building
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description Code for the building to fetch staircases for */
-          buildingCode: string;
-          /** @description The code of the staircase (optional). */
-          staircaseCode?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved staircases. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Staircase"][];
-            };
-          };
-        };
-        /** @description Missing buildingCode */
-        400: {
-          content: {
-            "application/json": {
-              /** @example Missing buildingCode */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/rooms": {
-    /**
-     * Get rooms by rental id.
-     * @description Returns all rooms belonging to a residence.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The rental id of the residence. */
-          rentalId: string;
-          /** @description The code of the room (optional). */
-          roomCode?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the rooms. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Room"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-    /**
-     * Create a room for a residence.
-     * @description Forwards to property-base-service which performs a transactional
-     * 3-table Xpand write (cmobj, barum, babuf). Returns the created
-     * Room in the same shape as GET /rooms.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateRoomRequest"];
-        };
-      };
-      responses: {
-        /** @description Room created. */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Room"];
-            };
-          };
-        };
-        /** @description Invalid request body. */
-        400: {
-          content: never;
-        };
-        /** @description Residence not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/rooms/by-facility-id/{facilityId}": {
-    /**
-     * Get rooms by facility id.
-     * @description Returns all rooms belonging to a facility.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The id of the facility. */
-          facilityId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the rooms. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Room"][];
-            };
-          };
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/parking-spaces/by-rental-id/{rentalId}": {
-    /**
-     * Get parking space data by rentalId
-     * @description Retrieves parking space data by rentalId
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description Rental id to fetch parking space for */
-          rentalId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved parking space. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ParkingSpace"];
-            };
-          };
-        };
-        /** @description Parking space not found */
-        404: {
-          content: {
-            "application/json": {
-              /** @example Parking space not found */
-              error?: string;
-            };
-          };
-        };
-        /** @description Internal server error. Failed to retrieve parking space data. */
-        500: {
-          content: {
-            "application/json": {
-              /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-rental-id/{rentalId}": {
-    /**
-     * Get maintenance units by rental id.
-     * @description Returns all maintenance units belonging to a rental property.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the rental property for which to retrieve maintenance units. */
-          rentalId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the maintenance units. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-building-code/{buildingCode}": {
-    /**
-     * Get maintenance units by building code.
-     * @description Returns all maintenance units belonging to a building.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the building for which to retrieve maintenance units. */
-          buildingCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the maintenance units. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-rental-id/{rentalId}": {
-    /**
-     * Get facility by rental id.
-     * @description Returns facility.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The rental id of the facility. */
-          rentalId: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the facility. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["FacilityDetails"];
-            };
-          };
-        };
-        /** @description Not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-property-code/{code}": {
-    /**
-     * Get maintenance units by property code.
-     * @description Returns all maintenance units belonging to a property.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the property for which to retrieve maintenance units. */
-          code: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the maintenance units. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/by-code/{code}": {
-    /**
-     * Get a maintenance unit by its code
-     * @description Returns a single maintenance unit by its unique code.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the maintenance unit to retrieve. */
-          code: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the maintenance unit. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"];
-            };
-          };
-        };
-        /** @description Maintenance unit not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/maintenance-units/search": {
-    /**
-     * Search maintenance units
-     * @description Searches for maintenance units by code.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The search query (maintenance unit code). */
-          q: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved maintenance units matching the search query. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["MaintenanceUnit"][];
-            };
-          };
-        };
-        /** @description Invalid query provided */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-property-code/{propertyCode}": {
-    /**
-     * Get facilities by property code.
-     * @description Returns all facilities belonging to a property.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the property for which to retrieve facilities. */
-          propertyCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the facilities. */
-        200: {
-          content: {
-            "application/json": {
-              content?: Record<string, never>[];
-            };
-          };
-        };
-        /** @description Facilities not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/by-building-code/{buildingCode}": {
-    /**
-     * Get facilities by building code.
-     * @description Returns all facilities belonging to a building.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The code of the building for which to retrieve facilities. */
-          buildingCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved the facilities. */
-        200: {
-          content: {
-            "application/json": {
-              content?: Record<string, never>[];
-            };
-          };
-        };
-        /** @description Facilities not found. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/facilities/search": {
-    /**
-     * Search facilities
-     * @description Searches for facilities by rental id.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The search query (rental id). */
-          q: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved facilities matching the search query. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["FacilitySearchResult"][];
-            };
-          };
-        };
-        /** @description Invalid query provided */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/parking-spaces/search": {
-    /**
-     * Search parking spaces
-     * @description Searches for parking spaces by rental id.
-     */
-    get: {
-      parameters: {
-        query: {
-          /** @description The search query (rental id). */
-          q: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved parking spaces matching the search query. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ParkingSpaceSearchResult"][];
-            };
-          };
-        };
-        /** @description Invalid query provided */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/apartments/{objectNumber}/temperatures": {
-    /**
-     * Get indoor temperatures for an apartment
-     * @description Fetches indoor temperature time series for an apartment by its object
-     * number, sourced from the EcoGuard "Curves" platform. Each series entry
-     * corresponds to one sub-node (sensor) under the apartment node, with
-     * avg/min/max merged per time bucket. Defaults to the last 24 hours at
-     * hourly intervals.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Unix timestamp (seconds) for range start. Defaults to `to - 86400`. */
-          from?: number;
-          /** @description Unix timestamp (seconds) for range end. Defaults to now. */
-          to?: number;
-          /** @description Aggregation bucket size. Defaults to "H" (hourly). */
-          interval?: "H" | "D";
-        };
-        path: {
-          /** @description Apartment object number (e.g. "806-032-01-0101"). */
-          objectNumber: string;
-        };
-      };
-      responses: {
-        /** @description Temperature series successfully retrieved. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["ApartmentTemperaturesResponse"];
-            };
-          };
-        };
-        /** @description Invalid query parameters. */
-        400: {
-          content: never;
-        };
-        /** @description No apartment node found for the given object number. */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/kvv-areas": {
-    /**
-     * List kvv-area codes filtered by responsible Keycloak users
-     * @description Returns the codes of kvv-areas (förvaltningsområden) whose
-     * responsibleKeycloakUserId is one of the provided user ids. Repeat the
-     * responsibleUserId query param for each user id. Returns an empty list
-     * if the param is omitted.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Keycloak user ids (repeatable) */
-          responsibleUserId?: string[];
-        };
-      };
-      responses: {
-        /** @description List of kvv-area codes */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KvvAreaSummary"][];
-            };
-          };
-        };
-        /** @description Invalid query parameters */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/kvv-areas/{id}/responsible": {
-    /**
-     * Update the responsible kvartersvärd for a KVV area
-     * @description Requires the `property-areas:write` realm role. The target user (by
-     * `keycloakUserId`) must hold the `property-manager` role in Keycloak;
-     * a 400 is returned otherwise. On success the updated area is returned
-     * with the new responsible user hydrated.
-     */
-    patch: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            /** Format: uuid */
-            keycloakUserId: string;
-          };
-        };
-      };
-      responses: {
-        /** @description Updated KVV area with hydrated responsible user */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["PatchedKvvArea"];
-            };
-          };
-        };
-        /** @description Invalid body or target user is not a property manager */
-        400: {
-          content: never;
-        };
-        /** @description Caller lacks the `property-areas:write` role */
-        403: {
-          content: never;
-        };
-        /** @description KVV area not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/properties/{propertyCode}/kvv-area": {
-    /**
-     * Set the KVV-area (förvaltningsområde) of a property
-     * @description Sets the KVV-area a property belongs to. Cross-cost-center moves are
-     * allowed without validation. Requires the `property-areas:write` realm
-     * role (see MIM-1788).
-     */
-    put: {
-      parameters: {
-        path: {
-          propertyCode: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["PutPropertyKvvAreaBody"];
-        };
-      };
-      responses: {
-        /** @description Property → KVV-area link upserted */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["PropertyKvvAreaLink"];
-            };
-          };
-        };
-        /** @description Invalid request body */
-        400: {
-          content: never;
-        };
-        /** @description Missing `property-areas:write` role */
-        403: {
-          content: never;
-        };
-        /** @description Property or KVV-area not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/search": {
+          content: never
+        }
+      }
+    }
+  }
+  '/search': {
     /**
      * Omni-search for different entities
      * @description Search for properties, buildings, residences, parking spaces, and maintenance units.
@@ -5828,30 +8039,30 @@ export interface paths {
       parameters: {
         query: {
           /** @description The search query string */
-          q: string;
-        };
-      };
+          q: string
+        }
+      }
       responses: {
         /** @description A list of search results */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["SearchResult"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['SearchResult'][]
+            }
+          }
+        }
         /** @description Bad request - invalid query parameters */
         400: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/inspections": {
+          content: never
+        }
+      }
+    }
+  }
+  '/inspections': {
     /**
      * Retrieve inspections from all sources
      * @description Retrieves inspections from both the local database and Xpand, merged with a source indicator per item.
@@ -5860,58 +8071,58 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number for pagination. */
-          page?: number;
+          page?: number
           /** @description Maximum number of records to return. */
-          limit?: number;
+          limit?: number
           /** @description Filter inspections by status (ongoing or completed). */
-          statusFilter?: "ongoing" | "completed";
+          statusFilter?: 'ongoing' | 'completed'
           /** @description Whether to sort the results in ascending order. */
-          sortAscending?: true | false;
+          sortAscending?: true | false
           /** @description Filter inspections by inspector name. */
-          inspector?: string;
+          inspector?: string
           /** @description Filter inspections by address. */
-          address?: string;
-        };
-      };
+          address?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved inspections from all sources. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["InspectionWithSource"][];
+            'application/json': {
+              content?: components['schemas']['InspectionWithSource'][]
               _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
               _links?: {
-                  href?: string;
-                  rel?: string;
-                }[];
-            };
-          };
-        };
+                href?: string
+                rel?: string
+              }[]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Invalid query parameters */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
+              error?: string
+            }
+          }
+        }
+      }
+    }
     /**
      * Create a new inspection
      * @description Creates a new inspection in the local inspection database
@@ -5919,40 +8130,40 @@ export interface paths {
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateInspectionRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateInspectionRequest']
+        }
+      }
       responses: {
         /** @description Inspection created successfully */
         201: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                inspection?: components["schemas"]["DetailedInspection"];
-              };
-            };
-          };
-        };
+                inspection?: components['schemas']['DetailedInspection']
+              }
+            }
+          }
+        }
         /** @description Invalid request body */
         400: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/residence/{residenceId}": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/residence/{residenceId}': {
     /**
      * Retrieve inspections by residence ID from all sources
      * @description Retrieves inspections associated with a specific residence ID from both the local database and Xpand.
@@ -5961,37 +8172,37 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter inspections by status (ongoing or completed). */
-          statusFilter?: "ongoing" | "completed";
-        };
+          statusFilter?: 'ongoing' | 'completed'
+        }
         path: {
           /** @description The ID of the residence to retrieve inspections for. */
-          residenceId: string;
-        };
-      };
+          residenceId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved inspections for the specified residence ID. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                inspections?: components["schemas"]["InspectionWithSource"][];
-              };
-            };
-          };
-        };
+                inspections?: components['schemas']['InspectionWithSource'][]
+              }
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/xpand": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/xpand': {
     /**
      * Retrieve inspections from Xpand
      * @description Retrieves inspections from Xpand with pagination and status filtering support.
@@ -6000,60 +8211,60 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number for pagination. */
-          page?: number;
+          page?: number
           /** @description Maximum number of records to return. */
-          limit?: number;
+          limit?: number
           /** @description Filter inspections by status (ongoing or completed). */
-          statusFilter?: "ongoing" | "completed";
+          statusFilter?: 'ongoing' | 'completed'
           /** @description Whether to sort the results in ascending order. */
-          sortAscending?: true | false;
+          sortAscending?: true | false
           /** @description Filter inspections by inspector name. */
-          inspector?: string;
+          inspector?: string
           /** @description Filter inspections by address. */
-          address?: string;
-        };
-      };
+          address?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved inspections. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Inspection"][];
+            'application/json': {
+              content?: components['schemas']['Inspection'][]
               _meta?: {
-                totalRecords?: number;
-                page?: number;
-                limit?: number;
-                count?: number;
-              };
+                totalRecords?: number
+                page?: number
+                limit?: number
+                count?: number
+              }
               _links?: {
-                  href?: string;
-                  rel?: string;
-                }[];
-            };
-          };
-        };
+                href?: string
+                rel?: string
+              }[]
+            }
+          }
+        }
         /** @description Invalid query parameters. */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Invalid query parameters */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve inspections. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/xpand/residence/{residenceId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/xpand/residence/{residenceId}': {
     /**
      * Retrieve inspections by residence ID from Xpand
      * @description Retrieves inspections associated with a specific residence ID from Xpand.
@@ -6062,46 +8273,46 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Filter inspections by status (ongoing or completed). */
-          statusFilter?: "ongoing" | "completed";
-        };
+          statusFilter?: 'ongoing' | 'completed'
+        }
         path: {
           /** @description The ID of the residence to retrieve inspections for. */
-          residenceId: string;
-        };
-      };
+          residenceId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved inspections for the specified residence ID. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                inspections?: components["schemas"]["Inspection"][];
-              };
-            };
-          };
-        };
+                inspections?: components['schemas']['Inspection'][]
+              }
+            }
+          }
+        }
         /** @description No inspections found for the specified residence ID. */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example not-found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve inspections. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/xpand/{inspectionId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/xpand/{inspectionId}': {
     /**
      * Retrieve an inspection by ID from Xpand
      * @description Retrieves a specific inspection by its ID from Xpand.
@@ -6110,40 +8321,40 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the inspection to retrieve. */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the inspection. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["DetailedInspection"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['DetailedInspection']
+            }
+          }
+        }
         /** @description Inspection not found for the specified ID. */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example not-found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to retrieve the inspection. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/xpand/{inspectionId}/pdf": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/xpand/{inspectionId}/pdf': {
     /**
      * Generate PDF protocol for an inspection
      * @description Generates and returns a PDF protocol for a specific inspection by its ID.
@@ -6152,47 +8363,47 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Whether to include cost information in the PDF. */
-          includeCosts?: boolean;
-        };
+          includeCosts?: boolean
+        }
         path: {
           /** @description The ID of the inspection to generate a PDF for. */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully generated PDF protocol. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
                 /** @description Base64 encoded PDF document */
-                pdfBase64?: string;
-              };
-            };
-          };
-        };
+                pdfBase64?: string
+              }
+            }
+          }
+        }
         /** @description Inspection not found for the specified ID. */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example not-found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. Failed to generate PDF. */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/details": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/details': {
     /**
      * Retrieve an enriched internal inspection by ID
      * @description Retrieves a specific internal inspection by its ID, normalized into the same shape as Xpand inspections (with lease, residence, and flattened room remarks) so it can be rendered by the protocol UI without source-specific branching.
@@ -6201,38 +8412,38 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the inspection to retrieve. */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved the inspection. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["DetailedInspection"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['DetailedInspection']
+            }
+          }
+        }
         /** @description Inspection not found. */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/pdf": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/pdf': {
     /**
      * Generate PDF protocol for an internal inspection
      * @description Generates and returns a PDF protocol for a specific internal inspection by its ID.
@@ -6241,45 +8452,45 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Whether to include cost information in the PDF. */
-          includeCosts?: boolean;
-        };
+          includeCosts?: boolean
+        }
         path: {
           /** @description The ID of the inspection to generate a PDF for. */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully generated PDF protocol. */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
                 /** @description Base64 encoded PDF document */
-                pdfBase64?: string;
-              };
-            };
-          };
-        };
+                pdfBase64?: string
+              }
+            }
+          }
+        }
         /** @description Inspection not found. */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/tenant-contacts": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/tenant-contacts': {
     /**
      * Get tenant contacts for an internal inspection
      * @description Retrieves contact information for new and previous tenants associated with an internal inspection's residence.
@@ -6287,38 +8498,38 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved tenant contacts. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["TenantContactsResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['TenantContactsResponse']
+            }
+          }
+        }
         /** @description Inspection or residence not found. */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/send-protocol": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/send-protocol': {
     /**
      * Send inspection protocol to tenant for an internal inspection
      * @description Sends the inspection protocol PDF via email to the specified tenant (new or previous) for an internal inspection.
@@ -6326,51 +8537,51 @@ export interface paths {
     post: {
       parameters: {
         path: {
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["SendProtocolRequest"];
-        };
-      };
+          'application/json': components['schemas']['SendProtocolRequest']
+        }
+      }
       responses: {
         /** @description Protocol sent successfully. */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["SendProtocolResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['SendProtocolResponse']
+            }
+          }
+        }
         /** @description Invalid request or no contract found. */
         400: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Inspection not found. */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/{inspectionId}/tenant-contacts": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/{inspectionId}/tenant-contacts': {
     /**
      * Get tenant contacts for inspection protocol modal
      * @description Retrieves contact information for new and previous tenants to display in confirmation modal before sending protocol
@@ -6379,40 +8590,40 @@ export interface paths {
       parameters: {
         path: {
           /** @description The inspection ID */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved tenant contacts */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["TenantContactsResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['TenantContactsResponse']
+            }
+          }
+        }
         /** @description Inspection or residence not found */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Inspection not found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/{inspectionId}/send-protocol": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/{inspectionId}/send-protocol': {
     /**
      * Send inspection protocol to tenant
      * @description Sends the inspection protocol PDF via email to the specified tenant (new or previous)
@@ -6421,90 +8632,90 @@ export interface paths {
       parameters: {
         path: {
           /** @description The inspection ID */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["SendProtocolRequest"];
-        };
-      };
+          'application/json': components['schemas']['SendProtocolRequest']
+        }
+      }
       responses: {
         /** @description Protocol sent successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["SendProtocolResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['SendProtocolResponse']
+            }
+          }
+        }
         /** @description Invalid request or no contract found */
         400: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Invalid request body */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Inspection not found */
         404: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Inspection not found */
-              error?: string;
-            };
-          };
-        };
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
+            'application/json': {
               /** @example Internal server error */
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}": {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}': {
     /** Get internal inspection by ID including draft room data */
     get: {
       parameters: {
         path: {
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       responses: {
         /** @description Internal inspection with draft room data */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                inspection?: components["schemas"]["InternalInspection"];
-              };
-            };
-          };
-        };
+                inspection?: components['schemas']['InternalInspection']
+              }
+            }
+          }
+        }
         /** @description Inspection not found */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
     /**
      * Update internal inspection
      * @description Updates an internal inspection. Supports updating status (with valid transitions Registrerad → Påbörjad → Genomförd) and/or inspector. At least one field must be provided.
@@ -6513,100 +8724,100 @@ export interface paths {
       parameters: {
         path: {
           /** @description The ID of the inspection to update */
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateInspectionStatusRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateInspectionStatusRequest']
+        }
+      }
       responses: {
         /** @description Inspection updated successfully */
         200: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                inspection?: components["schemas"]["InternalInspection"];
+                inspection?: components['schemas']['InternalInspection']
                 /** @description Per-component write-back errors recorded when transitioning to "Genomförd". Empty for other status transitions. */
-                componentWriteBackErrors?: components["schemas"]["ComponentWriteBackError"][];
-              };
-            };
-          };
-        };
+                componentWriteBackErrors?: components['schemas']['ComponentWriteBackError'][]
+              }
+            }
+          }
+        }
         /** @description Invalid request body or invalid status transition */
         400: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Inspection not found */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/draft": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/draft': {
     /** Save inspection draft data (rooms and inspector name) */
     patch: {
       parameters: {
         path: {
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["SaveInspectionDraftRequest"];
-        };
-      };
+          'application/json': components['schemas']['SaveInspectionDraftRequest']
+        }
+      }
       responses: {
         /** @description Draft saved successfully */
         200: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Invalid request body */
         400: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Inspection not found */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/rooms": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/rooms': {
     /**
      * Add a room to a residence during an inspection.
      * @description Creates a new room in Xpand (via property-base) for the residence
@@ -6622,53 +8833,53 @@ export interface paths {
     post: {
       parameters: {
         path: {
-          inspectionId: string;
-        };
-      };
+          inspectionId: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["AddInspectionRoomRequest"];
-        };
-      };
+          'application/json': components['schemas']['AddInspectionRoomRequest']
+        }
+      }
       responses: {
         /** @description Room created. */
         201: {
           content: {
-            "application/json": {
+            'application/json': {
               content?: {
-                room?: components["schemas"]["Room"];
-              };
-            };
-          };
-        };
+                room?: components['schemas']['Room']
+              }
+            }
+          }
+        }
         /** @description Invalid request body or no residence linked to the inspection. */
         400: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Inspection or residence not found. */
         404: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
+            'application/json': {
+              error?: string
+            }
+          }
+        }
         /** @description Internal server error. */
         500: {
           content: {
-            "application/json": {
-              error?: string;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/inspections/internal/{inspectionId}/rooms/{roomId}": {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/inspections/internal/{inspectionId}/rooms/{roomId}': {
     /**
      * Remove a room that was added during the current inspection.
      * @description Symmetric to POST /inspections/internal/{inspectionId}/rooms.
@@ -6684,2193 +8895,1029 @@ export interface paths {
     delete: {
       parameters: {
         path: {
-          inspectionId: string;
-          roomId: string;
-        };
-      };
+          inspectionId: string
+          roomId: string
+        }
+      }
       responses: {
         /** @description Room removed. */
         204: {
-          content: never;
-        };
+          content: never
+        }
         /**
          * @description Inspection not found, room not found in Xpand, or the room was
          * not added during this inspection.
          */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Room has installed components and cannot be removed. */
         409: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error. */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files": {
+          content: never
+        }
+      }
+    }
+  }
+  '/invoices/{ocr}/pdf': {
+    /** Download the rent notice PDF for an invoice */
+    get: {
+      parameters: {
+        path: {
+          /** @description The OCR number of the rent notice */
+          ocr: string
+        }
+      }
+      responses: {
+        /** @description The rent notice PDF */
+        200: {
+          content: {
+            'application/pdf': string
+          }
+        }
+        /** @description There is no rent notice with this OCR number */
+        404: {
+          content: never
+        }
+        /** @description The PDF could not be fetched */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/invoices/{invoiceId}/deferral': {
+    /**
+     * Set a grace period (anstånd) on an invoice
+     * @description Grant an invoice deferral by setting a new due date and reason. Requires the invoice-deferral role.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The invoice OCR number */
+          invoiceId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /**
+             * Format: date
+             * @description New due date (YYYY-MM-DD)
+             */
+            endDate: string
+            /** @description Reason for the deferral */
+            reason: string
+          }
+        }
+      }
+      responses: {
+        /** @description Deferral registered successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                ok?: boolean
+              }
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Invoice not found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              code: 'invoice-not-found'
+            }
+          }
+        }
+        /** @description Invoice not eligible for deferral */
+        422: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              code: 'invoice-not-eligible'
+            }
+          }
+        }
+        /** @description Deferral could not be completed */
+        500: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              code: 'xledger-failed' | 'tenfast-failed'
+            }
+          }
+        }
+      }
+    }
+  }
+  '/invoices/{invoiceId}/send': {
+    /**
+     * Email an invoice to the customer
+     * @description Emails the invoice with its PDF attached. A rent notice goes to the
+     * tenant given as contactCode, or the first tenant on its lease, with
+     * the rent notice PDF. A miscellaneous
+     * invoice goes to the customer it is billed to with the PDF from the
+     * ledger. Outside production the email goes to the test inbox.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The invoice number (the OCR number for a rent notice) */
+          invoiceId: string
+        }
+      }
+      requestBody?: {
+        content: {
+          'application/json': {
+            /**
+             * @description The invoice's type, when the caller knows it. For Other (a miscellaneous invoice) the rent notice lookup is skipped.
+             * @enum {string}
+             */
+            invoiceType?: 'Regular' | 'Other'
+            /** @description The tenant a rent notice is emailed to, for a lease with several tenants. Must be a tenant on the lease. Without it the first tenant is emailed. Not used for a miscellaneous invoice. */
+            contactCode?: string
+          }
+        }
+      }
+      responses: {
+        /** @description The email was sent */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                sent: boolean
+              }
+            }
+          }
+        }
+        /** @description The request body is invalid */
+        400: {
+          content: never
+        }
+        /** @description The invoice or its PDF was not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['SendInvoiceEmailError']
+          }
+        }
+        /** @description The invoice has no recipient, the recipient has no email address, or the invoice has no due date */
+        422: {
+          content: {
+            'application/json': components['schemas']['SendInvoiceEmailError']
+          }
+        }
+        /** @description The email could not be sent */
+        500: {
+          content: {
+            'application/json': components['schemas']['SendInvoiceEmailError']
+          }
+        }
+      }
+    }
+  }
+  '/invoices/notify-batch': {
+    /**
+     * Send invoice notification emails for a selection of invoices
+     * @description For each OCR number, fetches invoice data and PDF from economy, the lease from leasing and the tenant's contact info from the contacts service, then sends a notification email with the invoice PDF attached.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description List of invoice OCR numbers */
+            ocrs: string[]
+          }
+        }
+      }
+      responses: {
+        /** @description Notifications processed */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                sent?: string[]
+                failed?: {
+                  ocr: string
+                  /** @description not-found, unknown, pdf-not-found, pdf-unknown, no-lease-id, lease-not-found, no-contact-code, protected-identity, no-email or missing-expiration-date */
+                  error: string
+                }[]
+                totalSent?: number
+                totalFailed?: number
+              }
+            }
+          }
+        }
+        /** @description Invalid request */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/imd/process': {
+    /**
+     * Process IMD CSV data
+     * @description Accepts raw IMD CSV data, enriches it with lease information from Xpand, and returns Tenfast-ready CSV output along with a CSV of unprocessed rows.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description Raw semicolon-delimited IMD CSV content */
+            csv: string
+          }
+        }
+      }
+      responses: {
+        /** @description Successfully processed IMD data. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                totalRows: number
+                numEnriched: number
+                numUnprocessed: number
+                enrichedCsv: string
+                unprocessedCsv: string
+              }
+            }
+          }
+        }
+        /** @description Invalid request body or invalid CSV content. */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              /**
+               * @description Present when the request body is valid but the CSV content is invalid.
+               * @enum {string}
+               */
+              reason?: 'invalid-csv'
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/invoice-channels': {
+    /**
+     * Look up invoice channels for recipients
+     * @description Returns the invoice delivery channels for each provided recipient.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description List of recipients to look up */
+            recipients: {
+              recipientId: string
+              /** @enum {string} */
+              recipientType: 'individual' | 'organization'
+            }[]
+          }
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved invoice channels. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                candidates: {
+                  referenceId: string
+                  availableInChannels: string[]
+                  notAvailableInChannels: string[]
+                }[]
+                channelErrors?: {
+                  channel: string
+                  error: string
+                }[]
+              }
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/autogiro-consent/{nationalRegistrationNumber}': {
+    /**
+     * Get autogiro consent for tenant
+     * @description Returns autogiro consent by national registration number.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The tenant's national registration number */
+          nationalRegistrationNumber: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved autogiro consent. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                payerSSN: string
+                /** @enum {string} */
+                status: 'ACTIVE' | 'MANUAL'
+              }
+            }
+          }
+        }
+        /** @description No autogiro consent found for the given national registration number. */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+        /** @description Internal server error. */
+        500: {
+          content: {
+            'application/json': {
+              error?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/files': {
     /** List files with optional prefix */
     get: {
       parameters: {
         query?: {
-          prefix?: string;
-        };
-      };
+          prefix?: string
+        }
+      }
       responses: {
         /** @description List of files with metadata */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["ListFilesResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['ListFilesResponse']
+            }
+          }
+        }
         /** @description Invalid query parameters */
         400: {
-          content: never;
-        };
+          content: never
+        }
+        /** @description Guide image prefix — use the /guides routes. Guide images are also omitted from every other listing. */
+        403: {
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files/upload": {
+          content: never
+        }
+      }
+    }
+  }
+  '/files/upload': {
     /** Upload a file */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["FileUploadRequest"];
-        };
-      };
+          'application/json': components['schemas']['FileUploadRequest']
+        }
+      }
       responses: {
         /** @description File uploaded successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["FileUploadResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['FileUploadResponse']
+            }
+          }
+        }
         /** @description Invalid request */
         400: {
-          content: never;
-        };
+          content: never
+        }
+        /** @description Guide image key — use the /guides routes */
+        403: {
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files/{fileName}/url": {
+          content: never
+        }
+      }
+    }
+  }
+  '/files/{fileName}/url': {
     /** Get presigned URL for file download */
     get: {
       parameters: {
         query?: {
           /** @description URL expiry time in seconds */
-          expirySeconds?: number;
-        };
+          expirySeconds?: number
+        }
         path: {
           /** @description Name of the file */
-          fileName: string;
-        };
-      };
+          fileName: string
+        }
+      }
       responses: {
         /** @description Presigned URL generated */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["FileUrlResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['FileUrlResponse']
+            }
+          }
+        }
         /** @description Invalid query parameters */
         400: {
-          content: never;
-        };
+          content: never
+        }
+        /** @description Guide image — use the /guides routes */
+        403: {
+          content: never
+        }
         /** @description File not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files/{fileName}/metadata": {
+          content: never
+        }
+      }
+    }
+  }
+  '/files/{fileName}/metadata': {
     /** Get file metadata */
     get: {
       parameters: {
         path: {
           /** @description Name of the file */
-          fileName: string;
-        };
-      };
+          fileName: string
+        }
+      }
       responses: {
         /** @description File metadata */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["FileMetadata"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['FileMetadata']
+            }
+          }
+        }
+        /** @description Guide image — use the /guides routes */
+        403: {
+          content: never
+        }
         /** @description File not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files/{fileName}": {
+          content: never
+        }
+      }
+    }
+  }
+  '/files/{fileName}': {
     /** Delete a file */
     delete: {
       parameters: {
         path: {
           /** @description Name of the file to delete */
-          fileName: string;
-        };
-      };
+          fileName: string
+        }
+      }
       responses: {
         /** @description File deleted successfully */
         204: {
-          content: never;
-        };
+          content: never
+        }
+        /** @description Guide image — use the /guides routes */
+        403: {
+          content: never
+        }
         /** @description File not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/files/{fileName}/exists": {
+          content: never
+        }
+      }
+    }
+  }
+  '/files/{fileName}/exists': {
     /** Check if file exists */
     get: {
       parameters: {
         path: {
           /** @description Name of the file */
-          fileName: string;
-        };
-      };
+          fileName: string
+        }
+      }
       responses: {
         /** @description File existence status */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["FileExistsResponse"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['FileExistsResponse']
+            }
+          }
+        }
+        /** @description Guide image — use the /guides routes */
+        403: {
+          content: never
+        }
         /** @description Server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/dax/card-owners": {
+          content: never
+        }
+      }
+    }
+  }
+  '/signatures/send': {
     /**
-     * Search card owners from DAX
-     * @description Search for card owners in the DAX access control system
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter by name (rental object ID / object code) */
-          nameFilter?: string;
-          /** @description Comma-separated list of fields to expand (e.g., "cards") */
-          expand?: string;
-          /** @description Filter by ID */
-          idfilter?: string;
-          /** @description Filter by attribute */
-          attributeFilter?: string;
-          /** @description Select specific attributes to return */
-          selectedAttributes?: string;
-          /** @description Filter by folder */
-          folderFilter?: string;
-          /** @description Filter by organisation */
-          organisationFilter?: string;
-          /** @description Pagination offset */
-          offset?: number;
-          /** @description Maximum number of results */
-          limit?: number;
-        };
-      };
-      responses: {
-        /** @description Card owners retrieved successfully */
-        200: {
-          content: {
-            "application/json": {
-              cardOwners?: Record<string, never>[];
-            };
-          };
-        };
-        /** @description Failed to fetch card owners */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/dax/card-owners/{cardOwnerId}": {
-    /**
-     * Get a specific card owner from DAX
-     * @description Retrieve a card owner by ID from the DAX access control system
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Comma-separated list of fields to expand (e.g., "cards") */
-          expand?: string;
-        };
-        path: {
-          /** @description The card owner ID */
-          cardOwnerId: string;
-        };
-      };
-      responses: {
-        /** @description Card owner retrieved successfully */
-        200: {
-          content: {
-            "application/json": {
-              cardOwner?: components["schemas"]["CardOwner"];
-            };
-          };
-        };
-        /** @description Card owner not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Failed to fetch card owner */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/dax/cards/{cardId}": {
-    /**
-     * Get a specific card from DAX
-     * @description Retrieve a card by ID from the DAX access control system
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Comma-separated list of fields to expand (e.g., "codes") */
-          expand?: string;
-        };
-        path: {
-          /** @description The card ID */
-          cardId: string;
-        };
-      };
-      responses: {
-        /** @description Card retrieved successfully */
-        200: {
-          content: {
-            "application/json": {
-              card?: components["schemas"]["Card"];
-            };
-          };
-        };
-        /** @description Card not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Failed to fetch card */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-bundles": {
-    /**
-     * List key bundles with pagination
-     * @description Fetches a paginated list of all key bundles ordered by name.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-        };
-      };
-      responses: {
-        /** @description A paginated list of key bundles. */
-        200: {
-          content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeyBundle"][];
-            };
-          };
-        };
-        /** @description An error occurred while listing key bundles. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Create a new key bundle
-     * @description Create a new key bundle record.
+     * Send a document for digital signature via SimpleSign
+     * @description Send a PDF document to SimpleSign for digital signature
      */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateKeyBundleRequest"];
-        };
-      };
+          'application/json': {
+            /** @enum {string} */
+            resourceType: 'receipt'
+            /** Format: uuid */
+            resourceId: string
+            /** Format: email */
+            recipientEmail: string
+            recipientName?: string
+            pdfBase64: string
+          }
+        }
+      }
       responses: {
-        /** @description Key bundle created successfully. */
+        /** @description Signature request sent successfully */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeyBundle"];
-            };
-          };
-        };
-        /** @description Invalid request body */
-        400: {
-          content: never;
-        };
-        /** @description An error occurred while creating the key bundle. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-bundles/search": {
-    /**
-     * Search key bundles with pagination
-     * @description Search key bundles with flexible filtering and pagination.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-          q?: string;
-          /** @description Comma-separated list of fields for OR search. */
-          fields?: string;
-        };
-      };
-      responses: {
-        /** @description Paginated search results */
-        200: {
-          content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeyBundle"][];
-            };
-          };
-        };
-        /** @description Invalid search parameters */
-        400: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-bundles/by-key/{keyId}": {
-    /**
-     * Get all bundles containing a specific key
-     * @description Returns all bundle records containing the specified key ID
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The key ID to search for */
-          keyId: string;
-        };
-      };
-      responses: {
-        /** @description Array of bundles containing this key */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyBundle"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-bundles/{id}": {
-    /**
-     * Get key bundle by ID
-     * @description Fetch a specific key bundle by its ID.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key bundle to retrieve. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description A key bundle object. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyBundle"];
-            };
-          };
-        };
-        /** @description Key bundle not found. */
-        404: {
-          content: never;
-        };
-        /** @description An error occurred while fetching the key bundle. */
-        500: {
-          content: never;
-        };
-      };
-    };
-    /**
-     * Delete a key bundle
-     * @description Delete a key bundle by ID.
-     */
-    delete: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key bundle to delete. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Key bundle deleted successfully. */
-        204: {
-          content: never;
-        };
-        /** @description Key bundle not found. */
-        404: {
-          content: never;
-        };
-        /** @description An error occurred while deleting the key bundle. */
-        500: {
-          content: never;
-        };
-      };
-    };
-    /**
-     * Update a key bundle
-     * @description Partially update an existing key bundle.
-     */
-    patch: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key bundle to update. */
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateKeyBundleRequest"];
-        };
-      };
-      responses: {
-        /** @description Key bundle updated successfully. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyBundle"];
-            };
-          };
-        };
-        /** @description Invalid request body */
-        400: {
-          content: never;
-        };
-        /** @description Key bundle not found. */
-        404: {
-          content: never;
-        };
-        /** @description An error occurred while updating the key bundle. */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-bundles/{id}/keys-with-loan-status": {
-    /**
-     * Get keys in bundle with maintenance loan status
-     * @description Fetches all keys in a key bundle along with their active maintenance loan information
-     */
-    get: {
-      parameters: {
-        query?: {
-          /**
-           * @description When true, batch-fetches contacts referenced by the keys' loans
-           * and attaches them as a `contacts` sidecar keyed by contactCode.
-           * Soft fails — if the contacts service errors, the response is
-           * returned without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-        path: {
-          /** @description The key bundle ID */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Bundle information and keys with loan status */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyBundleDetailsResponse"];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Key bundle not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-bundles/by-contact/{contactCode}/with-loaned-keys": {
-    /**
-     * Get key bundles with keys loaned to a contact
-     * @description Fetches all key bundles that have keys currently loaned to a specific contact.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The contact code (F-number) to find bundles for */
-          contactCode: string;
-        };
-      };
-      responses: {
-        /** @description A list of bundles with loaned keys info. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["BundleWithLoanedKeysInfo"][];
-            };
-          };
-        };
-        /** @description An error occurred while fetching bundles. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-events": {
-    /**
-     * Get all key events
-     * @description Returns all key events ordered by creation date.
-     */
-    get: {
-      responses: {
-        /** @description List of key events. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyEvent"][];
-            };
-          };
-        };
-        /** @description An error occurred while fetching key events. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Create a key event
-     * @description Create a new key event record. Will fail with 409 if any of the keys have an incomplete event (status not COMPLETED).
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateKeyEventRequest"];
-        };
-      };
-      responses: {
-        /** @description Key event created successfully. */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyEvent"];
-            };
-          };
-        };
-        /** @description Invalid request body. */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Conflict - one or more keys have incomplete events. */
-        409: {
-          content: {
-            "application/json": {
-              reason?: string;
-              conflictingKeys?: string[];
-            };
-          };
-        };
-        /** @description An error occurred while creating the key event. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-events/by-key/{keyId}": {
-    /**
-     * Get all key events for a specific key
-     * @description Returns all key events associated with a specific key ID. Optionally limit results to get only the latest event(s).
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Optional limit on number of results (e.g., 1 for latest event only). */
-          limit?: number;
-        };
-        path: {
-          /** @description The key ID to filter events by. */
-          keyId: string;
-        };
-      };
-      responses: {
-        /** @description List of key events for the key. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyEvent"][];
-            };
-          };
-        };
-        /** @description An error occurred while fetching key events. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-events/{id}": {
-    /**
-     * Get key event by ID
-     * @description Fetch a specific key event by its ID.
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key event to retrieve. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description A key event object. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyEvent"];
-            };
-          };
-        };
-        /** @description Key event not found. */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description An error occurred while fetching the key event. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Update a key event
-     * @description Update an existing key event.
-     */
-    patch: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key event to update. */
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateKeyEventRequest"];
-        };
-      };
-      responses: {
-        /** @description Key event updated successfully. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyEvent"];
-            };
-          };
-        };
-        /** @description Invalid request body. */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Key event not found. */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description An error occurred while updating the key event. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans": {
-    /**
-     * List all key loans
-     * @description Fetches a list of all key loans ordered by creation date.
-     */
-    get: {
-      responses: {
-        /** @description A list of key loans. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"][];
-            };
-          };
-        };
-        /** @description An error occurred while listing key loans. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Create a new key loan
-     * @description Create a new key loan record.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateKeyLoanRequest"];
-        };
-      };
-      responses: {
-        /** @description Key loan created successfully. */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"];
-            };
-          };
-        };
-        /** @description Invalid request data. */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description An error occurred while creating the key loan. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/search": {
-    /**
-     * Search key loans
-     * @description Search key loans with flexible filtering.
-     * - **OR search**: Use `q` with `fields` for multiple field search
-     * - **AND search**: Use any KeyLoan field parameter for filtering
-     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
-     * - **Advanced filters**: Search by key name/object code, filter by key count, null checks
-     * - Only one OR group is supported, but you can combine it with multiple AND filters
-     */
-    get: {
-      parameters: {
-        query?: {
-          q?: string;
-          /** @description Comma-separated list of fields for OR search. Defaults to contact and contact2. */
-          fields?: string;
-          /** @description Search by key name or rental object code (requires JOIN with keys table) */
-          keyNameOrObjectCode?: string;
-          /** @description Minimum number of keys in loan */
-          minKeys?: number;
-          /** @description Maximum number of keys in loan */
-          maxKeys?: number;
-          /** @description Filter by pickedUpAt null status (true = NOT NULL, false = NULL) */
-          hasPickedUp?: boolean;
-          /** @description Filter by returnedAt null status (true = NOT NULL, false = NULL) */
-          hasReturned?: boolean;
-          id?: string;
-          keys?: string;
-          contact?: string;
-          contact2?: string;
-          loanType?: "TENANT" | "MAINTENANCE";
-          /** @description Supports comparison operators (e.g., >=2024-01-01, <2024-12-31) */
-          returnedAt?: string;
-          availableToNextTenantFrom?: string;
-          /** @description Supports comparison operators (e.g., >=2024-01-01, <2024-12-31) */
-          pickedUpAt?: string;
-          createdAt?: string;
-          updatedAt?: string;
-          /**
-           * @description When true, batch-fetches contacts referenced by the loans and
-           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
-           * fails — if the contacts service errors, loans are still returned
-           * without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved search results */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Bad request */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/by-key/{keyId}": {
-    /**
-     * Get all loans for a specific key
-     * @description Returns all loan records for the specified key ID, ordered by creation date DESC
-     */
-    get: {
-      parameters: {
-        query?: {
-          /**
-           * @description When true, batch-fetches contacts referenced by the loans and
-           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
-           * fails — if the contacts service errors, loans are still returned
-           * without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-        path: {
-          /** @description The key ID to fetch loans for */
-          keyId: string;
-        };
-      };
-      responses: {
-        /** @description Array of loans for this key */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/by-card/{cardId}": {
-    /**
-     * Get all loans for a specific card
-     * @description Returns all loan records for the specified card ID, ordered by creation date DESC
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The card ID to fetch loans for */
-          cardId: string;
-        };
-      };
-      responses: {
-        /** @description Array of loans for this card */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"][];
-            };
-          };
-        };
-        500: components["responses"]["InternalServerError"];
-      };
-    };
-  };
-  "/key-loans/by-rental-object/{rentalObjectCode}": {
-    /**
-     * Get key loans by rental object code
-     * @description Returns all key loans for a specific rental object with keys and optional receipts
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter by contact code */
-          contact?: string;
-          /** @description Filter by second contact code */
-          contact2?: string;
-          /** @description Include receipts in the response */
-          includeReceipts?: boolean;
-          /**
-           * @description Filter by return status:
-           * - true: Only returned loans (returnedAt IS NOT NULL)
-           * - false: Only active loans (returnedAt IS NULL)
-           * - omitted: All loans (no filter)
-           */
-          returned?: boolean;
-        };
-        path: {
-          /** @description The rental object code */
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description A list of key loans with details */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoanWithDetails"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/by-contact/{contact}/with-keys": {
-    /**
-     * Get key loans by contact with keys
-     * @description Returns all key loans for a specific contact with full key details, optionally filtered by loan type and return status
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter by loan type (TENANT or MAINTENANCE) */
-          loanType?: "TENANT" | "MAINTENANCE";
-          /** @description Filter by return status (true = returned, false = not returned) */
-          returned?: boolean;
-          /**
-           * @description When true, batch-fetches contacts referenced by the loans and
-           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
-           * fails — if the contacts service errors, loans are still returned
-           * without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-        path: {
-          /** @description The contact identifier to search for */
-          contact: string;
-        };
-      };
-      responses: {
-        /** @description Array of key loans with full key details */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoanWithDetails"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/by-bundle/{bundleId}/with-keys": {
-    /**
-     * Get key loans by bundle with keys
-     * @description Returns all key loans for a specific bundle with full key details, optionally filtered by loan type and return status
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Filter by loan type (TENANT or MAINTENANCE) */
-          loanType?: "TENANT" | "MAINTENANCE";
-          /** @description Filter by return status (true = returned, false = not returned) */
-          returned?: boolean;
-          /**
-           * @description When true, batch-fetches contacts referenced by the loans and
-           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
-           * fails — if the contacts service errors, loans are still returned
-           * without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-        path: {
-          /** @description The bundle ID to search for */
-          bundleId: string;
-        };
-      };
-      responses: {
-        /** @description Array of key loans with full key details */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoanWithDetails"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-loans/{id}": {
-    /**
-     * Get key loan by ID
-     * @description Fetch a specific key loan by its ID.
-     * Use includeKeySystem=true to get keys with their keySystem data attached.
-     * Use includeCards=true to get cards from DAX attached (auto-implies key fetching).
-     * Use includeLoans=true to get loan history attached to each key.
-     * Use includeEvents=true to get event history attached to each key.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description When true, includes keysArray with keySystem data attached to each key. */
-          includeKeySystem?: boolean;
-          /** @description When true, includes keyCardsArray with card data from DAX. Auto-implies key fetching. */
-          includeCards?: boolean;
-          /** @description When true, includes loan history attached to each key in keysArray. */
-          includeLoans?: boolean;
-          /** @description When true, includes event history attached to each key in keysArray. */
-          includeEvents?: boolean;
-        };
-        path: {
-          /** @description The unique ID of the key loan to retrieve. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description A key loan object. Returns KeyLoanWithDetails if includeKeySystem or includeCards is true. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"] | components["schemas"]["KeyLoanWithDetails"];
-            };
-          };
-        };
-        /** @description Key loan not found. */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description An error occurred while fetching the key loan. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Delete a key loan
-     * @description Delete an existing key loan by ID.
-     */
-    delete: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key loan to delete. */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Key loan deleted successfully. */
-        200: {
-          content: never;
-        };
-        /** @description Key loan not found. */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description An error occurred while deleting the key loan. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Update a key loan
-     * @description Partially update an existing key loan.
-     */
-    patch: {
-      parameters: {
-        path: {
-          /** @description The unique ID of the key loan to update. */
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateKeyLoanRequest"];
-        };
-      };
-      responses: {
-        /** @description Key loan updated successfully. */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyLoan"];
-            };
-          };
-        };
-        /** @description Invalid request data. */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Key loan not found. */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description An error occurred while updating the key loan. */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-notes/{id}": {
-    /**
-     * Get key note by ID
-     * @description Retrieve a specific key note by its ID
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The ID of the key note */
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved key note */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyNote"];
-            };
-          };
-        };
-        /** @description Key note not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Update a key note
-     * @description Update the description of an existing key note
-     */
-    patch: {
-      parameters: {
-        path: {
-          /** @description The ID of the key note to update */
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateKeyNoteRequest"];
-        };
-      };
-      responses: {
-        /** @description Key note updated successfully */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeyNote"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Signature']
+            }
+          }
+        }
         /** @description Invalid request data */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Key note not found */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Resource not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-notes/by-rental-object/{rentalObjectCode}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/signatures/{id}': {
     /**
-     * Get key note by rental object code
-     * @description Retrieve the key note for a specific rental object
+     * Get a signature by ID
+     * @description Retrieve a specific signature by its ID
      */
     get: {
       parameters: {
         path: {
-          /** @description The rental object code */
-          rentalObjectCode: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
-        /** @description Successfully retrieved key note */
+        /** @description Signature details */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeyNote"];
-            };
-          };
-        };
-        /** @description Key note not found */
+            'application/json': {
+              content?: components['schemas']['Signature']
+            }
+          }
+        }
+        /** @description Signature not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-notes": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/signatures/resource/{resourceType}/{resourceId}': {
     /**
-     * Create a new key note
-     * @description Create a new key note for a rental object
+     * Get all signatures for a resource
+     * @description Retrieve all signatures associated with a specific resource
+     */
+    get: {
+      parameters: {
+        path: {
+          resourceType: 'receipt'
+          resourceId: string
+        }
+      }
+      responses: {
+        /** @description List of signatures */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Signature'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/webhooks/simplesign': {
+    /**
+     * Webhook endpoint for SimpleSign status updates
+     * @description Receives webhook notifications from SimpleSign when document status changes (e.g., signed, declined)
      */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateKeyNoteRequest"];
-        };
-      };
+          'application/json': components['schemas']['SimpleSignWebhookPayload']
+        }
+      }
+      responses: {
+        /** @description Webhook processed successfully */
+        200: {
+          content: never
+        }
+        /** @description Signature not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/receipts': {
+    /**
+     * Create a receipt
+     * @description Create a new receipt record for a key loan
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateReceiptRequest']
+        }
+      }
       responses: {
         /** @description Key note created successfully */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeyNote"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Receipt']
+            }
+          }
+        }
         /** @description Invalid request data */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-systems": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/receipts/{id}': {
     /**
-     * List all key systems with pagination
-     * @description Retrieve a paginated list of all key systems
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved paginated key systems */
-        200: {
-          content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeySystem"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /**
-     * Create a new key system
-     * @description Create a new key system
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateKeySystemRequest"];
-        };
-      };
-      responses: {
-        /** @description Key system created successfully */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["KeySystem"];
-            };
-          };
-        };
-        /** @description Invalid type or duplicate system code */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-systems/search": {
-    /**
-     * Search key systems
-     * @description Search key systems with flexible filtering.
-     * - **OR search**: Use `q` with `fields` for multiple field search
-     * - **AND search**: Use any KeySystem field parameter for filtering
-     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
-     * - Only one OR group is supported, but you can combine it with multiple AND filters
-     *
-     * Examples:
-     * - `?createdAt=>2024-01-01` - Created after Jan 1, 2024
-     * - `?manufacturer=assa&createdAt=<2024-12-31` - Manufacturer contains "assa" AND created before Dec 31, 2024
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-          /** @description Search query for OR search across fields specified in 'fields' parameter */
-          q?: string;
-          /** @description Comma-separated list of fields for OR search (e.g., "systemCode,manufacturer"). Defaults to systemCode. */
-          fields?: string;
-          id?: string;
-          systemCode?: string;
-          name?: string;
-          manufacturer?: string;
-          managingSupplier?: string;
-          type?: string;
-          propertyIds?: string;
-          installationDate?: string;
-          isActive?: string;
-          notes?: string;
-          createdAt?: string;
-          updatedAt?: string;
-          createdBy?: string;
-          updatedBy?: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved paginated search results */
-        200: {
-          content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeySystem"][];
-            };
-          };
-        };
-        /** @description Bad request. Invalid parameters or field names */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-systems/{id}": {
-    /**
-     * Get key system by ID
-     * @description Retrieve a specific key system by its ID
+     * Get a receipt by ID
+     * @description Retrieve a specific receipt by its ID
      */
     get: {
       parameters: {
         path: {
-          /** @description The ID of the key system */
-          id: string;
-        };
-      };
+          /** @description The receipt ID */
+          id: string
+        }
+      }
       responses: {
-        /** @description Successfully retrieved key system */
+        /** @description Successfully retrieved receipt */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeySystem"];
-            };
-          };
-        };
-        /** @description Key system not found */
+            'application/json': {
+              content?: components['schemas']['Receipt']
+            }
+          }
+        }
+        /** @description Receipt not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
     /**
-     * Delete a key system
-     * @description Delete a key system by ID
+     * Delete a receipt
+     * @description Delete a receipt by ID (and associated file from file storage)
      */
     delete: {
       parameters: {
         path: {
-          /** @description The ID of the key system to delete */
-          id: string;
-        };
-      };
+          /** @description The ID of the receipt to delete */
+          id: string
+        }
+      }
       responses: {
-        /** @description Key system deleted successfully */
-        200: {
-          content: never;
-        };
-        /** @description Key system not found */
+        /** @description Receipt deleted successfully */
+        204: {
+          content: never
+        }
+        /** @description Receipt not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
     /**
-     * Update a key system
-     * @description Partially update a key system
+     * Update a receipt
+     * @description Update a receipt (e.g., set fileId after upload)
      */
     patch: {
       parameters: {
         path: {
-          /** @description The ID of the key system to update */
-          id: string;
-        };
-      };
+          /** @description The ID of the receipt to update */
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateKeySystemRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateReceiptRequest']
+        }
+      }
       responses: {
-        /** @description Key system updated successfully */
+        /** @description Receipt updated successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["KeySystem"];
-            };
-          };
-        };
-        /** @description Invalid type or duplicate system code */
+            'application/json': {
+              content?: components['schemas']['Receipt']
+            }
+          }
+        }
+        /** @description Invalid request data */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Key system not found */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Receipt not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/key-systems/{id}/upload-schema": {
-    /** Upload a schema file for a key system */
-    post: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            /** @description Base64 encoded file data */
-            fileData: string;
-            fileContentType?: string;
-            fileName?: string;
-          };
-        };
-      };
-      responses: {
-        /** @description Schema file uploaded successfully */
-        200: {
-          content: {
-            "application/json": {
-              content?: {
-                fileId?: string;
-              };
-            };
-          };
-        };
-        /** @description Missing fileData */
-        400: {
-          content: never;
-        };
-        /** @description Key system not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-systems/{id}/download-schema": {
-    /** Get presigned download URL for a key system schema file */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/receipts/by-key-loan/{keyLoanId}': {
+    /** Get receipts by key loan ID */
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          keyLoanId: string
+        }
+      }
+      responses: {
+        /** @description Receipts for the key loan */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Receipt'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/receipts/{id}/upload': {
+    /** Upload a file for a receipt */
+    post: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description Base64 encoded file data */
+            fileData: string
+            fileContentType?: string
+          }
+        }
+      }
+      responses: {
+        /** @description File uploaded successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                fileId?: string
+              }
+            }
+          }
+        }
+        /** @description Missing fileData */
+        400: {
+          content: never
+        }
+        /** @description Receipt not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/receipts/{id}/download': {
+    /** Get presigned download URL for a receipt file */
+    get: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
       responses: {
         /** @description Presigned download URL */
         200: {
           content: {
-            "application/json": components["schemas"]["SchemaDownloadUrlResponse"];
-          };
-        };
-        /** @description Key system or schema file not found */
+            'application/json': {
+              content?: {
+                url?: string
+                expiresIn?: number
+                fileId?: string
+              }
+            }
+          }
+        }
+        /** @description Receipt or file not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/key-systems/{id}/schema": {
-    /** Delete the schema file for a key system */
-    delete: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Schema deleted successfully */
-        204: {
-          content: never;
-        };
-        /** @description Key system not found */
-        404: {
-          content: never;
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/keys": {
+          content: never
+        }
+      }
+    }
+  }
+  '/keys/move-in-out': {
     /**
-     * List keys with pagination
-     * @description Returns paginated keys ordered by createdAt (desc).
+     * Move-in / move-out key status per rental object (paginated)
+     * @description Finds leases ending (lastDebitDate) and/or starting in the given ranges, then
+     * returns one row per rental object with the outgoing and incoming tenant,
+     * key/card counts, loan return and handout dates, and a derived status.
+     * Give endDateFrom+endDateTo for move-outs, startDateFrom+startDateTo for
+     * move-ins, or both for the union. Search, filters and sort apply to the whole
+     * result. Key and card data (DAX) is fetched only for the requested page,
+     * unless `status` is given: then it is fetched for every object in the range.
      */
     get: {
       parameters: {
         query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-          /**
-           * @description When true, batch-fetches contacts referenced by the keys'
-           * `activeLoanContact` field and attaches them as a `contacts`
-           * sidecar keyed by contactCode. Soft fails — if the contacts
-           * service errors, keys are still returned without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-      };
+          endDateFrom?: string
+          endDateTo?: string
+          startDateFrom?: string
+          startDateTo?: string
+          /** @description Matches rental object code, address, tenant name or contact code. */
+          q?: string
+          /** @description Keep rows with any of these statuses. Repeat the param for several. */
+          status?: components['schemas']['MoveInOutStatus'][]
+          /** @description true keeps rows with no incoming tenant, false keeps rows with one. */
+          vacant?: boolean
+          sortBy?: 'rentalObjectCode' | 'lastDebitDate' | 'leaseStartDate'
+          sortOrder?: 'asc' | 'desc'
+          /** @description When true, adds a `timings` block with per-phase durations. */
+          debug?: boolean
+          page?: number
+          limit?: number
+        }
+      }
       responses: {
-        /** @description Paginated list of keys */
+        /** @description One page of rows */
         200: {
           content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeyDetails"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['MoveInOutRow'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /** Create a key */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["CreateKeyRequest"];
-        };
-      };
-      responses: {
-        /** @description Created */
-        201: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Key"];
-            };
-          };
-        };
-        /** @description Invalid key_type */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/search": {
-    /**
-     * Search keys
-     * @description Search keys with flexible filtering.
-     * - **OR search**: Use `q` with `fields` for multiple field search
-     * - **AND search**: Use any Key field parameter for filtering
-     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
-     * - Only one OR group is supported, but you can combine it with multiple AND filters
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Page number (starts from 1) */
-          page?: number;
-          /** @description Number of records per page */
-          limit?: number;
-          q?: string;
-          /** @description Comma-separated list of fields for OR search. Defaults to keyName. */
-          fields?: string;
-          id?: string;
-          keyName?: string;
-          keySequenceNumber?: string;
-          flexNumber?: string;
-          rentalObjectCode?: string;
-          keyType?: string;
-          keySystemId?: string;
-          createdAt?: string;
-          updatedAt?: string;
-          /**
-           * @description When true, batch-fetches contacts referenced by the keys'
-           * `activeLoanContact` field and attaches them as a `contacts`
-           * sidecar keyed by contactCode. Soft fails — if the contacts
-           * service errors, keys are still returned without the sidecar.
-           */
-          includeContacts?: boolean;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved paginated search results */
-        200: {
-          content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["KeyDetails"][];
-              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
-              contacts?: {
-                [key: string]: components["schemas"]["ContactV1"];
-              };
-            };
-          };
-        };
-        /** @description Bad request */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/by-rental-object/{rentalObjectCode}": {
-    /**
-     * Get all keys by rental object code
-     * @description Returns all keys associated with a specific rental object code without pagination
-     */
-    get: {
-      parameters: {
-        path: {
-          /** @description The rental object code to filter keys by */
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description Successfully retrieved keys */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Key"][];
-            };
-          };
-        };
-        /** @description Server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/cards/by-rental-object/{rentalObjectCode}": {
-    /** Get cards by rental object code */
-    get: {
-      parameters: {
-        query?: {
-          includeLoans?: boolean;
-        };
-        path: {
-          rentalObjectCode: string;
-        };
-      };
-      responses: {
-        /** @description Cards for the rental object */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["CardDetails"][];
-            };
-          };
-        };
-      };
-    };
-  };
-  "/cards/{cardId}": {
-    /** Get card by ID */
-    get: {
-      parameters: {
-        path: {
-          cardId: string;
-        };
-      };
-      responses: {
-        /** @description Card found */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Card"];
-            };
-          };
-        };
-        /** @description Card not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/{id}": {
-    /** Get key by ID */
-    get: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Key found */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Key"];
-            };
-          };
-        };
-        /** @description Not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description Server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /** Delete a key */
-    delete: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      responses: {
-        /** @description Deleted */
-        200: {
-          content: never;
-        };
-        /** @description Not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description Server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-    /** Update a key (partial) */
-    patch: {
-      parameters: {
-        path: {
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["UpdateKeyRequest"];
-        };
-      };
-      responses: {
-        /** @description Updated */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Key"];
-            };
-          };
-        };
-        /** @description Invalid key_type */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Not found */
-        404: {
-          content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
-        /** @description Server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/bulk-update": {
-    /**
-     * Bulk update keys
-     * @description Update multiple keys with the same values. Maximum 100 keys per request.
-     */
-    patch: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["BulkUpdateKeysRequest"];
-        };
-      };
-      responses: {
-        /** @description Keys updated successfully */
-        200: {
-          content: {
-            "application/json": {
-              /** @description Number of keys updated */
-              content?: number;
-            };
-          };
-        };
-        /** @description Invalid request data */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/bulk-update-flex": {
-    /**
-     * Bulk update flex number for all keys on a rental object
-     * @description Update the flex number for all keys associated with a specific rental object code. Flex numbers range from 1-3.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": components["schemas"]["BulkUpdateFlexRequest"];
-        };
-      };
-      responses: {
-        /** @description Flex numbers updated successfully */
-        200: {
-          content: {
-            "application/json": {
-              /** @description Number of keys updated */
-              content?: number;
-            };
-          };
-        };
-        /** @description Invalid request data */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/keys/bulk-delete": {
-    /**
-     * Bulk delete keys
-     * @description Delete multiple keys by their IDs. Maximum 100 keys per request.
-     */
-    post: {
-      requestBody: {
-        content: {
-          "application/json": {
-            keyIds: string[];
-          };
-        };
-      };
-      responses: {
-        /** @description Keys deleted successfully */
-        200: {
-          content: {
-            "application/json": {
-              /** @description Number of keys deleted */
-              content?: number;
-            };
-          };
-        };
-        /** @description Invalid request data */
-        400: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Keys service is syncing its DAX card owner mirror, or the lease search cache is warming up. Retry after the seconds given in Retry-After. */
+        503: {
+          content: never
+        }
+      }
+    }
+  }
+  '/logs': {
     /**
      * List logs with pagination
      * @description Returns paginated logs (most recent per objectId) ordered by eventTime (desc).
@@ -8879,60 +9926,60 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number (starts from 1) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
-        };
-      };
+          limit?: number
+        }
+      }
       responses: {
         /** @description Paginated list of logs */
         200: {
           content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["Log"][];
-            };
-          };
-        };
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['Log'][]
+            }
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
     /** Create a log */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateLogRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateLogRequest']
+        }
+      }
       responses: {
         /** @description Created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Log"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Log']
+            }
+          }
+        }
         /** @description Invalid or missing fields */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs/search": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/logs/search': {
     /**
      * Search logs with pagination
      * @description Search logs with flexible filtering and pagination.
@@ -8945,46 +9992,46 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number (starts from 1) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
-          q?: string;
+          limit?: number
+          q?: string
           /** @description Comma-separated list of fields for OR search. Defaults to objectId. */
-          fields?: string;
-          id?: string;
-          userName?: string;
-          eventType?: string;
-          eventTime?: string;
-          objectType?: string;
-          objectId?: string;
-          description?: string;
-        };
-      };
+          fields?: string
+          id?: string
+          userName?: string
+          eventType?: string
+          eventTime?: string
+          objectType?: string
+          objectId?: string
+          description?: string
+        }
+      }
       responses: {
         /** @description Successfully retrieved paginated search results */
         200: {
           content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["Log"][];
-            };
-          };
-        };
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['Log'][]
+            }
+          }
+        }
         /** @description Bad request */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs/object/{objectId}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/logs/object/{objectId}': {
     /**
      * Get all logs for a specific objectId
      * @description Returns all log entries for a given objectId, ordered by most recent first
@@ -8992,60 +10039,60 @@ export interface paths {
     get: {
       parameters: {
         path: {
-          objectId: string;
-        };
-      };
+          objectId: string
+        }
+      }
       responses: {
         /** @description List of logs for the objectId */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Log"][];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Log'][]
+            }
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs/{id}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/logs/{id}': {
     /** Get log by ID */
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Log found */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Log"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['Log']
+            }
+          }
+        }
         /** @description Not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs/rental-object/{rentalObjectCode}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/logs/rental-object/{rentalObjectCode}': {
     /**
      * Get all logs for a specific rental object
      * @description Returns all log entries for a given rental object code by JOINing across multiple tables.
@@ -9062,40 +10109,40 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number (starts from 1) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
+          limit?: number
           /** @description Filter by event type (creation, update, delete) */
-          eventType?: string;
+          eventType?: string
           /** @description Filter by object type (key, keyLoan, receipt, etc.) */
-          objectType?: string;
+          objectType?: string
           /** @description Filter by user name */
-          userName?: string;
-        };
+          userName?: string
+        }
         path: {
           /** @description The rental object code (e.g., "705-011-03-0102") */
-          rentalObjectCode: string;
-        };
-      };
+          rentalObjectCode: string
+        }
+      }
       responses: {
         /** @description Paginated list of logs for the rental object */
         200: {
           content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["Log"][];
-            };
-          };
-        };
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['Log'][]
+            }
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/logs/contact/{contactId}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/logs/contact/{contactId}': {
     /**
      * Get all logs for a specific contact
      * @description Returns all log entries for a given contact code by JOINing across keyLoans and receipts.
@@ -9112,427 +10159,2419 @@ export interface paths {
       parameters: {
         query?: {
           /** @description Page number (starts from 1) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
+          limit?: number
           /** @description Filter by event type (creation, update, delete) */
-          eventType?: string;
+          eventType?: string
           /** @description Filter by object type (key, keyLoan, receipt, etc.) */
-          objectType?: string;
+          objectType?: string
           /** @description Filter by user name */
-          userName?: string;
-        };
+          userName?: string
+        }
         path: {
           /** @description The contact code (e.g., "P079586", "F123456") */
-          contactId: string;
-        };
-      };
+          contactId: string
+        }
+      }
       responses: {
         /** @description Paginated list of logs for the contact */
         200: {
           content: {
-            "application/json": components["schemas"]["PaginatedResponse"] & {
-              content?: components["schemas"]["Log"][];
-            };
-          };
-        };
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['Log'][]
+            }
+          }
+        }
         /** @description Server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/receipts": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys': {
     /**
-     * Create a receipt
-     * @description Create a new receipt record for a key loan
+     * List keys with pagination
+     * @description Returns paginated keys ordered by createdAt (desc).
      */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+          /**
+           * @description When true, batch-fetches contacts referenced by the keys'
+           * `activeLoanContact` field and attaches them as a `contacts`
+           * sidecar keyed by contactCode. Soft fails — if the contacts
+           * service errors, keys are still returned without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+      }
+      responses: {
+        /** @description Paginated list of keys */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeyDetails'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /** Create a key */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["CreateReceiptRequest"];
-        };
-      };
+          'application/json': components['schemas']['CreateKeyRequest']
+        }
+      }
       responses: {
-        /** @description Key note created successfully */
+        /** @description Created */
         201: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Receipt"];
-            };
-          };
-        };
-        /** @description Invalid request data */
+            'application/json': {
+              content?: components['schemas']['Key']
+            }
+          }
+        }
+        /** @description Invalid key_type */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/search': {
+    /**
+     * Search keys
+     * @description Search keys with flexible filtering.
+     * - **OR search**: Use `q` with `fields` for multiple field search
+     * - **AND search**: Use any Key field parameter for filtering
+     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
+     * - Only one OR group is supported, but you can combine it with multiple AND filters
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+          q?: string
+          /** @description Comma-separated list of fields for OR search. Defaults to keyName. */
+          fields?: string
+          id?: string
+          keyName?: string
+          keySequenceNumber?: string
+          flexNumber?: string
+          rentalObjectCode?: string
+          keyType?: string
+          keySystemId?: string
+          createdAt?: string
+          updatedAt?: string
+          /**
+           * @description When true, batch-fetches contacts referenced by the keys'
+           * `activeLoanContact` field and attaches them as a `contacts`
+           * sidecar keyed by contactCode. Soft fails — if the contacts
+           * service errors, keys are still returned without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved paginated search results */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeyDetails'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Bad request */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/receipts/{id}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/by-rental-object/{rentalObjectCode}': {
     /**
-     * Get a receipt by ID
-     * @description Retrieve a specific receipt by its ID
+     * Get all keys by rental object code
+     * @description Returns all keys associated with a specific rental object code without pagination
      */
     get: {
       parameters: {
         path: {
-          /** @description The receipt ID */
-          id: string;
-        };
-      };
+          /** @description The rental object code to filter keys by */
+          rentalObjectCode: string
+        }
+      }
       responses: {
-        /** @description Successfully retrieved receipt */
+        /** @description Successfully retrieved keys */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Receipt"];
-            };
-          };
-        };
-        /** @description Receipt not found */
+            'application/json': {
+              content?: components['schemas']['Key'][]
+            }
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/cards/by-rental-object/{rentalObjectCode}': {
+    /** Get cards by rental object code */
+    get: {
+      parameters: {
+        query?: {
+          includeLoans?: boolean
+        }
+        path: {
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description Cards for the rental object */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['CardDetails'][]
+            }
+          }
+        }
+      }
+    }
+  }
+  '/cards/{cardId}': {
+    /** Get card by ID */
+    get: {
+      parameters: {
+        path: {
+          cardId: string
+        }
+      }
+      responses: {
+        /** @description Card found */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Card']
+            }
+          }
+        }
+        /** @description Card not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/{id}': {
+    /** Get key by ID */
+    get: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Key found */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Key']
+            }
+          }
+        }
+        /** @description Not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /** Delete a key */
+    delete: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Deleted */
+        200: {
+          content: never
+        }
+        /** @description Not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /** Update a key (partial) */
+    patch: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateKeyRequest']
+        }
+      }
+      responses: {
+        /** @description Updated */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['Key']
+            }
+          }
+        }
+        /** @description Invalid key_type */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/bulk-update': {
     /**
-     * Delete a receipt
-     * @description Delete a receipt by ID (and associated file from MinIO)
+     * Bulk update keys
+     * @description Update multiple keys with the same values. Maximum 100 keys per request.
+     */
+    patch: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BulkUpdateKeysRequest']
+        }
+      }
+      responses: {
+        /** @description Keys updated successfully */
+        200: {
+          content: {
+            'application/json': {
+              /** @description Number of keys updated */
+              content?: number
+            }
+          }
+        }
+        /** @description Invalid request data */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/bulk-update-flex': {
+    /**
+     * Bulk update flex number for all keys on a rental object
+     * @description Update the flex number for all keys associated with a specific rental object code. Flex numbers range from 1-3.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BulkUpdateFlexRequest']
+        }
+      }
+      responses: {
+        /** @description Flex numbers updated successfully */
+        200: {
+          content: {
+            'application/json': {
+              /** @description Number of keys updated */
+              content?: number
+            }
+          }
+        }
+        /** @description Invalid request data */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/keys/bulk-delete': {
+    /**
+     * Bulk delete keys
+     * @description Delete multiple keys by their IDs. Maximum 100 keys per request.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            keyIds: string[]
+          }
+        }
+      }
+      responses: {
+        /** @description Keys deleted successfully */
+        200: {
+          content: {
+            'application/json': {
+              /** @description Number of keys deleted */
+              content?: number
+            }
+          }
+        }
+        /** @description Invalid request data */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-systems': {
+    /**
+     * List all key systems with pagination
+     * @description Retrieve a paginated list of all key systems
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved paginated key systems */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeySystem'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Create a new key system
+     * @description Create a new key system
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateKeySystemRequest']
+        }
+      }
+      responses: {
+        /** @description Key system created successfully */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeySystem']
+            }
+          }
+        }
+        /** @description Invalid type or duplicate system code */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-systems/search': {
+    /**
+     * Search key systems
+     * @description Search key systems with flexible filtering.
+     * - **OR search**: Use `q` with `fields` for multiple field search
+     * - **AND search**: Use any KeySystem field parameter for filtering
+     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
+     * - Only one OR group is supported, but you can combine it with multiple AND filters
+     *
+     * Examples:
+     * - `?createdAt=>2024-01-01` - Created after Jan 1, 2024
+     * - `?manufacturer=assa&createdAt=<2024-12-31` - Manufacturer contains "assa" AND created before Dec 31, 2024
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+          /** @description Search query for OR search across fields specified in 'fields' parameter */
+          q?: string
+          /** @description Comma-separated list of fields for OR search (e.g., "systemCode,manufacturer"). Defaults to systemCode. */
+          fields?: string
+          id?: string
+          systemCode?: string
+          name?: string
+          manufacturer?: string
+          managingSupplier?: string
+          type?: string
+          propertyIds?: string
+          installationDate?: string
+          isActive?: string
+          notes?: string
+          createdAt?: string
+          updatedAt?: string
+          createdBy?: string
+          updatedBy?: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved paginated search results */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeySystem'][]
+            }
+          }
+        }
+        /** @description Bad request. Invalid parameters or field names */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-systems/{id}': {
+    /**
+     * Get key system by ID
+     * @description Retrieve a specific key system by its ID
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the key system */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved key system */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeySystem']
+            }
+          }
+        }
+        /** @description Key system not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Delete a key system
+     * @description Delete a key system by ID
      */
     delete: {
       parameters: {
         path: {
-          /** @description The ID of the receipt to delete */
-          id: string;
-        };
-      };
+          /** @description The ID of the key system to delete */
+          id: string
+        }
+      }
       responses: {
-        /** @description Receipt deleted successfully */
-        204: {
-          content: never;
-        };
-        /** @description Receipt not found */
+        /** @description Key system deleted successfully */
+        200: {
+          content: never
+        }
+        /** @description Key system not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
     /**
-     * Update a receipt
-     * @description Update a receipt (e.g., set fileId after upload)
+     * Update a key system
+     * @description Partially update a key system
      */
     patch: {
       parameters: {
         path: {
-          /** @description The ID of the receipt to update */
-          id: string;
-        };
-      };
+          /** @description The ID of the key system to update */
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": components["schemas"]["UpdateReceiptRequest"];
-        };
-      };
+          'application/json': components['schemas']['UpdateKeySystemRequest']
+        }
+      }
       responses: {
-        /** @description Receipt updated successfully */
+        /** @description Key system updated successfully */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Receipt"];
-            };
-          };
-        };
-        /** @description Invalid request data */
+            'application/json': {
+              content?: components['schemas']['KeySystem']
+            }
+          }
+        }
+        /** @description Invalid type or duplicate system code */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Receipt not found */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Key system not found */
         404: {
           content: {
-            "application/json": components["schemas"]["NotFoundResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/receipts/by-key-loan/{keyLoanId}": {
-    /** Get receipts by key loan ID */
-    get: {
-      parameters: {
-        path: {
-          keyLoanId: string;
-        };
-      };
-      responses: {
-        /** @description Receipts for the key loan */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Receipt"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/receipts/{id}/upload": {
-    /** Upload a file for a receipt */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-systems/{id}/deactivate': {
+    /**
+     * Deactivate a key system and dispose all its keys
+     * @description Sets isActive=false and disposes every non-disposed key in the system in one transaction. Writes an audit log entry on the system listing all disposed key ids (the manual-rollback record).
+     */
     post: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            /** @description Base64 encoded file data */
-            fileData: string;
-            fileContentType?: string;
-          };
-        };
-      };
+          /** @description The ID of the key system to deactivate */
+          id: string
+        }
+      }
       responses: {
-        /** @description File uploaded successfully */
+        /** @description Key system deactivated and keys disposed */
         200: {
           content: {
-            "application/json": {
-              content?: {
-                fileId?: string;
-              };
-            };
-          };
-        };
-        /** @description Missing fileData */
-        400: {
-          content: never;
-        };
-        /** @description Receipt not found */
+            'application/json': {
+              content?: components['schemas']['DeactivateKeySystemResponse']
+            }
+          }
+        }
+        /** @description Key system not found */
         404: {
-          content: never;
-        };
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/receipts/{id}/download": {
-    /** Get presigned download URL for a receipt file */
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-systems/{id}/upload-schema': {
+    /** Upload a schema file for a key system */
+    post: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            /** @description Base64 encoded file data */
+            fileData: string
+            fileContentType?: string
+            fileName?: string
+          }
+        }
+      }
+      responses: {
+        /** @description Schema file uploaded successfully */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                fileId?: string
+              }
+            }
+          }
+        }
+        /** @description Missing fileData */
+        400: {
+          content: never
+        }
+        /** @description Key system not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-systems/{id}/download-schema': {
+    /** Get presigned download URL for a key system schema file */
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          id: string
+        }
+      }
       responses: {
         /** @description Presigned download URL */
         200: {
           content: {
-            "application/json": {
-              content?: {
-                url?: string;
-                expiresIn?: number;
-                fileId?: string;
-              };
-            };
-          };
-        };
-        /** @description Receipt or file not found */
+            'application/json': components['schemas']['SchemaDownloadUrlResponse']
+          }
+        }
+        /** @description Key system or schema file not found */
         404: {
-          content: never;
-        };
+          content: never
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/signatures/send": {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-systems/{id}/schema': {
+    /** Delete the schema file for a key system */
+    delete: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Schema deleted successfully */
+        204: {
+          content: never
+        }
+        /** @description Key system not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-notes/{id}': {
     /**
-     * Send a document for digital signature via SimpleSign
-     * @description Send a PDF document to SimpleSign for digital signature
+     * Get key note by ID
+     * @description Retrieve a specific key note by its ID
      */
-    post: {
+    get: {
+      parameters: {
+        path: {
+          /** @description The ID of the key note */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved key note */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyNote']
+            }
+          }
+        }
+        /** @description Key note not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Update a key note
+     * @description Update the description of an existing key note
+     */
+    patch: {
+      parameters: {
+        path: {
+          /** @description The ID of the key note to update */
+          id: string
+        }
+      }
       requestBody: {
         content: {
-          "application/json": {
-            /** @enum {string} */
-            resourceType: "receipt";
-            /** Format: uuid */
-            resourceId: string;
-            /** Format: email */
-            recipientEmail: string;
-            recipientName?: string;
-            pdfBase64: string;
-          };
-        };
-      };
+          'application/json': components['schemas']['UpdateKeyNoteRequest']
+        }
+      }
       responses: {
-        /** @description Signature request sent successfully */
-        201: {
+        /** @description Key note updated successfully */
+        200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Signature"];
-            };
-          };
-        };
+            'application/json': {
+              content?: components['schemas']['KeyNote']
+            }
+          }
+        }
         /** @description Invalid request data */
         400: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-        /** @description Resource not found */
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Key note not found */
         404: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/signatures/{id}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-notes/by-rental-object/{rentalObjectCode}': {
     /**
-     * Get a signature by ID
-     * @description Retrieve a specific signature by its ID
+     * Get key note by rental object code
+     * @description Retrieve the key note for a specific rental object
      */
     get: {
       parameters: {
         path: {
-          id: string;
-        };
-      };
+          /** @description The rental object code */
+          rentalObjectCode: string
+        }
+      }
       responses: {
-        /** @description Signature details */
+        /** @description Successfully retrieved key note */
         200: {
           content: {
-            "application/json": {
-              content?: components["schemas"]["Signature"];
-            };
-          };
-        };
-        /** @description Signature not found */
+            'application/json': {
+              content?: components['schemas']['KeyNote']
+            }
+          }
+        }
+        /** @description Key note not found */
         404: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
           content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/signatures/resource/{resourceType}/{resourceId}": {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-notes': {
     /**
-     * Get all signatures for a resource
-     * @description Retrieve all signatures associated with a specific resource
-     */
-    get: {
-      parameters: {
-        path: {
-          resourceType: "receipt";
-          resourceId: string;
-        };
-      };
-      responses: {
-        /** @description List of signatures */
-        200: {
-          content: {
-            "application/json": {
-              content?: components["schemas"]["Signature"][];
-            };
-          };
-        };
-        /** @description Internal server error */
-        500: {
-          content: {
-            "application/json": components["schemas"]["ErrorResponse"];
-          };
-        };
-      };
-    };
-  };
-  "/webhooks/simplesign": {
-    /**
-     * Webhook endpoint for SimpleSign status updates
-     * @description Receives webhook notifications from SimpleSign when document status changes (e.g., signed, declined)
+     * Create a new key note
+     * @description Create a new key note for a rental object
      */
     post: {
       requestBody: {
         content: {
-          "application/json": components["schemas"]["SimpleSignWebhookPayload"];
-        };
-      };
+          'application/json': components['schemas']['CreateKeyNoteRequest']
+        }
+      }
       responses: {
-        /** @description Webhook processed successfully */
-        200: {
-          content: never;
-        };
-        /** @description Signature not found */
-        404: {
-          content: never;
-        };
+        /** @description Key note created successfully */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyNote']
+            }
+          }
+        }
+        /** @description Invalid request data */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
         /** @description Internal server error */
         500: {
-          content: never;
-        };
-      };
-    };
-  };
-  "/v1/contacts": {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans': {
+    /**
+     * List all key loans
+     * @description Fetches a list of all key loans ordered by creation date.
+     */
+    get: {
+      responses: {
+        /** @description A list of key loans. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan'][]
+            }
+          }
+        }
+        /** @description An error occurred while listing key loans. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Create a new key loan
+     * @description Create a new key loan record.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateKeyLoanRequest']
+        }
+      }
+      responses: {
+        /** @description Key loan created successfully. */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan']
+            }
+          }
+        }
+        /** @description Invalid request data. */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description An error occurred while creating the key loan. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/search': {
+    /**
+     * Search key loans
+     * @description Search key loans with flexible filtering.
+     * - **OR search**: Use `q` with `fields` for multiple field search
+     * - **AND search**: Use any KeyLoan field parameter for filtering
+     * - **Comparison operators**: Prefix values with `>`, `<`, `>=`, `<=` for date/number comparisons
+     * - **Advanced filters**: Search by key name/object code, filter by key count, null checks
+     * - Only one OR group is supported, but you can combine it with multiple AND filters
+     */
+    get: {
+      parameters: {
+        query?: {
+          q?: string
+          /** @description Comma-separated list of fields for OR search. Defaults to contact and contact2. */
+          fields?: string
+          /** @description Search by key name or rental object code (requires JOIN with keys table) */
+          keyNameOrObjectCode?: string
+          /** @description Minimum number of keys in loan */
+          minKeys?: number
+          /** @description Maximum number of keys in loan */
+          maxKeys?: number
+          /** @description Filter by pickedUpAt null status (true = NOT NULL, false = NULL) */
+          hasPickedUp?: boolean
+          /** @description Filter by returnedAt null status (true = NOT NULL, false = NULL) */
+          hasReturned?: boolean
+          id?: string
+          keys?: string
+          contact?: string
+          contact2?: string
+          loanType?: 'TENANT' | 'MAINTENANCE'
+          /** @description Supports comparison operators (e.g., >=2024-01-01, <2024-12-31) */
+          returnedAt?: string
+          availableToNextTenantFrom?: string
+          /** @description Supports comparison operators (e.g., >=2024-01-01, <2024-12-31) */
+          pickedUpAt?: string
+          createdAt?: string
+          updatedAt?: string
+          /**
+           * @description When true, batch-fetches contacts referenced by the loans and
+           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
+           * fails — if the contacts service errors, loans are still returned
+           * without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+      }
+      responses: {
+        /** @description Successfully retrieved search results */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Bad request */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/by-key/{keyId}': {
+    /**
+     * Get all loans for a specific key
+     * @description Returns all loan records for the specified key ID, ordered by creation date DESC
+     */
+    get: {
+      parameters: {
+        query?: {
+          /**
+           * @description When true, batch-fetches contacts referenced by the loans and
+           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
+           * fails — if the contacts service errors, loans are still returned
+           * without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description The key ID to fetch loans for */
+          keyId: string
+        }
+      }
+      responses: {
+        /** @description Array of loans for this key */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/by-card/{cardId}': {
+    /**
+     * Get all loans for a specific card
+     * @description Returns all loan records for the specified card ID, ordered by creation date DESC
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The card ID to fetch loans for */
+          cardId: string
+        }
+      }
+      responses: {
+        /** @description Array of loans for this card */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan'][]
+            }
+          }
+        }
+        500: components['responses']['InternalServerError']
+      }
+    }
+  }
+  '/key-loans/by-rental-object/{rentalObjectCode}': {
+    /**
+     * Get key loans by rental object code
+     * @description Returns all key loans for a specific rental object with keys and optional receipts
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by contact code */
+          contact?: string
+          /** @description Filter by second contact code */
+          contact2?: string
+          /** @description Include receipts in the response */
+          includeReceipts?: boolean
+          /**
+           * @description Filter by return status:
+           * - true: Only returned loans (returnedAt IS NOT NULL)
+           * - false: Only active loans (returnedAt IS NULL)
+           * - omitted: All loans (no filter)
+           */
+          returned?: boolean
+        }
+        path: {
+          /** @description The rental object code */
+          rentalObjectCode: string
+        }
+      }
+      responses: {
+        /** @description A list of key loans with details */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoanWithDetails'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/by-contact/{contact}/with-keys': {
+    /**
+     * Get key loans by contact with keys
+     * @description Returns all key loans for a specific contact with full key details, optionally filtered by loan type and return status
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by loan type (TENANT or MAINTENANCE) */
+          loanType?: 'TENANT' | 'MAINTENANCE'
+          /** @description Filter by return status (true = returned, false = not returned) */
+          returned?: boolean
+          /**
+           * @description When true, batch-fetches contacts referenced by the loans and
+           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
+           * fails — if the contacts service errors, loans are still returned
+           * without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description The contact identifier to search for */
+          contact: string
+        }
+      }
+      responses: {
+        /** @description Array of key loans with full key details */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoanWithDetails'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/by-bundle/{bundleId}/with-keys': {
+    /**
+     * Get key loans by bundle with keys
+     * @description Returns all key loans for a specific bundle with full key details, optionally filtered by loan type and return status
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by loan type (TENANT or MAINTENANCE) */
+          loanType?: 'TENANT' | 'MAINTENANCE'
+          /** @description Filter by return status (true = returned, false = not returned) */
+          returned?: boolean
+          /**
+           * @description When true, batch-fetches contacts referenced by the loans and
+           * attaches them as a `contacts` sidecar keyed by contactCode. Soft
+           * fails — if the contacts service errors, loans are still returned
+           * without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description The bundle ID to search for */
+          bundleId: string
+        }
+      }
+      responses: {
+        /** @description Array of key loans with full key details */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoanWithDetails'][]
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-loans/{id}': {
+    /**
+     * Get key loan by ID
+     * @description Fetch a specific key loan by its ID.
+     * Use includeKeySystem=true to get keys with their keySystem data attached.
+     * Use includeCards=true to get cards from DAX attached (auto-implies key fetching).
+     * Use includeLoans=true to get loan history attached to each key.
+     * Use includeEvents=true to get event history attached to each key.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description When true, includes keysArray with keySystem data attached to each key. */
+          includeKeySystem?: boolean
+          /** @description When true, includes keyCardsArray with card data from DAX. Auto-implies key fetching. */
+          includeCards?: boolean
+          /** @description When true, includes loan history attached to each key in keysArray. */
+          includeLoans?: boolean
+          /** @description When true, includes event history attached to each key in keysArray. */
+          includeEvents?: boolean
+        }
+        path: {
+          /** @description The unique ID of the key loan to retrieve. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description A key loan object. Returns KeyLoanWithDetails if includeKeySystem or includeCards is true. */
+        200: {
+          content: {
+            'application/json': {
+              content?:
+                | components['schemas']['KeyLoan']
+                | components['schemas']['KeyLoanWithDetails']
+            }
+          }
+        }
+        /** @description Key loan not found. */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description An error occurred while fetching the key loan. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Delete a key loan
+     * @description Delete an existing key loan by ID.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key loan to delete. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Key loan deleted successfully. */
+        200: {
+          content: never
+        }
+        /** @description Key loan not found. */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description An error occurred while deleting the key loan. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Update a key loan
+     * @description Partially update an existing key loan.
+     */
+    patch: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key loan to update. */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateKeyLoanRequest']
+        }
+      }
+      responses: {
+        /** @description Key loan updated successfully. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyLoan']
+            }
+          }
+        }
+        /** @description Invalid request data. */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Key loan not found. */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description An error occurred while updating the key loan. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-events': {
+    /**
+     * Get all key events
+     * @description Returns all key events ordered by creation date.
+     */
+    get: {
+      responses: {
+        /** @description List of key events. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyEvent'][]
+            }
+          }
+        }
+        /** @description An error occurred while fetching key events. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Create a key event
+     * @description Create a new key event record. Will fail with 409 if any of the keys have an incomplete event (status not COMPLETED).
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateKeyEventRequest']
+        }
+      }
+      responses: {
+        /** @description Key event created successfully. */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyEvent']
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Conflict - one or more keys have incomplete events. */
+        409: {
+          content: {
+            'application/json': {
+              reason?: string
+              conflictingKeys?: string[]
+            }
+          }
+        }
+        /** @description An error occurred while creating the key event. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-events/by-key/{keyId}': {
+    /**
+     * Get all key events for a specific key
+     * @description Returns all key events associated with a specific key ID. Optionally limit results to get only the latest event(s).
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Optional limit on number of results (e.g., 1 for latest event only). */
+          limit?: number
+        }
+        path: {
+          /** @description The key ID to filter events by. */
+          keyId: string
+        }
+      }
+      responses: {
+        /** @description List of key events for the key. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyEvent'][]
+            }
+          }
+        }
+        /** @description An error occurred while fetching key events. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-events/{id}': {
+    /**
+     * Get key event by ID
+     * @description Fetch a specific key event by its ID.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key event to retrieve. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description A key event object. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyEvent']
+            }
+          }
+        }
+        /** @description Key event not found. */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description An error occurred while fetching the key event. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Update a key event
+     * @description Update an existing key event.
+     */
+    patch: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key event to update. */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateKeyEventRequest']
+        }
+      }
+      responses: {
+        /** @description Key event updated successfully. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyEvent']
+            }
+          }
+        }
+        /** @description Invalid request body. */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Key event not found. */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description An error occurred while updating the key event. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/key-bundles': {
+    /**
+     * List key bundles with pagination
+     * @description Fetches a paginated list of all key bundles ordered by name.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description A paginated list of key bundles. */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeyBundle'][]
+            }
+          }
+        }
+        /** @description An error occurred while listing key bundles. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Create a new key bundle
+     * @description Create a new key bundle record.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateKeyBundleRequest']
+        }
+      }
+      responses: {
+        /** @description Key bundle created successfully. */
+        201: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyBundle']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description An error occurred while creating the key bundle. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-bundles/search': {
+    /**
+     * Search key bundles with pagination
+     * @description Search key bundles with flexible filtering and pagination.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Page number (starts from 1) */
+          page?: number
+          /** @description Number of records per page */
+          limit?: number
+          q?: string
+          /** @description Comma-separated list of fields for OR search. */
+          fields?: string
+        }
+      }
+      responses: {
+        /** @description Paginated search results */
+        200: {
+          content: {
+            'application/json': components['schemas']['PaginatedResponse'] & {
+              content?: components['schemas']['KeyBundle'][]
+            }
+          }
+        }
+        /** @description Invalid search parameters */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-bundles/by-key/{keyId}': {
+    /**
+     * Get all bundles containing a specific key
+     * @description Returns all bundle records containing the specified key ID
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The key ID to search for */
+          keyId: string
+        }
+      }
+      responses: {
+        /** @description Array of bundles containing this key */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyBundle'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-bundles/{id}': {
+    /**
+     * Get key bundle by ID
+     * @description Fetch a specific key bundle by its ID.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key bundle to retrieve. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description A key bundle object. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyBundle']
+            }
+          }
+        }
+        /** @description Key bundle not found. */
+        404: {
+          content: never
+        }
+        /** @description An error occurred while fetching the key bundle. */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Delete a key bundle
+     * @description Delete a key bundle by ID.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key bundle to delete. */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Key bundle deleted successfully. */
+        204: {
+          content: never
+        }
+        /** @description Key bundle not found. */
+        404: {
+          content: never
+        }
+        /** @description An error occurred while deleting the key bundle. */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Update a key bundle
+     * @description Partially update an existing key bundle.
+     */
+    patch: {
+      parameters: {
+        path: {
+          /** @description The unique ID of the key bundle to update. */
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateKeyBundleRequest']
+        }
+      }
+      responses: {
+        /** @description Key bundle updated successfully. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyBundle']
+            }
+          }
+        }
+        /** @description Invalid request body */
+        400: {
+          content: never
+        }
+        /** @description Key bundle not found. */
+        404: {
+          content: never
+        }
+        /** @description An error occurred while updating the key bundle. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-bundles/{id}/keys-with-loan-status': {
+    /**
+     * Get keys in bundle with maintenance loan status
+     * @description Fetches all keys in a key bundle along with their active maintenance loan information
+     */
+    get: {
+      parameters: {
+        query?: {
+          /**
+           * @description When true, batch-fetches contacts referenced by the keys' loans
+           * and attaches them as a `contacts` sidecar keyed by contactCode.
+           * Soft fails — if the contacts service errors, the response is
+           * returned without the sidecar.
+           */
+          includeContacts?: boolean
+        }
+        path: {
+          /** @description The key bundle ID */
+          id: string
+        }
+      }
+      responses: {
+        /** @description Bundle information and keys with loan status */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['KeyBundleDetailsResponse']
+              /** @description Present only when `includeContacts=true` and the fetch succeeded. */
+              contacts?: {
+                [key: string]: components['schemas']['ContactV1']
+              }
+            }
+          }
+        }
+        /** @description Key bundle not found */
+        404: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/key-bundles/by-contact/{contactCode}/with-loaned-keys': {
+    /**
+     * Get key bundles with keys loaned to a contact
+     * @description Fetches all key bundles that have keys currently loaned to a specific contact.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The contact code (F-number) to find bundles for */
+          contactCode: string
+        }
+      }
+      responses: {
+        /** @description A list of bundles with loaned keys info. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['BundleWithLoanedKeysInfo'][]
+            }
+          }
+        }
+        /** @description An error occurred while fetching bundles. */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/dax/card-owners': {
+    /**
+     * Search card owners from DAX
+     * @description Search for card owners in the DAX access control system
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Filter by name (rental object ID / object code) */
+          nameFilter?: string
+          /** @description Comma-separated list of fields to expand (e.g., "cards") */
+          expand?: string
+          /** @description Filter by ID */
+          idfilter?: string
+          /** @description Filter by attribute */
+          attributeFilter?: string
+          /** @description Select specific attributes to return */
+          selectedAttributes?: string
+          /** @description Filter by folder */
+          folderFilter?: string
+          /** @description Filter by organisation */
+          organisationFilter?: string
+          /** @description Pagination offset */
+          offset?: number
+          /** @description Maximum number of results */
+          limit?: number
+        }
+      }
+      responses: {
+        /** @description Card owners retrieved successfully */
+        200: {
+          content: {
+            'application/json': {
+              cardOwners?: Record<string, never>[]
+            }
+          }
+        }
+        /** @description Failed to fetch card owners */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/dax/card-owners/{cardOwnerId}': {
+    /**
+     * Get a specific card owner from DAX
+     * @description Retrieve a card owner by ID from the DAX access control system
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated list of fields to expand (e.g., "cards") */
+          expand?: string
+        }
+        path: {
+          /** @description The card owner ID */
+          cardOwnerId: string
+        }
+      }
+      responses: {
+        /** @description Card owner retrieved successfully */
+        200: {
+          content: {
+            'application/json': {
+              cardOwner?: components['schemas']['CardOwner']
+            }
+          }
+        }
+        /** @description Card owner not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Failed to fetch card owner */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/dax/cards/{cardId}': {
+    /**
+     * Get a specific card from DAX
+     * @description Retrieve a card by ID from the DAX access control system
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated list of fields to expand (e.g., "codes") */
+          expand?: string
+        }
+        path: {
+          /** @description The card ID */
+          cardId: string
+        }
+      }
+      responses: {
+        /** @description Card retrieved successfully */
+        200: {
+          content: {
+            'application/json': {
+              card?: components['schemas']['Card']
+            }
+          }
+        }
+        /** @description Card not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Failed to fetch card */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides/{id}/steps/{stepId}/images': {
+    /**
+     * Upload an image to a guide step
+     * @description Requires the guides-admin role. Accepts PNG, JPEG or WEBP up to 5 MB as base64, stores the file under guide/{guideId}/ and appends the image last on the step. A published guide only accepts images with a non-blank altText, since the image is visible to readers at once. The upload bumps the guide's updatedAt; the new value is returned as guideUpdatedAt and must be sent as expectedUpdatedAt on the next save.
+     */
+    post: {
+      parameters: {
+        path: {
+          id: string
+          stepId: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['GuideImageUploadRequest']
+        }
+      }
+      responses: {
+        /** @description The stored image with a presigned url, and the guide's new updatedAt */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideImageUploadResponse']
+            }
+          }
+        }
+        /** @description Rejected upload: invalid-file-type (unsupported content type or magic bytes that do not match it), invalid-file-size, invalid-file-data (not plain base64), or the error code proxied from the communication service (alt-text-required when the guide is published and altText is missing or blank) */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Guide or step not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides/{id}/images/{imageId}': {
+    /**
+     * Delete a guide step image
+     * @description Requires the guides-admin role. Removes the image row and the stored file. The delete bumps the guide's updatedAt; the new value is returned as guideUpdatedAt and must be sent as expectedUpdatedAt on the next save.
+     */
+    delete: {
+      parameters: {
+        path: {
+          id: string
+          imageId: string
+        }
+      }
+      responses: {
+        /** @description Image deleted, with the guide's new updatedAt */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideImageDeleteResponse']
+            }
+          }
+        }
+        /** @description Image not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides': {
+    /**
+     * List guides
+     * @description Published guides ordered by title, each with every category it is listed under. Users with the guides-admin role may pass includeDrafts=true to also see drafts.
+     */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Pass the string 'true' to include drafts; ignored without the guides-admin role. */
+          includeDrafts?: 'true' | 'false'
+        }
+      }
+      responses: {
+        /** @description Guide summaries */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideSummary'][]
+            }
+          }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Create a guide
+     * @description Requires the guides-admin role. The guide is listed under every category in categories (at least one, no duplicates). Images are added afterwards through the image upload endpoint.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CreateGuideRequest']
+        }
+      }
+      responses: {
+        /** @description The created guide */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideWithUrls']
+            }
+          }
+        }
+        /** @description Validation failed in core or in the communication service; error holds the code (e.g. category-not-found or category-parent-not-top-level for any of the categories, image-not-in-step, step-belongs-to-other-guide) and issues the zod details when the payload failed validation. */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              issues?: {
+                path?: (string | number)[]
+                message?: string
+              }[]
+            }
+          }
+        }
+        /** @description Slug already taken */
+        409: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides/categories': {
+    /** List guide categories */
+    get: {
+      responses: {
+        /** @description Categories ordered by name */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideCategory'][]
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides/by-slug/{slug}': {
+    /**
+     * Get a guide by slug
+     * @description Resolves the current slug only; a slug a guide had before a rename, or a malformed slug, gives 404. A draft is returned in full to guides-admin users and as an UnpublishedGuide notice to everyone else.
+     */
+    get: {
+      parameters: {
+        path: {
+          slug: string
+        }
+      }
+      responses: {
+        /** @description The guide with presigned image urls, or an unpublished notice */
+        200: {
+          content: {
+            'application/json': {
+              content?:
+                | components['schemas']['GuideWithUrls']
+                | components['schemas']['UnpublishedGuide']
+            }
+          }
+        }
+        /** @description Guide not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/guides/{id}': {
+    /**
+     * Get a guide by id
+     * @description Used by the editor. Drafts are only returned to guides-admin users.
+     */
+    get: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description The guide with presigned image urls */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideWithUrls']
+            }
+          }
+        }
+        /** @description Draft requested without the guides-admin role */
+        403: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Guide not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Update a guide
+     * @description Requires the guides-admin role. Replaces metadata and steps; steps missing from the payload are deleted together with their images, and the files are removed from storage. expectedUpdatedAt must be the guide's updatedAt as last read by the client (from the guide, a previous save, or an image upload/delete response); a stale value is rejected with 409 guide-modified so a save from outdated state cannot delete newer images.
+     */
+    put: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['UpdateGuideRequest']
+        }
+      }
+      responses: {
+        /** @description The updated guide */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['GuideWithUrls']
+            }
+          }
+        }
+        /** @description Validation failed in core or in the communication service; error holds the code (e.g. category-not-found or category-parent-not-top-level for any of the categories, image-not-in-step, step-belongs-to-other-guide) and issues the zod details when the payload failed validation. */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              issues?: {
+                path?: (string | number)[]
+                message?: string
+              }[]
+            }
+          }
+        }
+        /** @description Guide not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Conflict proxied from the communication service: slug-taken, or guide-modified when expectedUpdatedAt is stale (the guide was saved or its images changed since the client loaded it) */
+        409: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+    /**
+     * Delete a guide
+     * @description Requires the guides-admin role. Removes the guide, its steps, image rows and image files.
+     */
+    delete: {
+      parameters: {
+        path: {
+          id: string
+        }
+      }
+      responses: {
+        /** @description Guide deleted */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                deleted?: boolean
+              }
+            }
+          }
+        }
+        /** @description Guide not found */
+        404: {
+          content: {
+            'application/json': components['schemas']['NotFoundResponse']
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: {
+            'application/json': components['schemas']['ErrorResponse']
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts': {
     /**
      * List and filter(search) for contact information
      * @description Filtering can be done by wildcard search
@@ -9540,3934 +12579,6352 @@ export interface paths {
     get: {
       parameters: {
         query?: {
-          /** @description Wildcard search string */
-          q?: string[];
+          /** @description Search string. Every word must match the contact code or a name field (substring), or the whole string must match an invoice address line. A word of six or more digits also matches the national id by prefix, in ten- or twelve-digit form. Repeat the parameter to require several strings to match. */
+          q?: string[]
           /** @description Filter on contact type */
-          type?: "individual" | "organisation";
+          type?: 'individual' | 'organisation'
           /** @description Page number for paginated results (1-based) */
-          page?: number;
+          page?: number
           /** @description Number of records per page */
-          limit?: number;
-        };
-      };
+          limit?: number
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              content: components["schemas"]["ContactV1"][];
+            'application/json': {
+              content: components['schemas']['ContactV1'][]
               _meta: {
-                totalRecords: number;
-                page: number;
-                limit: number;
-                count: number;
-              };
-              _links: ({
-                  href: string;
-                  /** @enum {string} */
-                  rel: "self" | "first" | "last" | "prev" | "next";
-                })[];
-            };
-          };
-        };
+                totalRecords: number
+                page: number
+                limit: number
+                count: number
+              }
+              _links: {
+                href: string
+                /** @enum {string} */
+                rel: 'self' | 'first' | 'last' | 'prev' | 'next'
+              }[]
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
         /** @description Internal Server Error */
         500: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/batch": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Create a contact
+     * @description Creates a contact, then optionally records an application profile and enrols the customer in the requested waiting lists. NOT TRANSACTIONAL. The contact is created in Xpand and cannot be removed. Once it exists this endpoint always answers 201, reporting any later step that failed under `warnings` — those steps are idempotent and should be completed on the created contact rather than by creating it again.
+     */
+    post: {
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateContactRequest']
+        }
+      }
+      responses: {
+        /** @description Created */
+        201: {
+          content: {
+            'application/json': {
+              _links?: unknown
+              content: {
+                contactCode: string
+                contact:
+                  | (
+                      | {
+                          contactCode: string
+                          protectedIdentity: boolean
+                          communication: {
+                            phoneNumbers: {
+                              phoneNumber: string
+                              /** @enum {string} */
+                              type:
+                                | 'work'
+                                | 'home'
+                                | 'mobile'
+                                | 'direct-line'
+                                | 'fax'
+                                | 'pager'
+                                | 'unspecified'
+                              comment?: string
+                              isPrimary: boolean
+                            }[]
+                            emailAddresses: {
+                              emailAddress: string
+                              type: string
+                              isPrimary: boolean
+                            }[]
+                            specialAttention: boolean
+                          }
+                          addresses: {
+                            careOf?: string
+                            street: string | null
+                            zipCode: string | null
+                            city: string | null
+                            region: string | null
+                            country: string | null
+                          }[]
+                          relatedContacts?: {
+                            contactCode: string
+                            /** @enum {string} */
+                            role:
+                              | 'trustee'
+                              | 'administrator'
+                              | 'trusteeFor'
+                              | 'administratorFor'
+                              | 'otherInvoiceRecipient'
+                              | 'otherInvoiceRecipientFor'
+                            fullName: string
+                            firstName: string
+                            lastName: string
+                          }[]
+                          /** @enum {string} */
+                          type: 'individual'
+                          personal: {
+                            nationalRegistrationNumber: string | null
+                            birthDate: string | null
+                            firstName: string | null
+                            lastName: string | null
+                            fullName: string
+                          }
+                        }
+                      | {
+                          contactCode: string
+                          protectedIdentity: boolean
+                          communication: {
+                            phoneNumbers: {
+                              phoneNumber: string
+                              /** @enum {string} */
+                              type:
+                                | 'work'
+                                | 'home'
+                                | 'mobile'
+                                | 'direct-line'
+                                | 'fax'
+                                | 'pager'
+                                | 'unspecified'
+                              comment?: string
+                              isPrimary: boolean
+                            }[]
+                            emailAddresses: {
+                              emailAddress: string
+                              type: string
+                              isPrimary: boolean
+                            }[]
+                            specialAttention: boolean
+                          }
+                          addresses: {
+                            careOf?: string
+                            street: string | null
+                            zipCode: string | null
+                            city: string | null
+                            region: string | null
+                            country: string | null
+                          }[]
+                          relatedContacts?: {
+                            contactCode: string
+                            /** @enum {string} */
+                            role:
+                              | 'trustee'
+                              | 'administrator'
+                              | 'trusteeFor'
+                              | 'administratorFor'
+                              | 'otherInvoiceRecipient'
+                              | 'otherInvoiceRecipientFor'
+                            fullName: string
+                            firstName: string
+                            lastName: string
+                          }[]
+                          /** @enum {string} */
+                          type: 'organisation'
+                          organisation: {
+                            organisationNumber: string
+                            name: string
+                          }
+                        }
+                    )
+                  | null
+                applicationProfile: {
+                  /** @enum {string} */
+                  status: 'created' | 'skipped' | 'failed'
+                  error?: string
+                }
+                waitingLists: {
+                  /** @enum {number} */
+                  waitingListType: 1 | 2 | 3
+                  /** @enum {string} */
+                  status: 'created' | 'skipped' | 'failed'
+                  error?: string
+                }[]
+              }
+              warnings?: string[]
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+              detail?: string
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
+          content: {
+            'application/json': {
+              error: string
+              detail?: string
+            }
+          }
+        }
+        /** @description Unprocessable Entity */
+        422: {
+          content: {
+            'application/json': {
+              error: string
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error: string
+              detail?: string
+            }
+          }
+        }
+        /** @description Service Unavailable */
+        503: {
+          content: {
+            'application/json': {
+              error: string
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/by-codes': {
+    /**
+     * Get multiple contacts by their contact codes
+     * @description Fetch a batch of contacts by providing a comma-separated list of contact codes.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Comma-separated list of contact codes */
+          codes: string
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: components['schemas']['ContactV1'][]
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/batch': {
     /**
      * Batch lookup of contacts by contact code
-     * @description Lean by default — returns base contact fields with empty phone/email/address arrays. Set `includePhone`, `includeEmail`, or `includeAddress` to include those joins. Missing contact codes are simply absent from the response.
+     * @description Lean by default — returns base contact fields with empty phone/email/address arrays. Set `includePhone`, `includeEmail`, `includeAddress`, or `includeRelations` to include those joins. Missing contact codes are simply absent from the response.
      */
     get: {
       parameters: {
         query: {
           /** @description Contact code(s) to look up. Repeat the parameter for multiple codes, e.g. ?code=P123&code=P456. */
-          code: string[];
+          code: string[]
           /** @description Include phone numbers in the response. */
-          includePhone?: boolean;
+          includePhone?: boolean
           /** @description Include email addresses in the response. */
-          includeEmail?: boolean;
+          includeEmail?: boolean
           /** @description Include addresses in the response. */
-          includeAddress?: boolean;
-        };
-      };
+          includeAddress?: boolean
+          /** @description Include related contacts (god man/förvaltare and annan fakturamottagare, both directions) in the response. */
+          includeRelations?: boolean
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"][];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1'][]
+            }
+          }
+        }
         /** @description Internal Server Error */
         500: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/{contactCode}": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/{contactCode}': {
     /** Get a single contact by canonical id (contact code) */
     get: {
       parameters: {
         path: {
           /** @description Contact Code */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1']
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/{contactCode}/trustee": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/{contactCode}/trustee': {
     /** Get the trustee of a contact */
     get: {
       parameters: {
         path: {
           /** @description Contact Code */
-          contactCode: string;
-        };
-      };
+          contactCode: string
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1']
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/by-phone-number/{phoneNumber}": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/{contactCode}/relations': {
+    /**
+     * Add a related contact (god man, förvaltare, annan fakturamottagare)
+     * @description Adds a relation from the contact to another contact. A contact has at most one god man or förvaltare (409 guardian-exists, detail = the existing guardian's contact code). The acting user is recorded from the token. Returns the contact's relations after the change. 502 propagation-failed means the relation was not saved because Tenfast or Xledger could not be updated; detail is `economy` or `tenfast` — an internal stage name for diagnostics only, never to be shown to a caseworker verbatim. 502 rollback-failed is the opposite and must not be retried: the relation was saved, Tenfast was not told, and undoing the write failed too — it is flagged for manual repair. 502 outcome-unknown means the contacts service never answered, so whether the relation was saved is unknown; it is flagged for manual checking and must not be retried blindly.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description Contact Code */
+          contactCode: string
+        }
+      }
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['AddRelationRequest']
+        }
+      }
+      responses: {
+        /** @description Created */
+        201: {
+          content: {
+            'application/json': {
+              _links?: unknown
+              content: {
+                relations: {
+                  contactCode: string
+                  /** @enum {string} */
+                  role:
+                    | 'trustee'
+                    | 'administrator'
+                    | 'trusteeFor'
+                    | 'administratorFor'
+                    | 'otherInvoiceRecipient'
+                    | 'otherInvoiceRecipientFor'
+                  fullName: string
+                  firstName: string
+                  lastName: string
+                }[]
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Unprocessable Entity */
+        422: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/{contactCode}/relations/{roleType}/{relatedContactCode}': {
+    /**
+     * Remove a related contact
+     * @description Ends the relation from the contact to the related contact in the given role. History is kept in the contacts service. The acting user is recorded from the token. 502 propagation-failed means the relation could not be removed because Tenfast could not be updated; detail is always `tenfast` here (there is no economy stage on removal) — an internal stage name for diagnostics only, never to be shown to a caseworker verbatim. 502 rollback-failed is the opposite and must not be retried: the relation was removed, Tenfast was not told, and putting it back failed too — it is flagged for manual repair. 502 outcome-unknown means the contacts service never answered, so whether the relation was removed is unknown; it is flagged for manual checking and must not be retried blindly.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description Contact Code */
+          contactCode: string
+          /** @description Relation role */
+          roleType: 'god_man' | 'forvaltare' | 'annan_fakturamottagare'
+          /** @description Related Contact Code */
+          relatedContactCode: string
+        }
+      }
+      responses: {
+        /** @description No Content */
+        204: {
+          content: {
+            'application/json': unknown
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'subject-not-found'
+                | 'related-not-found'
+                | 'self-relation'
+                | 'guardian-exists'
+                | 'duplicate-relation'
+                | 'relation-not-found'
+                | 'invalid-role-type'
+                | 'missing-deleted-by'
+                | 'invalid-request'
+                | 'contacts-service-error'
+                | 'propagation-failed'
+                | 'rollback-failed'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/sync-to-leasing': {
+    /**
+     * Make leasing pull the current data of a list of contacts
+     * @description Asks leasing to fetch each contact from ONECore again and update its tenant, e.g. after tenants were stored with outdated or redacted data. Changes nothing in the contacts service. Answers 200 with an outcome per contact code once every code has been tried — check `failed`: synced, skipped (leasing has no tenant for the code), sync-failed (leasing answered with an error), leasing-unreachable (whether the tenant was updated is unknown) or not-attempted (leasing stopped answering, so the code was never sent). Every outcome is safe to retry.
+     */
+    post: {
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SyncContactsToLeasingRequest']
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                results: {
+                  contactCode: string
+                  /** @enum {string} */
+                  status:
+                    | 'synced'
+                    | 'skipped'
+                    | 'sync-failed'
+                    | 'leasing-unreachable'
+                    | 'not-attempted'
+                }[]
+                synced: number
+                skipped: number
+                /** @description Codes with status sync-failed, leasing-unreachable or not-attempted. */
+                failed: number
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'invalid-request'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/by-phone-number/{phoneNumber}': {
     /** List contacts by phone number */
     get: {
       parameters: {
         path: {
           /** @description Phone Number */
-          phoneNumber: string;
-        };
-      };
+          phoneNumber: string
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1']
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/by-email-address/{emailAddress}": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/by-email-address/{emailAddress}': {
     /** List contacts by email address */
     get: {
       parameters: {
         path: {
           /** @description Email Address */
-          emailAddress: string;
-        };
-      };
+          emailAddress: string
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1']
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
-  "/v1/contacts/by-national-id/{nid}": {
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/contacts/by-national-id/{nid}': {
     /** List contacts by national id (Personnummer / Org.nr) */
     get: {
       parameters: {
         path: {
           /** @description National ID */
-          nid: string;
-        };
-      };
+          nid: string
+        }
+      }
       responses: {
         /** @description OK */
         200: {
           content: {
-            "application/json": {
-              _links?: unknown;
-              content: components["schemas"]["ContactV1"];
-            };
-          };
-        };
+            'application/json': {
+              _links?: unknown
+              content: components['schemas']['ContactV1']
+            }
+          }
+        }
         /** @description Not Found */
         404: {
           content: {
-            "application/json": {
-              _links?: unknown;
-            };
-          };
-        };
-      };
-    };
-  };
+            'application/json': {
+              _links?: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/v1/tenant-notifications/lease-termination-confirmation': {
+    /**
+     * Send a lease termination confirmation email
+     * @description Triggers a lease termination confirmation email on behalf of an integration (e.g. Tenfast) after a parking space or garage lease is terminated. Only `leaseId` is used: OneCore looks up the lease (end date, type, preferred move-out date, rental object address, holders) and each holder in the contacts service, then emails every holder with an email address. Any other body fields are ignored. The 200 body says how many holders were emailed and which were skipped for lack of a valid email address. Requires `Idempotency-Key` for safe retries. OneCore owns delivery and the communication log. Requires `tenant-notifications:lease-termination` or `api-access`.
+     */
+    post: {
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SendLeaseTerminationConfirmationRequest']
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              _links?: unknown
+              content: {
+                /** @enum {boolean} */
+                sent: true
+                sentCount: number
+                skippedContactCodes: string[]
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'missing-idempotency-key' | 'invalid-request'
+              detail?: string
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'lease-not-found'
+              detail?: string
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'idempotency-conflict' | 'request-in-progress'
+              detail?: string
+            }
+          }
+        }
+        /** @description Unprocessable Entity */
+        422: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'missing-end-date'
+                | 'unsupported-rental-type'
+                | 'contact-not-found'
+                | 'no-recipient'
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                'lease-lookup-failed' | 'contact-lookup-failed' | 'send-failed'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
-export type webhooks = Record<string, never>;
+export type webhooks = Record<string, never>
 
 export interface components {
   schemas: {
+    CustomerScoreCardInfoSchema: {
+      object_ref_nr: string
+      division_1011: string
+      object_real_estate?: string
+      object_real_estate_year_construction?: number
+      object_real_estate_year_reconstruction?: number
+      real_estate_type: string
+      division_1048: string
+      division_1242: string
+      division_1140: string
+      object_type: string
+      object_street_1: string
+      object_zip: string
+      object_city: string
+      division_1501: string
+      respondent_name_first: string
+      respondent_name_last: string
+      respondent_email: string
+      respondent_phone: string
+      postal_street_1: string
+      postal_street_2?: string
+      postal_zip: string
+      postal_city: string
+      division_1038: string
+      division_1037?: string
+      contract_start_date: string
+      contract_end_date?: string
+      contract_type: string
+    }
     Lease: {
-      leaseId: string;
-      leaseNumber: string;
+      leaseId: string
+      leaseNumber: string
+      /** Format: uri */
+      externalUrl?: string
       /** Format: date-time */
-      leaseStartDate: string;
+      leaseStartDate: string
       /** Format: date-time */
-      leaseEndDate?: string;
+      leaseEndDate?: string
       /** @enum {string} */
-      status: "Current" | "Upcoming" | "AboutToEnd" | "Ended";
-      tenantContactIds?: string[];
-      rentalPropertyId: string;
+      status:
+        | 'Current'
+        | 'Upcoming'
+        | 'AboutToEnd'
+        | 'Ended'
+        | 'PreliminaryTerminated'
+        | 'PendingSignature'
+        | 'NotSent'
+      tenantContactIds?: string[]
+      subletContactId?: string
+      rentalPropertyId: string
+      rentalObject?: {
+        rentalObjectCode: string
+        address: string
+        availabilityInfo?: {
+          rentalObjectCode: string
+          /** Format: date-time */
+          vacantFrom?: string
+          rent: {
+            amount: number
+            vat: number
+            rows: {
+              code?: string
+              description: string
+              amount: number
+              vatPercentage: number
+              /** Format: date-time */
+              fromDate?: string
+              /** Format: date-time */
+              toDate?: string
+              includedInRent?: boolean
+            }[]
+          }
+          rentalTenureType: {
+            id: string
+            name: string
+          }
+          rentalTags?: {
+            id: string
+            name: string
+          }[]
+        }
+        residentialAreaCaption: string
+        residentialAreaCode: string
+        objectTypeCaption: string
+        objectTypeCode: string
+        boaArea?: number
+        braArea?: number
+      }
       rentalProperty?: {
-        rentalPropertyId: string;
-        apartmentNumber: number;
-        size: number;
-        type: string;
+        rentalPropertyId: string
+        apartmentNumber: number
+        size: number
+        type: string
         address?: {
-          street?: string;
-          number: string;
-          postalCode: string;
-          city: string;
-        };
-        rentalPropertyType: string;
-        additionsIncludedInRent: string;
-        otherInfo?: string;
+          street?: string
+          number: string
+          postalCode: string
+          city: string
+        }
+        rentalPropertyType: string
+        additionsIncludedInRent: string
+        otherInfo?: string
         roomTypes?: {
-            roomTypeId: string;
-            name: string;
-          }[];
+          roomTypeId: string
+          name: string
+        }[]
         /** Format: date-time */
-        lastUpdated?: string;
-      };
-      type: string;
+        lastUpdated?: string
+      }
+      type: string
       rentInfo?: {
         currentRent: {
-          rentId?: string;
-          leaseId?: string;
-          currentRent: number;
-          vat: number;
-          additionalChargeDescription?: string;
-          additionalChargeAmount?: number;
+          rentId?: string
+          leaseId?: string
+          currentRent: number
+          vat: number
+          additionalChargeDescription?: string
+          additionalChargeAmount?: number
           /** Format: date-time */
-          rentStartDate?: string;
+          rentStartDate?: string
           /** Format: date-time */
-          rentEndDate?: string;
-        };
-      };
+          rentEndDate?: string
+        }
+      }
       address?: {
-        street?: string;
-        number: string;
-        postalCode: string;
-        city: string;
-      };
-      noticeGivenBy?: string;
+        street?: string
+        number: string
+        postalCode: string
+        city: string
+      }
+      noticeGivenBy?: string
       /** Format: date-time */
-      noticeDate?: string;
-      noticeTimeTenant?: string | number;
+      noticeDate?: string
+      noticeTimeTenant?: string | number
       /** Format: date-time */
-      preferredMoveOutDate?: string;
+      preferredMoveOutDate?: string
       /** Format: date-time */
-      terminationDate?: string;
+      terminationDate?: string
       /** Format: date-time */
-      contractDate?: string;
+      contractDate?: string
       /** Format: date-time */
-      lastDebitDate?: string;
+      lastDebitDate?: string
       /** Format: date-time */
-      approvalDate?: string;
+      approvalDate?: string
       residentialArea?: {
-        code: string;
-        caption: string;
-      };
-      tenants?: ({
-          contactCode: string;
-          contactKey: string;
-          leaseIds?: string[];
-          firstName: string | null;
-          lastName: string | null;
-          fullName: string | null;
-          nationalRegistrationNumber: string;
+        code: string
+        caption: string
+      }
+      rentRows?: {
+        id: string
+        amount: number
+        articleId: string
+        label: string
+        vat: number
+        from?: string
+        to?: string
+      }[]
+      tenants?: {
+        contactCode: string
+        contactKey: string
+        leaseIds?: string[]
+        firstName: string | null
+        lastName: string | null
+        fullName: string | null
+        nationalRegistrationNumber: string
+        /** Format: date-time */
+        birthDate: string | null
+        address?: {
+          street?: string
+          number: string
+          postalCode: string
+          city: string
+        } | null
+        phoneNumbers?: {
+          phoneNumber: string
+          type: string
+          isMainNumber: boolean
+        }[]
+        emailAddress?: string | null
+        isTenant: boolean
+        specialAttention?: boolean
+        protectedIdentity: boolean
+        /** @enum {string} */
+        protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+        parkingSpaceWaitingList?: {
           /** Format: date-time */
-          birthDate: string | null;
-          address?: {
-            street?: string;
-            number: string;
-            postalCode: string;
-            city: string;
-          } | null;
-          phoneNumbers?: {
-              phoneNumber: string;
-              type: string;
-              isMainNumber: boolean;
-            }[];
-          emailAddress?: string | null;
-          isTenant: boolean;
-          specialAttention?: boolean;
-          parkingSpaceWaitingList?: {
-            /** Format: date-time */
-            queueTime: string;
-            queuePoints: number;
-            type: number;
-          };
-          leaseContactType?: string;
-        })[];
-    };
+          queueTime: string
+          queuePoints: number
+          type: number
+        }
+        leaseContactType?: string
+      }[]
+    }
     IdentityCheckContact: {
-      contactCode: string;
-      nationalRegistrationNumber: string;
-    };
+      contactCode: string
+      nationalRegistrationNumber: string
+    }
     LeaseSearchResult: {
-      leaseId: string;
-      objectTypeCode: string;
-      leaseType: string;
-      contacts: ({
-          name: string;
-          contactCode: string;
-          email: string | null;
-          phone: string | null;
-        })[];
-      address: string | null;
-      /** Format: date-time */
-      startDate: string | null;
-      /** Format: date-time */
-      lastDebitDate: string | null;
-      /** @enum {number} */
-      status: 0 | 1 | 2 | 3;
-      rentalObjectCode: string | null;
-      property?: string | null;
-      buildingCode?: string | null;
-      area?: string | null;
-      buildingManager?: string | null;
-      districtName?: string | null;
-      parkingSpaceType?: string | null;
-      totalYearRent?: number | null;
-    };
-    ContactInfo: {
-      name: string;
-      contactCode: string;
-      email: string | null;
-      phone: string | null;
-    };
-    PaginationMeta: {
-      totalRecords: number;
-      page: number;
-      limit: number;
-      count: number;
-    };
-    PaginationLinks: {
-      href: string;
+      leaseId: string
+      /** Format: uri */
+      externalUrl?: string
+      objectTypeCode: string
       /** @enum {string} */
-      rel: "self" | "first" | "last" | "prev" | "next";
-    };
-    Contact: {
-      contactCode: string;
-      contactKey: string;
-      leaseIds?: string[];
-      firstName: string | null;
-      lastName: string | null;
-      fullName: string | null;
-      nationalRegistrationNumber: string;
+      leaseType:
+        | 'Bostadskontrakt'
+        | 'Campuskontrakt'
+        | 'Garagekontrakt'
+        | 'Kooperativ hyresrätt'
+        | 'Lokalkontrakt'
+        | 'Omförhandlingskontrakt'
+        | 'Övrigt'
+        | 'P-Platskontrakt'
+        | 'Korttidsuthyrning'
+      contacts: {
+        name: string
+        contactCode: string
+        email: string | null
+        phone: string | null
+        /** @enum {string} */
+        contactType?: 'tenant' | 'subletTenant'
+      }[]
+      address: string | null
+      postalCode: string | null
+      city: string | null
       /** Format: date-time */
-      birthDate: string | null;
+      startDate: string | null
+      /** Format: date-time */
+      endDate: string | null
+      /** Format: date-time */
+      lastDebitDate: string | null
+      /** Format: date-time */
+      signedAt: string | null
+      /** @enum {number} */
+      status: 0 | 1 | 2 | 3 | 4 | 5 | 6
+      rentalObjectCode: string | null
+      property?: string | null
+      buildingCode?: string | null
+      area?: string | null
+      buildingManager?: string | null
+      districtName?: string | null
+      parkingSpaceType?: string | null
+      totalYearRent?: number | null
+    }
+    ContactInfo: {
+      name: string
+      contactCode: string
+      email: string | null
+      phone: string | null
+      /** @enum {string} */
+      contactType?: 'tenant' | 'subletTenant'
+    }
+    PaginationMeta: {
+      totalRecords: number
+      page: number
+      limit: number
+      count: number
+    }
+    PaginationLinks: {
+      href: string
+      /** @enum {string} */
+      rel: 'self' | 'first' | 'last' | 'prev' | 'next'
+    }
+    Contact: {
+      contactCode: string
+      contactKey: string
+      leaseIds?: string[]
+      firstName: string | null
+      lastName: string | null
+      fullName: string | null
+      nationalRegistrationNumber: string
+      /** Format: date-time */
+      birthDate: string | null
       address?: {
-        street?: string;
-        number: string;
-        postalCode: string;
-        city: string;
-      } | null;
+        street?: string
+        number: string
+        postalCode: string
+        city: string
+      } | null
       phoneNumbers?: {
-          phoneNumber: string;
-          type: string;
-          isMainNumber: boolean;
-        }[];
-      emailAddress?: string | null;
-      isTenant: boolean;
-      specialAttention?: boolean;
-    };
+        phoneNumber: string
+        type: string
+        isMainNumber: boolean
+      }[]
+      emailAddress?: string | null
+      isTenant: boolean
+      specialAttention?: boolean
+      protectedIdentity: boolean
+      /** @enum {string} */
+      protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+    }
+    RentalObjectRentInfo: {
+      rentalObjectCode: string
+      rent: {
+        amount: number
+        vat: number
+        rows: {
+          code?: string
+          description: string
+          amount: number
+          vatPercentage: number
+          /** Format: date-time */
+          fromDate?: string
+          /** Format: date-time */
+          toDate?: string
+          includedInRent?: boolean
+        }[]
+      }
+    }
     ListingTextContent: {
       /** Format: uuid */
-      id: string;
-      rentalObjectCode: string;
-      contentBlocks: ({
-          /** @enum {string} */
-          type: "preamble";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "headline";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "subtitle";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bullet_list";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bold_text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "link";
-          name: string;
-          /** Format: uri */
-          url: string;
-        })[];
+      id: string
+      rentalObjectCode: string
+      contentBlocks: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-    };
+      updatedAt: string
+    }
     CreateListingTextContentRequest: {
-      rentalObjectCode: string;
-      contentBlocks: ({
-          /** @enum {string} */
-          type: "preamble";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "headline";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "subtitle";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bullet_list";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bold_text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "link";
-          name: string;
-          /** Format: uri */
-          url: string;
-        })[];
-    };
+      rentalObjectCode: string
+      contentBlocks: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
+    }
     UpdateListingTextContentRequest: {
-      contentBlocks?: ({
-          /** @enum {string} */
-          type: "preamble";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "headline";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "subtitle";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bullet_list";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "bold_text";
-          content: string;
-        } | {
-          /** @enum {string} */
-          type: "link";
-          name: string;
-          /** Format: uri */
-          url: string;
-        })[];
-    };
+      contentBlocks?: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
+    }
+    ListingAreaTextContent: {
+      /** Format: uuid */
+      id: string
+      marketAreaCode: string
+      contentBlocks: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    CreateListingAreaTextContentRequest: {
+      marketAreaCode: string
+      contentBlocks: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
+    }
+    UpdateListingAreaTextContentRequest: {
+      contentBlocks?: (
+        | {
+            /** @enum {string} */
+            type: 'preamble'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'headline'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'subtitle'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bullet_list'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'bold_text'
+            content: string
+          }
+        | {
+            /** @enum {string} */
+            type: 'link'
+            name: string
+            /** Format: uri */
+            url: string
+          }
+      )[]
+    }
     WorkOrder: {
-      accessCaption: string;
-      caption: string;
-      code: string;
-      contactCode: string;
-      description: string;
-      detailsCaption: string;
-      externalResource: boolean;
-      id: string;
+      accessCaption: string
+      caption: string
+      code: string
+      contactCode: string
+      description: string
+      detailsCaption: string
+      externalResource: boolean
+      id: string
       /** Format: date-time */
-      lastChanged: string;
-      priority: string;
+      lastChanged: string
+      priority: string
       /** Format: date-time */
-      registered: string;
-      dueDate: ("null" | null) | string;
-      rentalObjectCode: string;
-      status: string;
-      hiddenFromMyPages?: boolean;
-      workOrderRows: ({
-          description: string | null;
-          locationCode: string | null;
-          equipmentCode: string | null;
-        })[];
+      registered: string
+      dueDate: ('null' | null) | string
+      rentalObjectCode: string
+      status: string
+      maintenanceTeam?: string | null
+      hiddenFromMyPages?: boolean
+      closeRequestPending: boolean
+      workOrderRows: {
+        description: string | null
+        locationCode: string | null
+        equipmentCode: string | null
+      }[]
       messages?: {
-          id: number;
-          body: string;
-          messageType: string;
-          author: string;
-          /** Format: date-time */
-          createDate: string;
-        }[];
-      url?: string;
-    };
+        id: number
+        body: string
+        messageType: string
+        author: string
+        /** Format: date-time */
+        createDate: string
+      }[]
+      url?: string
+    }
     XpandWorkOrder: {
-      accessCaption: string;
-      caption: string | null;
-      code: string;
-      contactCode: string | null;
-      id: string;
+      accessCaption: string
+      caption: string | null
+      code: string
+      contactCode: string | null
+      id: string
       /** Format: date-time */
-      lastChanged: string;
-      priority: string | null;
+      lastChanged: string
+      priority: string | null
       /** Format: date-time */
-      registered: string;
-      dueDate: ("null" | null) | string;
-      rentalObjectCode: string;
-      status: string;
-    };
+      registered: string
+      dueDate: ('null' | null) | string
+      rentalObjectCode: string
+      status: string
+    }
+    MaintenanceTeam: {
+      id: number
+      name: string
+    }
+    CreateInspectionWorkOrdersRequest: {
+      rentalObjectCode: string
+      inspectionId?: string
+      groups: {
+        maintenanceTeamId: number
+        maintenanceTeamName: string
+        descriptionHtml: string
+      }[]
+    }
+    CreateInspectionWorkOrdersResponse: {
+      results: {
+        maintenanceTeamId: number
+        ok: boolean
+        workOrderId?: number
+        err?: string
+      }[]
+    }
     Building: {
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       buildingType: {
-        id: string | null;
-        code: string | null;
-        name: string | null;
-      };
+        id: string | null
+        code: string | null
+        name: string | null
+      }
       construction: {
-        constructionYear: number | null;
-        renovationYear: number | null;
-        valueYear: number | null;
-      };
+        constructionYear: number | null
+        renovationYear: number | null
+        valueYear: number | null
+      }
       features: {
-        heating?: string | null;
-        fireRating?: string | null;
-      };
+        heating?: string | null
+        fireRating?: string | null
+      }
       insurance: {
-        class: string | null;
-        value: number | null;
-      };
-      quantityValues?: ({
-          id: string;
-          value: number;
-          name: string;
-          unitId: string | null;
-        })[];
-      deleted: boolean;
-      property?: ({
-        name: string | null;
-        code: string;
-        id: string;
-      }) | null;
-    };
+        class: string | null
+        value: number | null
+      }
+      quantityValues?: {
+        id: string
+        value: number
+        name: string
+        unitId: string | null
+      }[]
+      deleted: boolean
+      property?: {
+        name: string | null
+        code: string
+        id?: string
+      } | null
+    }
     Company: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string;
-      organizationNumber: string | null;
-    };
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string
+      organizationNumber: string | null
+    }
     CompanyDetails: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string;
-      organizationNumber: string | null;
-      phone: string | null;
-      fax: string | null;
-      vatNumber?: string | null;
-      internalExternal: number;
-      fTax: number;
-      cooperativeHousingAssociation: number;
-      differentiatedAdditionalCapital: number;
-      rentAdministered: number;
-      blocked: number;
-      rentDaysPerMonth: number;
-      economicPlanApproved: number;
-      vatObligationPercent: number;
-      vatRegistered: number;
-      energyOptimization: number;
-      ownedCompany: number;
-      interestInvoice: number;
-      errorReportAdministration: number;
-      mediaBilling: number;
-      ownResponsibilityForInternalMaintenance: number;
-      subletPercentage: number;
-      subletFeeAmount: number;
-      disableQuantitiesBelowCompany: number;
-      timestamp: string;
-    };
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string
+      organizationNumber: string | null
+      phone: string | null
+      fax: string | null
+      vatNumber?: string | null
+      internalExternal: number
+      fTax: number
+      cooperativeHousingAssociation: number
+      differentiatedAdditionalCapital: number
+      rentAdministered: number
+      blocked: number
+      rentDaysPerMonth: number
+      economicPlanApproved: number
+      vatObligationPercent: number
+      vatRegistered: number
+      energyOptimization: number
+      ownedCompany: number
+      interestInvoice: number
+      errorReportAdministration: number
+      mediaBilling: number
+      ownResponsibilityForInternalMaintenance: number
+      subletPercentage: number
+      subletFeeAmount: number
+      disableQuantitiesBelowCompany: number
+      timestamp: string
+    }
     Property: {
-      id: string;
-      propertyObjectId: string;
-      marketAreaId: string | null;
-      districtId: string | null;
-      propertyDesignationId: string | null;
-      valueAreaId: string | null;
-      code: string;
-      designation: string;
-      municipality: string;
-      tract: string;
-      block: string;
-      sector: string | null;
-      propertyIndexNumber: string | null;
-      congregation: string | null;
-      builtStatus: number;
-      separateAssessmentUnit: number;
-      consolidationNumber: string | null;
-      ownershipType: string;
-      registrationDate: string | null;
-      acquisitionDate: string | null;
-      isLeasehold: number;
-      leaseholdTerminationDate: string | null;
-      area: string | null;
-      purpose: string | null;
-      buildingType: string | null;
-      propertyTaxNumber: string | null;
-      mainPartAssessedValue: number;
-      includeInAssessedValue: number;
-      grading: number;
-      deleteMark: number;
+      id: string
+      propertyObjectId: string
+      marketAreaId: string | null
+      districtId: string | null
+      propertyDesignationId: string | null
+      valueAreaId: string | null
+      code: string
+      designation: string
+      municipality: string
+      tract: string
+      block: string
+      sector: string | null
+      propertyIndexNumber: string | null
+      congregation: string | null
+      builtStatus: number
+      separateAssessmentUnit: number
+      consolidationNumber: string | null
+      ownershipType: string
+      registrationDate: string | null
+      acquisitionDate: string | null
+      isLeasehold: number
+      leaseholdTerminationDate: string | null
+      area: string | null
+      purpose: string | null
+      buildingType: string | null
+      propertyTaxNumber: string | null
+      mainPartAssessedValue: number
+      includeInAssessedValue: number
+      grading: number
+      deleteMark: number
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string;
-      timestamp: string;
-    };
+      toDate: string
+      timestamp: string
+    }
     Residence: {
-      id: string;
-      code: string;
-      name: string;
-      deleted: boolean;
+      id: string
+      code: string
+      name: string
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
-    };
+        toDate: string
+      }
+    }
     ResidenceDetails: {
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       /** @enum {string|null} */
-      status: "VACANT" | "LEASED" | null;
-      entrance: string | null;
-      location: string | null;
-      floor: string | null;
-      partNo: number | null;
-      part: string | null;
-      deleted: boolean;
+      status: 'VACANT' | 'LEASED' | null
+      entrance: string | null
+      location: string | null
+      floor: string | null
+      partNo: number | null
+      part: string | null
+      deleted: boolean
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string;
+        fromDate: string
         /** Format: date-time */
-        toDate: string;
-      };
+        toDate: string
+      }
       accessibility: {
-        wheelchairAccessible: boolean;
-        elevator: boolean;
-        residenceAdapted: boolean;
-      };
+        wheelchairAccessible: boolean
+        elevator: boolean
+        residenceAdapted: boolean
+      }
       features: {
-        hygieneFacility: string | null;
+        hygieneFacility: string | null
         balcony1?: {
-          location: string;
-          type: string;
-        };
+          location: string
+          type: string
+        }
         balcony2?: {
-          location: string;
-          type: string;
-        };
-        patioLocation: string | null;
-        sauna: boolean;
-        extraToilet: boolean;
-        sharedKitchen: boolean;
-        petAllergyFree: boolean;
+          location: string
+          type: string
+        }
+        patioLocation: string | null
+        sauna: boolean
+        extraToilet: boolean
+        sharedKitchen: boolean
+        petAllergyFree: boolean
         /** @description Is the apartment checked for electric allergy intolerance? */
-        electricAllergyIntolerance: boolean;
-        smokeFree: boolean;
-        asbestos: boolean;
-      };
+        electricAllergyIntolerance: boolean
+        smokeFree: boolean
+        asbestos: boolean
+      }
       type: {
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-      };
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+      }
       residenceType: {
-        residenceTypeId: string;
-        code: string;
-        name: string | null;
-        roomCount: number | null;
-        kitchen: number;
-        systemStandard: number;
-        checklistId: string | null;
-        componentTypeActionId: string | null;
-        statisticsGroupSCBId: string | null;
-        statisticsGroup2Id: string | null;
-        statisticsGroup3Id: string | null;
-        statisticsGroup4Id: string | null;
-        timestamp: string;
-      };
-      rentalInformation: ({
-        apartmentNumber: string | null;
-        rentalId: string | null;
+        residenceTypeId: string
+        code: string
+        name: string | null
+        roomCount: number | null
+        kitchen: number
+        systemStandard: number
+        checklistId: string | null
+        componentTypeActionId: string | null
+        statisticsGroupSCBId: string | null
+        statisticsGroup2Id: string | null
+        statisticsGroup3Id: string | null
+        statisticsGroup4Id: string | null
+        timestamp: string
+      }
+      rentalInformation: {
+        apartmentNumber: string | null
+        rentalId: string | null
         type: {
-          code: string;
-          name: string | null;
-        };
-      }) | null;
+          code: string
+          name: string | null
+        }
+      } | null
       propertyObject: {
         energy: {
-          energyClass: number;
+          energyClass: number
           /** Format: date-time */
-          energyRegistered?: string;
+          energyRegistered?: string
           /** Format: date-time */
-          energyReceived?: string;
-          energyIndex?: number;
-        };
-        rentalId: string | null;
-        rentalInformation: ({
+          energyReceived?: string
+          energyIndex?: number
+        }
+        rentalId: string | null
+        rentalInformation: {
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
-        rentalBlocks: ({
-            id: string;
-            blockReasonId: string | null;
-            blockReason: string | null;
-            /** Format: date-time */
-            fromDate: string;
-            /** Format: date-time */
-            toDate: string | null;
-            amount: number | null;
-          })[];
-      };
+            code: string
+            name: string | null
+          }
+        } | null
+        rentalBlocks: {
+          id: string
+          blockReasonId: string | null
+          blockReason: string | null
+          /** Format: date-time */
+          fromDate: string
+          /** Format: date-time */
+          toDate: string | null
+          amount: number | null
+        }[]
+      }
       property: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
       building: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
-      staircase: ({
-        id: string;
-        code: string;
-        name: string | null;
+        id: string | null
+        name: string | null
+        code: string | null
+      }
+      staircase: {
+        id: string
+        code: string
+        name: string | null
         features: {
-          floorPlan: string | null;
-          accessibleByElevator: boolean;
-        };
+          floorPlan: string | null
+          accessibleByElevator: boolean
+        }
         dates: {
           /** Format: date-time */
-          from: string;
+          from: string
           /** Format: date-time */
-          to: string;
-        };
+          to: string
+        }
         property?: {
-          propertyId: string | null;
-          propertyName: string | null;
-          propertyCode: string | null;
-        };
+          propertyId: string | null
+          propertyName: string | null
+          propertyCode: string | null
+        }
         building?: {
-          buildingId: string | null;
-          buildingName: string | null;
-          buildingCode: string | null;
-        };
-        deleted: boolean;
-        timestamp: string;
-      }) | null;
-      areaSize: number | null;
-      malarEnergiFacilityId: string | null;
-    };
+          buildingId: string | null
+          buildingName: string | null
+          buildingCode: string | null
+        }
+        deleted: boolean
+        timestamp: string
+      } | null
+      areaSize: number | null
+      malarEnergiFacilityId: string | null
+    }
+    ResidenceMedia: {
+      images: string[]
+      /** @enum {string|null} */
+      imageLevel: 'residence' | 'shared' | null
+      /** Format: uri */
+      energyDeclarationUrl: string | null
+    }
     ResidenceSummary: {
-      id: string;
-      code: string;
-      name: string | null;
-      deleted: boolean;
-      rentalId: string;
-      buildingCode: string;
-      buildingName: string;
-      staircaseCode: string;
-      staircaseName: string;
-      elevator: number | null;
-      floor: string;
-      hygieneFacility: string | null;
-      wheelchairAccessible: number;
+      id: string
+      code: string
+      name: string | null
+      deleted: boolean
+      rentalId: string
+      buildingCode: string
+      buildingName: string
+      staircaseCode: string
+      staircaseName: string
+      elevator: number | null
+      floor: string
+      hygieneFacility: string | null
+      wheelchairAccessible: number
       validityPeriod: {
         /** Format: date-time */
-        fromDate: string | null;
+        fromDate: string | null
         /** Format: date-time */
-        toDate: string | null;
-      };
+        toDate: string | null
+      }
       residenceType: {
-        code: string;
-        name: string;
-        roomCount: number;
-        kitchen: number;
-      };
-      quantityValues: ({
-          value: number;
-          quantityTypeId: string;
-          quantityType: {
-            name: string;
-            unitId: string | null;
-          };
-        })[];
-    };
+        code: string
+        name: string
+        roomCount: number
+        kitchen: number
+      }
+      quantityValues: {
+        value: number
+        quantityTypeId: string
+        quantityType: {
+          name: string
+          unitId: string | null
+        }
+      }[]
+    }
     Staircase: {
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       features: {
-        floorPlan: string | null;
-        accessibleByElevator: boolean;
-      };
+        floorPlan: string | null
+        accessibleByElevator: boolean
+      }
       dates: {
         /** Format: date-time */
-        from: string;
+        from: string
         /** Format: date-time */
-        to: string;
-      };
+        to: string
+      }
       property?: {
-        propertyId: string | null;
-        propertyName: string | null;
-        propertyCode: string | null;
-      };
+        propertyId: string | null
+        propertyName: string | null
+        propertyCode: string | null
+      }
       building?: {
-        buildingId: string | null;
-        buildingName: string | null;
-        buildingCode: string | null;
-      };
-      deleted: boolean;
-      timestamp: string;
-    };
+        buildingId: string | null
+        buildingName: string | null
+        buildingCode: string | null
+      }
+      deleted: boolean
+      timestamp: string
+    }
     Room: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string | null;
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string | null
       usage: {
-        shared: boolean;
-        allowPeriodicWorks: boolean;
-        spaceType: number;
-      };
+        shared: boolean
+        allowPeriodicWorks: boolean
+        spaceType: number
+      }
       features: {
-        hasToilet: boolean;
-        isHeated: boolean;
-        hasThermostatValve: boolean;
-        orientation: number;
-      };
+        hasToilet: boolean
+        isHeated: boolean
+        hasThermostatValve: boolean
+        orientation: number
+      }
       dates: {
         /** Format: date-time */
-        installation: string | null;
+        installation: string | null
         /** Format: date-time */
-        from: string;
+        from: string
         /** Format: date-time */
-        to: string;
+        to: string
         /** Format: date-time */
-        availableFrom: string | null;
+        availableFrom: string | null
         /** Format: date-time */
-        availableTo: string | null;
-      };
-      sortingOrder: number;
-      deleted: boolean;
-      timestamp: string;
-      roomType: ({
-        id: string;
-        code: string;
-        name: string | null;
-        use: number;
-        optionAllowed: number;
-        isSystemStandard: number;
-        allowSmallRoomsInValuation: number;
-        timestamp: string;
-      }) | null;
-      area?: number;
-    };
+        availableTo: string | null
+      }
+      sortingOrder: number
+      deleted: boolean
+      timestamp: string
+      roomType: {
+        id: string
+        code: string
+        name: string | null
+        use: number
+        optionAllowed: number
+        isSystemStandard: number
+        allowSmallRoomsInValuation: number
+        timestamp: string
+      } | null
+      area?: number
+    }
     CreateRoomRequest: {
-      rentalId: string;
+      rentalId: string
       /** @enum {string} */
-      roomTypeCode: "BAD" | "BAL" | "BRS" | "DUSCH" | "FÖR" | "GROV" | "HALL" | "KLÄD" | "KÖK" | "KOV" | "KV" | "MAT" | "PA" | "RUM" | "TRAPP" | "UP" | "VARD" | "WC" | "WC/DU1";
-      code?: string;
-      caption?: string;
+      roomTypeCode:
+        | 'BAD'
+        | 'BAL'
+        | 'BRS'
+        | 'DUSCH'
+        | 'FÖR'
+        | 'GROV'
+        | 'HALL'
+        | 'KLÄD'
+        | 'KÖK'
+        | 'KOV'
+        | 'KV'
+        | 'MAT'
+        | 'PA'
+        | 'RUM'
+        | 'TRAPP'
+        | 'UP'
+        | 'VARD'
+        | 'WC'
+        | 'WC/DU1'
+      code?: string
+      caption?: string
       features?: {
-        hasToilet?: boolean;
-        isHeated?: boolean;
-        hasThermostatValve?: boolean;
-        orientation?: number;
-      };
+        hasToilet?: boolean
+        isHeated?: boolean
+        hasThermostatValve?: boolean
+        orientation?: number
+      }
       usage?: {
-        shared?: boolean;
-        allowPeriodicWorks?: boolean;
-        spaceType?: number;
-      };
-    };
+        shared?: boolean
+        allowPeriodicWorks?: boolean
+        spaceType?: number
+      }
+    }
     ParkingSpace: {
-      rentalId: string;
-      companyCode: string;
-      companyName: string;
-      managementUnitCode: string;
-      managementUnitName: string;
-      propertyCode: string;
-      propertyName: string;
-      buildingCode: string | null;
-      buildingName: string | null;
+      rentalId: string
+      companyCode: string
+      companyName: string
+      managementUnitCode: string
+      managementUnitName: string
+      propertyCode: string
+      propertyName: string
+      buildingCode: string | null
+      buildingName: string | null
       parkingSpace: {
-        propertyObjectId: string;
-        code: string;
-        name: string;
-        parkingNumber: string;
+        propertyObjectId: string
+        code: string
+        name: string
+        parkingNumber: string | null
         parkingSpaceType: {
-          code: string;
-          name: string;
-        };
-      };
+          code: string
+          name: string
+        }
+      }
       address: {
-        streetAddress: string | null;
-        streetAddress2: string | null;
-        postalCode: string | null;
-        city: string | null;
-      };
-    };
+        streetAddress: string | null
+        streetAddress2: string | null
+        postalCode: string | null
+        city: string | null
+      } | null
+    }
     MaintenanceUnit: {
-      id: string;
-      propertyObjectId: string;
-      rentalPropertyId?: string;
-      code: string;
-      caption: string | null;
-      type?: string | null;
-      estateCode: string | null;
-      estate: string | null;
-    };
+      id: string
+      propertyObjectId: string
+      rentalPropertyId?: string
+      code: string
+      caption: string | null
+      type?: string | null
+      estateCode: string | null
+      estate: string | null
+    }
     FacilityDetails: {
-      id: string;
-      propertyObjectId: string;
-      code: string;
-      name: string | null;
-      entrance: string | null;
-      deleted: boolean;
+      id: string
+      propertyObjectId: string
+      code: string
+      name: string | null
+      entrance: string | null
+      deleted: boolean
       type: {
-        code: string;
-        name: string | null;
-      };
-      rentalInformation: ({
-        apartmentNumber: string | null;
-        rentalId: string | null;
+        code: string
+        name: string | null
+      }
+      rentalInformation: {
+        apartmentNumber: string | null
+        rentalId: string | null
         type: {
-          code: string;
-          name: string | null;
-        };
-      }) | null;
+          code: string
+          name: string | null
+        }
+      } | null
       property: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
       building: {
-        id: string | null;
-        name: string | null;
-        code: string | null;
-      };
-      areaSize: number | null;
-    };
+        id: string | null
+        name: string | null
+        code: string | null
+      }
+      areaSize: number | null
+    }
     RentalBlock: {
-      id: string;
-      blockReasonId: string;
-      blockReason: string;
+      id: string
+      blockReasonId: string
+      blockReason: string
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string | null;
-      amount: number | null;
-    };
+      toDate: string | null
+      amount: number | null
+    }
     RentalBlockWithRentalObject: {
-      id: string;
-      blockReasonId: string | null;
-      blockReason: string | null;
+      id: string
+      blockReasonId: string | null
+      blockReason: string | null
       /** Format: date-time */
-      fromDate: string;
+      fromDate: string
       /** Format: date-time */
-      toDate: string | null;
-      amount: number | null;
-      distrikt: string | null;
+      toDate: string | null
+      amount: number | null
+      distrikt: string | null
       rentalObject: {
-        code: string | null;
-        name: string | null;
+        code: string | null
+        name: string | null
         /** @enum {string} */
-        category: "Bostad" | "Bilplats" | "Lokal" | "Förråd" | "Övrigt";
-        address: string | null;
-        rentalId: string | null;
-        residenceId: string | null;
-        yearlyRent: number;
-        type: string | null;
-      };
+        category: 'Bostad' | 'Bilplats' | 'Lokal' | 'Förråd' | 'Övrigt'
+        address: string | null
+        rentalId: string | null
+        residenceId: string | null
+        yearlyRent: number
+        type: string | null
+      }
       building: {
-        code: string | null;
-        name: string | null;
-      };
+        code: string | null
+        name: string | null
+      }
       property: {
-        code: string | null;
-        name: string | null;
-      };
-    };
+        code: string | null
+        name: string | null
+      }
+    }
+    RentalIdsWithBlockResponse: {
+      content: string[]
+    }
     FacilitySearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a facility result
        * @enum {string}
        */
-      type: "facility";
+      type: 'facility'
       /** @description Name of the facility */
-      name: string | null;
+      name: string | null
       /** @description Rental ID of the facility */
-      rentalId: string;
+      rentalId: string
       /** @description Code of the facility */
-      code: string;
+      code: string
       property: {
-        code: string | null;
+        code: string | null
         /** @description Name of property associated with the facility */
-        name: string | null;
-      };
+        name: string | null
+      }
       building: {
-        code: string | null;
+        code: string | null
         /** @description Name of building associated with the facility */
-        name: string | null;
-      };
-    };
+        name: string | null
+      }
+    }
     ResidenceSearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a residence result
        * @enum {string}
        */
-      type: "residence";
+      type: 'residence'
       /** @description Name of the residence */
-      name: string | null;
+      name: string | null
       /** @description Rental object ID of the residence */
-      rentalId: string | null;
+      rentalId: string | null
       property: {
-        code: string | null;
+        code: string | null
         /** @description Name of property associated with the residence */
-        name: string | null;
-      };
+        name: string | null
+      }
       building: {
-        code: string | null;
+        code: string | null
         /** @description Name of building associated with the residence */
-        name: string | null;
-      };
-    };
+        name: string | null
+      }
+    }
     ParkingSpaceSearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a parking space result
        * @enum {string}
        */
-      type: "parking-space";
+      type: 'parking-space'
       /** @description Name of the parking space */
-      name: string | null;
+      name: string | null
       /** @description Rental ID of the parking space */
-      rentalId: string;
+      rentalId: string
       /** @description Code of the parking space */
-      code: string;
+      code: string
       property: {
-        code: string | null;
+        code: string | null
         /** @description Name of property associated with the parking space */
-        name: string | null;
-      };
+        name: string | null
+      }
       building: {
-        code: string | null;
+        code: string | null
         /** @description Name of building associated with the parking space */
-        name: string | null;
-      };
-    };
+        name: string | null
+      }
+    }
     Component: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      modelId: string;
-      serialNumber: string | null;
-      specifications?: string | null;
-      additionalInformation?: string | null;
-      warrantyStartDate: string | null;
-      warrantyMonths: number;
-      priceAtPurchase: number;
-      depreciationPriceAtPurchase: number;
-      ncsCode?: string | null;
+      modelId: string
+      serialNumber: string | null
+      specifications?: string | null
+      additionalInformation?: string | null
+      warrantyStartDate: string | null
+      warrantyMonths: number
+      priceAtPurchase: number
+      depreciationPriceAtPurchase: number
+      ncsCode?: string | null
       /** @enum {string} */
-      status: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-      lastInspectionDate?: string | null;
-      quantity: number;
-      economicLifespan: number;
-      createdAt: string;
-      updatedAt: string;
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+      lastInspectionDate?: string | null
+      quantity: number
+      economicLifespan: number
+      createdAt: string
+      updatedAt: string
       model?: {
         /** Format: uuid */
-        id: string;
-        modelName: string;
+        id: string
+        modelName: string
         /** Format: uuid */
-        componentSubtypeId: string;
-        currentPrice: number;
-        currentInstallPrice: number;
-        warrantyMonths: number;
-        manufacturer: string;
-        technicalSpecification: string | null;
-        installationInstructions: string | null;
-        dimensions: string | null;
-        coclassCode: string | null;
-        createdAt: string;
-        updatedAt: string;
+        componentSubtypeId: string
+        currentPrice: number
+        currentInstallPrice: number
+        warrantyMonths: number
+        manufacturer: string
+        technicalSpecification: string | null
+        installationInstructions: string | null
+        dimensions: string | null
+        coclassCode: string | null
+        createdAt: string
+        updatedAt: string
         subtype?: {
           /** Format: uuid */
-          id: string;
-          subTypeName: string;
+          id: string
+          subTypeName: string
           /** Format: uuid */
-          typeId: string;
-          xpandCode: string | null;
-          depreciationPrice: number;
-          technicalLifespan: number;
-          economicLifespan: number;
-          replacementIntervalMonths: number;
+          typeId: string
+          xpandCode: string | null
+          depreciationPrice: number
+          technicalLifespan: number
+          economicLifespan: number
+          replacementIntervalMonths: number
           /** @enum {string} */
-          quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-          createdAt: string;
-          updatedAt: string;
+          quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+          createdAt: string
+          updatedAt: string
           componentType?: {
             /** Format: uuid */
-            id: string;
-            typeName: string;
+            id: string
+            typeName: string
             /** Format: uuid */
-            categoryId: string;
-            description: string | null;
-            createdAt: string;
-            updatedAt: string;
+            categoryId: string
+            description: string | null
+            createdAt: string
+            updatedAt: string
             category?: {
               /** Format: uuid */
-              id: string;
-              categoryName: string;
-              description: string;
-              createdAt: string;
-              updatedAt: string;
-            };
-          };
-        };
-      };
-      componentInstallations?: ({
-          /** Format: uuid */
-          id: string;
-          /** Format: uuid */
-          componentId: string;
-          spaceId: string | null;
-          /** @enum {string} */
-          spaceType: "OBJECT" | "PropertyObject";
-          installationDate: string | null;
-          deinstallationDate: string | null;
-          orderNumber?: string | null;
-          cost: number;
-          createdAt: string;
-          updatedAt: string;
-          propertyObject?: ({
-            id: string;
-            propertyStructures?: ({
-                roomId?: string | null;
-                roomCode?: string | null;
-                roomName?: string | null;
-                residenceId?: string | null;
-                residenceCode?: string | null;
-                residenceName?: string | null;
-                rentalId?: string | null;
-                buildingCode?: string | null;
-                buildingName?: string | null;
-                residence?: {
-                  id: string;
-                } | null;
-              })[];
-          }) | null;
-        })[];
-    };
+              id: string
+              categoryName: string
+              description: string
+              createdAt: string
+              updatedAt: string
+            }
+          }
+        }
+      }
+      componentInstallations?: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        componentId: string
+        spaceId: string | null
+        /** @enum {string} */
+        spaceType: 'OBJECT' | 'PropertyObject'
+        installationDate: string | null
+        deinstallationDate: string | null
+        orderNumber?: string | null
+        cost: number
+        createdAt: string
+        updatedAt: string
+        propertyObject?: {
+          id: string
+          propertyStructures?: {
+            roomId?: string | null
+            roomCode?: string | null
+            roomName?: string | null
+            residenceId?: string | null
+            residenceCode?: string | null
+            residenceName?: string | null
+            rentalId?: string | null
+            buildingCode?: string | null
+            buildingName?: string | null
+            residence?: {
+              id: string
+            } | null
+          }[]
+        } | null
+      }[]
+    }
     ComponentCategory: {
       /** Format: uuid */
-      id: string;
-      categoryName: string;
-      description: string;
-      createdAt: string;
-      updatedAt: string;
-    };
+      id: string
+      categoryName: string
+      description: string
+      createdAt: string
+      updatedAt: string
+    }
     ComponentType: {
       /** Format: uuid */
-      id: string;
-      typeName: string;
+      id: string
+      typeName: string
       /** Format: uuid */
-      categoryId: string;
-      description: string | null;
-      createdAt: string;
-      updatedAt: string;
+      categoryId: string
+      description: string | null
+      createdAt: string
+      updatedAt: string
       category?: {
         /** Format: uuid */
-        id: string;
-        categoryName: string;
-        description: string;
-        createdAt: string;
-        updatedAt: string;
-      };
-    };
+        id: string
+        categoryName: string
+        description: string
+        createdAt: string
+        updatedAt: string
+      }
+    }
     ComponentSubtype: {
       /** Format: uuid */
-      id: string;
-      subTypeName: string;
+      id: string
+      subTypeName: string
       /** Format: uuid */
-      typeId: string;
-      xpandCode: string | null;
-      depreciationPrice: number;
-      technicalLifespan: number;
-      economicLifespan: number;
-      replacementIntervalMonths: number;
+      typeId: string
+      xpandCode: string | null
+      depreciationPrice: number
+      technicalLifespan: number
+      economicLifespan: number
+      replacementIntervalMonths: number
       /** @enum {string} */
-      quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-      createdAt: string;
-      updatedAt: string;
+      quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+      createdAt: string
+      updatedAt: string
       componentType?: {
         /** Format: uuid */
-        id: string;
-        typeName: string;
+        id: string
+        typeName: string
         /** Format: uuid */
-        categoryId: string;
-        description: string | null;
-        createdAt: string;
-        updatedAt: string;
+        categoryId: string
+        description: string | null
+        createdAt: string
+        updatedAt: string
         category?: {
           /** Format: uuid */
-          id: string;
-          categoryName: string;
-          description: string;
-          createdAt: string;
-          updatedAt: string;
-        };
-      };
-    };
+          id: string
+          categoryName: string
+          description: string
+          createdAt: string
+          updatedAt: string
+        }
+      }
+    }
     ComponentModel: {
       /** Format: uuid */
-      id: string;
-      modelName: string;
+      id: string
+      modelName: string
       /** Format: uuid */
-      componentSubtypeId: string;
-      currentPrice: number;
-      currentInstallPrice: number;
-      warrantyMonths: number;
-      manufacturer: string;
-      technicalSpecification: string | null;
-      installationInstructions: string | null;
-      dimensions: string | null;
-      coclassCode: string | null;
-      createdAt: string;
-      updatedAt: string;
+      componentSubtypeId: string
+      currentPrice: number
+      currentInstallPrice: number
+      warrantyMonths: number
+      manufacturer: string
+      technicalSpecification: string | null
+      installationInstructions: string | null
+      dimensions: string | null
+      coclassCode: string | null
+      createdAt: string
+      updatedAt: string
       subtype?: {
         /** Format: uuid */
-        id: string;
-        subTypeName: string;
+        id: string
+        subTypeName: string
         /** Format: uuid */
-        typeId: string;
-        xpandCode: string | null;
-        depreciationPrice: number;
-        technicalLifespan: number;
-        economicLifespan: number;
-        replacementIntervalMonths: number;
+        typeId: string
+        xpandCode: string | null
+        depreciationPrice: number
+        technicalLifespan: number
+        economicLifespan: number
+        replacementIntervalMonths: number
         /** @enum {string} */
-        quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-        createdAt: string;
-        updatedAt: string;
+        quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+        createdAt: string
+        updatedAt: string
         componentType?: {
           /** Format: uuid */
-          id: string;
-          typeName: string;
+          id: string
+          typeName: string
           /** Format: uuid */
-          categoryId: string;
-          description: string | null;
-          createdAt: string;
-          updatedAt: string;
+          categoryId: string
+          description: string | null
+          createdAt: string
+          updatedAt: string
           category?: {
             /** Format: uuid */
-            id: string;
-            categoryName: string;
-            description: string;
-            createdAt: string;
-            updatedAt: string;
-          };
-        };
-      };
-    };
+            id: string
+            categoryName: string
+            description: string
+            createdAt: string
+            updatedAt: string
+          }
+        }
+      }
+    }
     ComponentInstallation: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      componentId: string;
-      spaceId: string | null;
+      componentId: string
+      spaceId: string | null
       /** @enum {string} */
-      spaceType: "OBJECT" | "PropertyObject";
-      installationDate: string | null;
-      deinstallationDate: string | null;
-      orderNumber?: string | null;
-      cost: number;
-      createdAt: string;
-      updatedAt: string;
+      spaceType: 'OBJECT' | 'PropertyObject'
+      installationDate: string | null
+      deinstallationDate: string | null
+      orderNumber?: string | null
+      cost: number
+      createdAt: string
+      updatedAt: string
       component?: {
         /** Format: uuid */
-        id: string;
+        id: string
         /** Format: uuid */
-        modelId: string;
-        serialNumber: string | null;
-        specifications?: string | null;
-        additionalInformation?: string | null;
-        warrantyStartDate: string | null;
-        warrantyMonths: number;
-        priceAtPurchase: number;
-        depreciationPriceAtPurchase: number;
-        ncsCode?: string | null;
+        modelId: string
+        serialNumber: string | null
+        specifications?: string | null
+        additionalInformation?: string | null
+        warrantyStartDate: string | null
+        warrantyMonths: number
+        priceAtPurchase: number
+        depreciationPriceAtPurchase: number
+        ncsCode?: string | null
         /** @enum {string} */
-        status: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+        status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
         /** @enum {string|null} */
-        condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-        lastInspectionDate?: string | null;
-        quantity: number;
-        economicLifespan: number;
-        createdAt: string;
-        updatedAt: string;
+        condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+        lastInspectionDate?: string | null
+        quantity: number
+        economicLifespan: number
+        createdAt: string
+        updatedAt: string
         model?: {
           /** Format: uuid */
-          id: string;
-          modelName: string;
+          id: string
+          modelName: string
           /** Format: uuid */
-          componentSubtypeId: string;
-          currentPrice: number;
-          currentInstallPrice: number;
-          warrantyMonths: number;
-          manufacturer: string;
-          technicalSpecification: string | null;
-          installationInstructions: string | null;
-          dimensions: string | null;
-          coclassCode: string | null;
-          createdAt: string;
-          updatedAt: string;
+          componentSubtypeId: string
+          currentPrice: number
+          currentInstallPrice: number
+          warrantyMonths: number
+          manufacturer: string
+          technicalSpecification: string | null
+          installationInstructions: string | null
+          dimensions: string | null
+          coclassCode: string | null
+          createdAt: string
+          updatedAt: string
           subtype?: {
             /** Format: uuid */
-            id: string;
-            subTypeName: string;
+            id: string
+            subTypeName: string
             /** Format: uuid */
-            typeId: string;
-            xpandCode: string | null;
-            depreciationPrice: number;
-            technicalLifespan: number;
-            economicLifespan: number;
-            replacementIntervalMonths: number;
+            typeId: string
+            xpandCode: string | null
+            depreciationPrice: number
+            technicalLifespan: number
+            economicLifespan: number
+            replacementIntervalMonths: number
             /** @enum {string} */
-            quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-            createdAt: string;
-            updatedAt: string;
+            quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+            createdAt: string
+            updatedAt: string
             componentType?: {
               /** Format: uuid */
-              id: string;
-              typeName: string;
+              id: string
+              typeName: string
               /** Format: uuid */
-              categoryId: string;
-              description: string | null;
-              createdAt: string;
-              updatedAt: string;
+              categoryId: string
+              description: string | null
+              createdAt: string
+              updatedAt: string
               category?: {
                 /** Format: uuid */
-                id: string;
-                categoryName: string;
-                description: string;
-                createdAt: string;
-                updatedAt: string;
-              };
-            };
-          };
-        };
-        componentInstallations?: ({
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            componentId: string;
-            spaceId: string | null;
-            spaceType: components["schemas"]["ComponentInstallation"]["spaceType"];
-            installationDate: string | null;
-            deinstallationDate: string | null;
-            orderNumber?: string | null;
-            cost: number;
-            createdAt: string;
-            updatedAt: string;
-            propertyObject?: ({
-              id: string;
-              propertyStructures?: ({
-                  roomId?: string | null;
-                  roomCode?: string | null;
-                  roomName?: string | null;
-                  residenceId?: string | null;
-                  residenceCode?: string | null;
-                  residenceName?: string | null;
-                  rentalId?: string | null;
-                  buildingCode?: string | null;
-                  buildingName?: string | null;
-                  residence?: {
-                    id: string;
-                  } | null;
-                })[];
-            }) | null;
-          })[];
-      };
-    };
+                id: string
+                categoryName: string
+                description: string
+                createdAt: string
+                updatedAt: string
+              }
+            }
+          }
+        }
+        componentInstallations?: {
+          /** Format: uuid */
+          id: string
+          /** Format: uuid */
+          componentId: string
+          spaceId: string | null
+          spaceType: components['schemas']['ComponentInstallation']['spaceType']
+          installationDate: string | null
+          deinstallationDate: string | null
+          orderNumber?: string | null
+          cost: number
+          createdAt: string
+          updatedAt: string
+          propertyObject?: {
+            id: string
+            propertyStructures?: {
+              roomId?: string | null
+              roomCode?: string | null
+              roomName?: string | null
+              residenceId?: string | null
+              residenceCode?: string | null
+              residenceName?: string | null
+              rentalId?: string | null
+              buildingCode?: string | null
+              buildingName?: string | null
+              residence?: {
+                id: string
+              } | null
+            }[]
+          } | null
+        }[]
+      }
+    }
     CreateComponentCategoryRequest: {
-      categoryName: string;
-      description: string;
-    };
+      categoryName: string
+      description: string
+    }
     UpdateComponentCategoryRequest: {
-      categoryName?: string;
-      description?: string;
-    };
+      categoryName?: string
+      description?: string
+    }
     CreateComponentTypeRequest: {
-      typeName: string;
+      typeName: string
       /** Format: uuid */
-      categoryId: string;
-      description?: string;
-    };
+      categoryId: string
+      description?: string
+    }
     UpdateComponentTypeRequest: {
-      typeName?: string;
+      typeName?: string
       /** Format: uuid */
-      categoryId?: string;
-      description?: string;
-    };
+      categoryId?: string
+      description?: string
+    }
     CreateComponentSubtypeRequest: {
-      subTypeName: string;
+      subTypeName: string
       /** Format: uuid */
-      typeId: string;
-      xpandCode?: string;
+      typeId: string
+      xpandCode?: string
       /** @default 0 */
-      depreciationPrice?: number;
+      depreciationPrice?: number
       /** @default 0 */
-      technicalLifespan?: number;
+      technicalLifespan?: number
       /** @default 0 */
-      economicLifespan?: number;
+      economicLifespan?: number
       /** @default 0 */
-      replacementIntervalMonths?: number;
+      replacementIntervalMonths?: number
       /** @enum {string} */
-      quantityType: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-    };
+      quantityType: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+    }
     UpdateComponentSubtypeRequest: {
-      subTypeName?: string;
+      subTypeName?: string
       /** Format: uuid */
-      typeId?: string;
-      xpandCode?: string;
-      depreciationPrice?: number;
-      technicalLifespan?: number;
-      economicLifespan?: number;
-      replacementIntervalMonths?: number;
+      typeId?: string
+      xpandCode?: string
+      depreciationPrice?: number
+      technicalLifespan?: number
+      economicLifespan?: number
+      replacementIntervalMonths?: number
       /** @enum {string} */
-      quantityType?: "UNIT" | "METER" | "SQUARE_METER" | "CUBIC_METER";
-    };
+      quantityType?: 'UNIT' | 'METER' | 'SQUARE_METER' | 'CUBIC_METER'
+    }
     CreateComponentModelRequest: {
-      modelName: string;
+      modelName: string
       /** Format: uuid */
-      componentSubtypeId: string;
+      componentSubtypeId: string
       /** @default 0 */
-      currentPrice?: number;
+      currentPrice?: number
       /** @default 0 */
-      currentInstallPrice?: number;
+      currentInstallPrice?: number
       /** @default 0 */
-      warrantyMonths?: number;
+      warrantyMonths?: number
       /** @default */
-      manufacturer?: string;
-      technicalSpecification?: string;
-      installationInstructions?: string;
-      dimensions?: string;
-      coclassCode?: string;
-    };
+      manufacturer?: string
+      technicalSpecification?: string
+      installationInstructions?: string
+      dimensions?: string
+      coclassCode?: string
+    }
     UpdateComponentModelRequest: {
-      modelName?: string;
+      modelName?: string
       /** Format: uuid */
-      componentSubtypeId?: string;
-      currentPrice?: number;
-      currentInstallPrice?: number;
-      warrantyMonths?: number;
-      manufacturer?: string;
-      technicalSpecification?: string;
-      installationInstructions?: string;
-      dimensions?: string;
-      coclassCode?: string;
-    };
+      componentSubtypeId?: string
+      currentPrice?: number
+      currentInstallPrice?: number
+      warrantyMonths?: number
+      manufacturer?: string
+      technicalSpecification?: string
+      installationInstructions?: string
+      dimensions?: string
+      coclassCode?: string
+    }
     CreateComponentRequest: {
       /** Format: uuid */
-      modelId: string;
-      serialNumber?: string | null;
-      specifications?: string;
-      additionalInformation?: string;
+      modelId: string
+      serialNumber?: string | null
+      specifications?: string
+      additionalInformation?: string
       /** Format: date-time */
-      warrantyStartDate?: string;
+      warrantyStartDate?: string
       /** @default 0 */
-      warrantyMonths?: number;
+      warrantyMonths?: number
       /** @default 0 */
-      priceAtPurchase?: number;
+      priceAtPurchase?: number
       /** @default 0 */
-      depreciationPriceAtPurchase?: number;
-      ncsCode?: string;
+      depreciationPriceAtPurchase?: number
+      ncsCode?: string
       /**
        * @default ACTIVE
        * @enum {string}
        */
-      status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
       /** @default 1 */
-      quantity?: number;
+      quantity?: number
       /** @default 0 */
-      economicLifespan?: number;
-      files?: string;
-    };
+      economicLifespan?: number
+      files?: string
+    }
     UpdateComponentRequest: {
       /** Format: uuid */
-      modelId?: string;
-      serialNumber?: string | null;
-      specifications?: string;
-      additionalInformation?: string;
+      modelId?: string
+      serialNumber?: string | null
+      specifications?: string
+      additionalInformation?: string
       /** Format: date-time */
-      warrantyStartDate?: string;
-      warrantyMonths?: number;
-      priceAtPurchase?: number;
-      depreciationPriceAtPurchase?: number;
-      ncsCode?: string;
+      warrantyStartDate?: string
+      warrantyMonths?: number
+      priceAtPurchase?: number
+      depreciationPriceAtPurchase?: number
+      ncsCode?: string
       /** @enum {string} */
-      status?: "ACTIVE" | "INACTIVE" | "MAINTENANCE" | "DECOMMISSIONED";
+      status?: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'DECOMMISSIONED'
       /** @enum {string|null} */
-      condition?: "NEW" | "GOOD" | "FAIR" | "POOR" | "DAMAGED" | null;
-      quantity?: number;
-      economicLifespan?: number;
-      files?: string;
-    };
+      condition?: 'NEW' | 'GOOD' | 'FAIR' | 'POOR' | 'DAMAGED' | null
+      quantity?: number
+      economicLifespan?: number
+      files?: string
+    }
     CreateComponentInstallationRequest: {
       /** Format: uuid */
-      componentId: string;
-      spaceId?: string;
+      componentId: string
+      spaceId?: string
       /** @enum {string} */
-      spaceType: "OBJECT" | "PropertyObject";
+      spaceType: 'OBJECT' | 'PropertyObject'
       /** Format: date-time */
-      installationDate?: string | null;
+      installationDate?: string | null
       /** Format: date-time */
-      deinstallationDate?: string;
-      orderNumber?: string;
-      cost: number;
-    };
+      deinstallationDate?: string
+      orderNumber?: string
+      cost: number
+    }
     UpdateComponentInstallationRequest: {
       /** Format: uuid */
-      componentId?: string;
-      spaceId?: string;
+      componentId?: string
+      spaceId?: string
       /** @enum {string} */
-      spaceType?: "OBJECT" | "PropertyObject";
+      spaceType?: 'OBJECT' | 'PropertyObject'
       /** Format: date-time */
-      installationDate?: string;
+      installationDate?: string
       /** Format: date-time */
-      deinstallationDate?: string;
-      orderNumber?: string;
-      cost?: number;
-    };
+      deinstallationDate?: string
+      orderNumber?: string
+      cost?: number
+    }
     DocumentWithUrl: {
-      id: string;
-      fileId: string;
-      originalName: string;
-      mimeType: string;
-      size: number;
-      createdAt: string;
-      url: string;
-      uploadedAt?: string;
-      caption?: string;
-    };
+      id: string
+      fileId: string
+      originalName: string
+      mimeType: string
+      size: number
+      createdAt: string
+      url: string
+      uploadedAt?: string
+      caption?: string
+    }
     AnalyzeComponentImageRequest: {
-      image: string;
-      additionalImage?: string;
-    };
+      image: string
+      additionalImage?: string
+    }
     AIComponentAnalysis: {
-      componentType: string | null;
-      componentSubtype: string | null;
-      manufacturer: string | null;
-      model: string | null;
-      serialNumber: string | null;
-      estimatedAge: string | null;
-      condition: string | null;
-      specifications: string | null;
-      dimensions: string | null;
-      warrantyMonths: number | null;
-      ncsCode: string | null;
-      additionalInformation: string | null;
-      confidence: number;
-    };
+      componentType: string | null
+      componentSubtype: string | null
+      manufacturer: string | null
+      model: string | null
+      serialNumber: string | null
+      estimatedAge: string | null
+      condition: string | null
+      specifications: string | null
+      dimensions: string | null
+      warrantyMonths: number | null
+      ncsCode: string | null
+      additionalInformation: string | null
+      confidence: number
+    }
     ApartmentTemperaturePoint: {
-      time: number;
-      avg: number | null;
-      min: number | null;
-      max: number | null;
-    };
+      time: number
+      avg: number | null
+      min: number | null
+      max: number | null
+    }
     ApartmentTemperatureSeries: {
-      subNodeId: number;
-      subNodeName: string;
-      points: ({
-          time: number;
-          avg: number | null;
-          min: number | null;
-          max: number | null;
-        })[];
-    };
+      subNodeId: number
+      subNodeName: string
+      points: {
+        time: number
+        avg: number | null
+        min: number | null
+        max: number | null
+      }[]
+    }
     ApartmentTemperaturesResponse: {
-      objectNumber: string;
-      nodeId: number;
-      from: number;
-      to: number;
+      objectNumber: string
+      nodeId: number
+      from: number
+      to: number
       /** @enum {string} */
-      interval: "H" | "D";
-      unit: string;
-      series: ({
-          subNodeId: number;
-          subNodeName: string;
-          points: ({
-              time: number;
-              avg: number | null;
-              min: number | null;
-              max: number | null;
-            })[];
-        })[];
-    };
+      interval: 'H' | 'D'
+      unit: string
+      series: {
+        subNodeId: number
+        subNodeName: string
+        points: {
+          time: number
+          avg: number | null
+          min: number | null
+          max: number | null
+        }[]
+      }[]
+    }
     KeycloakUserSummary: {
-      id: string;
-      username: string;
-      firstName?: string;
-      lastName?: string;
-      email?: string;
-      mobilePhone?: string;
-      employeeId?: string;
-    };
-    CostCenterTreeAddress: {
-      buildingCode: string;
-      buildingName: string | null;
-      buildingType: ({
-        code: string | null;
-        name: string | null;
-      }) | null;
-    };
+      id: string
+      username: string
+      firstName?: string
+      lastName?: string
+      email?: string
+      mobilePhone?: string
+      employeeId?: string
+    }
+    CostCenterTreeStaircase: {
+      code: string
+      name: string | null
+      residenceCount: number
+      parkingCount: number
+      facilityCount: number
+      otherCount: number
+    }
+    CostCenterTreeBuilding: {
+      buildingCode: string
+      buildingName: string | null
+      buildingType: {
+        code: string | null
+        name: string | null
+      } | null
+      staircases: {
+        code: string
+        name: string | null
+        residenceCount: number
+        parkingCount: number
+        facilityCount: number
+        otherCount: number
+      }[]
+      residenceCount: number
+      parkingCount: number
+      facilityCount: number
+      otherCount: number
+    }
+    CostCenterTreeParkingArea: {
+      code: string
+      name: string | null
+      parkingCount: number
+    }
     CostCenterTreeAggregates: {
-      residenceCount: number;
-      parkingCount: number;
-      entranceCount: number;
-    };
+      residenceCount: number
+      parkingCount: number
+      entranceCount: number
+      facilityCount: number
+      otherCount: number
+    }
     CostCenterTreeProperty: {
-      code: string;
-      designation: string | null;
-      tract: string | null;
-      addresses: ({
-          buildingCode: string;
-          buildingName: string | null;
-          buildingType: ({
-            code: string | null;
-            name: string | null;
-          }) | null;
-        })[];
+      code: string
+      designation: string | null
+      tract: string | null
+      buildings: {
+        buildingCode: string
+        buildingName: string | null
+        buildingType: {
+          code: string | null
+          name: string | null
+        } | null
+        staircases: {
+          code: string
+          name: string | null
+          residenceCount: number
+          parkingCount: number
+          facilityCount: number
+          otherCount: number
+        }[]
+        residenceCount: number
+        parkingCount: number
+        facilityCount: number
+        otherCount: number
+      }[]
+      parkingAreas: {
+        code: string
+        name: string | null
+        parkingCount: number
+      }[]
       aggregates: {
-        residenceCount: number;
-        parkingCount: number;
-        entranceCount: number;
-      };
-    };
+        residenceCount: number
+        parkingCount: number
+        entranceCount: number
+        facilityCount: number
+        otherCount: number
+      }
+      /** @enum {string} */
+      share?: 'default' | 'exception'
+    }
     CostCenterTreeKvvArea: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       responsible: {
-        id: string;
-        username: string;
-        firstName?: string;
-        lastName?: string;
-        email?: string;
-        mobilePhone?: string;
-        employeeId?: string;
-      } | null;
-      properties: ({
-          code: string;
-          designation: string | null;
-          tract: string | null;
-          addresses: ({
-              buildingCode: string;
-              buildingName: string | null;
-              buildingType: ({
-                code: string | null;
-                name: string | null;
-              }) | null;
-            })[];
-          aggregates: {
-            residenceCount: number;
-            parkingCount: number;
-            entranceCount: number;
-          };
-        })[];
-    };
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+      properties: {
+        code: string
+        designation: string | null
+        tract: string | null
+        buildings: {
+          buildingCode: string
+          buildingName: string | null
+          buildingType: {
+            code: string | null
+            name: string | null
+          } | null
+          staircases: {
+            code: string
+            name: string | null
+            residenceCount: number
+            parkingCount: number
+            facilityCount: number
+            otherCount: number
+          }[]
+          residenceCount: number
+          parkingCount: number
+          facilityCount: number
+          otherCount: number
+        }[]
+        parkingAreas: {
+          code: string
+          name: string | null
+          parkingCount: number
+        }[]
+        aggregates: {
+          residenceCount: number
+          parkingCount: number
+          entranceCount: number
+          facilityCount: number
+          otherCount: number
+        }
+        /** @enum {string} */
+        share?: 'default' | 'exception'
+      }[]
+    }
     CostCenterTree: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string;
+      id: string
+      code: string
+      name: string
       lead: {
-        id: string;
-        username: string;
-        firstName?: string;
-        lastName?: string;
-        email?: string;
-        mobilePhone?: string;
-        employeeId?: string;
-      } | null;
-      deputy: components["schemas"]["CostCenterTree"]["lead"] | null;
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+      deputy: components['schemas']['CostCenterTree']['lead'] | null
       capabilities: {
-        canEdit: boolean;
-      };
-      kvvAreas: ({
-          /** Format: uuid */
-          id: string;
-          code: string;
-          name: string | null;
-          responsible: components["schemas"]["CostCenterTree"]["lead"] | null;
-          properties: ({
-              code: string;
-              designation: string | null;
-              tract: string | null;
-              addresses: ({
-                  buildingCode: string;
-                  buildingName: string | null;
-                  buildingType: ({
-                    code: string | null;
-                    name: string | null;
-                  }) | null;
-                })[];
-              aggregates: {
-                residenceCount: number;
-                parkingCount: number;
-                entranceCount: number;
-              };
-            })[];
-        })[];
-    };
+        canEdit: boolean
+      }
+      kvvAreas: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+        responsible: components['schemas']['CostCenterTree']['lead'] | null
+        properties: {
+          code: string
+          designation: string | null
+          tract: string | null
+          buildings: {
+            buildingCode: string
+            buildingName: string | null
+            buildingType: {
+              code: string | null
+              name: string | null
+            } | null
+            staircases: {
+              code: string
+              name: string | null
+              residenceCount: number
+              parkingCount: number
+              facilityCount: number
+              otherCount: number
+            }[]
+            residenceCount: number
+            parkingCount: number
+            facilityCount: number
+            otherCount: number
+          }[]
+          parkingAreas: {
+            code: string
+            name: string | null
+            parkingCount: number
+          }[]
+          aggregates: {
+            residenceCount: number
+            parkingCount: number
+            entranceCount: number
+            facilityCount: number
+            otherCount: number
+          }
+          /** @enum {string} */
+          share?: 'default' | 'exception'
+        }[]
+      }[]
+    }
     CostCenterSummary: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string;
-    };
-    KvvAreaSummary: {
-      code: string;
-    };
+      id: string
+      code: string
+      name: string
+    }
+    KvvAreaWithResponsible: {
+      /** Format: uuid */
+      id: string
+      code: string
+      name: string | null
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsible: {
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+    }
+    MarketArea: {
+      id: string
+      code: string
+      name: string | null
+    }
+    PropertyKvvAreaLookup: {
+      kvvArea: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+      }
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      }
+      responsible: {
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+    }
     PutPropertyKvvAreaBody: {
       /** Format: uuid */
-      kvvAreaId: string;
-    };
+      kvvAreaId: string
+    }
     PropertyKvvAreaLink: {
-      propertyCode: string;
+      propertyCode: string
       /** Format: uuid */
-      kvvAreaId: string;
-      updatedAt: string;
-      updatedBy: string | null;
-    };
+      kvvAreaId: string
+      updatedAt: string
+      updatedBy: string | null
+    }
     PatchedKvvArea: {
       /** Format: uuid */
-      id: string;
-      code: string;
-      name: string | null;
+      id: string
+      code: string
+      name: string | null
       responsible: {
-        id: string;
-        username: string;
-        firstName?: string;
-        lastName?: string;
-        email?: string;
-        mobilePhone?: string;
-        employeeId?: string;
-      } | null;
-    };
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+    }
+    RentalObjectSummary: {
+      rentalId: string
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string | null
+      name: string | null
+      subtypeCode: string | null
+      subtypeName: string | null
+      address: string | null
+      buildingCode: string | null
+      staircaseCode: string | null
+      staircaseName: string | null
+      parkingAreaCode: string | null
+      propertyCode: string | null
+      propertyName: string | null
+    }
+    RentalObjectDetails: {
+      rentalId: string
+      baseRent: number | null
+      area: number | null
+      additionalInfo: string | null
+      malarEnergiFacilityId: string | null
+    }
+    RentalObjectSubtype: {
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string
+      name: string
+    }
+    PropertyTreeGroup: {
+      id: string
+      code: string
+      name: string | null
+      responsible: {
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
+      properties: {
+        /** @enum {string} */
+        type:
+          | 'property'
+          | 'building'
+          | 'staircase'
+          | 'parkingArea'
+          | 'residence'
+          | 'parkingSpace'
+          | 'facility'
+          | 'other'
+        code: string
+        name: string | null
+        subtypeCode: string | null
+        subtypeName: string | null
+        children?: {
+          /** @enum {string} */
+          type:
+            | 'property'
+            | 'building'
+            | 'staircase'
+            | 'parkingArea'
+            | 'residence'
+            | 'parkingSpace'
+            | 'facility'
+            | 'other'
+          code: string
+          name: string | null
+          subtypeCode: string | null
+          subtypeName: string | null
+          children?: {
+            /** @enum {string} */
+            type:
+              | 'property'
+              | 'building'
+              | 'staircase'
+              | 'parkingArea'
+              | 'residence'
+              | 'parkingSpace'
+              | 'facility'
+              | 'other'
+            code: string
+            name: string | null
+            subtypeCode: string | null
+            subtypeName: string | null
+            children?: {
+              /** @enum {string} */
+              type:
+                | 'property'
+                | 'building'
+                | 'staircase'
+                | 'parkingArea'
+                | 'residence'
+                | 'parkingSpace'
+                | 'facility'
+                | 'other'
+              code: string
+              name: string | null
+              subtypeCode: string | null
+              subtypeName: string | null
+            }[]
+          }[]
+        }[]
+        /** @enum {string} */
+        share?: 'default' | 'exception'
+      }[]
+    }
+    PropertyTree: {
+      /** @enum {string} */
+      grouping: 'costCenter' | 'marketArea' | 'company'
+      id: string
+      code: string
+      name: string | null
+      groups: {
+        id: string
+        code: string
+        name: string | null
+        responsible: {
+          id: string
+          username: string
+          firstName?: string
+          lastName?: string
+          email?: string
+          mobilePhone?: string
+          employeeId?: string
+        } | null
+        properties: {
+          /** @enum {string} */
+          type:
+            | 'property'
+            | 'building'
+            | 'staircase'
+            | 'parkingArea'
+            | 'residence'
+            | 'parkingSpace'
+            | 'facility'
+            | 'other'
+          code: string
+          name: string | null
+          subtypeCode: string | null
+          subtypeName: string | null
+          children?: {
+            /** @enum {string} */
+            type:
+              | 'property'
+              | 'building'
+              | 'staircase'
+              | 'parkingArea'
+              | 'residence'
+              | 'parkingSpace'
+              | 'facility'
+              | 'other'
+            code: string
+            name: string | null
+            subtypeCode: string | null
+            subtypeName: string | null
+            children?: {
+              /** @enum {string} */
+              type:
+                | 'property'
+                | 'building'
+                | 'staircase'
+                | 'parkingArea'
+                | 'residence'
+                | 'parkingSpace'
+                | 'facility'
+                | 'other'
+              code: string
+              name: string | null
+              subtypeCode: string | null
+              subtypeName: string | null
+              children?: {
+                /** @enum {string} */
+                type:
+                  | 'property'
+                  | 'building'
+                  | 'staircase'
+                  | 'parkingArea'
+                  | 'residence'
+                  | 'parkingSpace'
+                  | 'facility'
+                  | 'other'
+                code: string
+                name: string | null
+                subtypeCode: string | null
+                subtypeName: string | null
+              }[]
+            }[]
+          }[]
+          /** @enum {string} */
+          share?: 'default' | 'exception'
+        }[]
+      }[]
+    }
     Key: {
       /** Format: uuid */
-      id: string;
-      keyName: string;
-      keySequenceNumber?: number | null;
-      flexNumber?: number | null;
-      rentalObjectCode?: string | null;
+      id: string
+      keyName: string
+      keySequenceNumber?: number | null
+      flexNumber?: number | null
+      rentalObjectCode?: string | null
       /** @enum {string} */
-      keyType: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
+      keyType:
+        | 'HN'
+        | 'FS'
+        | 'MV'
+        | 'LGH'
+        | 'PB'
+        | 'GAR'
+        | 'LOK'
+        | 'HL'
+        | 'FÖR'
+        | 'SOP'
+        | 'MB'
+        | 'TV'
+        | 'ÖVR'
       /** Format: uuid */
-      keySystemId?: string | null;
+      keySystemId?: string | null
       /** @default false */
-      disposed?: boolean;
-      notes?: string | null;
+      disposed?: boolean
+      notes?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-    };
+      updatedAt: string
+    }
     KeySystem: {
       /** Format: uuid */
-      id: string;
-      systemCode: string;
-      name: string;
-      manufacturer: string;
-      managingSupplier?: string | null;
+      id: string
+      systemCode: string
+      name: string
+      manufacturer: string
+      managingSupplier?: string | null
       /** @enum {string} */
-      type: "MECHANICAL" | "ELECTRONIC" | "HYBRID";
-      propertyIds?: string;
+      type: 'MECHANICAL' | 'ELECTRONIC' | 'HYBRID'
+      propertyIds?: string
       /** Format: date-time */
-      installationDate?: string | null;
-      isActive?: boolean;
-      notes?: string | null;
-      schemaFileId?: string | null;
+      installationDate?: string | null
+      isActive?: boolean
+      notes?: string | null
+      schemaFileId?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-      createdBy?: string | null;
-      updatedBy?: string | null;
-    };
+      updatedAt: string
+      createdBy?: string | null
+      updatedBy?: string | null
+    }
     KeyLoan: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** @enum {string} */
-      loanType: "TENANT" | "MAINTENANCE";
-      contact?: string | null;
-      contact2?: string | null;
-      contactPerson?: string | null;
-      notes?: string | null;
+      loanType: 'TENANT' | 'MAINTENANCE'
+      contact?: string | null
+      contact2?: string | null
+      contactPerson?: string | null
+      notes?: string | null
       /** Format: date-time */
-      returnedAt?: string | null;
+      returnedAt?: string | null
       /** Format: date-time */
-      availableToNextTenantFrom?: string | null;
+      availableToNextTenantFrom?: string | null
       /** Format: date-time */
-      pickedUpAt?: string | null;
+      pickedUpAt?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-      createdBy?: string | null;
-      updatedBy?: string | null;
-      keyCount?: number;
-      cardCount?: number;
-    };
+      updatedAt: string
+      createdBy?: string | null
+      updatedBy?: string | null
+      keyCount?: number
+      cardCount?: number
+    }
     KeyDetails: {
       /** Format: uuid */
-      id: string;
-      keyName: string;
-      keySequenceNumber?: number | null;
-      flexNumber?: number | null;
-      rentalObjectCode?: string | null;
+      id: string
+      keyName: string
+      keySequenceNumber?: number | null
+      flexNumber?: number | null
+      rentalObjectCode?: string | null
       /** @enum {string} */
-      keyType: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
+      keyType:
+        | 'HN'
+        | 'FS'
+        | 'MV'
+        | 'LGH'
+        | 'PB'
+        | 'GAR'
+        | 'LOK'
+        | 'HL'
+        | 'FÖR'
+        | 'SOP'
+        | 'MB'
+        | 'TV'
+        | 'ÖVR'
       /** Format: uuid */
-      keySystemId?: string | null;
+      keySystemId?: string | null
       /** @default false */
-      disposed?: boolean;
-      notes?: string | null;
+      disposed?: boolean
+      notes?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-      keySystem?: components["schemas"]["KeySystem"] | null;
-      loans?: components["schemas"]["KeyLoan"][] | null;
-      events?: (({
-          /** Format: uuid */
-          id: string;
-          /** @enum {string} */
-          type: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
-          /** @enum {string} */
-          status: "ORDERED" | "RECEIVED" | "COMPLETED";
-          /** Format: uuid */
-          workOrderId?: string | null;
-          /** Format: date-time */
-          createdAt: string;
-          /** Format: date-time */
-          updatedAt: string;
-        })[]) | null;
-      activeLoanContact?: string | null;
-    };
+      updatedAt: string
+      keySystem?: components['schemas']['KeySystem'] | null
+      loans?: components['schemas']['KeyLoan'][] | null
+      events?:
+        | {
+            /** Format: uuid */
+            id: string
+            /** @enum {string} */
+            type: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
+            /** @enum {string} */
+            status: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
+            /** Format: uuid */
+            workOrderId?: string | null
+            /** Format: date-time */
+            createdAt: string
+            /** Format: date-time */
+            updatedAt: string
+          }[]
+        | null
+      activeLoanContact?: string | null
+    }
     KeyLoanWithDetails: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** @enum {string} */
-      loanType: "TENANT" | "MAINTENANCE";
-      contact?: string | null;
-      contact2?: string | null;
-      contactPerson?: string | null;
-      notes?: string | null;
+      loanType: 'TENANT' | 'MAINTENANCE'
+      contact?: string | null
+      contact2?: string | null
+      contactPerson?: string | null
+      notes?: string | null
       /** Format: date-time */
-      returnedAt?: string | null;
+      returnedAt?: string | null
       /** Format: date-time */
-      availableToNextTenantFrom?: string | null;
+      availableToNextTenantFrom?: string | null
       /** Format: date-time */
-      pickedUpAt?: string | null;
+      pickedUpAt?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-      createdBy?: string | null;
-      updatedBy?: string | null;
-      keyCount?: number;
-      cardCount?: number;
-      keysArray: ({
+      updatedAt: string
+      createdBy?: string | null
+      updatedBy?: string | null
+      keyCount?: number
+      cardCount?: number
+      keysArray: {
+        /** Format: uuid */
+        id: string
+        keyName: string
+        keySequenceNumber?: number | null
+        flexNumber?: number | null
+        rentalObjectCode?: string | null
+        /** @enum {string} */
+        keyType:
+          | 'HN'
+          | 'FS'
+          | 'MV'
+          | 'LGH'
+          | 'PB'
+          | 'GAR'
+          | 'LOK'
+          | 'HL'
+          | 'FÖR'
+          | 'SOP'
+          | 'MB'
+          | 'TV'
+          | 'ÖVR'
+        /** Format: uuid */
+        keySystemId?: string | null
+        /** @default false */
+        disposed?: boolean
+        notes?: string | null
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+        keySystem?: {
           /** Format: uuid */
-          id: string;
-          keyName: string;
-          keySequenceNumber?: number | null;
-          flexNumber?: number | null;
-          rentalObjectCode?: string | null;
+          id: string
+          systemCode: string
+          name: string
+          manufacturer: string
+          managingSupplier?: string | null
           /** @enum {string} */
-          keyType: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
-          /** Format: uuid */
-          keySystemId?: string | null;
-          /** @default false */
-          disposed?: boolean;
-          notes?: string | null;
+          type: 'MECHANICAL' | 'ELECTRONIC' | 'HYBRID'
+          propertyIds?: string
           /** Format: date-time */
-          createdAt: string;
+          installationDate?: string | null
+          isActive?: boolean
+          notes?: string | null
+          schemaFileId?: string | null
           /** Format: date-time */
-          updatedAt: string;
-          keySystem?: ({
-            /** Format: uuid */
-            id: string;
-            systemCode: string;
-            name: string;
-            manufacturer: string;
-            managingSupplier?: string | null;
-            /** @enum {string} */
-            type: "MECHANICAL" | "ELECTRONIC" | "HYBRID";
-            propertyIds?: string;
-            /** Format: date-time */
-            installationDate?: string | null;
-            isActive?: boolean;
-            notes?: string | null;
-            schemaFileId?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            createdBy?: string | null;
-            updatedBy?: string | null;
-          }) | null;
-          loans?: {
-              id: components["schemas"]["KeyLoanWithDetails"]["id"];
-              loanType: components["schemas"]["KeyLoanWithDetails"]["loanType"];
-              contact?: components["schemas"]["KeyLoanWithDetails"]["contact"];
-              contact2?: components["schemas"]["KeyLoanWithDetails"]["contact2"];
-              contactPerson?: components["schemas"]["KeyLoanWithDetails"]["contactPerson"];
-              notes?: components["schemas"]["KeyLoanWithDetails"]["notes"];
-              returnedAt?: components["schemas"]["KeyLoanWithDetails"]["returnedAt"];
-              availableToNextTenantFrom?: components["schemas"]["KeyLoanWithDetails"]["availableToNextTenantFrom"];
-              pickedUpAt?: components["schemas"]["KeyLoanWithDetails"]["pickedUpAt"];
-              createdAt: components["schemas"]["KeyLoanWithDetails"]["createdAt"];
-              updatedAt: components["schemas"]["KeyLoanWithDetails"]["updatedAt"];
-              createdBy?: components["schemas"]["KeyLoanWithDetails"]["createdBy"];
-              updatedBy?: components["schemas"]["KeyLoanWithDetails"]["updatedBy"];
-              keyCount?: components["schemas"]["KeyLoanWithDetails"]["keyCount"];
-              cardCount?: components["schemas"]["KeyLoanWithDetails"]["cardCount"];
-            }[] | null;
-          events?: (({
+          createdAt: string
+          /** Format: date-time */
+          updatedAt: string
+          createdBy?: string | null
+          updatedBy?: string | null
+        } | null
+        loans?:
+          | {
+              id: components['schemas']['KeyLoanWithDetails']['id']
+              loanType: components['schemas']['KeyLoanWithDetails']['loanType']
+              contact?: components['schemas']['KeyLoanWithDetails']['contact']
+              contact2?: components['schemas']['KeyLoanWithDetails']['contact2']
+              contactPerson?: components['schemas']['KeyLoanWithDetails']['contactPerson']
+              notes?: components['schemas']['KeyLoanWithDetails']['notes']
+              returnedAt?: components['schemas']['KeyLoanWithDetails']['returnedAt']
+              availableToNextTenantFrom?: components['schemas']['KeyLoanWithDetails']['availableToNextTenantFrom']
+              pickedUpAt?: components['schemas']['KeyLoanWithDetails']['pickedUpAt']
+              createdAt: components['schemas']['KeyLoanWithDetails']['createdAt']
+              updatedAt: components['schemas']['KeyLoanWithDetails']['updatedAt']
+              createdBy?: components['schemas']['KeyLoanWithDetails']['createdBy']
+              updatedBy?: components['schemas']['KeyLoanWithDetails']['updatedBy']
+              keyCount?: components['schemas']['KeyLoanWithDetails']['keyCount']
+              cardCount?: components['schemas']['KeyLoanWithDetails']['cardCount']
+            }[]
+          | null
+        events?:
+          | {
               /** Format: uuid */
-              id: string;
+              id: string
               /** @enum {string} */
-              type: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
+              type: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
               /** @enum {string} */
-              status: "ORDERED" | "RECEIVED" | "COMPLETED";
+              status: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
               /** Format: uuid */
-              workOrderId?: string | null;
+              workOrderId?: string | null
               /** Format: date-time */
-              createdAt: string;
+              createdAt: string
               /** Format: date-time */
-              updatedAt: string;
-            })[]) | null;
-          activeLoanContact?: string | null;
-        })[];
-      keyCardsArray: ({
-          cardId: string;
-          name?: string | null;
-          owner?: unknown;
-          appearanceCode?: string | null;
-          classification?: string | null;
-          disabled?: boolean;
-          startTime?: string | null;
-          stopTime?: string | null;
-          createTime: string;
-          pinCode?: string | null;
-          state?: string | null;
-          archivedAt?: string | null;
-          codes?: unknown[] | null;
-        })[];
-      receipts: ({
-          /** Format: uuid */
-          id: string;
-          /** Format: uuid */
-          keyLoanId: string;
-          /** @enum {string} */
-          receiptType: "LOAN" | "RETURN";
-          /** @enum {string} */
-          type: "DIGITAL" | "PHYSICAL";
-          fileId?: string | null;
-          /** Format: date-time */
-          createdAt: string;
-          /** Format: date-time */
-          updatedAt: string;
-        })[];
-    };
+              updatedAt: string
+            }[]
+          | null
+        activeLoanContact?: string | null
+      }[]
+      keyCardsArray: {
+        cardId: string
+        name?: string | null
+        owner?: unknown
+        appearanceCode?: string | null
+        classification?: string | null
+        disabled?: boolean
+        startTime?: string | null
+        stopTime?: string | null
+        createTime: string
+        pinCode?: string | null
+        state?: string | null
+        archivedAt?: string | null
+        codes?: unknown[] | null
+      }[]
+      receipts: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        keyLoanId: string
+        /** @enum {string} */
+        receiptType: 'LOAN' | 'RETURN'
+        /** @enum {string} */
+        type: 'DIGITAL' | 'PHYSICAL'
+        fileId?: string | null
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+      }[]
+    }
     Log: {
       /** Format: uuid */
-      id: string;
-      userName: string;
+      id: string
+      userName: string
       /** @enum {string} */
-      eventType: "creation" | "update" | "delete";
+      eventType: 'creation' | 'update' | 'delete'
       /** @enum {string} */
-      objectType: "key" | "keySystem" | "keyLoan" | "keyBundle" | "receipt" | "keyEvent" | "signature" | "keyNote";
+      objectType:
+        | 'key'
+        | 'keySystem'
+        | 'keyLoan'
+        | 'keyBundle'
+        | 'receipt'
+        | 'keyEvent'
+        | 'signature'
+        | 'keyNote'
       /** Format: uuid */
-      objectId?: string | null;
+      objectId?: string | null
       /** Format: date-time */
-      eventTime: string;
-      description?: string | null;
-      eventTypeLabel?: string;
-      objectTypeLabel?: string;
-    };
+      eventTime: string
+      description?: string | null
+      eventTypeLabel?: string
+      objectTypeLabel?: string
+    }
     KeyNote: {
       /** Format: uuid */
-      id: string;
-      rentalObjectCode: string;
-      description: string;
-    };
+      id: string
+      rentalObjectCode: string
+      description: string
+    }
     Receipt: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** Format: uuid */
-      keyLoanId: string;
+      keyLoanId: string
       /** @enum {string} */
-      receiptType: "LOAN" | "RETURN";
+      receiptType: 'LOAN' | 'RETURN'
       /** @enum {string} */
-      type: "DIGITAL" | "PHYSICAL";
-      fileId?: string | null;
+      type: 'DIGITAL' | 'PHYSICAL'
+      fileId?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-    };
+      updatedAt: string
+    }
     KeyEvent: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** @enum {string} */
-      type: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
+      type: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
       /** @enum {string} */
-      status: "ORDERED" | "RECEIVED" | "COMPLETED";
+      status: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
       /** Format: uuid */
-      workOrderId?: string | null;
+      workOrderId?: string | null
       /** Format: date-time */
-      createdAt: string;
+      createdAt: string
       /** Format: date-time */
-      updatedAt: string;
-    };
+      updatedAt: string
+    }
     Signature: {
       /** Format: uuid */
-      id: string;
+      id: string
       /** @enum {string} */
-      resourceType: "receipt";
+      resourceType: 'receipt'
       /** Format: uuid */
-      resourceId: string;
-      simpleSignDocumentId: number;
+      resourceId: string
+      simpleSignDocumentId: number
       /** Format: email */
-      recipientEmail: string;
-      recipientName?: string | null;
-      status: string;
+      recipientEmail: string
+      recipientName?: string | null
+      status: string
       /** Format: date-time */
-      sentAt: string;
+      sentAt: string
       /** Format: date-time */
-      completedAt?: string | null;
+      completedAt?: string | null
       /** Format: date-time */
-      lastSyncedAt?: string | null;
-    };
+      lastSyncedAt?: string | null
+    }
     CreateKeyRequest: {
-      keyName: string;
-      keySequenceNumber?: number | null;
-      flexNumber?: number | null;
-      rentalObjectCode?: string | null;
+      keyName: string
+      keySequenceNumber?: number | null
+      flexNumber?: number | null
+      rentalObjectCode?: string | null
       /** @enum {string} */
-      keyType: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
+      keyType:
+        | 'HN'
+        | 'FS'
+        | 'MV'
+        | 'LGH'
+        | 'PB'
+        | 'GAR'
+        | 'LOK'
+        | 'HL'
+        | 'FÖR'
+        | 'SOP'
+        | 'MB'
+        | 'TV'
+        | 'ÖVR'
       /** Format: uuid */
-      keySystemId?: string | null;
-      notes?: string | null;
-    };
+      keySystemId?: string | null
+      notes?: string | null
+    }
     UpdateKeyRequest: {
-      keyName?: string;
-      keySequenceNumber?: number | null;
-      flexNumber?: number | null;
-      rentalObjectCode?: string | null;
+      keyName?: string
+      keySequenceNumber?: number | null
+      flexNumber?: number | null
+      rentalObjectCode?: string | null
       /** @enum {string} */
-      keyType?: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
+      keyType?:
+        | 'HN'
+        | 'FS'
+        | 'MV'
+        | 'LGH'
+        | 'PB'
+        | 'GAR'
+        | 'LOK'
+        | 'HL'
+        | 'FÖR'
+        | 'SOP'
+        | 'MB'
+        | 'TV'
+        | 'ÖVR'
       /** Format: uuid */
-      keySystemId?: string | null;
-      disposed?: boolean;
-      notes?: string | null;
-    };
+      keySystemId?: string | null
+      disposed?: boolean
+      notes?: string | null
+    }
     BulkUpdateFlexRequest: {
-      rentalObjectCode: string;
-      flexNumber: number;
-    };
+      rentalObjectCode: string
+      flexNumber: number
+    }
     BulkUpdateKeysRequest: {
-      keyIds: string[];
+      keyIds: string[]
       updates: {
-        keyName?: string;
-        flexNumber?: number | null;
+        keyName?: string
+        flexNumber?: number | null
         /** Format: uuid */
-        keySystemId?: string | null;
-        rentalObjectCode?: string;
-        disposed?: boolean;
-        notes?: string | null;
-        clearNotes?: boolean;
-      };
-    };
+        keySystemId?: string | null
+        rentalObjectCode?: string
+        disposed?: boolean
+        notes?: string | null
+        clearNotes?: boolean
+      }
+    }
     CreateKeyLoanRequest: {
-      keys?: string[];
-      keyCards?: string[];
+      keys?: string[]
+      keyCards?: string[]
       /** @enum {string} */
-      loanType: "TENANT" | "MAINTENANCE";
-      contact?: string | null;
-      contact2?: string | null;
-      contactPerson?: string | null;
-      notes?: string | null;
+      loanType: 'TENANT' | 'MAINTENANCE'
+      contact?: string | null
+      contact2?: string | null
+      contactPerson?: string | null
+      notes?: string | null
       /** Format: date-time */
-      returnedAt?: string | null;
+      returnedAt?: string | null
       /** Format: date-time */
-      pickedUpAt?: string | null;
+      pickedUpAt?: string | null
       /** Format: date-time */
-      availableToNextTenantFrom?: string | null;
-      createdBy?: string | null;
-    };
+      availableToNextTenantFrom?: string | null
+      createdBy?: string | null
+    }
     UpdateKeyLoanRequest: {
-      keys?: string[];
-      keyCards?: string[];
+      keys?: string[]
+      keyCards?: string[]
       /** @enum {string} */
-      loanType?: "TENANT" | "MAINTENANCE";
-      contact?: string | null;
-      contact2?: string | null;
-      contactPerson?: string | null;
-      notes?: string | null;
+      loanType?: 'TENANT' | 'MAINTENANCE'
+      contact?: string | null
+      contact2?: string | null
+      contactPerson?: string | null
+      notes?: string | null
       /** Format: date-time */
-      returnedAt?: string | null;
+      returnedAt?: string | null
       /** Format: date-time */
-      availableToNextTenantFrom?: string | null;
+      availableToNextTenantFrom?: string | null
       /** Format: date-time */
-      pickedUpAt?: string | null;
-      updatedBy?: string | null;
-    };
+      pickedUpAt?: string | null
+      updatedBy?: string | null
+    }
     CreateKeySystemRequest: {
-      systemCode: string;
-      name: string;
-      manufacturer: string;
+      systemCode: string
+      name: string
+      manufacturer: string
       /** @enum {string} */
-      type: "MECHANICAL" | "ELECTRONIC" | "HYBRID";
-      propertyIds?: string;
+      type: 'MECHANICAL' | 'ELECTRONIC' | 'HYBRID'
+      propertyIds?: string
       /** Format: date-time */
-      installationDate?: string | null;
-      isActive?: boolean;
-      notes?: string | null;
-    };
+      installationDate?: string | null
+      isActive?: boolean
+      notes?: string | null
+    }
     UpdateKeySystemRequest: {
-      systemCode?: string;
-      name?: string;
-      manufacturer?: string;
+      systemCode?: string
+      name?: string
+      manufacturer?: string
       /** @enum {string} */
-      type?: "MECHANICAL" | "ELECTRONIC" | "HYBRID";
-      propertyIds?: string;
+      type?: 'MECHANICAL' | 'ELECTRONIC' | 'HYBRID'
+      propertyIds?: string
       /** Format: date-time */
-      installationDate?: string | null;
-      isActive?: boolean;
-      notes?: string | null;
-      schemaFileId?: string | null;
-    };
+      installationDate?: string | null
+      isActive?: boolean
+      notes?: string | null
+      schemaFileId?: string | null
+    }
+    DeactivateKeySystemResponse: {
+      keySystem: components['schemas']['KeySystem']
+      disposedKeys: components['schemas']['Key'][]
+    }
     CreateLogRequest: {
-      userName: string;
+      userName: string
       /** @enum {string} */
-      eventType: "creation" | "update" | "delete";
+      eventType: 'creation' | 'update' | 'delete'
       /** @enum {string} */
-      objectType: "key" | "keySystem" | "keyLoan" | "keyBundle" | "receipt" | "keyEvent" | "signature" | "keyNote";
+      objectType:
+        | 'key'
+        | 'keySystem'
+        | 'keyLoan'
+        | 'keyBundle'
+        | 'receipt'
+        | 'keyEvent'
+        | 'signature'
+        | 'keyNote'
       /** Format: uuid */
-      objectId?: string | null;
-      description?: string | null;
-      autoGenerateDescription?: boolean;
-      entityData?: unknown;
+      objectId?: string | null
+      description?: string | null
+      autoGenerateDescription?: boolean
+      entityData?: unknown
       /** @enum {string} */
-      action?: "Skapad" | "Uppdaterad" | "Kasserad" | "Raderad";
+      action?: 'Skapad' | 'Uppdaterad' | 'Kasserad' | 'Raderad'
       /** Format: date-time */
-      eventTime?: string;
-    };
+      eventTime?: string
+    }
     CreateKeyNoteRequest: {
-      rentalObjectCode: string;
-      description: string;
-    };
+      rentalObjectCode: string
+      description: string
+    }
     UpdateKeyNoteRequest: {
-      rentalObjectCode?: string;
-      description?: string;
-    };
+      rentalObjectCode?: string
+      description?: string
+    }
     KeyBundle: {
       /** Format: uuid */
-      id: string;
-      name: string;
-      description?: string | null;
-      keyCount?: number;
-    };
+      id: string
+      name: string
+      description?: string | null
+      keyCount?: number
+    }
     BundleWithLoanedKeysInfo: {
       /** Format: uuid */
-      id: string;
-      name: string;
-      description: string | null;
-      loanedKeyCount: number;
-      totalKeyCount: number;
-    };
+      id: string
+      name: string
+      description: string | null
+      loanedKeyCount: number
+      totalKeyCount: number
+    }
     CreateKeyBundleRequest: {
-      name: string;
-      keys: string[];
-      description?: string | null;
-    };
+      name: string
+      keys: string[]
+      description?: string | null
+    }
     UpdateKeyBundleRequest: {
-      name?: string;
-      keys?: string[];
-      description?: string | null;
-    };
+      name?: string
+      keys?: string[]
+      description?: string | null
+    }
     KeyBundleDetailsResponse: {
       bundle: {
         /** Format: uuid */
-        id: string;
-        name: string;
-        description?: string | null;
-        keyCount?: number;
-      };
-      keys: ({
+        id: string
+        name: string
+        description?: string | null
+        keyCount?: number
+      }
+      keys: {
+        /** Format: uuid */
+        id: string
+        keyName: string
+        keySequenceNumber?: number | null
+        flexNumber?: number | null
+        rentalObjectCode?: string | null
+        /** @enum {string} */
+        keyType:
+          | 'HN'
+          | 'FS'
+          | 'MV'
+          | 'LGH'
+          | 'PB'
+          | 'GAR'
+          | 'LOK'
+          | 'HL'
+          | 'FÖR'
+          | 'SOP'
+          | 'MB'
+          | 'TV'
+          | 'ÖVR'
+        /** Format: uuid */
+        keySystemId?: string | null
+        /** @default false */
+        disposed?: boolean
+        notes?: string | null
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+        keySystem?: {
           /** Format: uuid */
-          id: string;
-          keyName: string;
-          keySequenceNumber?: number | null;
-          flexNumber?: number | null;
-          rentalObjectCode?: string | null;
+          id: string
+          systemCode: string
+          name: string
+          manufacturer: string
+          managingSupplier?: string | null
           /** @enum {string} */
-          keyType: "HN" | "FS" | "MV" | "LGH" | "PB" | "GAR" | "LOK" | "HL" | "FÖR" | "SOP" | "ÖVR";
-          /** Format: uuid */
-          keySystemId?: string | null;
-          /** @default false */
-          disposed?: boolean;
-          notes?: string | null;
+          type: 'MECHANICAL' | 'ELECTRONIC' | 'HYBRID'
+          propertyIds?: string
           /** Format: date-time */
-          createdAt: string;
+          installationDate?: string | null
+          isActive?: boolean
+          notes?: string | null
+          schemaFileId?: string | null
           /** Format: date-time */
-          updatedAt: string;
-          keySystem?: ({
-            /** Format: uuid */
-            id: string;
-            systemCode: string;
-            name: string;
-            manufacturer: string;
-            managingSupplier?: string | null;
-            /** @enum {string} */
-            type: "MECHANICAL" | "ELECTRONIC" | "HYBRID";
-            propertyIds?: string;
-            /** Format: date-time */
-            installationDate?: string | null;
-            isActive?: boolean;
-            notes?: string | null;
-            schemaFileId?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            createdBy?: string | null;
-            updatedBy?: string | null;
-          }) | null;
-          loans?: components["schemas"]["KeyLoan"][] | null;
-          events?: (({
+          createdAt: string
+          /** Format: date-time */
+          updatedAt: string
+          createdBy?: string | null
+          updatedBy?: string | null
+        } | null
+        loans?: components['schemas']['KeyLoan'][] | null
+        events?:
+          | {
               /** Format: uuid */
-              id: string;
+              id: string
               /** @enum {string} */
-              type: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
+              type: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
               /** @enum {string} */
-              status: "ORDERED" | "RECEIVED" | "COMPLETED";
+              status: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
               /** Format: uuid */
-              workOrderId?: string | null;
+              workOrderId?: string | null
               /** Format: date-time */
-              createdAt: string;
+              createdAt: string
               /** Format: date-time */
-              updatedAt: string;
-            })[]) | null;
-          activeLoanContact?: string | null;
-        })[];
-    };
+              updatedAt: string
+            }[]
+          | null
+        activeLoanContact?: string | null
+      }[]
+    }
     CreateKeyEventRequest: {
-      keys: string[];
+      keys: string[]
       /** @enum {string} */
-      type: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
+      type: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
       /** @enum {string} */
-      status: "ORDERED" | "RECEIVED" | "COMPLETED";
+      status: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
       /** Format: uuid */
-      workOrderId?: string | null;
-    };
+      workOrderId?: string | null
+    }
     UpdateKeyEventRequest: {
-      keys?: string[];
+      keys?: string[]
       /** @enum {string} */
-      type?: "FLEX" | "ORDER" | "LOST" | "REPLACEMENT";
+      type?: 'FLEX' | 'ORDER' | 'LOST' | 'REPLACEMENT'
       /** @enum {string} */
-      status?: "ORDERED" | "RECEIVED" | "COMPLETED";
+      status?: 'ORDERED' | 'RECEIVED' | 'COMPLETED'
       /** Format: uuid */
-      workOrderId?: string | null;
-    };
+      workOrderId?: string | null
+    }
     CreateSignatureRequest: {
       /** @enum {string} */
-      resourceType: "receipt";
+      resourceType: 'receipt'
       /** Format: uuid */
-      resourceId: string;
-      simpleSignDocumentId: number;
+      resourceId: string
+      simpleSignDocumentId: number
       /** Format: email */
-      recipientEmail: string;
-      recipientName?: string | null;
+      recipientEmail: string
+      recipientName?: string | null
       /** @default sent */
-      status?: string;
-    };
+      status?: string
+    }
     UpdateSignatureRequest: {
-      status?: string;
+      status?: string
       /** Format: date-time */
-      completedAt?: string | null;
+      completedAt?: string | null
       /** Format: date-time */
-      lastSyncedAt?: string | null;
-    };
+      lastSyncedAt?: string | null
+    }
     SendSignatureRequest: {
       /** @enum {string} */
-      resourceType: "receipt";
+      resourceType: 'receipt'
       /** Format: uuid */
-      resourceId: string;
+      resourceId: string
       /** Format: email */
-      recipientEmail: string;
-      recipientName?: string;
-      pdfBase64: string;
-    };
+      recipientEmail: string
+      recipientName?: string
+      pdfBase64: string
+    }
     SimpleSignWebhookPayload: {
-      id: number;
-      status: string;
-      status_updated_at: string;
-    };
+      id: number
+      status: string
+      status_updated_at: string
+    }
     CreateReceiptRequest: {
       /** Format: uuid */
-      keyLoanId: string;
+      keyLoanId: string
       /** @enum {string} */
-      receiptType: "LOAN" | "RETURN";
+      receiptType: 'LOAN' | 'RETURN'
       /** @enum {string} */
-      type?: "DIGITAL" | "PHYSICAL";
-      fileId?: string;
-      fileData?: string;
-      fileContentType?: string;
-    };
+      type?: 'DIGITAL' | 'PHYSICAL'
+      fileId?: string
+      fileData?: string
+      fileContentType?: string
+    }
     UpdateReceiptRequest: {
-      fileId?: string;
-    };
+      fileId?: string
+    }
     /** @enum {string} */
-    ReceiptType: "LOAN" | "RETURN";
+    ReceiptType: 'LOAN' | 'RETURN'
     /** @enum {string} */
-    ReceiptFormat: "DIGITAL" | "PHYSICAL";
+    ReceiptFormat: 'DIGITAL' | 'PHYSICAL'
     ErrorResponse: {
       /** @example Internal server error */
-      error?: string;
-      reason?: string;
-    };
+      error?: string
+      reason?: string
+    }
     NotFoundResponse: {
       /** @example Resource not found */
-      reason: string;
-    };
+      reason: string
+    }
     BadRequestResponse: {
-      reason: string;
-    };
+      reason: string
+    }
     SchemaDownloadUrlResponse: {
-      url: string;
-      expiresIn: number;
-    };
+      url: string
+      expiresIn: number
+    }
     CardOwner: {
-      cardOwnerId: string;
-      cardOwnerType?: string | null;
-      familyName?: string | null;
-      specificName?: string | null;
-      primaryOrganization?: unknown;
-      cards?: (({
-          cardId: string;
-          name?: string | null;
-          owner?: unknown;
-          appearanceCode?: string | null;
-          classification?: string | null;
-          disabled?: boolean;
-          startTime?: string | null;
-          stopTime?: string | null;
-          createTime: string;
-          pinCode?: string | null;
-          state?: string | null;
-          archivedAt?: string | null;
-          codes?: unknown[] | null;
-        })[]) | null;
-      comment?: string | null;
-      folderId?: number | null;
-      disabled?: boolean;
-      startTime?: string | null;
-      stopTime?: string | null;
-      pinCode?: string | null;
+      cardOwnerId: string
+      cardOwnerType?: string | null
+      familyName?: string | null
+      specificName?: string | null
+      primaryOrganization?: unknown
+      cards?:
+        | {
+            cardId: string
+            name?: string | null
+            owner?: unknown
+            appearanceCode?: string | null
+            classification?: string | null
+            disabled?: boolean
+            startTime?: string | null
+            stopTime?: string | null
+            createTime: string
+            pinCode?: string | null
+            state?: string | null
+            archivedAt?: string | null
+            codes?: unknown[] | null
+          }[]
+        | null
+      comment?: string | null
+      folderId?: number | null
+      disabled?: boolean
+      startTime?: string | null
+      stopTime?: string | null
+      pinCode?: string | null
       attributes?: {
-        [key: string]: string;
-      } | null;
-      state?: string | null;
-      archivedAt?: string | null;
-      createTime?: string;
-    };
+        [key: string]: string
+      } | null
+      state?: string | null
+      archivedAt?: string | null
+      createTime?: string
+    }
     Card: {
-      cardId: string;
-      name?: string | null;
-      owner?: unknown;
-      appearanceCode?: string | null;
-      classification?: string | null;
-      disabled?: boolean;
-      startTime?: string | null;
-      stopTime?: string | null;
-      createTime: string;
-      pinCode?: string | null;
-      state?: string | null;
-      archivedAt?: string | null;
-      codes?: unknown[] | null;
-    };
+      cardId: string
+      name?: string | null
+      owner?: unknown
+      appearanceCode?: string | null
+      classification?: string | null
+      disabled?: boolean
+      startTime?: string | null
+      stopTime?: string | null
+      createTime: string
+      pinCode?: string | null
+      state?: string | null
+      archivedAt?: string | null
+      codes?: unknown[] | null
+    }
     CardDetails: {
-      cardId: string;
-      name?: string | null;
-      owner?: unknown;
-      appearanceCode?: string | null;
-      classification?: string | null;
-      disabled?: boolean;
-      startTime?: string | null;
-      stopTime?: string | null;
-      createTime: string;
-      pinCode?: string | null;
-      state?: string | null;
-      archivedAt?: string | null;
-      codes?: unknown[] | null;
-      loans?: (({
-          /** Format: uuid */
-          id: string;
-          /** @enum {string} */
-          loanType: "TENANT" | "MAINTENANCE";
-          contact?: string | null;
-          contact2?: string | null;
-          contactPerson?: string | null;
-          notes?: string | null;
-          /** Format: date-time */
-          returnedAt?: string | null;
-          /** Format: date-time */
-          availableToNextTenantFrom?: string | null;
-          /** Format: date-time */
-          pickedUpAt?: string | null;
-          /** Format: date-time */
-          createdAt: string;
-          /** Format: date-time */
-          updatedAt: string;
-          createdBy?: string | null;
-          updatedBy?: string | null;
-          keyCount?: number;
-          cardCount?: number;
-        })[]) | null;
-    };
+      cardId: string
+      name?: string | null
+      owner?: unknown
+      appearanceCode?: string | null
+      classification?: string | null
+      disabled?: boolean
+      startTime?: string | null
+      stopTime?: string | null
+      createTime: string
+      pinCode?: string | null
+      state?: string | null
+      archivedAt?: string | null
+      codes?: unknown[] | null
+      loans?:
+        | {
+            /** Format: uuid */
+            id: string
+            /** @enum {string} */
+            loanType: 'TENANT' | 'MAINTENANCE'
+            contact?: string | null
+            contact2?: string | null
+            contactPerson?: string | null
+            notes?: string | null
+            /** Format: date-time */
+            returnedAt?: string | null
+            /** Format: date-time */
+            availableToNextTenantFrom?: string | null
+            /** Format: date-time */
+            pickedUpAt?: string | null
+            /** Format: date-time */
+            createdAt: string
+            /** Format: date-time */
+            updatedAt: string
+            createdBy?: string | null
+            updatedBy?: string | null
+            keyCount?: number
+            cardCount?: number
+          }[]
+        | null
+    }
     QueryCardOwnersParams: {
-      nameFilter?: string;
-      expand?: string;
-      idfilter?: string;
-      attributeFilter?: string;
-      selectedAttributes?: string;
-      folderFilter?: string;
-      organisationFilter?: string;
-      offset?: number;
-      limit?: number;
-    };
+      nameFilter?: string
+      expand?: string
+      idfilter?: string
+      attributeFilter?: string
+      selectedAttributes?: string
+      folderFilter?: string
+      organisationFilter?: string
+      offset?: number
+      limit?: number
+    }
+    /** @enum {string} */
+    MoveInOutStatus:
+      | 'NOT_RETURNED'
+      | 'LOANED_TO_OTHER'
+      | 'RETURNED_AWAITING_LOAN'
+      | 'CREATED'
+      | 'PARTIAL'
+      | 'HANDED_OUT'
+      | 'RETURNED_VACANT'
+      | 'NO_LOANS'
+      | 'NO_KEYS'
+      | 'UNKNOWN'
+    MoveInOutRow: {
+      rentalObjectCode: string
+      address: string | null
+      objectTypeCode: string | null
+      outgoing: {
+        leaseId: string
+        names: string[]
+        contactCodes: string[]
+        /** Format: date-time */
+        leaseStartDate: string | null
+        /** Format: date-time */
+        lastDebitDate: string | null
+      } | null
+      incoming: components['schemas']['MoveInOutRow']['outgoing'] | null
+      keyCount: number
+      cardCount: number
+      outgoingAllReturned: boolean | null
+      /** Format: date-time */
+      outgoingReturnedAt: string | null
+      /** Format: date-time */
+      incomingLoanCreatedAt: string | null
+      /** Format: date-time */
+      incomingLoanPickedUpAt: string | null
+      /** @enum {string} */
+      status:
+        | 'NOT_RETURNED'
+        | 'LOANED_TO_OTHER'
+        | 'RETURNED_AWAITING_LOAN'
+        | 'CREATED'
+        | 'PARTIAL'
+        | 'HANDED_OUT'
+        | 'RETURNED_VACANT'
+        | 'NO_LOANS'
+        | 'NO_KEYS'
+        | 'UNKNOWN'
+      notes: string[]
+    }
     PaginatedResponse: {
-      content: unknown[];
+      content: unknown[]
       _meta: {
-        totalRecords: number;
-        page: number;
-        limit: number;
-        count: number;
-      };
-      _links: ({
-          href: string;
-          /** @enum {string} */
-          rel: "self" | "first" | "last" | "prev" | "next";
-        })[];
-    };
+        totalRecords: number
+        page: number
+        limit: number
+        count: number
+      }
+      _links: {
+        href: string
+        /** @enum {string} */
+        rel: 'self' | 'first' | 'last' | 'prev' | 'next'
+      }[]
+    }
     SearchQueryParams: {
       /** @description The search query string used to find properties, buildings and residences */
-      q: string;
-    };
+      q: string
+    }
     PropertySearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a property result
        * @enum {string}
        */
-      type: "property";
+      type: 'property'
       /** @description Property code */
-      code: string;
+      code: string
       /** @description Name or designation of the property */
-      name: string;
-    };
+      name: string
+    }
     BuildingSearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a building result
        * @enum {string}
        */
-      type: "building";
+      type: 'building'
       /** @description Building code */
-      code: string;
+      code: string
       /** @description Name of the building */
-      name: string | null;
-      property?: ({
+      name: string | null
+      property?: {
         /** @description Property associated with the building */
-        name: string | null;
-        id: string;
-        code: string;
-      }) | null;
-    };
+        name: string | null
+        id?: string
+        code: string
+      } | null
+    }
     MaintenanceUnitSearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a maintenance unit result
        * @enum {string}
        */
-      type: "maintenance-unit";
+      type: 'maintenance-unit'
       /** @description Code of the maintenance unit */
-      code: string;
+      code: string
       /** @description Caption/name of the maintenance unit */
-      caption: string | null;
+      caption: string | null
       /** @description Type of maintenance unit */
-      maintenanceType: string | null;
+      maintenanceType: string | null
       /** @description Property code */
-      estateCode: string | null;
+      estateCode: string | null
       /** @description Property name */
-      estate: string | null;
-    };
+      estate: string | null
+    }
     StaircaseSearchResult: {
       /** @description Unique identifier for the search result */
-      id: string;
+      id: string
       /**
        * @description Indicates this is a staircase result
        * @enum {string}
        */
-      type: "staircase";
+      type: 'staircase'
       /** @description Code of the staircase */
-      code: string;
+      code: string
       /** @description Name (caption) of the staircase */
-      name: string | null;
+      name: string | null
       property: {
-        code: string;
+        code: string
         /** @description Name of property associated with the staircase */
-        name: string | null;
-      };
+        name: string | null
+      }
       building: {
-        code: string;
+        code: string
         /** @description Name of building associated with the staircase */
-        name: string | null;
-      };
-    };
+        name: string | null
+      }
+    }
     /** @description A search result that can be either a property, building, residence, parking space, maintenance unit, facility or staircase */
-    SearchResult: {
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a property result
-       * @enum {string}
-       */
-      type: "property";
-      /** @description Property code */
-      code: string;
-      /** @description Name or designation of the property */
-      name: string;
-    } | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a building result
-       * @enum {string}
-       */
-      type: "building";
-      /** @description Building code */
-      code: string;
-      /** @description Name of the building */
-      name: string | null;
-      property?: ({
-        /** @description Property associated with the building */
-        name: string | null;
-        id: string;
-        code: string;
-      }) | null;
-    }) | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a residence result
-       * @enum {string}
-       */
-      type: "residence";
-      /** @description Name of the residence */
-      name: string | null;
-      /** @description Rental object ID of the residence */
-      rentalId: string | null;
-      property: {
-        code: string | null;
-        /** @description Name of property associated with the residence */
-        name: string | null;
-      };
-      building: {
-        code: string | null;
-        /** @description Name of building associated with the residence */
-        name: string | null;
-      };
-    }) | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a parking space result
-       * @enum {string}
-       */
-      type: "parking-space";
-      /** @description Name of the parking space */
-      name: string | null;
-      /** @description Rental ID of the parking space */
-      rentalId: string;
-      /** @description Code of the parking space */
-      code: string;
-      property: {
-        code: string | null;
-        /** @description Name of property associated with the parking space */
-        name: string | null;
-      };
-      building: {
-        code: string | null;
-        /** @description Name of building associated with the parking space */
-        name: string | null;
-      };
-    }) | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a maintenance unit result
-       * @enum {string}
-       */
-      type: "maintenance-unit";
-      /** @description Code of the maintenance unit */
-      code: string;
-      /** @description Caption/name of the maintenance unit */
-      caption: string | null;
-      /** @description Type of maintenance unit */
-      maintenanceType: string | null;
-      /** @description Property code */
-      estateCode: string | null;
-      /** @description Property name */
-      estate: string | null;
-    }) | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a facility result
-       * @enum {string}
-       */
-      type: "facility";
-      /** @description Name of the facility */
-      name: string | null;
-      /** @description Rental ID of the facility */
-      rentalId: string;
-      /** @description Code of the facility */
-      code: string;
-      property: {
-        code: string | null;
-        /** @description Name of property associated with the facility */
-        name: string | null;
-      };
-      building: {
-        code: string | null;
-        /** @description Name of building associated with the facility */
-        name: string | null;
-      };
-    }) | ({
-      /** @description Unique identifier for the search result */
-      id: string;
-      /**
-       * @description Indicates this is a staircase result
-       * @enum {string}
-       */
-      type: "staircase";
-      /** @description Code of the staircase */
-      code: string;
-      /** @description Name (caption) of the staircase */
-      name: string | null;
-      property: {
-        code: string;
-        /** @description Name of property associated with the staircase */
-        name: string | null;
-      };
-      building: {
-        code: string;
-        /** @description Name of building associated with the staircase */
-        name: string | null;
-      };
-    });
+    SearchResult:
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a property result
+           * @enum {string}
+           */
+          type: 'property'
+          /** @description Property code */
+          code: string
+          /** @description Name or designation of the property */
+          name: string
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a building result
+           * @enum {string}
+           */
+          type: 'building'
+          /** @description Building code */
+          code: string
+          /** @description Name of the building */
+          name: string | null
+          property?: {
+            /** @description Property associated with the building */
+            name: string | null
+            id?: string
+            code: string
+          } | null
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a residence result
+           * @enum {string}
+           */
+          type: 'residence'
+          /** @description Name of the residence */
+          name: string | null
+          /** @description Rental object ID of the residence */
+          rentalId: string | null
+          property: {
+            code: string | null
+            /** @description Name of property associated with the residence */
+            name: string | null
+          }
+          building: {
+            code: string | null
+            /** @description Name of building associated with the residence */
+            name: string | null
+          }
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a parking space result
+           * @enum {string}
+           */
+          type: 'parking-space'
+          /** @description Name of the parking space */
+          name: string | null
+          /** @description Rental ID of the parking space */
+          rentalId: string
+          /** @description Code of the parking space */
+          code: string
+          property: {
+            code: string | null
+            /** @description Name of property associated with the parking space */
+            name: string | null
+          }
+          building: {
+            code: string | null
+            /** @description Name of building associated with the parking space */
+            name: string | null
+          }
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a maintenance unit result
+           * @enum {string}
+           */
+          type: 'maintenance-unit'
+          /** @description Code of the maintenance unit */
+          code: string
+          /** @description Caption/name of the maintenance unit */
+          caption: string | null
+          /** @description Type of maintenance unit */
+          maintenanceType: string | null
+          /** @description Property code */
+          estateCode: string | null
+          /** @description Property name */
+          estate: string | null
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a facility result
+           * @enum {string}
+           */
+          type: 'facility'
+          /** @description Name of the facility */
+          name: string | null
+          /** @description Rental ID of the facility */
+          rentalId: string
+          /** @description Code of the facility */
+          code: string
+          property: {
+            code: string | null
+            /** @description Name of property associated with the facility */
+            name: string | null
+          }
+          building: {
+            code: string | null
+            /** @description Name of building associated with the facility */
+            name: string | null
+          }
+        }
+      | {
+          /** @description Unique identifier for the search result */
+          id: string
+          /**
+           * @description Indicates this is a staircase result
+           * @enum {string}
+           */
+          type: 'staircase'
+          /** @description Code of the staircase */
+          code: string
+          /** @description Name (caption) of the staircase */
+          name: string | null
+          property: {
+            code: string
+            /** @description Name of property associated with the staircase */
+            name: string | null
+          }
+          building: {
+            code: string
+            /** @description Name of building associated with the staircase */
+            name: string | null
+          }
+        }
     Inspection: {
-      id: string;
-      status: string;
+      id: string
+      status: string
       /** Format: date-time */
-      date: string;
-      inspector: string;
-      type: string;
-      address: string;
-      apartmentCode: string | null;
-      leaseId: string;
-      masterKeyAccess: string | null;
-      lease: ({
-        leaseId: string;
-        leaseNumber: string;
+      date: string
+      inspector: string
+      type: string
+      address: string
+      apartmentCode: string | null
+      leaseId: string
+      masterKeyAccess: string | null
+      lease: {
+        leaseId: string
+        leaseNumber: string
+        /** Format: uri */
+        externalUrl?: string
         /** Format: date-time */
-        leaseStartDate: string;
+        leaseStartDate: string
         /** Format: date-time */
-        leaseEndDate?: string;
+        leaseEndDate?: string
         /** @enum {string} */
-        status: "Current" | "Upcoming" | "AboutToEnd" | "Ended";
-        tenantContactIds?: string[];
-        rentalPropertyId: string;
+        status:
+          | 'Current'
+          | 'Upcoming'
+          | 'AboutToEnd'
+          | 'Ended'
+          | 'PreliminaryTerminated'
+          | 'PendingSignature'
+          | 'NotSent'
+        tenantContactIds?: string[]
+        subletContactId?: string
+        rentalPropertyId: string
+        rentalObject?: {
+          rentalObjectCode: string
+          address: string
+          availabilityInfo?: {
+            rentalObjectCode: string
+            /** Format: date-time */
+            vacantFrom?: string
+            rent: {
+              amount: number
+              vat: number
+              rows: {
+                code?: string
+                description: string
+                amount: number
+                vatPercentage: number
+                /** Format: date-time */
+                fromDate?: string
+                /** Format: date-time */
+                toDate?: string
+                includedInRent?: boolean
+              }[]
+            }
+            rentalTenureType: {
+              id: string
+              name: string
+            }
+            rentalTags?: {
+              id: string
+              name: string
+            }[]
+          }
+          residentialAreaCaption: string
+          residentialAreaCode: string
+          objectTypeCaption: string
+          objectTypeCode: string
+          boaArea?: number
+          braArea?: number
+        }
         rentalProperty?: {
-          rentalPropertyId: string;
-          apartmentNumber: number;
-          size: number;
-          type: string;
+          rentalPropertyId: string
+          apartmentNumber: number
+          size: number
+          type: string
           address?: {
-            street?: string;
-            number: string;
-            postalCode: string;
-            city: string;
-          };
-          rentalPropertyType: string;
-          additionsIncludedInRent: string;
-          otherInfo?: string;
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          }
+          rentalPropertyType: string
+          additionsIncludedInRent: string
+          otherInfo?: string
           roomTypes?: {
-              roomTypeId: string;
-              name: string;
-            }[];
+            roomTypeId: string
+            name: string
+          }[]
           /** Format: date-time */
-          lastUpdated?: string;
-        };
-        type: string;
+          lastUpdated?: string
+        }
+        type: string
         rentInfo?: {
           currentRent: {
-            rentId?: string;
-            leaseId?: string;
-            currentRent: number;
-            vat: number;
-            additionalChargeDescription?: string;
-            additionalChargeAmount?: number;
+            rentId?: string
+            leaseId?: string
+            currentRent: number
+            vat: number
+            additionalChargeDescription?: string
+            additionalChargeAmount?: number
             /** Format: date-time */
-            rentStartDate?: string;
+            rentStartDate?: string
             /** Format: date-time */
-            rentEndDate?: string;
-          };
-        };
+            rentEndDate?: string
+          }
+        }
         address?: {
-          street?: string;
-          number: string;
-          postalCode: string;
-          city: string;
-        };
-        noticeGivenBy?: string;
+          street?: string
+          number: string
+          postalCode: string
+          city: string
+        }
+        noticeGivenBy?: string
         /** Format: date-time */
-        noticeDate?: string;
-        noticeTimeTenant?: string | number;
+        noticeDate?: string
+        noticeTimeTenant?: string | number
         /** Format: date-time */
-        preferredMoveOutDate?: string;
+        preferredMoveOutDate?: string
         /** Format: date-time */
-        terminationDate?: string;
+        terminationDate?: string
         /** Format: date-time */
-        contractDate?: string;
+        contractDate?: string
         /** Format: date-time */
-        lastDebitDate?: string;
+        lastDebitDate?: string
         /** Format: date-time */
-        approvalDate?: string;
+        approvalDate?: string
         residentialArea?: {
-          code: string;
-          caption: string;
-        };
-        tenants?: ({
-            contactCode: string;
-            contactKey: string;
-            leaseIds?: string[];
-            firstName: string | null;
-            lastName: string | null;
-            fullName: string | null;
-            nationalRegistrationNumber: string;
+          code: string
+          caption: string
+        }
+        rentRows?: {
+          id: string
+          amount: number
+          articleId: string
+          label: string
+          vat: number
+          from?: string
+          to?: string
+        }[]
+        tenants?: {
+          contactCode: string
+          contactKey: string
+          leaseIds?: string[]
+          firstName: string | null
+          lastName: string | null
+          fullName: string | null
+          nationalRegistrationNumber: string
+          /** Format: date-time */
+          birthDate: string | null
+          address?: {
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          } | null
+          phoneNumbers?: {
+            phoneNumber: string
+            type: string
+            isMainNumber: boolean
+          }[]
+          emailAddress?: string | null
+          isTenant: boolean
+          specialAttention?: boolean
+          protectedIdentity: boolean
+          /** @enum {string} */
+          protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+          parkingSpaceWaitingList?: {
             /** Format: date-time */
-            birthDate: string | null;
-            address?: {
-              street?: string;
-              number: string;
-              postalCode: string;
-              city: string;
-            } | null;
-            phoneNumbers?: {
-                phoneNumber: string;
-                type: string;
-                isMainNumber: boolean;
-              }[];
-            emailAddress?: string | null;
-            isTenant: boolean;
-            specialAttention?: boolean;
-            parkingSpaceWaitingList?: {
-              /** Format: date-time */
-              queueTime: string;
-              queuePoints: number;
-              type: number;
-            };
-            leaseContactType?: string;
-          })[];
-      }) | null;
-      rooms: (({
-          roomId: string;
-          name?: string;
-          conditions: {
-            details: string;
-          };
-          actions: {
-            details: string[];
-          };
-          componentNotes: {
-            details: string;
-          };
-          componentCosts: {
-            /** @default 0 */
-            details?: number;
-          };
-          componentPhotos: {
-            details: string[];
-          };
-          componentCostResponsibilities: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            details?: "tenant" | "landlord" | null;
-          };
-          photos: string[];
-          isApproved: boolean;
-          isHandled: boolean;
-          /** @default [] */
-          detailComponents?: {
-              id: string;
-              type: string;
-              label: string;
-              note: string;
-            }[];
-          /** @default [] */
-          components?: ({
-              componentId: string;
-              label: string;
-              condition: string;
-              action: string[];
-              note: string;
-              photos: string[];
-              cost?: number;
+            queueTime: string
+            queuePoints: number
+            type: number
+          }
+          leaseContactType?: string
+        }[]
+      } | null
+      rooms:
+        | {
+            roomId: string
+            name?: string
+            conditions: {
+              details: string
+            }
+            actions: {
+              details: string[]
+            }
+            componentNotes: {
+              details: string
+            }
+            componentCosts: {
+              /** @default 0 */
+              details?: number
+            }
+            componentPhotos: {
+              details: string[]
+            }
+            componentCostResponsibilities: {
               /**
                * @default null
                * @enum {string|null}
                */
-              costResponsibility?: "tenant" | "landlord" | null;
-            })[];
-          /** @default false */
-          isAddedInThisInspection?: boolean;
-        })[]) | null;
-    };
+              details?: 'tenant' | 'landlord' | null
+            }
+            photos: string[]
+            isApproved: boolean
+            isHandled: boolean
+            /** @default [] */
+            detailComponents?: {
+              id: string
+              type: string
+              label: string
+              note: string
+              /** @default */
+              condition?: string
+              cost?: number
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
+            }[]
+            /** @default [] */
+            components?: {
+              componentId: string
+              label: string
+              condition: string
+              action: string[]
+              note: string
+              photos: string[]
+              cost?: number
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
+            }[]
+            /** @default false */
+            isAddedInThisInspection?: boolean
+          }[]
+        | null
+    }
     InspectionComponent: {
-      componentId: string;
-      label: string;
-      condition: string;
-      action: string[];
-      note: string;
-      photos: string[];
-      cost?: number;
+      componentId: string
+      label: string
+      condition: string
+      action: string[]
+      note: string
+      photos: string[]
+      cost?: number
       /**
        * @default null
        * @enum {string|null}
        */
-      costResponsibility?: "tenant" | "landlord" | null;
-    };
+      costResponsibility?: 'tenant' | 'landlord' | null
+    }
     InspectionRoom: {
-      roomId: string;
-      name?: string;
+      roomId: string
+      name?: string
       conditions: {
-        details: string;
-      };
+        details: string
+      }
       actions: {
-        details: string[];
-      };
+        details: string[]
+      }
       componentNotes: {
-        details: string;
-      };
+        details: string
+      }
       componentCosts: {
         /** @default 0 */
-        details?: number;
-      };
+        details?: number
+      }
       componentPhotos: {
-        details: string[];
-      };
+        details: string[]
+      }
       componentCostResponsibilities: {
         /**
          * @default null
          * @enum {string|null}
          */
-        details?: "tenant" | "landlord" | null;
-      };
-      photos: string[];
-      isApproved: boolean;
-      isHandled: boolean;
+        details?: 'tenant' | 'landlord' | null
+      }
+      photos: string[]
+      isApproved: boolean
+      isHandled: boolean
       /** @default [] */
       detailComponents?: {
-          id: string;
-          type: string;
-          label: string;
-          note: string;
-        }[];
+        id: string
+        type: string
+        label: string
+        note: string
+        /** @default */
+        condition?: string
+        cost?: number
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
+      }[]
       /** @default [] */
-      components?: ({
-          componentId: string;
-          label: string;
-          condition: string;
-          action: string[];
-          note: string;
-          photos: string[];
-          cost?: number;
+      components?: {
+        componentId: string
+        label: string
+        condition: string
+        action: string[]
+        note: string
+        photos: string[]
+        cost?: number
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
+      }[]
+      /** @default false */
+      isAddedInThisInspection?: boolean
+    }
+    DetailedInspection: {
+      id: string
+      status: string
+      /** Format: date-time */
+      date: string
+      /** Format: date-time */
+      startedAt: string | null
+      /** Format: date-time */
+      endedAt: string | null
+      inspector: string
+      type: string
+      residenceId: string
+      address: string
+      apartmentCode: string | null
+      isFurnished: boolean
+      leaseId: string
+      isTenantPresent: boolean
+      isNewTenantPresent: boolean
+      masterKeyAccess: string | null
+      hasRemarks: boolean
+      notes: string | null
+      totalCost: number | null
+      remarkCount: number
+      /**
+       * @default {
+       *   "groundFaultBreaker": false,
+       *   "smokeDetector": false,
+       *   "electricalSchema": false,
+       *   "electricalSystem": false
+       * }
+       */
+      checklist?: {
+        /** @default false */
+        groundFaultBreaker?: boolean
+        /** @default false */
+        smokeDetector?: boolean
+        /** @default false */
+        electricalSchema?: boolean
+        /** @default false */
+        electricalSystem?: boolean
+      }
+      rooms: {
+        room: string
+        remarks: {
+          remarkId: string
+          location: string | null
+          buildingComponent: string | null
+          notes: string | null
+          remarkGrade: number
+          remarkStatus: string | null
+          cost: number
           /**
            * @default null
            * @enum {string|null}
            */
-          costResponsibility?: "tenant" | "landlord" | null;
-        })[];
-      /** @default false */
-      isAddedInThisInspection?: boolean;
-    };
-    DetailedInspection: {
-      id: string;
-      status: string;
-      /** Format: date-time */
-      date: string;
-      /** Format: date-time */
-      startedAt: string | null;
-      /** Format: date-time */
-      endedAt: string | null;
-      inspector: string;
-      type: string;
-      residenceId: string;
-      address: string;
-      apartmentCode: string | null;
-      isFurnished: boolean;
-      leaseId: string;
-      isTenantPresent: boolean;
-      isNewTenantPresent: boolean;
-      masterKeyAccess: string | null;
-      hasRemarks: boolean;
-      notes: string | null;
-      totalCost: number | null;
-      remarkCount: number;
-      rooms: ({
-          room: string;
-          remarks: ({
-              remarkId: string;
-              location: string | null;
-              buildingComponent: string | null;
-              notes: string | null;
-              remarkGrade: number;
-              remarkStatus: string | null;
-              cost: number;
-              /**
-               * @default null
-               * @enum {string|null}
-               */
-              costResponsibility?: "tenant" | "landlord" | null;
-              invoice: boolean;
-              quantity: number;
-              isMissing: boolean;
-              /** Format: date-time */
-              fixedDate: string | null;
-              workOrderCreated: boolean;
-              workOrderStatus: number | null;
-            })[];
-        })[];
-      lease: ({
-        leaseId: string;
-        leaseNumber: string;
-        /** Format: date-time */
-        leaseStartDate: string;
-        /** Format: date-time */
-        leaseEndDate?: string;
-        /** @enum {string} */
-        status: "Current" | "Upcoming" | "AboutToEnd" | "Ended";
-        tenantContactIds?: string[];
-        rentalPropertyId: string;
-        rentalProperty?: {
-          rentalPropertyId: string;
-          apartmentNumber: number;
-          size: number;
-          type: string;
-          address?: {
-            street?: string;
-            number: string;
-            postalCode: string;
-            city: string;
-          };
-          rentalPropertyType: string;
-          additionsIncludedInRent: string;
-          otherInfo?: string;
-          roomTypes?: {
-              roomTypeId: string;
-              name: string;
-            }[];
+          costResponsibility?: 'tenant' | 'landlord' | null
+          invoice: boolean
+          quantity: number
+          isMissing: boolean
           /** Format: date-time */
-          lastUpdated?: string;
-        };
-        type: string;
+          fixedDate: string | null
+          workOrderCreated: boolean
+          workOrderStatus: number | null
+        }[]
+      }[]
+      lease: {
+        leaseId: string
+        leaseNumber: string
+        /** Format: uri */
+        externalUrl?: string
+        /** Format: date-time */
+        leaseStartDate: string
+        /** Format: date-time */
+        leaseEndDate?: string
+        /** @enum {string} */
+        status:
+          | 'Current'
+          | 'Upcoming'
+          | 'AboutToEnd'
+          | 'Ended'
+          | 'PreliminaryTerminated'
+          | 'PendingSignature'
+          | 'NotSent'
+        tenantContactIds?: string[]
+        subletContactId?: string
+        rentalPropertyId: string
+        rentalObject?: {
+          rentalObjectCode: string
+          address: string
+          availabilityInfo?: {
+            rentalObjectCode: string
+            /** Format: date-time */
+            vacantFrom?: string
+            rent: {
+              amount: number
+              vat: number
+              rows: {
+                code?: string
+                description: string
+                amount: number
+                vatPercentage: number
+                /** Format: date-time */
+                fromDate?: string
+                /** Format: date-time */
+                toDate?: string
+                includedInRent?: boolean
+              }[]
+            }
+            rentalTenureType: {
+              id: string
+              name: string
+            }
+            rentalTags?: {
+              id: string
+              name: string
+            }[]
+          }
+          residentialAreaCaption: string
+          residentialAreaCode: string
+          objectTypeCaption: string
+          objectTypeCode: string
+          boaArea?: number
+          braArea?: number
+        }
+        rentalProperty?: {
+          rentalPropertyId: string
+          apartmentNumber: number
+          size: number
+          type: string
+          address?: {
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          }
+          rentalPropertyType: string
+          additionsIncludedInRent: string
+          otherInfo?: string
+          roomTypes?: {
+            roomTypeId: string
+            name: string
+          }[]
+          /** Format: date-time */
+          lastUpdated?: string
+        }
+        type: string
         rentInfo?: {
           currentRent: {
-            rentId?: string;
-            leaseId?: string;
-            currentRent: number;
-            vat: number;
-            additionalChargeDescription?: string;
-            additionalChargeAmount?: number;
+            rentId?: string
+            leaseId?: string
+            currentRent: number
+            vat: number
+            additionalChargeDescription?: string
+            additionalChargeAmount?: number
             /** Format: date-time */
-            rentStartDate?: string;
+            rentStartDate?: string
             /** Format: date-time */
-            rentEndDate?: string;
-          };
-        };
+            rentEndDate?: string
+          }
+        }
         address?: {
-          street?: string;
-          number: string;
-          postalCode: string;
-          city: string;
-        };
-        noticeGivenBy?: string;
+          street?: string
+          number: string
+          postalCode: string
+          city: string
+        }
+        noticeGivenBy?: string
         /** Format: date-time */
-        noticeDate?: string;
-        noticeTimeTenant?: string | number;
+        noticeDate?: string
+        noticeTimeTenant?: string | number
         /** Format: date-time */
-        preferredMoveOutDate?: string;
+        preferredMoveOutDate?: string
         /** Format: date-time */
-        terminationDate?: string;
+        terminationDate?: string
         /** Format: date-time */
-        contractDate?: string;
+        contractDate?: string
         /** Format: date-time */
-        lastDebitDate?: string;
+        lastDebitDate?: string
         /** Format: date-time */
-        approvalDate?: string;
+        approvalDate?: string
         residentialArea?: {
-          code: string;
-          caption: string;
-        };
-        tenants?: ({
-            contactCode: string;
-            contactKey: string;
-            leaseIds?: string[];
-            firstName: string | null;
-            lastName: string | null;
-            fullName: string | null;
-            nationalRegistrationNumber: string;
+          code: string
+          caption: string
+        }
+        rentRows?: {
+          id: string
+          amount: number
+          articleId: string
+          label: string
+          vat: number
+          from?: string
+          to?: string
+        }[]
+        tenants?: {
+          contactCode: string
+          contactKey: string
+          leaseIds?: string[]
+          firstName: string | null
+          lastName: string | null
+          fullName: string | null
+          nationalRegistrationNumber: string
+          /** Format: date-time */
+          birthDate: string | null
+          address?: {
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          } | null
+          phoneNumbers?: {
+            phoneNumber: string
+            type: string
+            isMainNumber: boolean
+          }[]
+          emailAddress?: string | null
+          isTenant: boolean
+          specialAttention?: boolean
+          protectedIdentity: boolean
+          /** @enum {string} */
+          protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+          parkingSpaceWaitingList?: {
             /** Format: date-time */
-            birthDate: string | null;
-            address?: {
-              street?: string;
-              number: string;
-              postalCode: string;
-              city: string;
-            } | null;
-            phoneNumbers?: {
-                phoneNumber: string;
-                type: string;
-                isMainNumber: boolean;
-              }[];
-            emailAddress?: string | null;
-            isTenant: boolean;
-            specialAttention?: boolean;
-            parkingSpaceWaitingList?: {
-              /** Format: date-time */
-              queueTime: string;
-              queuePoints: number;
-              type: number;
-            };
-            leaseContactType?: string;
-          })[];
-      }) | null;
-      residence: ({
-        id: string;
-        code: string;
-        name: string | null;
+            queueTime: string
+            queuePoints: number
+            type: number
+          }
+          leaseContactType?: string
+        }[]
+      } | null
+      residence: {
+        id: string
+        code: string
+        name: string | null
         /** @enum {string|null} */
-        status: "VACANT" | "LEASED" | null;
-        entrance: string | null;
-        location: string | null;
-        floor: string | null;
-        partNo: number | null;
-        part: string | null;
-        deleted: boolean;
+        status: 'VACANT' | 'LEASED' | null
+        entrance: string | null
+        location: string | null
+        floor: string | null
+        partNo: number | null
+        part: string | null
+        deleted: boolean
         validityPeriod: {
           /** Format: date-time */
-          fromDate: string;
+          fromDate: string
           /** Format: date-time */
-          toDate: string;
-        };
+          toDate: string
+        }
         accessibility: {
-          wheelchairAccessible: boolean;
-          elevator: boolean;
-          residenceAdapted: boolean;
-        };
+          wheelchairAccessible: boolean
+          elevator: boolean
+          residenceAdapted: boolean
+        }
         features: {
-          hygieneFacility: string | null;
+          hygieneFacility: string | null
           balcony1?: {
-            location: string;
-            type: string;
-          };
+            location: string
+            type: string
+          }
           balcony2?: {
-            location: string;
-            type: string;
-          };
-          patioLocation: string | null;
-          sauna: boolean;
-          extraToilet: boolean;
-          sharedKitchen: boolean;
-          petAllergyFree: boolean;
+            location: string
+            type: string
+          }
+          patioLocation: string | null
+          sauna: boolean
+          extraToilet: boolean
+          sharedKitchen: boolean
+          petAllergyFree: boolean
           /** @description Is the apartment checked for electric allergy intolerance? */
-          electricAllergyIntolerance: boolean;
-          smokeFree: boolean;
-          asbestos: boolean;
-        };
+          electricAllergyIntolerance: boolean
+          smokeFree: boolean
+          asbestos: boolean
+        }
         type: {
-          code: string;
-          name: string | null;
-          roomCount: number | null;
-          kitchen: number;
-        };
+          code: string
+          name: string | null
+          roomCount: number | null
+          kitchen: number
+        }
         residenceType: {
-          residenceTypeId: string;
-          code: string;
-          name: string | null;
-          roomCount: number | null;
-          kitchen: number;
-          systemStandard: number;
-          checklistId: string | null;
-          componentTypeActionId: string | null;
-          statisticsGroupSCBId: string | null;
-          statisticsGroup2Id: string | null;
-          statisticsGroup3Id: string | null;
-          statisticsGroup4Id: string | null;
-          timestamp: string;
-        };
-        rentalInformation: ({
-          apartmentNumber: string | null;
-          rentalId: string | null;
+          residenceTypeId: string
+          code: string
+          name: string | null
+          roomCount: number | null
+          kitchen: number
+          systemStandard: number
+          checklistId: string | null
+          componentTypeActionId: string | null
+          statisticsGroupSCBId: string | null
+          statisticsGroup2Id: string | null
+          statisticsGroup3Id: string | null
+          statisticsGroup4Id: string | null
+          timestamp: string
+        }
+        rentalInformation: {
+          apartmentNumber: string | null
+          rentalId: string | null
           type: {
-            code: string;
-            name: string | null;
-          };
-        }) | null;
+            code: string
+            name: string | null
+          }
+        } | null
         propertyObject: {
           energy: {
-            energyClass: number;
+            energyClass: number
             /** Format: date-time */
-            energyRegistered?: string;
+            energyRegistered?: string
             /** Format: date-time */
-            energyReceived?: string;
-            energyIndex?: number;
-          };
-          rentalId: string | null;
-          rentalInformation: ({
+            energyReceived?: string
+            energyIndex?: number
+          }
+          rentalId: string | null
+          rentalInformation: {
             type: {
-              code: string;
-              name: string | null;
-            };
-          }) | null;
-          rentalBlocks: ({
-              id: string;
-              blockReasonId: string | null;
-              blockReason: string | null;
-              /** Format: date-time */
-              fromDate: string;
-              /** Format: date-time */
-              toDate: string | null;
-              amount: number | null;
-            })[];
-        };
+              code: string
+              name: string | null
+            }
+          } | null
+          rentalBlocks: {
+            id: string
+            blockReasonId: string | null
+            blockReason: string | null
+            /** Format: date-time */
+            fromDate: string
+            /** Format: date-time */
+            toDate: string | null
+            amount: number | null
+          }[]
+        }
         property: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
+          id: string | null
+          name: string | null
+          code: string | null
+        }
         building: {
-          id: string | null;
-          name: string | null;
-          code: string | null;
-        };
-        staircase: ({
-          id: string;
-          code: string;
-          name: string | null;
+          id: string | null
+          name: string | null
+          code: string | null
+        }
+        staircase: {
+          id: string
+          code: string
+          name: string | null
           features: {
-            floorPlan: string | null;
-            accessibleByElevator: boolean;
-          };
+            floorPlan: string | null
+            accessibleByElevator: boolean
+          }
           dates: {
             /** Format: date-time */
-            from: string;
+            from: string
             /** Format: date-time */
-            to: string;
-          };
+            to: string
+          }
           property?: {
-            propertyId: string | null;
-            propertyName: string | null;
-            propertyCode: string | null;
-          };
+            propertyId: string | null
+            propertyName: string | null
+            propertyCode: string | null
+          }
           building?: {
-            buildingId: string | null;
-            buildingName: string | null;
-            buildingCode: string | null;
-          };
-          deleted: boolean;
-          timestamp: string;
-        }) | null;
-        areaSize: number | null;
-        malarEnergiFacilityId: string | null;
-      }) | null;
-    };
+            buildingId: string | null
+            buildingName: string | null
+            buildingCode: string | null
+          }
+          deleted: boolean
+          timestamp: string
+        } | null
+        areaSize: number | null
+        malarEnergiFacilityId: string | null
+      } | null
+    }
     DetailedInspectionRoom: {
-      room: string;
-      remarks: ({
-          remarkId: string;
-          location: string | null;
-          buildingComponent: string | null;
-          notes: string | null;
-          remarkGrade: number;
-          remarkStatus: string | null;
-          cost: number;
-          /**
-           * @default null
-           * @enum {string|null}
-           */
-          costResponsibility?: "tenant" | "landlord" | null;
-          invoice: boolean;
-          quantity: number;
-          isMissing: boolean;
-          /** Format: date-time */
-          fixedDate: string | null;
-          workOrderCreated: boolean;
-          workOrderStatus: number | null;
-        })[];
-    };
+      room: string
+      remarks: {
+        remarkId: string
+        location: string | null
+        buildingComponent: string | null
+        notes: string | null
+        remarkGrade: number
+        remarkStatus: string | null
+        cost: number
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
+        invoice: boolean
+        quantity: number
+        isMissing: boolean
+        /** Format: date-time */
+        fixedDate: string | null
+        workOrderCreated: boolean
+        workOrderStatus: number | null
+      }[]
+    }
     DetailedInspectionRemark: {
-      remarkId: string;
-      location: string | null;
-      buildingComponent: string | null;
-      notes: string | null;
-      remarkGrade: number;
-      remarkStatus: string | null;
-      cost: number;
+      remarkId: string
+      location: string | null
+      buildingComponent: string | null
+      notes: string | null
+      remarkGrade: number
+      remarkStatus: string | null
+      cost: number
       /**
        * @default null
        * @enum {string|null}
        */
-      costResponsibility?: "tenant" | "landlord" | null;
-      invoice: boolean;
-      quantity: number;
-      isMissing: boolean;
+      costResponsibility?: 'tenant' | 'landlord' | null
+      invoice: boolean
+      quantity: number
+      isMissing: boolean
       /** Format: date-time */
-      fixedDate: string | null;
-      workOrderCreated: boolean;
-      workOrderStatus: number | null;
-    };
+      fixedDate: string | null
+      workOrderCreated: boolean
+      workOrderStatus: number | null
+    }
     TenantContactsResponse: {
       inspection: {
-        id: string;
-        address: string;
-        apartmentCode: string | null;
-      };
+        id: string
+        address: string
+        apartmentCode: string | null
+      }
       new_tenant?: {
         contacts: {
-            fullName: string;
-            emailAddress: string;
-            contactCode: string;
-          }[];
-        contractId: string;
-      };
-      tenant?: components["schemas"]["TenantContactsResponse"]["new_tenant"];
-    };
+          fullName: string
+          emailAddress: string
+          contactCode: string
+        }[]
+        contractId: string
+      }
+      tenant?: components['schemas']['TenantContactsResponse']['new_tenant']
+    }
     SendProtocolRequest: {
       /** @enum {string} */
-      recipient: "tenant" | "new-tenant";
-    };
+      recipient: 'tenant' | 'new-tenant'
+    }
     SendProtocolResponse: {
-      success: boolean;
+      success: boolean
       /** @enum {string} */
-      recipient: "tenant" | "new-tenant";
+      recipient: 'tenant' | 'new-tenant'
       sentTo: {
-        emails: string[];
-        contactNames: string[];
-        contractId: string;
-      };
-      error?: string;
-    };
+        emails: string[]
+        contactNames: string[]
+        contractId: string
+      }
+      error?: string
+    }
     CreateInspectionRequest: {
-      status: string;
+      status: string
       /** Format: date-time */
-      date: string;
+      date: string
       /** Format: date-time */
-      startedAt: string | null;
+      startedAt: string | null
       /** Format: date-time */
-      endedAt: string | null;
-      inspector: string;
-      type: string;
-      residenceId: string;
-      address: string;
-      apartmentCode: string | null;
-      isFurnished: boolean;
-      leaseId: string;
-      isTenantPresent: boolean;
-      isNewTenantPresent: boolean;
-      masterKeyAccess: string | null;
-      hasRemarks: boolean;
-      notes: string | null;
-      totalCost: number | null;
-      rooms: ({
-          room: string;
-          remarks: ({
-              remarkId: string;
-              location: string | null;
-              buildingComponent: string | null;
-              notes: string | null;
-              remarkGrade: number;
-              remarkStatus: string | null;
-              cost: number;
-              /**
-               * @default null
-               * @enum {string|null}
-               */
-              costResponsibility?: "tenant" | "landlord" | null;
-              invoice: boolean;
-              quantity: number;
-              isMissing: boolean;
-              /** Format: date-time */
-              fixedDate: string | null;
-              workOrderCreated: boolean;
-              workOrderStatus: number | null;
-            })[];
-        })[];
-    };
+      endedAt: string | null
+      inspector: string
+      type: string
+      residenceId: string
+      address: string
+      apartmentCode: string | null
+      isFurnished: boolean
+      leaseId: string
+      isTenantPresent: boolean
+      isNewTenantPresent: boolean
+      masterKeyAccess: string | null
+      hasRemarks: boolean
+      notes: string | null
+      totalCost: number | null
+      /**
+       * @default {
+       *   "groundFaultBreaker": false,
+       *   "smokeDetector": false,
+       *   "electricalSchema": false,
+       *   "electricalSystem": false
+       * }
+       */
+      checklist?: {
+        /** @default false */
+        groundFaultBreaker?: boolean
+        /** @default false */
+        smokeDetector?: boolean
+        /** @default false */
+        electricalSchema?: boolean
+        /** @default false */
+        electricalSystem?: boolean
+      }
+      rooms: {
+        room: string
+        remarks: {
+          remarkId: string
+          location: string | null
+          buildingComponent: string | null
+          notes: string | null
+          remarkGrade: number
+          remarkStatus: string | null
+          cost: number
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
+          invoice: boolean
+          quantity: number
+          isMissing: boolean
+          /** Format: date-time */
+          fixedDate: string | null
+          workOrderCreated: boolean
+          workOrderStatus: number | null
+        }[]
+      }[]
+    }
     UpdateInspectionStatusRequest: {
       /** @enum {string} */
-      status?: "Registrerad" | "Påbörjad" | "Genomförd";
-      inspector?: string;
-    };
+      status?: 'Registrerad' | 'Påbörjad' | 'Genomförd'
+      inspector?: string
+    }
     InspectionWithSource: {
-      id: string;
-      status: string;
+      id: string
+      status: string
       /** Format: date-time */
-      date: string;
-      inspector: string;
-      type: string;
-      address: string;
-      apartmentCode: string | null;
-      leaseId: string;
-      masterKeyAccess: string | null;
+      date: string
+      inspector: string
+      type: string
+      address: string
+      apartmentCode: string | null
+      leaseId: string
+      masterKeyAccess: string | null
       /** @enum {string} */
-      source: "xpand" | "internal";
-      lease: ({
-        leaseId: string;
-        leaseNumber: string;
+      source: 'xpand' | 'internal'
+      lease: {
+        leaseId: string
+        leaseNumber: string
+        /** Format: uri */
+        externalUrl?: string
         /** Format: date-time */
-        leaseStartDate: string;
+        leaseStartDate: string
         /** Format: date-time */
-        leaseEndDate?: string;
+        leaseEndDate?: string
         /** @enum {string} */
-        status: "Current" | "Upcoming" | "AboutToEnd" | "Ended";
-        tenantContactIds?: string[];
-        rentalPropertyId: string;
+        status:
+          | 'Current'
+          | 'Upcoming'
+          | 'AboutToEnd'
+          | 'Ended'
+          | 'PreliminaryTerminated'
+          | 'PendingSignature'
+          | 'NotSent'
+        tenantContactIds?: string[]
+        subletContactId?: string
+        rentalPropertyId: string
+        rentalObject?: {
+          rentalObjectCode: string
+          address: string
+          availabilityInfo?: {
+            rentalObjectCode: string
+            /** Format: date-time */
+            vacantFrom?: string
+            rent: {
+              amount: number
+              vat: number
+              rows: {
+                code?: string
+                description: string
+                amount: number
+                vatPercentage: number
+                /** Format: date-time */
+                fromDate?: string
+                /** Format: date-time */
+                toDate?: string
+                includedInRent?: boolean
+              }[]
+            }
+            rentalTenureType: {
+              id: string
+              name: string
+            }
+            rentalTags?: {
+              id: string
+              name: string
+            }[]
+          }
+          residentialAreaCaption: string
+          residentialAreaCode: string
+          objectTypeCaption: string
+          objectTypeCode: string
+          boaArea?: number
+          braArea?: number
+        }
         rentalProperty?: {
-          rentalPropertyId: string;
-          apartmentNumber: number;
-          size: number;
-          type: string;
+          rentalPropertyId: string
+          apartmentNumber: number
+          size: number
+          type: string
           address?: {
-            street?: string;
-            number: string;
-            postalCode: string;
-            city: string;
-          };
-          rentalPropertyType: string;
-          additionsIncludedInRent: string;
-          otherInfo?: string;
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          }
+          rentalPropertyType: string
+          additionsIncludedInRent: string
+          otherInfo?: string
           roomTypes?: {
-              roomTypeId: string;
-              name: string;
-            }[];
+            roomTypeId: string
+            name: string
+          }[]
           /** Format: date-time */
-          lastUpdated?: string;
-        };
-        type: string;
+          lastUpdated?: string
+        }
+        type: string
         rentInfo?: {
           currentRent: {
-            rentId?: string;
-            leaseId?: string;
-            currentRent: number;
-            vat: number;
-            additionalChargeDescription?: string;
-            additionalChargeAmount?: number;
+            rentId?: string
+            leaseId?: string
+            currentRent: number
+            vat: number
+            additionalChargeDescription?: string
+            additionalChargeAmount?: number
             /** Format: date-time */
-            rentStartDate?: string;
+            rentStartDate?: string
             /** Format: date-time */
-            rentEndDate?: string;
-          };
-        };
+            rentEndDate?: string
+          }
+        }
         address?: {
-          street?: string;
-          number: string;
-          postalCode: string;
-          city: string;
-        };
-        noticeGivenBy?: string;
+          street?: string
+          number: string
+          postalCode: string
+          city: string
+        }
+        noticeGivenBy?: string
         /** Format: date-time */
-        noticeDate?: string;
-        noticeTimeTenant?: string | number;
+        noticeDate?: string
+        noticeTimeTenant?: string | number
         /** Format: date-time */
-        preferredMoveOutDate?: string;
+        preferredMoveOutDate?: string
         /** Format: date-time */
-        terminationDate?: string;
+        terminationDate?: string
         /** Format: date-time */
-        contractDate?: string;
+        contractDate?: string
         /** Format: date-time */
-        lastDebitDate?: string;
+        lastDebitDate?: string
         /** Format: date-time */
-        approvalDate?: string;
+        approvalDate?: string
         residentialArea?: {
-          code: string;
-          caption: string;
-        };
-        tenants?: ({
-            contactCode: string;
-            contactKey: string;
-            leaseIds?: string[];
-            firstName: string | null;
-            lastName: string | null;
-            fullName: string | null;
-            nationalRegistrationNumber: string;
+          code: string
+          caption: string
+        }
+        rentRows?: {
+          id: string
+          amount: number
+          articleId: string
+          label: string
+          vat: number
+          from?: string
+          to?: string
+        }[]
+        tenants?: {
+          contactCode: string
+          contactKey: string
+          leaseIds?: string[]
+          firstName: string | null
+          lastName: string | null
+          fullName: string | null
+          nationalRegistrationNumber: string
+          /** Format: date-time */
+          birthDate: string | null
+          address?: {
+            street?: string
+            number: string
+            postalCode: string
+            city: string
+          } | null
+          phoneNumbers?: {
+            phoneNumber: string
+            type: string
+            isMainNumber: boolean
+          }[]
+          emailAddress?: string | null
+          isTenant: boolean
+          specialAttention?: boolean
+          protectedIdentity: boolean
+          /** @enum {string} */
+          protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+          parkingSpaceWaitingList?: {
             /** Format: date-time */
-            birthDate: string | null;
-            address?: {
-              street?: string;
-              number: string;
-              postalCode: string;
-              city: string;
-            } | null;
-            phoneNumbers?: {
-                phoneNumber: string;
-                type: string;
-                isMainNumber: boolean;
-              }[];
-            emailAddress?: string | null;
-            isTenant: boolean;
-            specialAttention?: boolean;
-            parkingSpaceWaitingList?: {
-              /** Format: date-time */
-              queueTime: string;
-              queuePoints: number;
-              type: number;
-            };
-            leaseContactType?: string;
-          })[];
-      }) | null;
-    };
+            queueTime: string
+            queuePoints: number
+            type: number
+          }
+          leaseContactType?: string
+        }[]
+      } | null
+    }
     InternalInspection: {
-      id: string;
-      status: string;
+      id: string
+      status: string
       /** Format: date-time */
-      date: string;
-      inspector: string;
-      type: string;
-      address: string;
-      apartmentCode: string | null;
-      leaseId: string;
-      masterKeyAccess: string | null;
-      residenceId: string;
-      isFurnished: boolean;
+      date: string
+      inspector: string
+      type: string
+      address: string
+      apartmentCode: string | null
+      leaseId: string
+      masterKeyAccess: string | null
+      residenceId: string
+      isFurnished: boolean
       /** Format: date-time */
-      startedAt: string | null;
+      startedAt: string | null
       /** Format: date-time */
-      endedAt: string | null;
-      isTenantPresent: boolean;
-      isNewTenantPresent: boolean;
-      hasRemarks: boolean;
-      notes: string | null;
-      totalCost: number | null;
-      remarkCount: number;
-      rooms: (({
-          roomId: string;
-          name?: string;
-          conditions: {
-            details: string;
-          };
-          actions: {
-            details: string[];
-          };
-          componentNotes: {
-            details: string;
-          };
-          componentCosts: {
-            /** @default 0 */
-            details?: number;
-          };
-          componentPhotos: {
-            details: string[];
-          };
-          componentCostResponsibilities: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            details?: "tenant" | "landlord" | null;
-          };
-          photos: string[];
-          isApproved: boolean;
-          isHandled: boolean;
-          /** @default [] */
-          detailComponents?: {
-              id: string;
-              type: string;
-              label: string;
-              note: string;
-            }[];
-          /** @default [] */
-          components?: ({
-              componentId: string;
-              label: string;
-              condition: string;
-              action: string[];
-              note: string;
-              photos: string[];
-              cost?: number;
+      endedAt: string | null
+      isTenantPresent: boolean
+      isNewTenantPresent: boolean
+      hasRemarks: boolean
+      notes: string | null
+      totalCost: number | null
+      remarkCount: number
+      /**
+       * @default {
+       *   "groundFaultBreaker": false,
+       *   "smokeDetector": false,
+       *   "electricalSchema": false,
+       *   "electricalSystem": false
+       * }
+       */
+      checklist?: {
+        /** @default false */
+        groundFaultBreaker?: boolean
+        /** @default false */
+        smokeDetector?: boolean
+        /** @default false */
+        electricalSchema?: boolean
+        /** @default false */
+        electricalSystem?: boolean
+      }
+      rooms:
+        | {
+            roomId: string
+            name?: string
+            conditions: {
+              details: string
+            }
+            actions: {
+              details: string[]
+            }
+            componentNotes: {
+              details: string
+            }
+            componentCosts: {
+              /** @default 0 */
+              details?: number
+            }
+            componentPhotos: {
+              details: string[]
+            }
+            componentCostResponsibilities: {
               /**
                * @default null
                * @enum {string|null}
                */
-              costResponsibility?: "tenant" | "landlord" | null;
-            })[];
-          /** @default false */
-          isAddedInThisInspection?: boolean;
-        })[]) | null;
-    };
+              details?: 'tenant' | 'landlord' | null
+            }
+            photos: string[]
+            isApproved: boolean
+            isHandled: boolean
+            /** @default [] */
+            detailComponents?: {
+              id: string
+              type: string
+              label: string
+              note: string
+              /** @default */
+              condition?: string
+              cost?: number
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
+            }[]
+            /** @default [] */
+            components?: {
+              componentId: string
+              label: string
+              condition: string
+              action: string[]
+              note: string
+              photos: string[]
+              cost?: number
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
+            }[]
+            /** @default false */
+            isAddedInThisInspection?: boolean
+          }[]
+        | null
+    }
     SaveInspectionDraftRequest: {
-      inspectorName: string;
-      rooms: ({
-          roomId: string;
-          name?: string;
-          conditions: {
-            details: string;
-          };
-          actions: {
-            details: string[];
-          };
-          componentNotes: {
-            details: string;
-          };
-          componentCosts: {
-            /** @default 0 */
-            details?: number;
-          };
-          componentPhotos: {
-            details: string[];
-          };
-          componentCostResponsibilities: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            details?: "tenant" | "landlord" | null;
-          };
-          photos: string[];
-          isApproved: boolean;
-          isHandled: boolean;
-          /** @default [] */
-          detailComponents?: {
-              id: string;
-              type: string;
-              label: string;
-              note: string;
-            }[];
-          /** @default [] */
-          components?: ({
-              componentId: string;
-              label: string;
-              condition: string;
-              action: string[];
-              note: string;
-              photos: string[];
-              cost?: number;
-              /**
-               * @default null
-               * @enum {string|null}
-               */
-              costResponsibility?: "tenant" | "landlord" | null;
-            })[];
-          /** @default false */
-          isAddedInThisInspection?: boolean;
-        })[];
-      isFurnished: boolean;
-    };
+      inspectorName: string
+      rooms: {
+        roomId: string
+        name?: string
+        conditions: {
+          details: string
+        }
+        actions: {
+          details: string[]
+        }
+        componentNotes: {
+          details: string
+        }
+        componentCosts: {
+          /** @default 0 */
+          details?: number
+        }
+        componentPhotos: {
+          details: string[]
+        }
+        componentCostResponsibilities: {
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          details?: 'tenant' | 'landlord' | null
+        }
+        photos: string[]
+        isApproved: boolean
+        isHandled: boolean
+        /** @default [] */
+        detailComponents?: {
+          id: string
+          type: string
+          label: string
+          note: string
+          /** @default */
+          condition?: string
+          cost?: number
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
+        }[]
+        /** @default [] */
+        components?: {
+          componentId: string
+          label: string
+          condition: string
+          action: string[]
+          note: string
+          photos: string[]
+          cost?: number
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
+        }[]
+        /** @default false */
+        isAddedInThisInspection?: boolean
+      }[]
+      isFurnished: boolean
+      isTenantPresent?: boolean
+      isNewTenantPresent?: boolean
+      checklist?: {
+        /** @default false */
+        groundFaultBreaker?: boolean
+        /** @default false */
+        smokeDetector?: boolean
+        /** @default false */
+        electricalSchema?: boolean
+        /** @default false */
+        electricalSystem?: boolean
+      }
+      /** Format: date-time */
+      date?: string
+      type?: string
+    }
     ComponentWriteBackError: {
-      componentId: string;
-      componentLabel: string;
-      message: string;
-    };
+      componentId: string
+      componentLabel: string
+      message: string
+    }
     AddInspectionRoomRequest: {
       /** @enum {string} */
-      roomTypeCode: "BAD" | "BAL" | "BRS" | "DUSCH" | "FÖR" | "GROV" | "HALL" | "KLÄD" | "KÖK" | "KOV" | "KV" | "MAT" | "PA" | "RUM" | "TRAPP" | "UP" | "VARD" | "WC" | "WC/DU1";
-      caption?: string;
-    };
+      roomTypeCode:
+        | 'BAD'
+        | 'BAL'
+        | 'BRS'
+        | 'DUSCH'
+        | 'FÖR'
+        | 'GROV'
+        | 'HALL'
+        | 'KLÄD'
+        | 'KÖK'
+        | 'KOV'
+        | 'KV'
+        | 'MAT'
+        | 'PA'
+        | 'RUM'
+        | 'TRAPP'
+        | 'UP'
+        | 'VARD'
+        | 'WC'
+        | 'WC/DU1'
+      caption?: string
+    }
     FileListItem: {
       /** @description Full file path/name */
-      name: string;
+      name: string
       /**
        * Format: date-time
        * @description ISO 8601 timestamp
        */
-      lastModified: string;
+      lastModified: string
       /** @description ETag for file version */
-      etag: string;
+      etag: string
       /** @description File size in bytes */
-      size: number;
-    };
+      size: number
+    }
     FileMetadata: {
       /** @description Full file path/name */
-      name: string;
+      name: string
       /**
        * Format: date-time
        * @description ISO 8601 timestamp
        */
-      lastModified: string;
+      lastModified: string
       /** @description ETag for file version */
-      etag: string;
+      etag: string
       /** @description File size in bytes */
-      size: number;
+      size: number
       /** @description Custom metadata key-value pairs */
       metaData?: {
-        [key: string]: string;
-      };
-    };
+        [key: string]: string
+      }
+    }
     FileUploadRequest: {
       /** @description Target file name/path */
-      fileName: string;
+      fileName: string
       /** @description Base64 encoded file content */
-      fileData: string;
+      fileData: string
       /** @description MIME type of the file */
-      contentType: string;
-    };
+      contentType: string
+    }
     FileUploadResponse: {
       /** @description Stored file name/path */
-      fileName: string;
+      fileName: string
       /** @description Success message */
-      message: string;
-    };
+      message: string
+    }
     FileUrlResponse: {
       /**
        * Format: uri
        * @description Presigned download URL
        */
-      url: string;
+      url: string
       /** @description URL expiry time in seconds */
-      expiresIn: number;
-    };
+      expiresIn: number
+    }
     FileExistsResponse: {
       /** @description Whether the file exists */
-      exists: boolean;
-    };
+      exists: boolean
+    }
     ListFilesResponse: {
       /** @description Array of file metadata objects */
       files: {
-          /** @description Full file path/name */
-          name: string;
-          /**
-           * Format: date-time
-           * @description ISO 8601 timestamp
-           */
-          lastModified: string;
-          /** @description ETag for file version */
-          etag: string;
-          /** @description File size in bytes */
-          size: number;
-        }[];
-    };
+        /** @description Full file path/name */
+        name: string
+        /**
+         * Format: date-time
+         * @description ISO 8601 timestamp
+         */
+        lastModified: string
+        /** @description ETag for file version */
+        etag: string
+        /** @description File size in bytes */
+        size: number
+      }[]
+    }
     ListFilesQuery: {
       /** @description Filter files by prefix */
-      prefix?: string;
-    };
+      prefix?: string
+    }
     FileUrlQuery: {
       /**
        * @description URL expiry time
        * @default 3600
        */
-      expirySeconds?: number;
-    };
+      expirySeconds?: number
+    }
     BulkSmsResult: {
       /** @description Phone numbers that received SMS */
-      successful: string[];
+      successful: string[]
       /** @description Invalid phone numbers */
-      invalid: string[];
-      totalSent: number;
-      totalInvalid: number;
-    };
+      invalid: string[]
+      totalSent: number
+      totalInvalid: number
+      /** @description Present when scheduled: dispatch id (cancel/reschedule handle) */
+      dispatchId?: string
+      /** @description Present when scheduled: target send time as ISO instant */
+      scheduledFor?: string
+    }
     BulkEmailResult: {
       /** @description Email addresses that received email */
-      successful: string[];
+      successful: string[]
       /** @description Invalid email addresses */
-      invalid: string[];
-      totalSent: number;
-      totalInvalid: number;
-    };
+      invalid: string[]
+      totalSent: number
+      totalInvalid: number
+      /** @description Present when scheduled: dispatch id (cancel/reschedule handle) */
+      dispatchId?: string
+      /** @description Present when scheduled: target send time as ISO instant */
+      scheduledFor?: string
+    }
+    ScheduleConfig: {
+      enabled: boolean
+      timeZone: string
+      slotMinutes: number
+      blockedHours: {
+        from: string
+        until: string
+      }
+      maxDaysAhead: number
+    }
+    CustomerMessage: {
+      dispatch: {
+        /** Format: uuid */
+        id: string
+        /** @enum {string} */
+        direction: 'outbound' | 'inbound'
+        /** @enum {string} */
+        channel: 'sms' | 'email' | 'my-pages'
+        fromAddress: string
+        subject: string | null
+        body: string
+        messageType: string
+        provider: string
+        triggeredByUser: string | null
+        /** Format: date-time */
+        sendAt: string
+        recipientCount: number
+        audienceCriteria: string | null
+        /** Format: uuid */
+        inReplyToDispatchId: string | null
+        /** Format: uuid */
+        templateId: string | null
+        templateName: string | null
+        workOrderCode: string | null
+        /** Format: date-time */
+        createdAt: string
+      }
+      recipient: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        dispatchId: string
+        contactCode: string | null
+        toAddress: string
+        /** @enum {string} */
+        status:
+          | 'pending'
+          | 'sent'
+          | 'delivered'
+          | 'failed'
+          | 'bounced'
+          | 'received'
+          | 'scheduled'
+          | 'sending'
+          | 'cancelled'
+        /** Format: date-time */
+        statusUpdatedAt: string
+        externalMessageId: string | null
+        error: string | null
+        /** Format: date-time */
+        createdAt: string
+      }
+    }
+    DispatchWithRecipients: {
+      dispatch: {
+        /** Format: uuid */
+        id: string
+        /** @enum {string} */
+        direction: 'outbound' | 'inbound'
+        /** @enum {string} */
+        channel: 'sms' | 'email' | 'my-pages'
+        fromAddress: string
+        subject: string | null
+        body: string
+        messageType: string
+        provider: string
+        triggeredByUser: string | null
+        /** Format: date-time */
+        sendAt: string
+        recipientCount: number
+        audienceCriteria: string | null
+        /** Format: uuid */
+        inReplyToDispatchId: string | null
+        /** Format: uuid */
+        templateId: string | null
+        templateName: string | null
+        workOrderCode: string | null
+        /** Format: date-time */
+        createdAt: string
+      }
+      recipients: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        dispatchId: string
+        contactCode: string | null
+        toAddress: string
+        /** @enum {string} */
+        status:
+          | 'pending'
+          | 'sent'
+          | 'delivered'
+          | 'failed'
+          | 'bounced'
+          | 'received'
+          | 'scheduled'
+          | 'sending'
+          | 'cancelled'
+        /** Format: date-time */
+        statusUpdatedAt: string
+        externalMessageId: string | null
+        error: string | null
+        /** Format: date-time */
+        createdAt: string
+      }[]
+    }
+    DispatchListItem: {
+      /** Format: uuid */
+      id: string
+      /** @enum {string} */
+      direction: 'outbound' | 'inbound'
+      /** @enum {string} */
+      channel: 'sms' | 'email' | 'my-pages'
+      fromAddress: string
+      subject: string | null
+      body: string
+      messageType: string
+      provider: string
+      triggeredByUser: string | null
+      /** Format: date-time */
+      sendAt: string
+      recipientCount: number
+      /** Format: uuid */
+      inReplyToDispatchId: string | null
+      /** Format: uuid */
+      templateId: string | null
+      templateName: string | null
+      workOrderCode: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** @enum {string} */
+      status:
+        | 'scheduled'
+        | 'sending'
+        | 'delivered'
+        | 'partially_delivered'
+        | 'failed'
+        | 'cancelled'
+      statusSummary: {
+        pending: number
+        sent: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        delivered: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        failed: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        bounced: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        received: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        scheduled: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        sending: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        cancelled: components['schemas']['DispatchListItem']['statusSummary']['pending']
+      }
+      audience: {
+        type: string
+        value: string
+      }[]
+    }
+    MessageRecipient: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      dispatchId: string
+      contactCode: string | null
+      toAddress: string
+      /** @enum {string} */
+      status:
+        | 'pending'
+        | 'sent'
+        | 'delivered'
+        | 'failed'
+        | 'bounced'
+        | 'received'
+        | 'scheduled'
+        | 'sending'
+        | 'cancelled'
+      /** Format: date-time */
+      statusUpdatedAt: string
+      externalMessageId: string | null
+      error: string | null
+      /** Format: date-time */
+      createdAt: string
+    }
+    ReleaseNote: {
+      /** Format: uuid */
+      id: string
+      /** @enum {string} */
+      app:
+        | 'general'
+        | 'property-tree'
+        | 'keys-portal'
+        | 'internal-portal'
+        | 'mina-sidor'
+        | 'sok-ledigt'
+        | 'odoo'
+        | 'core'
+        | 'leasing'
+        | 'property'
+        | 'work-order'
+        | 'keys'
+        | 'communication'
+        | 'contacts'
+        | 'inspection'
+        | 'economy'
+      title: string
+      description: string
+      /** @enum {string} */
+      category: 'feature' | 'fix' | 'improvement' | 'info' | 'warning'
+      pinned: boolean
+      /** Format: date-time */
+      publishedAt: string | null
+      createdBy: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    CreateReleaseNote: {
+      /** @enum {string} */
+      app:
+        | 'general'
+        | 'property-tree'
+        | 'keys-portal'
+        | 'internal-portal'
+        | 'mina-sidor'
+        | 'sok-ledigt'
+        | 'odoo'
+        | 'core'
+        | 'leasing'
+        | 'property'
+        | 'work-order'
+        | 'keys'
+        | 'communication'
+        | 'contacts'
+        | 'inspection'
+        | 'economy'
+      title: string
+      description: string
+      /** @enum {string} */
+      category: 'feature' | 'fix' | 'improvement' | 'info' | 'warning'
+      pinned?: boolean
+      /** Format: date-time */
+      publishedAt?: string | null
+    }
+    UpdateReleaseNote: {
+      /** @enum {string} */
+      app?:
+        | 'general'
+        | 'property-tree'
+        | 'keys-portal'
+        | 'internal-portal'
+        | 'mina-sidor'
+        | 'sok-ledigt'
+        | 'odoo'
+        | 'core'
+        | 'leasing'
+        | 'property'
+        | 'work-order'
+        | 'keys'
+        | 'communication'
+        | 'contacts'
+        | 'inspection'
+        | 'economy'
+      title?: string
+      description?: string
+      /** @enum {string} */
+      category?: 'feature' | 'fix' | 'improvement' | 'info' | 'warning'
+      pinned?: boolean
+      /** Format: date-time */
+      publishedAt?: string | null
+    }
+    ReleaseNoteCapabilities: {
+      canManage: boolean
+    }
+    MessageTemplate: {
+      /** Format: uuid */
+      id: string
+      name: string
+      channels: ('sms' | 'email' | 'my-pages')[]
+      subject: string | null
+      body: string
+      categories: string[]
+      isActive: boolean
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    CreateMessageTemplate: {
+      name: string
+      body: string
+    }
+    UpdateMessageTemplate: {
+      name?: string
+      body?: string
+    }
+    GuideCategory: {
+      /** Format: uuid */
+      id: string
+      name: string
+      /** Format: uuid */
+      parentId: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    GuideSummary: {
+      /** Format: uuid */
+      id: string
+      slug: string
+      title: string
+      description: string
+      /** @enum {string} */
+      status: 'draft' | 'published'
+      categories: {
+        /** Format: uuid */
+        id: string
+        name: string
+        /** Format: uuid */
+        parentId: string | null
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+      }[]
+      stepCount: number
+      createdBy: string
+      updatedBy: string
+      /** Format: date-time */
+      publishedAt: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    GuideStepImageWithUrl: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      stepId: string
+      sortOrder: number
+      storageKey: string
+      filename: string
+      contentType: string
+      altText: string
+      caption: string | null
+      /** Format: date-time */
+      createdAt: string
+      url: string
+    }
+    GuideWithUrls: {
+      /** Format: uuid */
+      id: string
+      slug: string
+      title: string
+      description: string
+      /** @enum {string} */
+      status: 'draft' | 'published'
+      categories: {
+        /** Format: uuid */
+        id: string
+        name: string
+        /** Format: uuid */
+        parentId: string | null
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+      }[]
+      stepCount: number
+      createdBy: string
+      updatedBy: string
+      /** Format: date-time */
+      publishedAt: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+      steps: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        guideId: string
+        sortOrder: number
+        title: string
+        body: string
+        /** @enum {string|null} */
+        calloutType: 'tip' | 'note' | 'warning' | null
+        calloutText: string | null
+        images: {
+          /** Format: uuid */
+          id: string
+          /** Format: uuid */
+          stepId: string
+          sortOrder: number
+          storageKey: string
+          filename: string
+          contentType: string
+          altText: string
+          caption: string | null
+          /** Format: date-time */
+          createdAt: string
+          url: string
+        }[]
+        /** Format: date-time */
+        createdAt: string
+        /** Format: date-time */
+        updatedAt: string
+      }[]
+    }
+    UnpublishedGuide: {
+      slug: string
+      title: string
+      /** @enum {boolean} */
+      unpublished: true
+    }
+    CreateGuideRequest: {
+      title: string
+      /** @default */
+      description?: string
+      slug: string
+      categories: (
+        | {
+            /** Format: uuid */
+            id: string
+          }
+        | {
+            name: string
+            /** Format: uuid */
+            parentId?: string
+          }
+      )[]
+      /** @enum {string} */
+      status: 'draft' | 'published'
+      steps: {
+        /** Format: uuid */
+        id: string
+        title: string
+        body: string
+        /** @enum {string|null} */
+        calloutType?: 'tip' | 'note' | 'warning' | null
+        calloutText?: string | null
+        /** @default [] */
+        images?: {
+          /** Format: uuid */
+          id: string
+          sortOrder: number
+          altText: string
+          caption: string | null
+        }[]
+      }[]
+    }
+    UpdateGuideRequest: {
+      title: string
+      /** @default */
+      description?: string
+      slug: string
+      categories: (
+        | {
+            /** Format: uuid */
+            id: string
+          }
+        | {
+            name: string
+            /** Format: uuid */
+            parentId?: string
+          }
+      )[]
+      /** @enum {string} */
+      status: 'draft' | 'published'
+      steps: {
+        /** Format: uuid */
+        id: string
+        title: string
+        body: string
+        /** @enum {string|null} */
+        calloutType?: 'tip' | 'note' | 'warning' | null
+        calloutText?: string | null
+        /** @default [] */
+        images?: {
+          /** Format: uuid */
+          id: string
+          sortOrder: number
+          altText: string
+          caption: string | null
+        }[]
+      }[]
+      /** Format: date-time */
+      expectedUpdatedAt: string
+    }
+    GuideImageUploadRequest: {
+      /** @description Original file name, kept as image metadata */
+      fileName: string
+      /** @description Base64 encoded file content */
+      fileData: string
+      /**
+       * @description MIME type of the image
+       * @enum {string}
+       */
+      contentType: 'image/png' | 'image/jpeg' | 'image/webp'
+      altText?: string
+      caption?: string | null
+    }
+    GuideImageUploadResponse: {
+      image: {
+        /** Format: uuid */
+        id: string
+        /** Format: uuid */
+        stepId: string
+        sortOrder: number
+        storageKey: string
+        filename: string
+        contentType: string
+        altText: string
+        caption: string | null
+        /** Format: date-time */
+        createdAt: string
+        url: string
+      }
+      /** Format: date-time */
+      guideUpdatedAt: string
+    }
+    GuideImageDeleteResponse: {
+      /** @enum {boolean} */
+      deleted: true
+      /** Format: date-time */
+      guideUpdatedAt: string
+    }
+    /** @description The parts of a Keycloak user that clients need to show and pick users. */
     KeycloakUser: {
-      id: string;
-      username: string;
-      firstName?: string;
-      lastName?: string;
-      email?: string;
-      emailVerified?: boolean;
-      /** @description Open-ended map of custom user attributes. Keys are realm-configurable; each value is an array of strings. */
+      id: string
+      username: string
+      firstName?: string
+      lastName?: string
+      /** @description The user attributes employeeId and mobilePhone, when set. Each value is an array of strings. */
       attributes?: {
-        [key: string]: string[];
-      };
-      /** Format: int64 */
-      createdTimestamp?: number;
-      enabled?: boolean;
-      totp?: boolean;
-      disableableCredentialTypes?: string[];
-      requiredActions?: string[];
-      notBefore?: number;
-    };
+        employeeId?: string[]
+        mobilePhone?: string[]
+      }
+    }
     RentalPropertyResponse: {
       content?: {
-        id?: string;
-        type?: string;
+        id?: string
+        type?: string
         property?: {
-          rentalTypeCode?: string;
-          rentalType?: string;
-          address?: string;
-          code?: string;
-          number?: string;
-          type?: string;
-          roomTypeCode?: string;
-          entrance?: string;
-          floor?: string;
-          hasElevator?: boolean;
-          washSpace?: string;
-          area?: number;
-          estateCode?: string;
-          estate?: string;
-          buildingCode?: string;
-          building?: string;
-        };
-      };
+          rentalTypeCode?: string
+          rentalType?: string
+          address?: string
+          code?: string
+          number?: string
+          type?: string
+          roomTypeCode?: string
+          roomCount?: number | null
+          entrance?: string
+          floor?: string
+          hasElevator?: boolean
+          washSpace?: string
+          area?: number
+          estateCode?: string
+          estate?: string
+          buildingCode?: string
+          building?: string
+        }
+      }
       _links?: {
         self?: {
-          href?: string;
-        };
+          href?: string
+        }
         link?: {
-          href?: string;
-          templated?: boolean;
-        };
-      };
-    };
-    ContactV1: ({
-      contactCode: string;
-      communication: {
-        phoneNumbers: ({
-            phoneNumber: string;
-            /** @enum {string} */
-            type: "work" | "home" | "mobile" | "direct-line" | "fax" | "pager" | "unspecified";
-            comment?: string;
-            isPrimary: boolean;
-          })[];
-        emailAddresses: {
-            emailAddress: string;
-            type: string;
-            isPrimary: boolean;
-          }[];
-        specialAttention: boolean;
-      };
-      addresses: ({
-          careOf?: string;
-          street: string | null;
-          zipCode: string | null;
-          city: string | null;
-          region: string | null;
-          country: string | null;
-        })[];
+          href?: string
+          templated?: boolean
+        }
+      }
+    }
+    SendInvoiceEmailError: {
       /** @enum {string} */
-      type: "individual";
-      personal: {
-        nationalRegistrationNumber: string | null;
-        birthDate: string | null;
-        firstName: string | null;
-        lastName: string | null;
-        fullName: string;
-      };
-      trustee?: {
-        contactCode: string;
-        fullName?: string;
-      };
-    }) | ({
-      contactCode: string;
-      communication: {
-        phoneNumbers: ({
-            phoneNumber: string;
-            /** @enum {string} */
-            type: "work" | "home" | "mobile" | "direct-line" | "fax" | "pager" | "unspecified";
-            comment?: string;
-            isPrimary: boolean;
-          })[];
-        emailAddresses: {
-            emailAddress: string;
-            type: string;
-            isPrimary: boolean;
-          }[];
-        specialAttention: boolean;
-      };
-      addresses: ({
-          careOf?: string;
-          street: string | null;
-          zipCode: string | null;
-          city: string | null;
-          region: string | null;
-          country: string | null;
-        })[];
+      reason:
+        | 'invoice-not-found'
+        | 'pdf-not-found'
+        | 'no-recipient'
+        | 'no-email'
+        | 'missing-due-date'
+        | 'send-failed'
+        | 'unknown'
+    }
+    CreateContactRequest: {
+      nationalId: string
+      firstName: string
+      lastName: string
+      addresses: {
+        careOf?: string
+        street: string
+        zipCode: string
+        city: string
+        country?: string
+      }[]
+      emailAddresses: {
+        /** Format: email */
+        emailAddress: string
+        /**
+         * @default private
+         * @enum {string}
+         */
+        type?: 'private' | 'work' | 'unspecified'
+        /** @default true */
+        isPrimary?: boolean
+      }[]
+      /** @default [] */
+      phoneNumbers?: {
+        phoneNumber: string
+        /**
+         * @default mobile
+         * @enum {string}
+         */
+        type?: 'mobile' | 'home' | 'work'
+        /** @default false */
+        isPrimary?: boolean
+      }[]
+      applicationProfile?: {
+        /** @enum {string} */
+        housingType:
+          | 'LIVES_WITH_FAMILY'
+          | 'LODGER'
+          | 'RENTAL'
+          | 'SUB_RENTAL'
+          | 'OWNS_HOUSE'
+          | 'OWNS_FLAT'
+          | 'OWNS_ROW_HOUSE'
+          | 'OTHER'
+        landlord: string | null
+        numAdults: number
+        numChildren: number
+        housingTypeDescription: string | null
+        housingReference: {
+          email: string | null
+          phone: string | null
+        }
+      }
+      /** @default [] */
+      waitingLists?: (1 | 2 | 3)[]
+    }
+    AddRelationRequest: {
+      relatedContactCode: string
       /** @enum {string} */
-      type: "organisation";
-      organisation: {
-        organisationNumber: string;
-        name: string;
-      };
-    });
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+      roleType: 'god_man' | 'forvaltare' | 'annan_fakturamottagare'
+    }
+    SyncContactsToLeasingRequest: {
+      /** @description Contact codes to sync, at most 50. Duplicates are synced once. */
+      contactCodes: string[]
+    }
+    SendLeaseTerminationConfirmationRequest: {
+      leaseId: string
+      correlationId?: string
+    }
+    ContactV1:
+      | {
+          contactCode: string
+          protectedIdentity: boolean
+          communication: {
+            phoneNumbers: {
+              phoneNumber: string
+              /** @enum {string} */
+              type:
+                | 'work'
+                | 'home'
+                | 'mobile'
+                | 'direct-line'
+                | 'fax'
+                | 'pager'
+                | 'unspecified'
+              comment?: string
+              isPrimary: boolean
+            }[]
+            emailAddresses: {
+              emailAddress: string
+              type: string
+              isPrimary: boolean
+            }[]
+            specialAttention: boolean
+          }
+          addresses: {
+            careOf?: string
+            street: string | null
+            zipCode: string | null
+            city: string | null
+            region: string | null
+            country: string | null
+          }[]
+          relatedContacts?: {
+            contactCode: string
+            /** @enum {string} */
+            role:
+              | 'trustee'
+              | 'administrator'
+              | 'trusteeFor'
+              | 'administratorFor'
+              | 'otherInvoiceRecipient'
+              | 'otherInvoiceRecipientFor'
+            fullName: string
+            firstName: string
+            lastName: string
+          }[]
+          /** @enum {string} */
+          type: 'individual'
+          personal: {
+            nationalRegistrationNumber: string | null
+            birthDate: string | null
+            firstName: string | null
+            lastName: string | null
+            fullName: string
+          }
+        }
+      | {
+          contactCode: string
+          protectedIdentity: boolean
+          communication: {
+            phoneNumbers: {
+              phoneNumber: string
+              /** @enum {string} */
+              type:
+                | 'work'
+                | 'home'
+                | 'mobile'
+                | 'direct-line'
+                | 'fax'
+                | 'pager'
+                | 'unspecified'
+              comment?: string
+              isPrimary: boolean
+            }[]
+            emailAddresses: {
+              emailAddress: string
+              type: string
+              isPrimary: boolean
+            }[]
+            specialAttention: boolean
+          }
+          addresses: {
+            careOf?: string
+            street: string | null
+            zipCode: string | null
+            city: string | null
+            region: string | null
+            country: string | null
+          }[]
+          relatedContacts?: {
+            contactCode: string
+            /** @enum {string} */
+            role:
+              | 'trustee'
+              | 'administrator'
+              | 'trusteeFor'
+              | 'administratorFor'
+              | 'otherInvoiceRecipient'
+              | 'otherInvoiceRecipientFor'
+            fullName: string
+            firstName: string
+            lastName: string
+          }[]
+          /** @enum {string} */
+          type: 'organisation'
+          organisation: {
+            organisationNumber: string
+            name: string
+          }
+        }
+  }
+  responses: never
+  parameters: never
+  requestBodies: never
+  headers: never
+  pathItems: never
 }
 
-export type $defs = Record<string, never>;
+export type $defs = Record<string, never>
 
-export type external = Record<string, never>;
+export type external = Record<string, never>
 
-export type operations = Record<string, never>;
+export type operations = Record<string, never>

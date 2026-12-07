@@ -9,16 +9,19 @@ import {
   formatRentalType,
   getPropertyIdentifier,
   LeaseMobileCard,
+  LeaseNumber,
   LeaseStatusBadge,
   sortLeasesByStatus,
 } from '@/entities/lease'
+import { hasSubletTenant } from '@/entities/tenant'
 
 import { Lease } from '@/services/api/core/leaseService'
 
-import { paths } from '@/shared/routes'
+import { getRentalObjectPath, paths } from '@/shared/routes'
 import { Button } from '@/shared/ui/Button'
 import { TabLayout } from '@/shared/ui/layout/TabLayout'
 import { ResponsiveTable } from '@/shared/ui/ResponsiveTable'
+import { SecondaryRentalBadge } from '@/shared/ui/StatusBadges'
 import {
   Tooltip,
   TooltipContent,
@@ -95,22 +98,42 @@ export function TenantLeasesTabContent({
     {
       key: 'leaseNumber',
       label: 'Kontraktsnummer',
-      render: (lease: Lease) => lease.leaseNumber,
+      render: (lease: Lease) => (
+        <LeaseNumber externalUrl={lease.externalUrl}>
+          {lease.leaseNumber}
+        </LeaseNumber>
+      ),
     },
     {
       key: 'property',
       label: 'Objekt',
       render: (lease: Lease) =>
-        renderPropertyField(lease, (property) => (
-          <>
-            <div className="whitespace-nowrap">
-              {formatAddress(property.property.address)}
-            </div>
-            <div className="text-sm text-muted-foreground">
-              {lease.rentalPropertyId}
-            </div>
-          </>
-        )),
+        renderPropertyField(lease, (property) => {
+          const address = formatAddress(property.property.address)
+          const href = getRentalObjectPath(
+            property.type,
+            lease.rentalPropertyId
+          )
+          return (
+            <>
+              <div className="whitespace-nowrap">
+                {href ? (
+                  <Link
+                    to={href}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {address}
+                  </Link>
+                ) : (
+                  address
+                )}
+              </div>
+              <div className="text-sm text-muted-foreground">
+                {lease.rentalPropertyId}
+              </div>
+            </>
+          )
+        }),
     },
     {
       key: 'identifier',
@@ -189,7 +212,12 @@ export function TenantLeasesTabContent({
     {
       key: 'status',
       label: 'Status',
-      render: (lease: Lease) => <LeaseStatusBadge status={lease.status} />,
+      render: (lease: Lease) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LeaseStatusBadge status={lease.status} />
+          {hasSubletTenant(lease) && <SecondaryRentalBadge />}
+        </div>
+      ),
     },
   ]
 
@@ -201,6 +229,11 @@ export function TenantLeasesTabContent({
     return (
       <LeaseMobileCard lease={lease}>
         <div className="space-y-2 text-sm">
+          {hasSubletTenant(lease) && (
+            <div className="flex justify-end">
+              <SecondaryRentalBadge />
+            </div>
+          )}
           {isMissing ? (
             <div className="flex items-center gap-2 text-muted-foreground">
               <InfoIcon className="h-3 w-3" />
@@ -216,7 +249,23 @@ export function TenantLeasesTabContent({
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Adress:</span>
-                <span>{formatAddress(property.property.address)}</span>
+                {(() => {
+                  const address = formatAddress(property.property.address)
+                  const href = getRentalObjectPath(
+                    property.type,
+                    lease.rentalPropertyId
+                  )
+                  return href ? (
+                    <Link
+                      to={href}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {address}
+                    </Link>
+                  ) : (
+                    <span>{address}</span>
+                  )
+                })()}
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Objektkod:</span>

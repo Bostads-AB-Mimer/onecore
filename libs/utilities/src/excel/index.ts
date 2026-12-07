@@ -99,8 +99,11 @@ export async function createExcelExport<T>(
 }
 
 /**
- * Format a date value for Excel export using Swedish locale
+ * Format a date value for Excel export as a Swedish calendar day
  * Returns empty string for null/undefined values
+ *
+ * Uses Europe/Stockholm rather than the server's timezone (usually UTC), so a
+ * timestamp shortly after Swedish midnight lands on the same day as in the UI.
  *
  * @param date - Date value (string, Date, or null/undefined)
  * @returns Formatted date string (YYYY-MM-DD) or empty string
@@ -109,7 +112,9 @@ export function formatDateForExcel(
   date: Date | string | null | undefined
 ): string {
   if (!date) return ''
-  return new Date(date).toLocaleDateString('sv-SE')
+  return new Date(date).toLocaleDateString('sv-SE', {
+    timeZone: 'Europe/Stockholm',
+  })
 }
 
 /**
@@ -226,11 +231,12 @@ export async function createExcelFromPaginated<T>(
 
   // Create a PassThrough stream to collect the output
   const passThrough = new PassThrough()
-  const chunks: Buffer[] = []
-  passThrough.on('data', (chunk: Buffer) => chunks.push(chunk))
+  const chunks: Uint8Array[] = []
+  passThrough.on('data', (chunk: Uint8Array) => chunks.push(chunk))
 
   // Set up promise to collect final buffer (must be created before writing)
   const bufferPromise = new Promise<Buffer>((resolve, reject) => {
+    // @ts-ignore
     passThrough.on('end', () => resolve(Buffer.concat(chunks)))
     passThrough.on('error', reject)
   })

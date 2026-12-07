@@ -5,16 +5,13 @@ import { InspectionsTable } from '@/features/inspections'
 import { INSPECTION_STATUS_FILTER } from '@/features/inspections/constants/inspectionTypes'
 import { useInspectionFilters } from '@/features/inspections/hooks/useInspectionFilters'
 import { useInspections } from '@/features/inspections/hooks/useInspections'
+import { formatInspectorIdentity } from '@/features/inspections/lib/inspectorIdentity'
 
 import { useUser } from '@/entities/user/hooks/useUser'
 
-import { components } from '@/services/api/core/generated/api-types'
-
 import { useUrlPagination } from '@/shared/hooks'
 import { cn } from '@/shared/lib/utils'
-import { Badge } from '@/shared/ui/Badge'
 import { Button } from '@/shared/ui/Button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/Card'
 import {
   Command,
   CommandEmpty,
@@ -28,13 +25,19 @@ import { Pagination } from '@/shared/ui/Pagination'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/Popover'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/Tabs'
 
-type Inspection = components['schemas']['InspectionWithSource']
-
 const MY_INSPECTIONS_TAB = 'mine' as const
 
 export default function InspectionsPage() {
   const userState = useUser()
-  const userName = userState.tag === 'success' ? userState.user.name : undefined
+  const user = userState.tag === 'success' ? userState.user : undefined
+  // Canonical inspector identity, matching the format written by the
+  // inspection forms and by Xpand's cmctc.cmctcben ("Name (YY1234)") — so
+  // the "Mina besiktningar" tab also matches Xpand-assigned inspections.
+  // Falls back to the bare name while the employeeId claim is absent
+  // (MIM-1851).
+  const userName = user
+    ? formatInspectorIdentity(user.name, user.employeeId)
+    : undefined
 
   const [activeTab, setActiveTab] = useState<string>(
     INSPECTION_STATUS_FILTER.ONGOING
@@ -276,7 +279,9 @@ export default function InspectionsPage() {
           className="space-y-6"
           onValueChange={setActiveTab}
         >
-          <TabsList className="grid w-full grid-cols-3">
+          {/* Scrollable pills on mobile (labels + counts overflow a fixed
+              grid), equal-width grid from sm up. */}
+          <TabsList className="w-full justify-start overflow-x-auto sm:grid sm:grid-cols-3">
             <TabsTrigger value={INSPECTION_STATUS_FILTER.ONGOING}>
               Pågående ({ongoingTotalRecords})
             </TabsTrigger>

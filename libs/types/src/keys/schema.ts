@@ -31,6 +31,8 @@ export const KeyTypeSchema = z.enum([
   'HL',
   'FÖR',
   'SOP',
+  'MB',
+  'TV',
   'ÖVR',
 ])
 export const KeySystemTypeSchema = z.enum([
@@ -215,6 +217,12 @@ export const UpdateKeySystemRequestSchema = z.object({
   isActive: z.boolean().optional(),
   notes: z.string().nullable().optional(),
   schemaFileId: z.string().nullable().optional(),
+})
+
+// disposedKeys is the audit record of what the deactivation changed (manual rollback)
+export const DeactivateKeySystemResponseSchema = z.object({
+  keySystem: KeySystemSchema,
+  disposedKeys: z.array(KeySchema),
 })
 
 // Request schemas for key loans
@@ -540,4 +548,45 @@ export const KeyLoanWithDetailsSchema = KeyLoanSchema.extend({
   keyCardsArray: z.array(CardSchema),
   // Array of receipts for this loan
   receipts: z.array(ReceiptSchema),
+})
+
+// Move-in / move-out overview (core aggregation of leases + keys + loans)
+// Ordered by handover step, then the states outside the flow
+export const MoveInOutStatusSchema = z.enum([
+  'NOT_RETURNED',
+  'LOANED_TO_OTHER',
+  'RETURNED_AWAITING_LOAN',
+  'CREATED',
+  'PARTIAL',
+  'HANDED_OUT',
+  'RETURNED_VACANT',
+  'NO_LOANS',
+  'NO_KEYS',
+  'UNKNOWN',
+])
+
+export const MoveInOutTenantSchema = z.object({
+  leaseId: z.string(),
+  names: z.array(z.string()),
+  contactCodes: z.array(z.string()),
+  leaseStartDate: z.coerce.date().nullable(),
+  lastDebitDate: z.coerce.date().nullable(),
+})
+
+export const MoveInOutRowSchema = z.object({
+  rentalObjectCode: z.string(),
+  address: z.string().nullable(),
+  objectTypeCode: z.string().nullable(),
+  outgoing: MoveInOutTenantSchema.nullable(),
+  incoming: MoveInOutTenantSchema.nullable(),
+  keyCount: z.number(),
+  cardCount: z.number(),
+  // null when the outgoing tenant never had a loan on this object
+  outgoingAllReturned: z.boolean().nullable(),
+  outgoingReturnedAt: z.coerce.date().nullable(),
+  incomingLoanCreatedAt: z.coerce.date().nullable(),
+  incomingLoanPickedUpAt: z.coerce.date().nullable(),
+  status: MoveInOutStatusSchema,
+  // Key notes (anteckningar) on the rental object, newest first
+  notes: z.array(z.string()),
 })

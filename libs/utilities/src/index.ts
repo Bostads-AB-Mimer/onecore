@@ -1,5 +1,5 @@
 import { logger, middlewares } from './logging/logger'
-export { errorHandler } from './middlewares/index'
+export { errorHandler, etagMiddleware } from './middlewares/index'
 import loggedAxios, { setExclusionFilters } from './logging/loggedAxios'
 import { storage, getCorrelationId } from './logging/loggingStorage'
 import {
@@ -14,6 +14,13 @@ export * from './health-check'
 export * from './pagination'
 export * from './search'
 export * from './resource'
+export {
+  errorName,
+  errorMessage,
+  redactedMessage,
+} from './logging/error-fields'
+export * from './concurrency'
+export * from './contact-details'
 
 export {
   logger,

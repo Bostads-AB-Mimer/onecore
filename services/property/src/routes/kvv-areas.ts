@@ -3,11 +3,20 @@ import { generateRouteMetadata, logger } from '@onecore/utilities'
 import { z } from 'zod'
 
 import {
-  findKvvAreaCodesByResponsibles,
+  listKvvAreas,
+  resolveKvvArea,
+  resolvePropertyKvvAreas,
   updateKvvAreaResponsible,
 } from '../adapters/kvv-area-adapter'
 import { parseRequest } from '../middleware/parse-request'
-import { KvvAreaSchema, PatchKvvAreaResponsibleSchema } from '../types/kvv-area'
+import {
+  KvvAreaSchema,
+  KvvAreaWithCostCenterSchema,
+  PatchKvvAreaResponsibleSchema,
+  PropertyKvvAreaLookupSchema,
+  ResolveKvvAreaQuerySchema,
+  ResolvePropertyKvvAreasQuerySchema,
+} from '../types/kvv-area'
 
 const QuerySchema = z.object({
   responsibleUserId: z
@@ -33,12 +42,13 @@ export const routes = (router: KoaRouter) => {
    * @swagger
    * /kvv-areas:
    *   get:
-   *     summary: List kvv-area codes filtered by responsible Keycloak users
+   *     summary: List kvv-areas (förvaltningsområden) with their cost center
    *     description: |
-   *       Returns the codes of kvv-areas (förvaltningsområden) whose
-   *       responsibleKeycloakUserId is one of the provided user ids. Repeat the
-   *       responsibleUserId query param for each user id. Returns an empty list
-   *       if the param is omitted.
+   *       Returns every kvv-area with its cost center (distrikt) and the
+   *       responsible kvartersvärd as a Keycloak user id. When one or more
+   *       `responsibleUserId` query params are given, only areas whose
+   *       responsible is one of those users are returned. Keycloak user details
+   *       are NOT expanded here — that composition happens in core.
    *     tags:
    *       - Kvv Areas
    *     parameters:
@@ -48,10 +58,10 @@ export const routes = (router: KoaRouter) => {
    *           type: array
    *           items:
    *             type: string
-   *         description: Keycloak user ids (repeatable)
+   *         description: Keycloak user ids (repeatable). Omit to list all areas.
    *     responses:
    *       200:
-   *         description: List of kvv-area codes
+   *         description: List of kvv-areas
    *         content:
    *           application/json:
    *             schema:
@@ -60,7 +70,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/KvvAreaSummary'
+   *                     $ref: '#/components/schemas/KvvAreaWithCostCenter'
    *       400:
    *         description: Invalid query parameters
    *       500:
@@ -75,15 +85,181 @@ export const routes = (router: KoaRouter) => {
       return
     }
     try {
-      const codes = await findKvvAreaCodesByResponsibles(
-        parsed.data.responsibleUserId ?? []
-      )
-      ctx.body = { content: codes.map((code) => ({ code })), ...metadata }
+      const areas = await listKvvAreas({
+        responsibleUserIds: parsed.data.responsibleUserId,
+      })
+      ctx.body = {
+        content: z.array(KvvAreaWithCostCenterSchema).parse(areas),
+        ...metadata,
+      }
     } catch (err) {
       logger.error({ err }, 'kvv-areas.get')
       ctx.status = 500
       const errorMessage = err instanceof Error ? err.message : 'unknown error'
       ctx.body = { reason: errorMessage, ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
+   * /kvv-areas/resolve:
+   *   get:
+   *     summary: Resolve the KVV-area (förvaltningsområde) and cost center of a location
+   *     description: |
+   *       Location-level lookup that honours split properties: if the
+   *       location's building carries a row in `onecore_kvv_area_exception`,
+   *       that area wins; otherwise the property's `onecore_property_kvv_area`
+   *       link applies. The location is given as exactly one of `rentalId`
+   *       (lägenhet, bilplats, lokal), `buildingCode` (facilities and
+   *       building-level errands) or `propertyCode` (markyta objects and
+   *       property-level errands). Rental ids and building codes are resolved
+   *       to their property via Xpand. Send the most specific key you have;
+   *       the keys are not combined since they may disagree. Returns 404 when
+   *       the location is unknown or nothing resolves.
+   *     tags:
+   *       - Kvv Areas
+   *     parameters:
+   *       - in: query
+   *         name: rentalId
+   *         schema:
+   *           type: string
+   *         description: Rental object id (Xpand `hyresid`).
+   *       - in: query
+   *         name: buildingCode
+   *         schema:
+   *           type: string
+   *         description: Building code (Xpand `bygcode`).
+   *       - in: query
+   *         name: propertyCode
+   *         schema:
+   *           type: string
+   *         description: Property code (Xpand `Property.code`).
+   *     responses:
+   *       200:
+   *         description: The location's KVV-area, cost center and responsible.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/PropertyKvvAreaLookup'
+   *       400:
+   *         description: Not exactly one of rentalId, buildingCode or propertyCode was given.
+   *       404:
+   *         description: Unknown location, or no KVV-area resolves for it.
+   *       500:
+   *         description: Internal server error.
+   */
+  router.get('(.*)/kvv-areas/resolve', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, [
+      'rentalId',
+      'propertyCode',
+      'buildingCode',
+    ])
+    const parsed = ResolveKvvAreaQuerySchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'Invalid query parameters',
+        data: formatZodIssues(parsed.error),
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const lookup = await resolveKvvArea(parsed.data)
+
+      if (!lookup) {
+        ctx.status = 404
+        ctx.body = {
+          reason: 'Location has no KVV-area',
+          code: 'KVV_AREA_NOT_FOUND',
+          ...metadata,
+        }
+        return
+      }
+
+      ctx.body = {
+        content: PropertyKvvAreaLookupSchema.parse(lookup),
+        ...metadata,
+      }
+    } catch (err) {
+      logger.error({ err, query: parsed.data }, 'kvv-areas.resolve')
+      ctx.status = 500
+      ctx.body = {
+        reason: 'Internal server error',
+        code: 'KVV_AREA_LOOKUP_FAILED',
+        ...metadata,
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /kvv-areas/resolve-property:
+   *   get:
+   *     summary: Resolve every KVV-area (förvaltningsområde) of a property
+   *     description: |
+   *       Returns the distinct KVV-areas a property is covered by: the
+   *       property's `onecore_property_kvv_area` link first, then the areas of
+   *       its buildings' rows in `onecore_kvv_area_exception` (split
+   *       properties), ordered by area code. An empty list when nothing
+   *       resolves.
+   *     tags:
+   *       - Kvv Areas
+   *     parameters:
+   *       - in: query
+   *         name: propertyCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Property code (Xpand `Property.code`).
+   *     responses:
+   *       200:
+   *         description: The property's KVV-areas, default first.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/PropertyKvvAreaLookup'
+   *       400:
+   *         description: propertyCode is missing or blank.
+   *       500:
+   *         description: Internal server error.
+   */
+  router.get('(.*)/kvv-areas/resolve-property', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, ['propertyCode'])
+    const parsed = ResolvePropertyKvvAreasQuerySchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'Invalid query parameters',
+        data: formatZodIssues(parsed.error),
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const areas = await resolvePropertyKvvAreas(parsed.data.propertyCode)
+      ctx.body = {
+        content: z.array(PropertyKvvAreaLookupSchema).parse(areas),
+        ...metadata,
+      }
+    } catch (err) {
+      logger.error({ err, query: parsed.data }, 'kvv-areas.resolveProperty')
+      ctx.status = 500
+      ctx.body = {
+        reason: 'Internal server error',
+        code: 'KVV_AREA_LOOKUP_FAILED',
+        ...metadata,
+      }
     }
   })
 
