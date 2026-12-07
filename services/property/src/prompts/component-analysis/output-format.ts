@@ -3,6 +3,8 @@
 // AIComponentAnalysisSchema in @onecore/types (libs/types/src/property/schema.ts). Category-specific
 // prompts only describe domain guidance; the resolver appends this block so the
 // 14-field contract is never duplicated (and never drifts) across prompt files.
+// componentTypeId is the one schema field missing here on purpose: the model
+// only knows type names, so the service fills in the id afterwards.
 export const OUTPUT_FORMAT = `Svara ENDAST med JSON i följande format (inget annat text):
 {
   "componentCategory": "övergripande kategori (t.ex. 'Vitvaror', 'VVS', 'Ventilation', 'Ytskikt')",

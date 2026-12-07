@@ -157,6 +157,8 @@ export const analyzeComponentImage = async (
     return property.AIComponentAnalysisSchema.parse({
       componentCategory: toText(analysis.componentCategory),
       componentType: toText(analysis.componentType),
+      // The model knows type names, not ids — the route maps the name to an id
+      componentTypeId: null,
       componentSubtype: toText(analysis.componentSubtype),
       manufacturer: toText(analysis.manufacturer),
       model: toText(analysis.model),

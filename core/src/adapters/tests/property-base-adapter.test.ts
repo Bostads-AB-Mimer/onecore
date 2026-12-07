@@ -1041,6 +1041,7 @@ describe('@onecore/property-adapter', () => {
     const analysis = {
       componentCategory: 'Vitvaror',
       componentType: 'Kylskåp',
+      componentTypeId: null,
       componentSubtype: null,
       manufacturer: null,
       model: null,

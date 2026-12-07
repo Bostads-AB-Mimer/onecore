@@ -83,6 +83,11 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *                       nullable: true
    *                       description: Component type (e.g., Kylskåp, Diskmaskin, Tvättmaskin)
+   *                     componentTypeId:
+   *                       type: string
+   *                       format: uuid
+   *                       nullable: true
+   *                       description: Id of the component library type that componentType matched - null when no categoryId was sent or the type is not in the category
    *                     componentSubtype:
    *                       type: string
    *                       nullable: true
@@ -184,9 +189,10 @@ export const routes = (router: KoaRouter) => {
             if (category) {
               taxonomy = {
                 categoryName: category.categoryName,
-                availableTypes: category.componentTypes.map(
-                  (type) => type.typeName
-                ),
+                types: category.componentTypes.map(({ id, typeName }) => ({
+                  id,
+                  typeName,
+                })),
               }
               if (!hasDedicatedPrompt(category.categoryName)) {
                 // Normal for most categories — but if a category that HAS a
@@ -218,7 +224,10 @@ export const routes = (router: KoaRouter) => {
         const rawAnalysis = await analyzeComponentImage(
           image,
           additionalImage,
-          taxonomy
+          taxonomy && {
+            categoryName: taxonomy.categoryName,
+            availableTypes: taxonomy.types.map((type) => type.typeName),
+          }
         )
 
         // The prompt asks the model to stay within the category's types, but
@@ -233,12 +242,6 @@ export const routes = (router: KoaRouter) => {
           )
         }
 
-        // TODO: type-id mapping (next step). The AI returns componentType as a
-        // name constrained to the category's types. Map it back to the matching
-        // category.componentTypes[].id and return a componentTypeId so Odoo can
-        // link directly to the type. Requires keeping the {id, typeName} pairs
-        // here (not just typeName) and adding componentTypeId to the response
-        // schema in both property and core.
         ctx.status = 200
         ctx.body = {
           content: analysis,

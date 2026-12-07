@@ -13,6 +13,7 @@ const aiResponse = (content: string) => ({
 const validAnalysis = {
   componentCategory: 'Vitvaror',
   componentType: 'Kylskåp',
+  componentTypeId: null,
   componentSubtype: null,
   manufacturer: 'Bosch',
   model: 'KGN39VIDA',

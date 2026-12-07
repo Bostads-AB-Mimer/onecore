@@ -399,6 +399,12 @@ export const AnalyzeComponentImageErrorCodeSchema = z.enum([
 export const AIComponentAnalysisSchema = z.object({
   componentCategory: z.string().nullable(),
   componentType: z.string().nullable(),
+  // Id of the component library type that componentType matched, so the
+  // consumer can link to the type without matching on its name. Set by the
+  // property service, never by the model: null when no category was selected
+  // or the answer matched none of the category's types. Defaults to null so a
+  // response from a service version that predates the field still parses.
+  componentTypeId: z.string().uuid().nullable().default(null),
   componentSubtype: z.string().nullable(),
   manufacturer: z.string().nullable(),
   model: z.string().nullable(),

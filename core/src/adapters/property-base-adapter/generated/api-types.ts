@@ -2946,6 +2946,11 @@ export interface paths {
                 componentCategory?: string | null
                 /** @description Component type (e.g., Kylskåp, Diskmaskin, Tvättmaskin) */
                 componentType?: string | null
+                /**
+                 * Format: uuid
+                 * @description Id of the component library type that componentType matched - null when no categoryId was sent or the type is not in the category
+                 */
+                componentTypeId?: string | null
                 /** @description Specific variant (e.g., 60cm integrerad, Fristående 190-215 liter) */
                 componentSubtype?: string | null
                 /** @description Brand/manufacturer name */
@@ -4661,6 +4666,11 @@ export interface components {
     AIComponentAnalysis: {
       componentCategory: string | null
       componentType: string | null
+      /**
+       * Format: uuid
+       * @default null
+       */
+      componentTypeId?: string | null
       componentSubtype: string | null
       manufacturer: string | null
       model: string | null

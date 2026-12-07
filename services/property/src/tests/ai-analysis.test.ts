@@ -13,6 +13,7 @@ describe('AI Analysis API', () => {
     const mockAnalysisResult = {
       componentCategory: 'Vitvara',
       componentType: 'Kylskåp',
+      componentTypeId: null,
       componentSubtype: 'Fristående 190-215 liter',
       manufacturer: 'Electrolux',
       model: 'ERF3300AOW',
@@ -95,7 +96,7 @@ describe('AI Analysis API', () => {
           updatedAt: date,
           componentTypes: [
             {
-              id: 't1',
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
               typeName: 'Kylskåp',
               categoryId,
               description: null,
@@ -103,7 +104,7 @@ describe('AI Analysis API', () => {
               updatedAt: date,
             },
             {
-              id: 't2',
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
               typeName: 'Diskmaskin',
               categoryId,
               description: null,
@@ -125,6 +126,11 @@ describe('AI Analysis API', () => {
         categoryName: 'Vitvaror',
         availableTypes: ['Kylskåp', 'Diskmaskin'],
       })
+      // The matched type's id is returned so the consumer can link to it
+      expect(res.body.content.componentType).toBe('Kylskåp')
+      expect(res.body.content.componentTypeId).toBe(
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+      )
       expect(infoSpy).not.toHaveBeenCalledWith(
         expect.anything(),
         'components.analyze-image: no dedicated prompt for category, using general prompt'
@@ -144,7 +150,7 @@ describe('AI Analysis API', () => {
           updatedAt: date,
           componentTypes: [
             {
-              id: 't1',
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
               typeName: 'Diskmaskin',
               categoryId,
               description: null,
@@ -165,6 +171,7 @@ describe('AI Analysis API', () => {
       expect(res.status).toBe(200)
       expect(res.body.content.componentCategory).toBe('Vitvaror')
       expect(res.body.content.componentType).toBeNull()
+      expect(res.body.content.componentTypeId).toBeNull()
       expect(res.body.content.manufacturer).toBe('Electrolux')
     })
 
@@ -378,6 +385,7 @@ describe('AI Analysis API', () => {
       const sparseResult = {
         componentCategory: 'Vitvara',
         componentType: null,
+        componentTypeId: null,
         componentSubtype: null,
         manufacturer: null,
         model: null,

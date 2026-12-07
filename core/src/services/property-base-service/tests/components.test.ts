@@ -1362,6 +1362,7 @@ describe('POST /components/analyze-image', () => {
     const analysis = {
       componentCategory: 'Kitchen',
       componentType: 'Dishwasher',
+      componentTypeId: null,
       componentSubtype: 'Built-in dishwasher',
       manufacturer: 'Bosch',
       model: 'SMS68TI02E',
@@ -1400,6 +1401,7 @@ describe('POST /components/analyze-image', () => {
     const analysis = {
       componentCategory: null,
       componentType: 'Dishwasher',
+      componentTypeId: null,
       componentSubtype: null,
       manufacturer: 'Bosch',
       model: null,
@@ -1435,6 +1437,7 @@ describe('POST /components/analyze-image', () => {
     const analysis = {
       componentCategory: null,
       componentType: null,
+      componentTypeId: null,
       componentSubtype: null,
       manufacturer: null,
       model: null,
