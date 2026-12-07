@@ -8,6 +8,7 @@ import { createMockContact } from './__mocks__/tenfast-adapter'
 // Post 130 as agreed with Sergel (EKO-105):
 // 130 | invoice date 6 | expiry date 6 | 5 spaces | A/F | 5 spaces |
 // amount 12 | invoice number 20 | comment 200 | OCR 25
+// 3 + 6 + 6 + 5 + 1 + (4 + 1) + 12 + 20: the fields before the comment
 const COMMENT_START = 58
 const OCR_START = COMMENT_START + 200
 const POST_130_WITH_OCR_LENGTH = OCR_START + 25

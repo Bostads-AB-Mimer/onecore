@@ -89,8 +89,10 @@ The endpoints accept a CSV file of varying format (specified below) and return w
   ```
 
   Xledger can add an `OCR` column after `Fakturanr` (EKO-105). The column is found by its header, so files with and without it are both read.
-  With the column, every row must have an OCR, otherwise the file fails. The OCR is written to post 130 in its own 25-character field, after the comment padded to 200 characters.
-  Without it, post 130 looks as before. Rent invoices don't get an OCR, since their invoice number is the OCR.
+  With the column, every row must have an OCR of 1–25 digits, otherwise the file fails. The OCR is written to post 130 in its own 25-character field, after the comment padded to 200 characters.
+  Without it, post 130 looks as before. Rent invoices don't get an OCR, since their invoice number is the OCR: an `OCR` column in the rent file is dropped without being checked.
+  Besides an `OCR` column, both invoice files must have exactly the 7 columns above, so that an unknown column fails the file instead of shifting the others.
+  When a file fails, the run mail gives the reason for CSV errors, e.g. `Missing OCR on line 3`. Other errors say to check the log.
 
   ```
   Kundnr;Fakturanr;OCR;Fakturadatum;Förfallodatum;Fakturabelopp;Kvarstående belopp;Kommentar

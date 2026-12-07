@@ -10,6 +10,7 @@ import {
   getInvoiceRows as getXpandInvoiceRows,
   getRentalProperties as getXpandRentalProperties,
 } from '../common/adapters/xpand-db-adapter'
+import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
 import generateInkassoSergelFile from './converters/generateInkassoSergelFile'
 import { getDateString, joinStrings, rightPad } from './converters/utils'
@@ -51,38 +52,77 @@ import {
   getRentalProperty,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
 
-const OCR_COLUMN_HEADER = 'OCR'
+export { CsvError }
 
+const OCR_COLUMN_HEADER = 'OCR'
+// Sergel's OCR field in post 130 is 25 characters. An OCR is digits only.
+const OCR_REGEX = /^\d{1,25}$/
+const INVOICE_CSV_COLUMN_COUNT = Object.keys(
+  XledgerRentCaseColumnIndexes
+).length
+
+/**
+ * Reads the rent and ströfaktura files from Xledger.
+ *
+ * Xledger adds an OCR column after Fakturanr to the ströfaktura file
+ * (EKO-105). The column is found by its header, so a file is read the same
+ * way with and without it. With `readOcr`, every row must have a valid OCR.
+ * Without it (rent invoices, whose invoice number is the OCR), the column is
+ * dropped if it is there.
+ *
+ * Errors name the line number, not the row, so that no customer data ends
+ * up in the run mail.
+ */
 export const importInvoicesFromCsv = (
   csv: string,
-  separator = ','
+  separator = ',',
+  { readOcr = false }: { readOcr?: boolean } = {}
 ): XledgerRentCase[] => {
-  const lines = csv.trim().split('\n')
+  // Xledger may send CRLF. A CR left in the comment would end up inside
+  // post 130 when the comment is padded before the OCR.
+  const lines = csv.trim().split(/\r?\n/)
   const headerColumns = lines[0].split(separator)
   const numColumns = headerColumns.length
-  // Xledger adds an OCR column to the ströfaktura file (EKO-105). A file
-  // without it, like the rent file, is read exactly as before. trim() also
-  // removes CR and a UTF-8 BOM, so the header matches in those files too.
   const ocrIndex = headerColumns.findIndex(
     (column) => column.trim() === OCR_COLUMN_HEADER
   )
 
-  return lines.slice(1).map((row) => {
+  // Without this check, an unknown extra column (e.g. an OCR header spelled
+  // differently) would shift the columns read by index without any error.
+  const dataColumnCount = numColumns - (ocrIndex === -1 ? 0 : 1)
+  if (dataColumnCount !== INVOICE_CSV_COLUMN_COUNT) {
+    throw new CsvError(
+      `Expected ${INVOICE_CSV_COLUMN_COUNT} columns${
+        ocrIndex === -1 ? '' : ' besides OCR'
+      }, found ${dataColumnCount} in the header`
+    )
+  }
+
+  return lines.slice(1).map((row, index) => {
+    // The header is line 1
+    const lineNumber = index + 2
     const allColumns = row.split(separator)
     if (allColumns.length !== numColumns) {
-      throw new CsvError(`Invalid number of columns in row: ${row}`)
+      throw new CsvError(`Invalid number of columns on line ${lineNumber}`)
     }
 
     let ocr: string | undefined
     let columns = allColumns
     if (ocrIndex !== -1) {
-      ocr = allColumns[ocrIndex].trim()
-      // Every ströfaktura has an OCR that payers use, so an empty one is
-      // an error in the file, not a missing value.
-      if (!ocr) {
-        throw new CsvError(`Missing OCR in row: ${row}`)
+      columns = allColumns.filter((_, i) => i !== ocrIndex)
+      if (readOcr) {
+        ocr = allColumns[ocrIndex].trim()
+        // Every ströfaktura has an OCR that payers use, so a missing one is
+        // an error in the file, not a missing value.
+        if (!ocr) {
+          throw new CsvError(`Missing OCR on line ${lineNumber}`)
+        }
+        if (!OCR_REGEX.test(ocr)) {
+          throw new CsvError(
+            `Invalid OCR on line ${lineNumber}: must be 1-25 digits`
+          )
+        }
       }
-      columns = allColumns.filter((_, index) => index !== ocrIndex)
     }
 
     return {
@@ -452,7 +492,7 @@ export const enrichOtherInvoices = async (
   csv: string
 ): Promise<EnrichResponse> => {
   try {
-    const rows = importInvoicesFromCsv(csv, ';')
+    const rows = importInvoicesFromCsv(csv, ';', { readOcr: true })
     const contactCodes = rows.map((row) => row.contactCode)
 
     const [contacts, xledgerCustomers] = await Promise.all([
@@ -915,10 +955,4 @@ const createRentInvoiceComment = (
       ? 'Vid ev avhysning, måste förråd tömmas!'
       : '',
   ])
-}
-
-export class CsvError extends Error {
-  constructor(message: string) {
-    super(message)
-  }
 }

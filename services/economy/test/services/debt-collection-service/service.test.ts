@@ -148,7 +148,9 @@ describe('Debt Collection Service', () => {
       expect(result.ok).toBe(false)
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(CsvError)
-        expect(result.error.message).toContain('Invalid number of columns')
+        expect(result.error.message).toBe(
+          'Expected 7 columns, found 2 in the header'
+        )
       }
     })
 
@@ -649,6 +651,50 @@ describe('Debt Collection Service', () => {
         }).toThrow(CsvError)
       })
 
+      it('reads every row of a file with CRLF line endings without a CR in the comment', () => {
+        // Arrange
+        const csv = createRentInvoiceCsv([
+          { ...sampleRentInvoiceData, comment: 'First' },
+          { ...sampleRentInvoiceData, comment: '' },
+          { ...sampleRentInvoiceData, comment: 'Last' },
+        ]).replaceAll('\n', '\r\n')
+
+        // Act
+        const result = importInvoicesFromCsv(csv, ';')
+
+        // Assert
+        expect(result.map((row) => row.comment)).toEqual([
+          'First',
+          undefined,
+          'Last',
+        ])
+      })
+
+      it('throws CsvError naming the line when a row has too few columns', () => {
+        // Arrange
+        const csv = createRentInvoiceCsv([
+          sampleRentInvoiceData,
+          sampleRentInvoiceData,
+        ]).replace(/;Test comment$/, '')
+
+        // Act & Assert
+        expect(() => importInvoicesFromCsv(csv, ';')).toThrow(
+          new CsvError('Invalid number of columns on line 3')
+        )
+      })
+
+      it('throws CsvError when the header has an unknown extra column', () => {
+        // Arrange: an OCR column under another header name
+        const csv = createOtherInvoiceCsvWithOcr([
+          { ...sampleRentInvoiceData, ocr: '1234567890123' },
+        ]).replace(';OCR;', ';Ocr-nummer;')
+
+        // Act & Assert
+        expect(() =>
+          importInvoicesFromCsv(csv, ';', { readOcr: true })
+        ).toThrow(new CsvError('Expected 7 columns, found 8 in the header'))
+      })
+
       describe('with an OCR column (EKO-105)', () => {
         const ocrRow = { ...sampleRentInvoiceData, ocr: '1234567890123' }
 
@@ -657,7 +703,7 @@ describe('Debt Collection Service', () => {
           const csv = createOtherInvoiceCsvWithOcr([ocrRow])
 
           // Act
-          const result = importInvoicesFromCsv(csv, ';')
+          const result = importInvoicesFromCsv(csv, ';', { readOcr: true })
 
           // Assert
           expect(result).toEqual([
@@ -674,30 +720,65 @@ describe('Debt Collection Service', () => {
           ])
         })
 
-        it('finds the OCR header behind a UTF-8 BOM and around spaces', () => {
+        it('finds the OCR header with spaces around it', () => {
           // Arrange
           const csv = createOtherInvoiceCsvWithOcr([ocrRow]).replace(
-            'Kundnr;Fakturanr;OCR;',
-            '\uFEFFKundnr;Fakturanr; OCR ;'
+            ';OCR;',
+            '; OCR ;'
           )
+
+          // Act
+          const result = importInvoicesFromCsv(csv, ';', { readOcr: true })
+
+          // Assert
+          expect(result[0].ocr).toBe(ocrRow.ocr)
+        })
+
+        it.each([
+          ['an empty', '', 'Missing OCR on line 2'],
+          ['a blank', '   ', 'Missing OCR on line 2'],
+          [
+            'a 26-digit',
+            '1'.repeat(26),
+            'Invalid OCR on line 2: must be 1-25 digits',
+          ],
+          [
+            'a non-numeric',
+            '12345 67890',
+            'Invalid OCR on line 2: must be 1-25 digits',
+          ],
+        ])('throws CsvError when a row has %s OCR', (_, ocr, message) => {
+          // Arrange
+          const csv = createOtherInvoiceCsvWithOcr([{ ...ocrRow, ocr }])
+
+          // Act & Assert
+          expect(() =>
+            importInvoicesFromCsv(csv, ';', { readOcr: true })
+          ).toThrow(new CsvError(message))
+        })
+
+        it('accepts an OCR of exactly 25 digits', () => {
+          // Arrange
+          const ocr = '1'.repeat(25)
+          const csv = createOtherInvoiceCsvWithOcr([{ ...ocrRow, ocr }])
+
+          // Act
+          const result = importInvoicesFromCsv(csv, ';', { readOcr: true })
+
+          // Assert
+          expect(result[0].ocr).toBe(ocr)
+        })
+
+        it('drops the column without checking it when OCR is not read (rent file)', () => {
+          // Arrange
+          const csv = createOtherInvoiceCsvWithOcr([{ ...ocrRow, ocr: '' }])
 
           // Act
           const result = importInvoicesFromCsv(csv, ';')
 
           // Assert
-          expect(result[0].ocr).toBe(ocrRow.ocr)
+          expect(result[0]).not.toHaveProperty('ocr')
           expect(result[0].invoiceDate).toEqual(new Date(ocrRow.invoiceDate))
-        })
-
-        it.each([
-          ['empty', ''],
-          ['blank', '   '],
-        ])('throws CsvError when a row has an %s OCR', (_, ocr) => {
-          // Arrange
-          const csv = createOtherInvoiceCsvWithOcr([{ ...ocrRow, ocr }])
-
-          // Act & Assert
-          expect(() => importInvoicesFromCsv(csv, ';')).toThrow(CsvError)
         })
 
         it('leaves out the OCR when the file has no OCR column', () => {
@@ -705,7 +786,7 @@ describe('Debt Collection Service', () => {
           const csv = createRentInvoiceCsv([sampleRentInvoiceData])
 
           // Act
-          const result = importInvoicesFromCsv(csv, ';')
+          const result = importInvoicesFromCsv(csv, ';', { readOcr: true })
 
           // Assert
           expect(result[0]).not.toHaveProperty('ocr')
