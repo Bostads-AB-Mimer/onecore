@@ -9,6 +9,7 @@ export const {
   KvvAreaWithCostCenterSchema,
   PropertyKvvAreaLookupSchema,
   ResolveKvvAreaQuerySchema,
+  ResolvePropertyKvvAreasQuerySchema,
 } = property
 export type KvvAreaWithCostCenter = property.KvvAreaWithCostCenter
 export type PropertyKvvAreaLookup = property.PropertyKvvAreaLookup

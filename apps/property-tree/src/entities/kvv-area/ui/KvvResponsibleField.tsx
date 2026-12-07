@@ -3,10 +3,10 @@ import type { KvvAreaResolveParams } from '@/services/api/core'
 import { formatUserName } from '@/shared/lib/formatters'
 
 import {
+  type KvvAreasResult,
   useKvvAreaResolve,
   usePropertyKvvAreas,
 } from '../hooks/useKvvAreaResolve'
-import type { KvvAreasResult } from '../lib/combineKvvAreas'
 import { formatKvvArea } from '../lib/formatKvvArea'
 
 type KvvResponsibleViewProps = KvvAreasResult & { withDistrict: boolean }
@@ -84,12 +84,10 @@ export const KvvResponsibleField = ({
 /** Kvartersvärdar of a property; lists several when the property is split. */
 export const PropertyKvvResponsibleField = ({
   propertyCode,
-  buildingCodes,
 }: {
   propertyCode: string
-  buildingCodes: string[]
 }) => {
-  const result = usePropertyKvvAreas(propertyCode, buildingCodes)
+  const result = usePropertyKvvAreas(propertyCode)
   // The property page shows the district in its own field.
   return <KvvResponsibleView {...result} withDistrict={false} />
 }

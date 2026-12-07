@@ -1425,6 +1425,30 @@ export async function resolveKvvArea(
   }
 }
 
+/** Every KVV-area of a property (default plus split-property exceptions). */
+export async function resolvePropertyKvvAreas(
+  propertyCode: string
+): Promise<AdapterResult<PropertyKvvAreaLookup[], 'bad-request' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode } },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return { ok: false, err: 'bad-request' }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolvePropertyKvvAreas')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type UpdateKvvAreaResponsibleResponse = components['schemas']['KvvArea']
 
 export async function updateKvvAreaResponsible(

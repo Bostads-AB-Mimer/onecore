@@ -15,6 +15,7 @@ import {
   ResidenceMediaImageLevelSchema,
   ResidenceMediaSchema,
   ResolveKvvAreaQuerySchema,
+  ResolvePropertyKvvAreasQuerySchema,
   UpdateMalarEnergiFacilityIdRequestSchema,
   UpdateMalarEnergiFacilityIdResponseSchema,
 } from './schema'
@@ -24,6 +25,9 @@ export type KvvAreaRef = z.infer<typeof KvvAreaRefSchema>
 export type CostCenterRef = z.infer<typeof CostCenterRefSchema>
 export type PropertyKvvAreaLookup = z.infer<typeof PropertyKvvAreaLookupSchema>
 export type ResolveKvvAreaQuery = z.infer<typeof ResolveKvvAreaQuerySchema>
+export type ResolvePropertyKvvAreasQuery = z.infer<
+  typeof ResolvePropertyKvvAreasQuerySchema
+>
 export type PropertyShareKind = z.infer<typeof PropertyShareKindSchema>
 export type KvvAreaWithCostCenter = z.infer<typeof KvvAreaWithCostCenterSchema>
 

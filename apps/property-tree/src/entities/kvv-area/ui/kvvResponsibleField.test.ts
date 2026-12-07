@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { PropertyKvvAreaLookup } from '@/services/api/core'
 
-import type { KvvAreasResult } from '../lib/combineKvvAreas'
+import type { KvvAreasResult } from '../hooks/useKvvAreaResolve'
 import { KvvResponsibleView } from './KvvResponsibleField'
 
 // Only the presentational view is tested; the hooks pull in baseApi, which

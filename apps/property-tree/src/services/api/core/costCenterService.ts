@@ -53,6 +53,23 @@ export const kvvAreaService = {
     return data.content ?? null
   },
 
+  // Every KVV-area of a property, default first: a split property also lists
+  // the areas of its buildings' exceptions. Empty when nothing resolves.
+  async resolveProperty(
+    propertyCode: string
+  ): Promise<PropertyKvvAreaLookup[]> {
+    const { data, error, response } = await GET('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode } },
+    })
+    if (!response.ok || !data?.content) {
+      throw (
+        error ??
+        new Error(`Property KVV-area resolve failed: ${response.status}`)
+      )
+    }
+    return data.content
+  },
+
   async updateResponsible(id: string, keycloakUserId: string): Promise<void> {
     const { error } = await PATCH('/kvv-areas/{id}/responsible', {
       params: { path: { id } },
