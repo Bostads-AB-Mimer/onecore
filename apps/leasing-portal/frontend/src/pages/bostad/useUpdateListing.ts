@@ -9,6 +9,10 @@ import {
   type VacantApartment,
 } from './useVacantApartments'
 
+// Matches ListingStatus.Active in libs/types/src/enums.ts (not imported here —
+// frontends get types via the Swagger schemas exposed by core, see AGENTS.md).
+export const LISTING_STATUS_ACTIVE = 1
+
 export interface UpdateListingInput {
   listingId: number
   publishedFrom?: string | null
@@ -16,6 +20,8 @@ export interface UpdateListingInput {
   reviewedAt?: string | null
   reviewedBy?: string | null
   tentativeAvailableFrom?: string | null
+  rentalRule?: 'SCORED' | 'NON_SCORED'
+  status?: number
 }
 
 export function useUpdateListing() {
@@ -32,15 +38,18 @@ export function useUpdateListing() {
       return data.content
     },
     onSuccess: (listing) => {
-      // Patch the single row instead of invalidating — see useCreateListing
-      // for why (slow, deliberately-cached endpoint; avoids resetting
-      // the table's row selection as a side effect of an unrelated save).
+      // Publishing (or scheduling) takes the apartment off the Publicera
+      // queue entirely (the BFF excludes Active listings), so drop the row
+      // instead of patching it in place. Otherwise it would keep showing,
+      // now with the wrong status, until the next 5-minute refetch.
       queryClient.setQueryData<VacantApartment[]>(
         vacantApartmentsQueryKey,
         (old) =>
-          old?.map((a) =>
-            a.listing?.id === listing.id ? { ...a, listing } : a
-          )
+          listing.status === LISTING_STATUS_ACTIVE
+            ? old?.filter((a) => a.listing?.id !== listing.id)
+            : old?.map((a) =>
+                a.listing?.id === listing.id ? { ...a, listing } : a
+              )
       )
     },
     onError: (error) => {

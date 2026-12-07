@@ -10,6 +10,16 @@ window.matchMedia = (query: string) => ({
   dispatchEvent: () => false,
 })
 
+// jsdom has no ResizeObserver; Radix's Tabs (used by EditListingDialog) reads
+// a trigger's size with it on mount.
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver =
+  ResizeObserverStub as unknown as typeof ResizeObserver
+
 // React Router's data routers create a Request per navigation with the
 // AbortSignal of jsdom's AbortController. Node's own Request (Node 24)
 // rejects any signal that isn't Node's, so tests drop it. Browsers have one

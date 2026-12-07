@@ -477,7 +477,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Update listing publish/review fields
    *     tags:
    *       - Lease service
-   *     description: Partially updates a listing's publishedFrom, publishedTo, reviewedAt, reviewedBy and tentativeAvailableFrom fields.
+   *     description: Partially updates a listing's publishedFrom, publishedTo, reviewedAt, reviewedBy, tentativeAvailableFrom, rentalRule and status fields.
    *     parameters:
    *       - in: path
    *         name: listingId
@@ -511,9 +511,17 @@ export const routes = (router: KoaRouter) => {
    *                 type: string
    *                 format: date-time
    *                 nullable: true
+   *               rentalRule:
+   *                 type: string
+   *                 enum: [SCORED, NON_SCORED]
+   *               status:
+   *                 type: number
+   *                 description: Only 1 (Active) is accepted, to publish. Whether it's already live or merely scheduled is read off publishedFrom, not stored separately.
    *     responses:
    *       '200':
    *         description: Successfully updated listing.
+   *       '400':
+   *         description: No recognized fields present in the request body (no-fields), or publishedTo is before publishedFrom (invalid-publication-period).
    *       '404':
    *         description: Listing not found.
    *       '500':

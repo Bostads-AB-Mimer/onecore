@@ -663,7 +663,7 @@ const updateListing = async (
 ): Promise<
   AdapterResult<
     ListingWithoutRentalObject,
-    'not-found' | 'no-fields' | 'unknown'
+    'not-found' | 'no-fields' | 'invalid-publication-period' | 'unknown'
   >
 > => {
   try {
@@ -675,6 +675,22 @@ const updateListing = async (
       return { ok: false, err: 'not-found' }
     }
 
+    // Check the period the listing would end up with, so sending only one
+    // of the dates is compared against the stored other one. Only when a
+    // date is actually part of the request, so an unrelated update isn't
+    // blocked by an older row that already had an inconsistent period.
+    if ('publishedFrom' in data || 'publishedTo' in data) {
+      const publishedFrom = toDayString(
+        'publishedFrom' in data ? data.publishedFrom : existing.PublishedFrom
+      )
+      const publishedTo = toDayString(
+        'publishedTo' in data ? data.publishedTo : existing.PublishedTo
+      )
+      if (publishedFrom && publishedTo && publishedTo < publishedFrom) {
+        return { ok: false, err: 'invalid-publication-period' }
+      }
+    }
+
     const updateFields: Partial<DbListing> = {}
     if ('publishedFrom' in data)
       updateFields.PublishedFrom = data.publishedFrom ?? null
@@ -684,6 +700,9 @@ const updateListing = async (
     if ('reviewedBy' in data) updateFields.ReviewedBy = data.reviewedBy ?? null
     if ('tentativeAvailableFrom' in data)
       updateFields.TentativeAvailableFrom = data.tentativeAvailableFrom ?? null
+    if ('rentalRule' in data && data.rentalRule)
+      updateFields.RentalRule = data.rentalRule
+    if ('status' in data && data.status) updateFields.Status = data.status
 
     // A review only vouches for the date it was given alongside. If this
     // request changes publishedTo and doesn't also re-confirm the review
