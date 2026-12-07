@@ -2,10 +2,7 @@ import axios from 'axios'
 import { ZodError } from 'zod'
 import { logger } from '@onecore/utilities'
 import bergetConfig from '../config/berget'
-import {
-  AIComponentAnalysisSchema,
-  type AIComponentAnalysis,
-} from '../types/component'
+import { property } from '@onecore/types'
 import { resolveComponentAnalysisPrompt } from '../prompts/component-analysis'
 
 // AI-powered component image analysis. The system prompt is selected per
@@ -16,6 +13,39 @@ import { resolveComponentAnalysisPrompt } from '../prompts/component-analysis'
 // TODO: Future enhancement - Implement retry logic with exponential backoff
 
 /**
+ * A failed analysis. Callers branch on `code`; `message` is for people.
+ */
+export class ComponentAnalysisError extends Error {
+  constructor(
+    readonly code: property.AnalyzeComponentImageErrorCode,
+    message: string
+  ) {
+    super(message)
+    this.name = 'ComponentAnalysisError'
+  }
+}
+
+// The model does not reliably keep JSON types apart: a number may arrive as
+// "24" or "0,85", and a serial number as a bare number. Accept only strings
+// that are a number and nothing else — "24 månader" or "2 år" stay rejected,
+// since guessing the unit would report a wrong value as a read one.
+const toFiniteNumber = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value !== 'string' || value.trim() === '') {
+    return null
+  }
+  const parsed = Number(value.trim().replace(',', '.'))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+const toText = (value: unknown): unknown =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : (value ?? null)
+
+/**
  * Analyzes component image(s) using the Berget AI API
  * Single or dual image mode. The prompt is built from the selected category and
  * the component types available under it (see ../prompts/component-analysis).
@@ -24,14 +54,14 @@ import { resolveComponentAnalysisPrompt } from '../prompts/component-analysis'
  * @param additionalImage - Optional additional base64 image (e.g., typeplate + product photo)
  * @param taxonomy - Optional category context: the category name (selects the
  *   prompt) and the component type names under it (constrains the classification)
- * @returns Promise<AIComponentAnalysis> - Structured analysis of the component
- * @throws Error on API failure, timeout, or invalid response
+ * @returns Promise<property.AIComponentAnalysis> - Structured analysis of the component
+ * @throws ComponentAnalysisError on API failure, timeout, or invalid response
  */
 export const analyzeComponentImage = async (
   base64Image: string,
   additionalImage?: string,
   taxonomy?: { categoryName: string; availableTypes: string[] }
-): Promise<AIComponentAnalysis> => {
+): Promise<property.AIComponentAnalysis> => {
   try {
     // Ensure primary image has data URI prefix
     let imageData = base64Image
@@ -92,13 +122,19 @@ export const analyzeComponentImage = async (
 
     const content = response.data?.choices?.[0]?.message?.content
     if (!content) {
-      throw new Error('No content in AI response')
+      throw new ComponentAnalysisError(
+        'invalid_ai_response',
+        'AI analysis failed: No content in AI response'
+      )
     }
 
     // Extract JSON from response (AI might wrap it in markdown code blocks)
     const jsonMatch = content.match(/\{[\s\S]*\}/)
     if (!jsonMatch) {
-      throw new Error('Could not parse JSON from AI response')
+      throw new ComponentAnalysisError(
+        'invalid_ai_response',
+        'AI analysis failed: Could not parse JSON from AI response'
+      )
     }
 
     const analysis = JSON.parse(jsonMatch[0]) as Record<string, unknown>
@@ -107,34 +143,31 @@ export const analyzeComponentImage = async (
     // failing the whole analysis on them, then validate the final shape so an
     // out-of-contract response fails here (with a curated error) instead of
     // failing core's response parse downstream.
+    const parsedWarranty = toFiniteNumber(analysis.warrantyMonths)
     const roundedWarranty =
-      typeof analysis.warrantyMonths === 'number' &&
-      Number.isFinite(analysis.warrantyMonths)
-        ? Math.round(analysis.warrantyMonths)
-        : null
+      parsedWarranty !== null ? Math.round(parsedWarranty) : null
     const warrantyMonths =
       roundedWarranty !== null && roundedWarranty >= 0 ? roundedWarranty : null
 
-    const confidence =
-      typeof analysis.confidence === 'number' &&
-      Number.isFinite(analysis.confidence)
-        ? Math.min(1, Math.max(0, analysis.confidence))
-        : 0
+    const confidence = Math.min(
+      1,
+      Math.max(0, toFiniteNumber(analysis.confidence) ?? 0)
+    )
 
-    return AIComponentAnalysisSchema.parse({
-      componentCategory: analysis.componentCategory ?? null,
-      componentType: analysis.componentType ?? null,
-      componentSubtype: analysis.componentSubtype ?? null,
-      manufacturer: analysis.manufacturer ?? null,
-      model: analysis.model ?? null,
-      serialNumber: analysis.serialNumber ?? null,
-      estimatedAge: analysis.estimatedAge ?? null,
-      condition: analysis.condition ?? null,
-      specifications: analysis.specifications ?? null,
-      dimensions: analysis.dimensions ?? null,
+    return property.AIComponentAnalysisSchema.parse({
+      componentCategory: toText(analysis.componentCategory),
+      componentType: toText(analysis.componentType),
+      componentSubtype: toText(analysis.componentSubtype),
+      manufacturer: toText(analysis.manufacturer),
+      model: toText(analysis.model),
+      serialNumber: toText(analysis.serialNumber),
+      estimatedAge: toText(analysis.estimatedAge),
+      condition: toText(analysis.condition),
+      specifications: toText(analysis.specifications),
+      dimensions: toText(analysis.dimensions),
       warrantyMonths,
-      ncsCode: analysis.ncsCode ?? null,
-      additionalInformation: analysis.additionalInformation ?? null,
+      ncsCode: toText(analysis.ncsCode),
+      additionalInformation: toText(analysis.additionalInformation),
       confidence,
     })
   } catch (error) {
@@ -143,36 +176,53 @@ export const analyzeComponentImage = async (
     // axios failure) here before mapping it
     logger.error({ err: error }, 'berget-adapter.analyzeComponentImage')
 
+    if (error instanceof ComponentAnalysisError) {
+      throw error
+    }
+
     if (error instanceof ZodError) {
       // Don't leak raw zod issues to the API consumer
-      throw new Error('AI response did not match the expected format')
+      throw new ComponentAnalysisError(
+        'invalid_ai_response',
+        'AI response did not match the expected format'
+      )
     }
 
     if (error instanceof SyntaxError) {
       // The regex-extracted brace span wasn't valid JSON — same curated
       // message as when no JSON is found at all
-      throw new Error(
+      throw new ComponentAnalysisError(
+        'invalid_ai_response',
         'AI analysis failed: Could not parse JSON from AI response'
       )
     }
 
-    // Handle specific error cases
     if (axios.isAxiosError(error)) {
       if (error.response?.status === 401) {
-        throw new Error('Invalid Berget AI API key')
+        throw new ComponentAnalysisError(
+          'ai_provider_unauthorized',
+          'Invalid Berget AI API key'
+        )
       }
       if (error.response?.status === 429) {
-        throw new Error('Berget AI rate limit exceeded')
+        throw new ComponentAnalysisError(
+          'ai_provider_rate_limited',
+          'Berget AI rate limit exceeded'
+        )
       }
       if (error.code === 'ECONNABORTED') {
-        throw new Error('Berget AI request timeout')
+        throw new ComponentAnalysisError(
+          'ai_provider_timeout',
+          'Berget AI request timeout'
+        )
       }
     }
 
-    // Re-throw with context
-    if (error instanceof Error) {
-      throw new Error(`AI analysis failed: ${error.message}`)
-    }
-    throw new Error('AI analysis failed with unknown error')
+    throw new ComponentAnalysisError(
+      'analysis_failed',
+      error instanceof Error
+        ? `AI analysis failed: ${error.message}`
+        : 'AI analysis failed with unknown error'
+    )
   }
 }

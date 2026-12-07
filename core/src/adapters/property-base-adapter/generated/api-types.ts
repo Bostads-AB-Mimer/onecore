@@ -2978,9 +2978,35 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description AI analysis failed */
+        /** @description The AI provider rate limit is exceeded (reason ai_provider_rate_limited) */
+        429: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description AI analysis failed (reason analysis_failed) */
         500: {
-          content: never
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider did not return a usable analysis (reason invalid_ai_response) */
+        502: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider rejected the service's credentials (reason ai_provider_unauthorized) */
+        503: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider timed out (reason ai_provider_timeout) */
+        504: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
         }
       }
     }
@@ -4621,6 +4647,16 @@ export interface components {
       additionalImage?: string
       /** Format: uuid */
       categoryId?: string
+    }
+    AnalyzeComponentImageError: {
+      error: string
+      /** @enum {string} */
+      reason:
+        | 'ai_provider_unauthorized'
+        | 'ai_provider_rate_limited'
+        | 'ai_provider_timeout'
+        | 'invalid_ai_response'
+        | 'analysis_failed'
     }
     AIComponentAnalysis: {
       componentCategory: string | null

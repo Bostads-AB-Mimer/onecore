@@ -1036,4 +1036,97 @@ describe('@onecore/property-adapter', () => {
       expect(called).toBe(false)
     })
   })
+  describe('analyzeComponentImage', () => {
+    const url = `${config.propertyBaseService.url}/components/analyze-image`
+    const analysis = {
+      componentCategory: 'Vitvaror',
+      componentType: 'Kylskåp',
+      componentSubtype: null,
+      manufacturer: null,
+      model: null,
+      serialNumber: null,
+      estimatedAge: null,
+      condition: null,
+      specifications: null,
+      dimensions: null,
+      warrantyMonths: null,
+      ncsCode: null,
+      additionalInformation: null,
+      confidence: 0.7,
+    }
+
+    it('returns the analysis', async () => {
+      mockServer.use(
+        http.post(url, () =>
+          HttpResponse.json({ content: analysis }, { status: 200 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.analyzeComponentImage({
+        image: 'base64',
+      })
+
+      expect(result).toEqual({ ok: true, data: analysis })
+    })
+
+    it.each([
+      [503, 'ai_provider_unauthorized'],
+      [429, 'ai_provider_rate_limited'],
+      [504, 'ai_provider_timeout'],
+      [502, 'invalid_ai_response'],
+      [500, 'analysis_failed'],
+    ])('passes the reason through for status %i', async (status, reason) => {
+      mockServer.use(
+        http.post(url, () =>
+          HttpResponse.json({ error: 'some text', reason }, { status })
+        )
+      )
+
+      const result = await propertyBaseAdapter.analyzeComponentImage({
+        image: 'base64',
+      })
+
+      expect(result).toEqual({ ok: false, err: reason })
+    })
+
+    it('maps 400 to invalid_request', async () => {
+      mockServer.use(
+        http.post(url, () => HttpResponse.json({}, { status: 400 }))
+      )
+
+      const result = await propertyBaseAdapter.analyzeComponentImage({
+        image: 'base64',
+      })
+
+      expect(result).toEqual({ ok: false, err: 'invalid_request' })
+    })
+
+    it('falls back to analysis_failed for an error without a known reason', async () => {
+      mockServer.use(
+        http.post(url, () =>
+          HttpResponse.json({ error: 'boom' }, { status: 500 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.analyzeComponentImage({
+        image: 'base64',
+      })
+
+      expect(result).toEqual({ ok: false, err: 'analysis_failed' })
+    })
+
+    it('returns analysis_failed when the body is not an analysis', async () => {
+      mockServer.use(
+        http.post(url, () =>
+          HttpResponse.json({ content: { confidence: 2 } }, { status: 200 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.analyzeComponentImage({
+        image: 'base64',
+      })
+
+      expect(result).toEqual({ ok: false, err: 'analysis_failed' })
+    })
+  })
 })

@@ -131,9 +131,13 @@ export const routes = (router: KoaRouter) => {
   registerSchema('DocumentWithUrl', schemas.DocumentWithUrlSchema)
   registerSchema(
     'AnalyzeComponentImageRequest',
-    schemas.AnalyzeComponentImageRequestSchema
+    property.AnalyzeComponentImageRequestSchema
   )
-  registerSchema('AIComponentAnalysis', schemas.AIComponentAnalysisSchema)
+  registerSchema('AIComponentAnalysis', property.AIComponentAnalysisSchema)
+  registerSchema(
+    'AnalyzeComponentImageError',
+    schemas.AnalyzeComponentImageErrorSchema
+  )
   registerSchema(
     'ApartmentTemperaturePoint',
     schemas.ApartmentTemperaturePointSchema

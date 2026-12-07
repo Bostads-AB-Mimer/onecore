@@ -69,10 +69,44 @@ describe('analyzeComponentImage', () => {
     expect(clampedNegative.confidence).toBe(0)
 
     mockedAxios.post.mockResolvedValueOnce(
-      aiResponse(JSON.stringify({ ...validAnalysis, confidence: '0.85' }))
+      aiResponse(JSON.stringify({ ...validAnalysis, confidence: 'hög' }))
     )
-    const stringConfidence = await analyzeComponentImage('base64data')
-    expect(stringConfidence.confidence).toBe(0)
+    const textConfidence = await analyzeComponentImage('base64data')
+    expect(textConfidence.confidence).toBe(0)
+  })
+
+  it('reads numbers the model returned as numeric strings', async () => {
+    mockedAxios.post.mockResolvedValueOnce(
+      aiResponse(
+        JSON.stringify({
+          ...validAnalysis,
+          warrantyMonths: ' 24 ',
+          confidence: '0,85',
+        })
+      )
+    )
+
+    const result = await analyzeComponentImage('base64data')
+
+    expect(result.warrantyMonths).toBe(24)
+    expect(result.confidence).toBe(0.85)
+  })
+
+  it('turns numbers in text fields into strings instead of failing the analysis', async () => {
+    mockedAxios.post.mockResolvedValueOnce(
+      aiResponse(
+        JSON.stringify({
+          ...validAnalysis,
+          serialNumber: 12345678,
+          model: 3000,
+        })
+      )
+    )
+
+    const result = await analyzeComponentImage('base64data')
+
+    expect(result.serialNumber).toBe('12345678')
+    expect(result.model).toBe('3000')
   })
 
   it('rounds fractional warrantyMonths and nulls negative or non-numeric values', async () => {
@@ -89,7 +123,9 @@ describe('analyzeComponentImage', () => {
     ).toBeNull()
 
     mockedAxios.post.mockResolvedValueOnce(
-      aiResponse(JSON.stringify({ ...validAnalysis, warrantyMonths: '24' }))
+      aiResponse(
+        JSON.stringify({ ...validAnalysis, warrantyMonths: '24 månader' })
+      )
     )
     expect(
       (await analyzeComponentImage('base64data')).warrantyMonths
@@ -98,12 +134,42 @@ describe('analyzeComponentImage', () => {
 
   it('throws a curated error when the AI response does not match the schema', async () => {
     mockedAxios.post.mockResolvedValueOnce(
-      aiResponse(JSON.stringify({ ...validAnalysis, componentCategory: 123 }))
+      aiResponse(JSON.stringify({ ...validAnalysis, componentCategory: true }))
     )
 
     await expect(analyzeComponentImage('base64data')).rejects.toThrow(
       'AI response did not match the expected format'
     )
+  })
+
+  it.each([
+    [{ response: { status: 401 } }, 'ai_provider_unauthorized'],
+    [{ response: { status: 429 } }, 'ai_provider_rate_limited'],
+    [{ code: 'ECONNABORTED' }, 'ai_provider_timeout'],
+    [{ response: { status: 500 } }, 'analysis_failed'],
+  ])('maps provider failure %j to code %s', async (failure, code) => {
+    mockedAxios.isAxiosError.mockReturnValueOnce(true)
+    mockedAxios.post.mockRejectedValueOnce(
+      Object.assign(new Error('request failed'), failure)
+    )
+
+    await expect(analyzeComponentImage('base64data')).rejects.toMatchObject({
+      code,
+    })
+  })
+
+  it('uses the invalid_ai_response code for unusable AI output', async () => {
+    mockedAxios.post.mockResolvedValueOnce(aiResponse('no json here'))
+    await expect(analyzeComponentImage('base64data')).rejects.toMatchObject({
+      code: 'invalid_ai_response',
+    })
+
+    mockedAxios.post.mockResolvedValueOnce(
+      aiResponse(JSON.stringify({ ...validAnalysis, componentCategory: true }))
+    )
+    await expect(analyzeComponentImage('base64data')).rejects.toMatchObject({
+      code: 'invalid_ai_response',
+    })
   })
 
   it('throws when the AI response contains no JSON', async () => {

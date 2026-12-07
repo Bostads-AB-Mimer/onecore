@@ -1,17 +1,7 @@
 import { z } from 'zod'
-import { property } from '@onecore/types'
 
-// ==================== AI COMPONENT ANALYSIS ====================
-
-// Re-exported from @onecore/types (single source of truth shared with the
-// core proxy). Keep the local export names so the route, the berget adapter
-// and the swagger registration are unaffected.
-export const AnalyzeComponentImageRequestSchema =
-  property.AnalyzeComponentImageRequestSchema
-export const AIComponentAnalysisSchema = property.AIComponentAnalysisSchema
-
-export type AnalyzeComponentImageRequest = property.AnalyzeComponentImageRequest
-export type AIComponentAnalysis = property.AIComponentAnalysis
+// The component image analysis schemas (POST /components/analyze-image) live
+// in @onecore/types (libs/types/src/property/schema.ts).
 
 // ==================== AI SCANNER ANALYSIS ====================
 

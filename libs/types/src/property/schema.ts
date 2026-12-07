@@ -383,6 +383,18 @@ export const AnalyzeComponentImageRequestSchema = z.object({
   categoryId: z.string().uuid().optional(),
 })
 
+// Why an analysis failed. The property service sends it as `reason` next to
+// its HTTP status, and core branches on it — never on the error text.
+export const AnalyzeComponentImageErrorCodeSchema = z.enum([
+  // The AI provider rejected the service's own credentials
+  'ai_provider_unauthorized',
+  'ai_provider_rate_limited',
+  'ai_provider_timeout',
+  // The provider answered, but not with a usable analysis
+  'invalid_ai_response',
+  'analysis_failed',
+])
+
 // All fields nullable except confidence (the AI might not detect everything)
 export const AIComponentAnalysisSchema = z.object({
   componentCategory: z.string().nullable(),

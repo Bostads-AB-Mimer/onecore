@@ -131,6 +131,43 @@ describe('AI Analysis API', () => {
       )
     })
 
+    it('enforces the category taxonomy on the AI answer', async () => {
+      const categoryId = '55555555-5555-5555-5555-555555555555'
+      const date = new Date()
+      jest
+        .spyOn(componentCategoryAdapter, 'getComponentCategoryById')
+        .mockResolvedValueOnce({
+          id: categoryId,
+          categoryName: 'Vitvaror',
+          description: '',
+          createdAt: date,
+          updatedAt: date,
+          componentTypes: [
+            {
+              id: 't1',
+              typeName: 'Diskmaskin',
+              categoryId,
+              description: null,
+              createdAt: date,
+              updatedAt: date,
+            },
+          ],
+        })
+      // The model answers with a category and a type outside the library
+      jest
+        .spyOn(bergetAdapter, 'analyzeComponentImage')
+        .mockResolvedValueOnce(mockAnalysisResult)
+
+      const res = await request(app.callback())
+        .post('/components/analyze-image')
+        .send({ image: validBase64Image, categoryId })
+
+      expect(res.status).toBe(200)
+      expect(res.body.content.componentCategory).toBe('Vitvaror')
+      expect(res.body.content.componentType).toBeNull()
+      expect(res.body.content.manufacturer).toBe('Electrolux')
+    })
+
     it('logs when the selected category has no dedicated prompt', async () => {
       const infoSpy = jest.spyOn(logger, 'info')
       const categoryId = '44444444-4444-4444-4444-444444444444'
@@ -229,56 +266,112 @@ describe('AI Analysis API', () => {
       expect(res.status).toBe(400)
     })
 
-    it('returns 401 when API key is invalid', async () => {
+    it('returns 503 when the AI provider rejects the API key', async () => {
       jest
         .spyOn(bergetAdapter, 'analyzeComponentImage')
-        .mockRejectedValueOnce(new Error('Invalid Berget AI API key'))
+        .mockRejectedValueOnce(
+          new bergetAdapter.ComponentAnalysisError(
+            'ai_provider_unauthorized',
+            'Invalid Berget AI API key'
+          )
+        )
 
       const res = await request(app.callback())
         .post('/components/analyze-image')
         .send({ image: validBase64Image })
 
-      expect(res.status).toBe(401)
+      expect(res.status).toBe(503)
+      expect(res.body.reason).toBe('ai_provider_unauthorized')
       expect(res.body.error).toBe('Invalid Berget AI API key')
     })
 
     it('returns 429 when rate limit exceeded', async () => {
       jest
         .spyOn(bergetAdapter, 'analyzeComponentImage')
-        .mockRejectedValueOnce(new Error('Berget AI rate limit exceeded'))
+        .mockRejectedValueOnce(
+          new bergetAdapter.ComponentAnalysisError(
+            'ai_provider_rate_limited',
+            'Berget AI rate limit exceeded'
+          )
+        )
 
       const res = await request(app.callback())
         .post('/components/analyze-image')
         .send({ image: validBase64Image })
 
       expect(res.status).toBe(429)
+      expect(res.body.reason).toBe('ai_provider_rate_limited')
       expect(res.body.error).toBe('Berget AI rate limit exceeded')
     })
 
     it('returns 504 when request times out', async () => {
       jest
         .spyOn(bergetAdapter, 'analyzeComponentImage')
-        .mockRejectedValueOnce(new Error('Berget AI request timeout'))
+        .mockRejectedValueOnce(
+          new bergetAdapter.ComponentAnalysisError(
+            'ai_provider_timeout',
+            'Berget AI request timeout'
+          )
+        )
 
       const res = await request(app.callback())
         .post('/components/analyze-image')
         .send({ image: validBase64Image })
 
       expect(res.status).toBe(504)
+      expect(res.body.reason).toBe('ai_provider_timeout')
       expect(res.body.error).toBe('Berget AI request timeout')
+    })
+
+    it('returns 502 when the AI response is unusable', async () => {
+      jest
+        .spyOn(bergetAdapter, 'analyzeComponentImage')
+        .mockRejectedValueOnce(
+          new bergetAdapter.ComponentAnalysisError(
+            'invalid_ai_response',
+            'AI response did not match the expected format'
+          )
+        )
+
+      const res = await request(app.callback())
+        .post('/components/analyze-image')
+        .send({ image: validBase64Image })
+
+      expect(res.status).toBe(502)
+      expect(res.body.reason).toBe('invalid_ai_response')
     })
 
     it('returns 500 for other errors', async () => {
       jest
         .spyOn(bergetAdapter, 'analyzeComponentImage')
-        .mockRejectedValueOnce(new Error('AI analysis failed: network error'))
+        .mockRejectedValueOnce(
+          new bergetAdapter.ComponentAnalysisError(
+            'analysis_failed',
+            'AI analysis failed: network error'
+          )
+        )
 
       const res = await request(app.callback())
         .post('/components/analyze-image')
         .send({ image: validBase64Image })
 
       expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('analysis_failed')
       expect(res.body.error).toContain('AI analysis failed')
+    })
+
+    it('returns 500 without the error text for an unexpected error', async () => {
+      jest
+        .spyOn(bergetAdapter, 'analyzeComponentImage')
+        .mockRejectedValueOnce(new Error('something internal'))
+
+      const res = await request(app.callback())
+        .post('/components/analyze-image')
+        .send({ image: validBase64Image })
+
+      expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('analysis_failed')
+      expect(res.body.error).toBe('AI analysis failed')
     })
 
     it('handles null/unknown fields in response gracefully', async () => {

@@ -996,17 +996,13 @@ export type UpdateComponentInstallation = z.infer<
   typeof UpdateComponentInstallationSchema
 >
 
-// ==================== AI COMPONENT ANALYSIS ====================
-// Re-exported from @onecore/types (single source of truth shared with the
-// property service). Keep the local export names so consumers / swagger
-// registration are unaffected.
-
-export const AnalyzeComponentImageRequestSchema =
-  property.AnalyzeComponentImageRequestSchema
-export const AIComponentAnalysisSchema = property.AIComponentAnalysisSchema
-
-export type AnalyzeComponentImageRequest = property.AnalyzeComponentImageRequest
-export type AIComponentAnalysis = property.AIComponentAnalysis
+export const AnalyzeComponentImageErrorSchema = z.object({
+  error: z.string(),
+  reason: z.union([
+    property.AnalyzeComponentImageErrorCodeSchema,
+    z.literal('invalid_request'),
+  ]),
+})
 
 export const FacilitySearchResultSchema = z.object({
   id: z.string(),

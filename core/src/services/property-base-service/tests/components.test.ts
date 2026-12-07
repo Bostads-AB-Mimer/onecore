@@ -1468,16 +1468,26 @@ describe('POST /components/analyze-image', () => {
     expect(res.status).toBe(400)
   })
 
-  it('returns 500 when analysis fails', async () => {
+  it.each([
+    ['ai_provider_unauthorized', 503],
+    ['ai_provider_rate_limited', 429],
+    ['ai_provider_timeout', 504],
+    ['invalid_ai_response', 502],
+    ['analysis_failed', 500],
+    ['invalid_request', 400],
+  ] as const)('reports %s as %i with the reason', async (err, status) => {
     jest
       .spyOn(propertyBaseAdapter, 'analyzeComponentImage')
-      .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+      .mockResolvedValueOnce({ ok: false, err })
 
     const res = await request(app.callback())
       .post('/components/analyze-image')
       .send({ image: 'base64imagedata' })
 
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(status)
+    expect(res.body.reason).toBe(err)
+    // Never 401: that would read as the caller's own token being invalid
+    expect(res.status).not.toBe(401)
   })
 })
 

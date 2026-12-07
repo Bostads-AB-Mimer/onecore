@@ -19,6 +19,7 @@ import {
   UpdateMalarEnergiFacilityIdResponseSchema,
   AnalyzeComponentImageRequestSchema,
   AIComponentAnalysisSchema,
+  AnalyzeComponentImageErrorCodeSchema,
 } from './schema'
 
 export type MarketArea = z.infer<typeof MarketAreaSchema>
@@ -61,3 +62,6 @@ export type AnalyzeComponentImageRequest = z.infer<
   typeof AnalyzeComponentImageRequestSchema
 >
 export type AIComponentAnalysis = z.infer<typeof AIComponentAnalysisSchema>
+export type AnalyzeComponentImageErrorCode = z.infer<
+  typeof AnalyzeComponentImageErrorCodeSchema
+>
