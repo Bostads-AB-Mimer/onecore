@@ -74,12 +74,14 @@ export interface Config {
       serviceTokens: {
         clientId: string
         clientSecret: string
-        /** The services' shared audience client. */
+        /**
+         * The services' shared audience client. Set: staff tokens are
+         * exchanged for service tokens. Empty: core's own token for every
+         * call.
+         */
         audience: string
-        /** Optional client scope on the login client that adds `audience`. */
+        /** Client scope on the login client that adds `audience`. */
         scope: string
-        /** Exchange staff tokens for service tokens (else core's own token). */
-        exchangeEnabled: boolean
       }
     }
   }
@@ -184,7 +186,6 @@ const config = configPackage({
           clientSecret: '',
           audience: '',
           scope: '',
-          exchangeEnabled: false,
         },
       },
     },

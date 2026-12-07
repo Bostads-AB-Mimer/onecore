@@ -341,6 +341,22 @@ describe('keys-service', () => {
 
       expect(res.status).toBe(500)
     })
+
+    it("passes the keys service's 403 through", async () => {
+      const key = factory.key.build()
+
+      jest
+        .spyOn(keysAdapter.KeysApi, 'get')
+        .mockResolvedValue({ ok: true, data: key })
+
+      jest
+        .spyOn(keysAdapter.KeysApi, 'remove')
+        .mockResolvedValue({ ok: false, err: 'forbidden' })
+
+      const res = await request(app.callback()).delete(`/keys/${key.id}`)
+
+      expect(res.status).toBe(403)
+    })
   })
 
   describe('POST /keys/bulk-update-flex', () => {

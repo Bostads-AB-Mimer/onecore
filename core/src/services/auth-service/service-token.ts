@@ -10,7 +10,7 @@ import config from '../../common/config'
  * - A request made by a staff member who logged in through core's login
  *   client: the staff member's token is exchanged (Keycloak standard token
  *   exchange) for one whose only audience is the services. The services can
- *   then check the staff member's own roles.
+ *   then check the staff member's own roles. Only while `audience` is set.
  * - Every other request (legacy tokens, partners using Basic auth, jobs):
  *   core's own client-credentials token, which carries no staff member.
  *
@@ -36,29 +36,14 @@ const RENEW_MARGIN_MS = 30_000
 const TOKEN_REQUEST_TIMEOUT_MS = 3_000
 
 // After Keycloak doesn't answer at all (down, timeout), don't ask it again
-// for this long, so service calls don't each wait for the timeout.
+// for this long, so service calls don't each wait for the timeout. Tokens
+// already cached are still used.
 const UNREACHABLE_BACKOFF_MS = 10_000
 
-// A token Keycloak issued this recently is not evicted when a service
-// refuses it: a new one would be refused the same way (the service is
-// misconfigured), and evicting it would mean a token request per call.
-const MIN_AGE_TO_EVICT_MS = 10_000
-
-type CachedToken = { value: string; expiresAt: number; fetchedAt: number }
-
-export class ServiceTokenError extends Error {
-  constructor(
-    message: string,
-    readonly kind: 'exchange' | 'client-credentials'
-  ) {
-    super(message)
-    this.name = 'ServiceTokenError'
-  }
-}
+type TokenKind = 'exchange' | 'client-credentials'
+type CachedToken = { value: string; expiresAt: number }
 
 const settings = () => config.auth.keycloak.serviceTokens
-
-export const serviceTokensEnabled = (): boolean => Boolean(settings()?.clientId)
 
 const tokenEndpoint = () =>
   `${config.auth.keycloak.url}/realms/${config.auth.keycloak.realm}/protocol/openid-connect/token`
@@ -73,31 +58,31 @@ export const rememberUserToken = (token: string) => {
   if (store) store.keycloakUserToken = token
 }
 
-const currentUserToken = (): string | undefined =>
-  requestStore()?.keycloakUserToken
-
+// Core's own token under one key; exchanged tokens under a hash of the staff
+// member's token, so the map holds no staff token and a new login token gets
+// a new exchange. The cached values themselves are usable service tokens.
+const OWN_TOKEN_KEY = 'client-credentials'
+const cache = new Map<string, CachedToken>()
+const inFlight = new Map<string, Promise<string | undefined>>()
 let keycloakUnreachableUntil = 0
 
-const toCached = (
-  value: string,
-  kind: ServiceTokenError['kind']
-): CachedToken => {
-  let exp: unknown
+const isFresh = (cached: CachedToken, now: number) =>
+  now < cached.expiresAt - RENEW_MARGIN_MS
+
+const expiresAt = (token: string): number | undefined => {
   try {
-    exp = jose.decodeJwt(value).exp
+    const { exp } = jose.decodeJwt(token)
+    return typeof exp === 'number' ? exp * 1000 : undefined
   } catch {
-    exp = undefined
+    return undefined
   }
-  if (typeof exp !== 'number') {
-    throw new ServiceTokenError('Token from Keycloak has no readable exp', kind)
-  }
-  return { value, expiresAt: exp * 1000, fetchedAt: Date.now() }
 }
 
-const postToTokenEndpoint = async (
+/** Asks Keycloak for a token. Logs and returns undefined on any failure. */
+const requestToken = async (
   params: Record<string, string>,
-  kind: ServiceTokenError['kind']
-): Promise<CachedToken> => {
+  kind: TokenKind
+): Promise<CachedToken | undefined> => {
   try {
     const res = await axios.post<{ access_token?: string }>(
       tokenEndpoint(),
@@ -109,25 +94,24 @@ const postToTokenEndpoint = async (
         validateStatus: (status) => status >= 200 && status < 300,
       }
     )
-    if (!res.data.access_token) {
-      throw new ServiceTokenError('No access_token in response', kind)
-    }
-    return toCached(res.data.access_token, kind)
-  } catch (err: unknown) {
-    if (err instanceof ServiceTokenError) {
+    const value = res.data.access_token
+    const exp = value ? expiresAt(value) : undefined
+    if (!value || exp === undefined) {
       logger.error(
-        { kind, error: err.message },
+        { kind },
         'service-token: Keycloak answered without a usable token'
       )
-      throw err
+      return undefined
     }
+    return { value, expiresAt: exp }
+  } catch (err: unknown) {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined
     const error = axios.isAxiosError(err)
       ? // Keycloak's OAuth error body; only `error` is read, if present.
         (err.response?.data as { error?: string } | undefined)?.error
       : undefined
     // No status means Keycloak didn't answer (down, timeout); a status means
-    // it refused.
+    // it refused, which is about this request only.
     if (status === undefined) {
       keycloakUnreachableUntil = Date.now() + UNREACHABLE_BACKOFF_MS
     }
@@ -135,89 +119,41 @@ const postToTokenEndpoint = async (
       { status, error, kind },
       'service-token: token request to Keycloak failed'
     )
-    throw new ServiceTokenError(`Token request failed: ${kind}`, kind)
+    return undefined
   }
 }
 
-// --- core's own client-credentials token ---
-
-let ownToken: CachedToken | null = null
-let ownTokenInFlight: Promise<string> | null = null
-
-const clientCredentialsToken = async (): Promise<string> => {
-  if (ownToken && Date.now() < ownToken.expiresAt - RENEW_MARGIN_MS) {
-    return ownToken.value
-  }
-  if (!ownTokenInFlight) {
-    const { clientId, clientSecret } = settings()
-    ownTokenInFlight = postToTokenEndpoint(
-      {
-        grant_type: 'client_credentials',
-        client_id: clientId,
-        client_secret: clientSecret,
-      },
-      'client-credentials'
-    )
-      .then((token) => {
-        ownToken = token
-        return token.value
-      })
-      .finally(() => (ownTokenInFlight = null))
-  }
-  return ownTokenInFlight
-}
-
-// --- exchanged staff tokens ---
-
-// Keyed by a hash of the staff member's token, so a cache dump holds no
-// usable subject token, and a new login token gets a new exchange.
-const exchanged = new Map<string, CachedToken>()
-const exchangesInFlight = new Map<string, Promise<string>>()
-
-const sweepExpired = (now: number) => {
-  for (const [key, cached] of exchanged) {
-    if (now >= cached.expiresAt - RENEW_MARGIN_MS) exchanged.delete(key)
-  }
-}
-
-const exchangeUserToken = async (subjectToken: string): Promise<string> => {
-  const key = crypto.createHash('sha256').update(subjectToken).digest('hex')
+/**
+ * The cached token under `key` while it is fresh, else one fetched from
+ * Keycloak, shared by every caller asking for the same key meanwhile.
+ */
+const cachedToken = (
+  key: string,
+  kind: TokenKind,
+  params: Record<string, string>
+): Promise<string | undefined> => {
   const now = Date.now()
-  const cached = exchanged.get(key)
-  if (cached && now < cached.expiresAt - RENEW_MARGIN_MS) return cached.value
+  const cached = cache.get(key)
+  if (cached && isFresh(cached, now)) return Promise.resolve(cached.value)
 
-  const pending = exchangesInFlight.get(key)
+  const pending = inFlight.get(key)
   if (pending) return pending
 
-  const { audience, scope } = settings()
-  const started = Date.now()
-  const request = postToTokenEndpoint(
-    {
-      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-      // The login client may exchange tokens issued to itself without being
-      // in their audience (Keycloak's "own token" rule).
-      client_id: config.auth.keycloak.clientId,
-      client_secret: config.auth.keycloak.clientSecret,
-      subject_token: subjectToken,
-      subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-      // Both are needed: `scope` makes the services audience available
-      // (optional client scope), `audience` narrows the token to it.
-      audience,
-      scope,
-    },
-    'exchange'
-  )
+  if (now < keycloakUnreachableUntil) return Promise.resolve(undefined)
+
+  const request = requestToken(params, kind)
     .then((token) => {
-      sweepExpired(Date.now())
-      exchanged.set(key, token)
+      if (!token) return undefined
+      for (const [k, c] of cache) if (!isFresh(c, Date.now())) cache.delete(k)
+      cache.set(key, token)
       logger.info(
-        { durationMs: Date.now() - started, cached: exchanged.size },
-        'service-token: exchanged staff token'
+        { kind, durationMs: Date.now() - now, cached: cache.size },
+        'service-token: fetched token'
       )
       return token.value
     })
-    .finally(() => exchangesInFlight.delete(key))
-  exchangesInFlight.set(key, request)
+    .finally(() => inFlight.delete(key))
+  inFlight.set(key, request)
   return request
 }
 
@@ -239,67 +175,67 @@ const issuedToLoginClient = (token: string): boolean => {
  * staff call into a service call, which routes may treat more permissively.
  */
 export const getServiceToken = async (): Promise<string | undefined> => {
-  if (!serviceTokensEnabled()) return undefined
+  const { clientId, clientSecret, audience, scope } = settings()
+  if (!clientId) return undefined
 
-  const userToken = currentUserToken()
+  const userToken = requestStore()?.keycloakUserToken
   // A partner's Basic-auth token is also a Keycloak token, but issued to the
   // partner's own client; only the login client's tokens can be exchanged.
   const exchange =
-    settings().exchangeEnabled === true &&
+    Boolean(audience) &&
     userToken !== undefined &&
     issuedToLoginClient(userToken)
-  const kind: ServiceTokenError['kind'] = exchange
-    ? 'exchange'
-    : 'client-credentials'
+  const kind: TokenKind = exchange ? 'exchange' : 'client-credentials'
 
-  if (Date.now() < keycloakUnreachableUntil) {
+  const token =
+    exchange && userToken
+      ? await cachedToken(
+          crypto.createHash('sha256').update(userToken).digest('hex'),
+          kind,
+          {
+            grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+            // The login client may exchange tokens issued to itself without
+            // being in their audience (Keycloak's "own token" rule).
+            client_id: config.auth.keycloak.clientId,
+            client_secret: config.auth.keycloak.clientSecret,
+            subject_token: userToken,
+            subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+            // Both are needed: `scope` makes the services audience available
+            // (optional client scope), `audience` narrows the token to it.
+            audience,
+            scope,
+          }
+        )
+      : await cachedToken(OWN_TOKEN_KEY, kind, {
+          grant_type: 'client_credentials',
+          client_id: clientId,
+          client_secret: clientSecret,
+        })
+
+  if (!token) {
     logger.warn(
-      { kind },
-      'service-token: Keycloak unreachable recently, sending the call without a token'
+      { kind, keycloakUnreachable: Date.now() < keycloakUnreachableUntil },
+      'service-token: sending the call without a token'
     )
-    return undefined
   }
-  try {
-    return exchange && userToken
-      ? await exchangeUserToken(userToken)
-      : await clientCredentialsToken()
-  } catch (err: unknown) {
-    // postToTokenEndpoint has already logged why.
-    if (!(err instanceof ServiceTokenError)) throw err
-    logger.warn({ kind }, 'service-token: sending the call without a token')
-    return undefined
-  }
+  return token
 }
 
 /**
- * Drops a cached token a service has refused, so the next call fetches a new
- * one (after a signing-key rotation, say) instead of reusing it until it
- * expires. A token fetched in the last few seconds is kept: see
- * MIN_AGE_TO_EVICT_MS.
+ * For a service response carrying the service-auth rejection header. The
+ * caller maps the response to 502, never 401, which a frontend would take as
+ * "logged out".
  */
-export const invalidateServiceToken = (token: string) => {
-  const now = Date.now()
-  const evictable = (cached: CachedToken) =>
-    cached.value === token && now - cached.fetchedAt >= MIN_AGE_TO_EVICT_MS
-  if (ownToken && evictable(ownToken)) ownToken = null
-  for (const [key, cached] of exchanged) {
-    if (evictable(cached)) exchanged.delete(key)
-  }
-}
-
-/**
- * For a service response carrying the service-auth rejection header: evicts
- * the token that was sent, if any, and logs. The caller maps the response to
- * 502, never 401, which a frontend would take as "logged out".
- */
-export const handleServiceAuthRejection = (
-  sentToken: string | undefined,
-  details: { service: string; method: string; path: string; status: number }
-) => {
-  if (sentToken) invalidateServiceToken(sentToken)
+export const logServiceAuthRejection = (details: {
+  service: string
+  method: string
+  path: string
+  status: number
+  tokenSent: boolean
+}) => {
   logger.error(
     details,
-    sentToken
+    details.tokenSent
       ? 'service-token: service rejected the service token'
       : 'service-token: service rejected a call sent without a service token'
   )
@@ -308,8 +244,6 @@ export const handleServiceAuthRejection = (
 /** For tests. */
 export const resetServiceTokenCache = () => {
   keycloakUnreachableUntil = 0
-  ownToken = null
-  ownTokenInFlight = null
-  exchanged.clear()
-  exchangesInFlight.clear()
+  cache.clear()
+  inFlight.clear()
 }

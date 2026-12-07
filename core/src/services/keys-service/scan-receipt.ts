@@ -12,7 +12,7 @@ import { ReceiptsApi, KeyLoansApi } from '../../adapters/keys-adapter'
 import config from '../../common/config'
 import {
   getServiceToken,
-  handleServiceAuthRejection,
+  logServiceAuthRejection,
 } from '../auth-service/service-token'
 
 const WEBDAV_MULTISTATUS_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -136,11 +136,12 @@ export const routes = (router: KoaRouter) => {
         err.response?.headers[SERVICE_AUTH_HEADER] === SERVICE_AUTH_REJECTED
       ) {
         // Ends as a 502 below, like the keys adapter's mapping.
-        handleServiceAuthRejection(serviceToken, {
+        logServiceAuthRejection({
           service: 'keys',
           method: 'POST',
           path: '/scan-receipt',
           status: err.response.status,
+          tokenSent: serviceToken !== undefined,
         })
       }
       const axiosErr = err as {

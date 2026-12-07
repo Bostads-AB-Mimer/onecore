@@ -4,7 +4,7 @@ import { SERVICE_AUTH_HEADER, SERVICE_AUTH_REJECTED } from '@onecore/utilities'
 import Config from '../../common/config'
 import {
   getServiceToken,
-  handleServiceAuthRejection,
+  logServiceAuthRejection,
 } from '../../services/auth-service/service-token'
 import { paths } from './generated/api-types'
 import {
@@ -26,16 +26,13 @@ const serviceAuthMiddleware: Middleware = {
     // between core and the service, not the caller's. Never pass it on as a
     // 401, which a frontend would take as "logged out".
     if (response.headers.get(SERVICE_AUTH_HEADER) === SERVICE_AUTH_REJECTED) {
-      const auth = request.headers.get('Authorization')
-      handleServiceAuthRejection(
-        auth?.startsWith('Bearer ') ? auth.slice('Bearer '.length) : undefined,
-        {
-          service: 'keys',
-          method: request.method,
-          path: new URL(request.url).pathname,
-          status: response.status,
-        }
-      )
+      logServiceAuthRejection({
+        service: 'keys',
+        method: request.method,
+        path: new URL(request.url).pathname,
+        status: response.status,
+        tokenSent: request.headers.has('Authorization'),
+      })
       return new Response(response.body, {
         status: 502,
         headers: response.headers,

@@ -6,8 +6,6 @@ import { loggingStorage } from '@onecore/utilities'
 import config from '../../../common/config'
 import {
   getServiceToken,
-  handleServiceAuthRejection,
-  invalidateServiceToken,
   rememberUserToken,
   resetServiceTokenCache,
 } from '../service-token'
@@ -65,13 +63,13 @@ const inRequest = <T>(userToken: string | undefined, fn: () => Promise<T>) =>
 const grantOf = (t: string | undefined) => (t ? jose.decodeJwt(t) : undefined)
 
 const original = { ...config.auth.keycloak.serviceTokens }
-const enable = (exchangeEnabled: boolean) => {
+/** Turns service tokens on; exchange is on while `audience` is set. */
+const enable = (exchange: boolean) => {
   config.auth.keycloak.serviceTokens = {
     clientId: 'core-own',
     clientSecret: 'core-secret',
-    audience: 'services',
+    audience: exchange ? 'services' : '',
     scope: 'services-aud',
-    exchangeEnabled,
   }
 }
 
@@ -150,7 +148,7 @@ describe('getServiceToken', () => {
     expect(grantOf(result)?.azp).toBe('core-own')
   })
 
-  it("uses core's own token for staff when exchange is switched off", async () => {
+  it("uses core's own token for staff when no audience is set", async () => {
     enable(false)
     const result = await inRequest(token({ azp: LOGIN_CLIENT }), () =>
       getServiceToken()
@@ -196,54 +194,30 @@ describe('getServiceToken', () => {
     expect(grantOf(result)?.azp).toBe('core-own')
   })
 
+  it('still uses cached tokens while Keycloak is unreachable', async () => {
+    enable(true)
+    const cachedOwn = await inRequest(undefined, () => getServiceToken())
+
+    mockServer.resetHandlers(
+      http.post(tokenUrl, () => {
+        requests.push({})
+        return HttpResponse.error()
+      })
+    )
+    // A new staff token needs an exchange, which fails and starts the back-off.
+    const staff = await inRequest(token({ azp: LOGIN_CLIENT }), () =>
+      getServiceToken()
+    )
+    expect(staff).toBeUndefined()
+
+    expect(await inRequest(undefined, () => getServiceToken())).toBe(cachedOwn)
+  })
+
   it('keeps asking after a refusal, which is about that request only', async () => {
     enable(true)
     mockServer.resetHandlers(tokenEndpoint({ exchangeStatus: 400 }))
     await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
     await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
     expect(requests).toHaveLength(2)
-  })
-})
-
-describe('invalidateServiceToken', () => {
-  it("drops core's own token once it is a few seconds old", async () => {
-    enable(true)
-    const first = await inRequest(undefined, () => getServiceToken())
-    advanceClock(11_000)
-    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
-    await inRequest(undefined, () => getServiceToken())
-    expect(requests).toHaveLength(2)
-  })
-
-  it('keeps a token fetched moments ago, so a misconfigured service does not cost a token request per call', async () => {
-    enable(true)
-    const first = await inRequest(undefined, () => getServiceToken())
-    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
-    await inRequest(undefined, () => getServiceToken())
-    expect(requests).toHaveLength(1)
-  })
-
-  it('drops an exchanged token, so the staff token is exchanged again', async () => {
-    enable(true)
-    const staff = token({ azp: LOGIN_CLIENT, sub: 'staff-1' })
-    const first = await inRequest(staff, () => getServiceToken())
-    advanceClock(11_000)
-    invalidateServiceToken(first!) // set: tokens are on and Keycloak answered
-    await inRequest(staff, () => getServiceToken())
-    expect(requests).toHaveLength(2)
-  })
-
-  it('a rejection of a call sent without a token evicts nothing', async () => {
-    enable(true)
-    await inRequest(undefined, () => getServiceToken())
-    advanceClock(11_000)
-    handleServiceAuthRejection(undefined, {
-      service: 'keys',
-      method: 'GET',
-      path: '/key-systems',
-      status: 401,
-    })
-    await inRequest(undefined, () => getServiceToken())
-    expect(requests).toHaveLength(1)
   })
 })
