@@ -41,7 +41,12 @@ const TOKEN_REQUEST_TIMEOUT_MS = 3_000
 const UNREACHABLE_BACKOFF_MS = 10_000
 
 type TokenKind = 'exchange' | 'client-credentials'
-type CachedToken = { value: string; expiresAt: number }
+type CachedToken = { value: string; expiresAt: number; fetchedAt: number }
+
+// A token Keycloak issued this recently is not evicted when a service
+// refuses it: a new one would be refused the same way (the service is
+// misconfigured), and evicting it would mean a token request per call.
+const MIN_AGE_TO_EVICT_MS = 10_000
 
 const settings = () => config.auth.keycloak.serviceTokens
 
@@ -103,7 +108,7 @@ const requestToken = async (
       )
       return undefined
     }
-    return { value, expiresAt: exp }
+    return { value, expiresAt: exp, fetchedAt: Date.now() }
   } catch (err: unknown) {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined
     const error = axios.isAxiosError(err)
@@ -222,20 +227,33 @@ export const getServiceToken = async (): Promise<string | undefined> => {
 }
 
 /**
- * For a service response carrying the service-auth rejection header. The
- * caller maps the response to 502, never 401, which a frontend would take as
- * "logged out".
+ * For a service response carrying the service-auth rejection header: evicts
+ * the token that was sent, so the next call fetches a new one instead of
+ * reusing it until it expires (after a signing-key rotation, or a change to
+ * the issuer or audience the service expects), and logs. A token fetched in
+ * the last few seconds is kept: see MIN_AGE_TO_EVICT_MS.
+ *
+ * The caller maps the response to 502, never 401, which a frontend would
+ * take as "logged out".
  */
-export const logServiceAuthRejection = (details: {
-  service: string
-  method: string
-  path: string
-  status: number
-  tokenSent: boolean
-}) => {
+export const handleServiceAuthRejection = (
+  sentToken: string | undefined,
+  details: { service: string; method: string; path: string; status: number }
+) => {
+  if (sentToken) {
+    const now = Date.now()
+    for (const [key, cached] of cache) {
+      if (
+        cached.value === sentToken &&
+        now - cached.fetchedAt >= MIN_AGE_TO_EVICT_MS
+      ) {
+        cache.delete(key)
+      }
+    }
+  }
   logger.error(
     details,
-    details.tokenSent
+    sentToken
       ? 'service-token: service rejected the service token'
       : 'service-token: service rejected a call sent without a service token'
   )

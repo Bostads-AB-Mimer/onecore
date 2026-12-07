@@ -26,7 +26,10 @@ afterAll(() => mockServer.close())
 describe('PUT /scan-receipt/:filename', () => {
   it('attaches the service token, and turns a service-auth 401 into 502', async () => {
     jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
-    const logRejection = jest.spyOn(serviceToken, 'logServiceAuthRejection')
+    const handleRejection = jest.spyOn(
+      serviceToken,
+      'handleServiceAuthRejection'
+    )
     let authorization: string | null = null
     mockServer.use(
       http.post(scanUrl, ({ request }) => {
@@ -45,8 +48,9 @@ describe('PUT /scan-receipt/:filename', () => {
 
     expect(res.status).toBe(502)
     expect(authorization).toBe('Bearer svc-token')
-    expect(logRejection).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 401, tokenSent: true })
+    expect(handleRejection).toHaveBeenCalledWith(
+      'svc-token',
+      expect.objectContaining({ status: 401 })
     )
   })
 })

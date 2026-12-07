@@ -6,6 +6,7 @@ import { loggingStorage } from '@onecore/utilities'
 import config from '../../../common/config'
 import {
   getServiceToken,
+  handleServiceAuthRejection,
   rememberUserToken,
   resetServiceTokenCache,
 } from '../service-token'
@@ -219,5 +220,45 @@ describe('getServiceToken', () => {
     await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
     await inRequest(token({ azp: LOGIN_CLIENT }), () => getServiceToken())
     expect(requests).toHaveLength(2)
+  })
+})
+
+describe('handleServiceAuthRejection', () => {
+  const rejected = { service: 'keys', method: 'GET', path: '/x', status: 401 }
+
+  it("evicts core's own refused token once it is a few seconds old", async () => {
+    enable(true)
+    const first = await inRequest(undefined, () => getServiceToken())
+    advanceClock(11_000)
+    handleServiceAuthRejection(first, rejected)
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(2)
+  })
+
+  it('evicts a refused exchanged token, so the staff token is exchanged again', async () => {
+    enable(true)
+    const staff = token({ azp: LOGIN_CLIENT, sub: 'staff-1' })
+    const first = await inRequest(staff, () => getServiceToken())
+    advanceClock(11_000)
+    handleServiceAuthRejection(first, rejected)
+    await inRequest(staff, () => getServiceToken())
+    expect(requests).toHaveLength(2)
+  })
+
+  it('keeps a token fetched moments ago, so a misconfigured service does not cost a token request per call', async () => {
+    enable(true)
+    const first = await inRequest(undefined, () => getServiceToken())
+    handleServiceAuthRejection(first, rejected)
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(1)
+  })
+
+  it('evicts nothing when the call went out without a token', async () => {
+    enable(true)
+    await inRequest(undefined, () => getServiceToken())
+    advanceClock(11_000)
+    handleServiceAuthRejection(undefined, rejected)
+    await inRequest(undefined, () => getServiceToken())
+    expect(requests).toHaveLength(1)
   })
 })

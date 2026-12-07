@@ -54,7 +54,10 @@ describe('keys-adapter service auth', () => {
 
   it('never passes on a service-auth 401 as unauthorized, and logs it', async () => {
     jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
-    const logRejection = jest.spyOn(serviceToken, 'logServiceAuthRejection')
+    const handleRejection = jest.spyOn(
+      serviceToken,
+      'handleServiceAuthRejection'
+    )
     mockServer.use(
       http.get(keySystemsUrl, () =>
         HttpResponse.json(
@@ -67,18 +70,20 @@ describe('keys-adapter service auth', () => {
     const result = await keysAdapter.KeySystemsApi.list({})
 
     expect(result).toEqual({ ok: false, err: 'unknown' })
-    expect(logRejection).toHaveBeenCalledWith({
+    expect(handleRejection).toHaveBeenCalledWith('svc-token', {
       service: 'keys',
       method: 'GET',
       path: '/key-systems',
       status: 401,
-      tokenSent: true,
     })
   })
 
   it("passes a route's own 401 through unchanged", async () => {
     jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
-    const logRejection = jest.spyOn(serviceToken, 'logServiceAuthRejection')
+    const handleRejection = jest.spyOn(
+      serviceToken,
+      'handleServiceAuthRejection'
+    )
     mockServer.use(
       http.get(keySystemsUrl, () =>
         HttpResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -88,6 +93,6 @@ describe('keys-adapter service auth', () => {
     const result = await keysAdapter.KeySystemsApi.list({})
 
     expect(result).toEqual({ ok: false, err: 'unauthorized' })
-    expect(logRejection).not.toHaveBeenCalled()
+    expect(handleRejection).not.toHaveBeenCalled()
   })
 })
