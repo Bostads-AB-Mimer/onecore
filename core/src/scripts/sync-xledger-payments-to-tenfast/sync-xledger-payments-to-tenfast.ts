@@ -85,36 +85,28 @@ async function notifySyncFailure(err: unknown) {
   }
 }
 
-type RejectedPayment = { event: PaymentSyncEvent; reason: string }
-
-const describeRejectedPayment = ({ event, reason }: RejectedPayment) =>
-  `invoice ${event.invoiceId}, ${Math.abs(event.amount)} paid ${event.paymentDate.toISOString().slice(0, 10)}: ${reason}`
-
 // A rejected payment is skipped and never tried again, so this message is the
 // only way someone learns to book it by hand. Returns whether it was sent.
-async function notifyRejectedPayments(
-  rejected: readonly RejectedPayment[]
+async function notifyRejectedPayment(
+  event: PaymentSyncEvent,
+  reason: string
 ): Promise<boolean> {
   if (!config.emailAddresses.economy) {
     logger.error(
-      { invoiceIds: rejected.map(({ event }) => event.invoiceId) },
-      'config.emailAddresses.economy is not set — cannot report payments rejected by Tenfast'
+      { invoiceId: event.invoiceId },
+      'config.emailAddresses.economy is not set — cannot report a payment rejected by Tenfast'
     )
     return false
   }
 
   const result = await sendEmail({
     to: config.emailAddresses.economy,
-    subject:
-      'Betalningar avvisade av Tenfast: sync-xledger-payments-to-tenfast',
+    subject: 'Betalning avvisad av Tenfast: sync-xledger-payments-to-tenfast',
     body: [
-      'Tenfast avvisade följande betalningar från Xledger. De är inte registrerade i Tenfast och synken har gått vidare förbi dem, så de behöver hanteras manuellt.',
+      'Tenfast tar inte emot betalningen nedan från Xledger. Den är inte registrerad i Tenfast och synken går vidare förbi den, så den behöver hanteras manuellt.',
       '',
-      ...rejected.map(
-        ({ event, reason }) =>
-          // Xledger payments are negative AR credits; show what was paid.
-          `- Faktura ${event.invoiceId}: ${Math.abs(event.amount)} kr, betalningsdatum ${event.paymentDate.toISOString().slice(0, 10)}. Orsak: ${reason}`
-      ),
+      // Xledger payments are negative AR credits; show what was paid.
+      `Faktura ${event.invoiceId}: ${Math.abs(event.amount)} kr, betalningsdatum ${event.paymentDate.toISOString().slice(0, 10)}. Orsak: ${reason}`,
     ].join('\n'),
   })
 
@@ -123,9 +115,9 @@ async function notifyRejectedPayments(
       {
         err: result.err,
         statusCode: result.statusCode,
-        invoiceIds: rejected.map(({ event }) => event.invoiceId),
+        invoiceId: event.invoiceId,
       },
-      'failed to send rejected payments notification'
+      'failed to send rejected payment notification'
     )
     return false
   }
@@ -205,9 +197,7 @@ async function fetchPaymentsAfter(cursor: string) {
 }
 
 type RecordOutcome =
-  | { status: 'recorded' }
-  | { status: 'not-in-tenfast' }
-  | { status: 'rejected'; reason: string }
+  { status: 'recorded' } | { status: 'not-in-tenfast' } | { status: 'rejected' }
 
 // Records one payment in Tenfast. Throws on errors that may be temporary, so
 // the run stops and the payment is tried again next time.
@@ -235,10 +225,12 @@ async function recordPayment(event: PaymentSyncEvent): Promise<RecordOutcome> {
     return { status: 'not-in-tenfast' }
   }
 
-  // Tenfast will refuse this payment on every retry (e.g. a voided invoice),
-  // so retrying would block every payment after it. Skip it and report it.
+  // The invoice can never take this payment (it is credited or voided), so
+  // retrying would block every payment after it. Skip it, but only once it is
+  // reported: if the email fails, the run stops before the cursor moves past
+  // the payment, and the next run rejects and reports it again.
   if (result.err === 'payment-rejected') {
-    const reason = result.detail ?? 'no reason given'
+    const reason = result.detail || 'no reason given'
     logger.error(
       {
         invoiceId: event.invoiceId,
@@ -248,7 +240,12 @@ async function recordPayment(event: PaymentSyncEvent): Promise<RecordOutcome> {
       },
       'payment rejected by Tenfast, skipping'
     )
-    return { status: 'rejected', reason }
+    if (!(await notifyRejectedPayment(event, reason))) {
+      throw new Error(
+        `Payment for invoice ${event.invoiceId} was rejected by Tenfast (${reason}) but could not be reported by email`
+      )
+    }
+    return { status: 'rejected' }
   }
 
   throw new Error(
@@ -267,57 +264,34 @@ async function syncPayments(store: CursorStore = fileCursorStore) {
   // Invoices known to be missing from Tenfast: later payments to them are
   // skipped without asking again.
   const notInTenfast = new Set<string>()
-  const rejected: RejectedPayment[] = []
-  let runError: unknown = null
+  const rejected: string[] = []
 
-  try {
-    // Payments are recorded in Xledger order and the cursor is saved after
-    // each one, so a run that fails part-way resumes after the last recorded
-    // payment instead of posting the earlier ones to Tenfast again.
-    for (const event of events) {
-      if (!notInTenfast.has(event.invoiceId)) {
-        const outcome = await recordPayment(event)
-        if (outcome.status === 'not-in-tenfast') {
-          notInTenfast.add(event.invoiceId)
-        } else if (outcome.status === 'rejected') {
-          rejected.push({ event, reason: outcome.reason })
-        }
+  // Payments are recorded in Xledger order and the cursor is saved after each
+  // one, so a run that fails part-way resumes after the last recorded payment
+  // instead of posting the earlier ones to Tenfast again.
+  for (const event of events) {
+    if (!notInTenfast.has(event.invoiceId)) {
+      const outcome = await recordPayment(event)
+      if (outcome.status === 'not-in-tenfast') {
+        notInTenfast.add(event.invoiceId)
+      } else if (outcome.status === 'rejected') {
+        rejected.push(event.invoiceId)
       }
-      await store.save(event.cursor)
     }
-
-    // Also covers rows after the last payment that Xledger returned but that
-    // had no invoice reference to sync.
-    if (lastCursor) {
-      await store.save(lastCursor)
-    }
-  } catch (err: unknown) {
-    runError = err
+    await store.save(event.cursor)
   }
 
-  // Rejected payments are behind the saved cursor and won't be tried again,
-  // so report them even when the run failed part-way.
-  const rejectedReported =
-    rejected.length === 0 || (await notifyRejectedPayments(rejected))
-
-  if (!rejectedReported) {
-    // The failure notification is now the only report left, so it must carry
-    // the rejected payments as well as any error that stopped the run.
-    const unreported = `${rejected.length} payment(s) rejected by Tenfast could not be reported by email: ${rejected.map(describeRejectedPayment).join('; ')}`
-    throw new Error(
-      runError ? `${errorMessage(runError)}. Also, ${unreported}` : unreported,
-      { cause: runError ?? undefined }
-    )
-  }
-  if (runError) {
-    throw runError
+  // Also covers rows after the last payment that Xledger returned but that
+  // had no invoice reference to sync.
+  if (lastCursor) {
+    await store.save(lastCursor)
   }
 
   logger.info(
     {
       payments: events.length,
       notInTenfast: [...notInTenfast],
-      rejected: rejected.map(({ event }) => event.invoiceId),
+      rejected,
       cursor: lastCursor ?? cursor,
     },
     'payment sync done'

@@ -465,7 +465,7 @@ describe('syncPayments with payments Tenfast rejects', () => {
   it('skips a rejected payment, records the ones after it and advances the cursor', async () => {
     const store = makeStore('cursor-start')
     twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
     nock(ECONOMY_URL)
       .post('/invoices/INV-2/payments')
       .reply(200, { content: null })
@@ -477,13 +477,44 @@ describe('syncPayments with payments Tenfast rejects', () => {
     expect(store.saves).toEqual(['c1', 'c2', 'c2'])
   })
 
-  it('sends one email listing every rejected payment with its reason', async () => {
+  it('emails each rejected payment with its reason before moving the cursor past it', async () => {
+    const store = makeStore('cursor-start')
     twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
-    rejectPayment('INV-2', 'Accounting period is locked')
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    rejectPayment('INV-2', 'The invoice is credited in Tenfast')
+
+    const bodies: string[] = []
+    const savesAtEmail: number[] = []
+    nock(COMM_URL)
+      .post('/send-email', (body) => {
+        bodies.push(JSON.stringify(body))
+        savesAtEmail.push(store.saves.length)
+        return true
+      })
+      .times(2)
+      .reply(200, {})
+
+    await syncPayments(store)
+
+    expect(bodies[0]).toContain(
+      'Faktura INV-1: 1500 kr, betalningsdatum 2026-10-28. Orsak: The invoice is voided in Tenfast'
+    )
+    expect(bodies[1]).toContain(
+      'Faktura INV-2: 1000 kr, betalningsdatum 2026-04-01. Orsak: The invoice is credited in Tenfast'
+    )
+    // Each email goes out before that payment's cursor is saved.
+    expect(savesAtEmail).toEqual([0, 1])
+  })
+
+  it('uses a fallback reason when the rejection has an empty reason', async () => {
+    twoPayments()
+    rejectPayment('INV-1', '')
+    nock(ECONOMY_URL)
+      .post('/invoices/INV-2/payments')
+      .reply(200, { content: null })
 
     let capturedBody = ''
-    const emailScope = nock(COMM_URL)
+    nock(COMM_URL)
       .post('/send-email', (body) => {
         capturedBody = JSON.stringify(body)
         return true
@@ -492,75 +523,43 @@ describe('syncPayments with payments Tenfast rejects', () => {
 
     await syncPayments(makeStore('cursor-start'))
 
-    expect(emailScope.isDone()).toBe(true)
-    expect(capturedBody).toContain(
-      'Faktura INV-1: 1500 kr, betalningsdatum 2026-10-28. Orsak: Invoice is voided'
-    )
-    expect(capturedBody).toContain(
-      'Faktura INV-2: 1000 kr, betalningsdatum 2026-04-01. Orsak: Accounting period is locked'
-    )
+    expect(capturedBody).toContain('Orsak: no reason given')
   })
 
-  it('reports rejected payments even when a later payment fails the run', async () => {
+  it('stops before the rejected payment when the email cannot be sent, and reports it on the next run', async () => {
     const store = makeStore('cursor-start')
     twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
-    nock(ECONOMY_URL).post('/invoices/INV-2/payments').reply(500, {})
-    const emailScope = nock(COMM_URL).post('/send-email').reply(200, {})
-
-    await expect(syncPayments(store)).rejects.toThrow(
-      'Failed to record payment for invoice INV-2 in Tenfast'
-    )
-
-    expect(emailScope.isDone()).toBe(true)
-    expect(store.cursor).toBe('c1')
-  })
-
-  it('fails the run when the rejected payments email cannot be sent', async () => {
-    const store = makeStore('cursor-start')
-    twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
-    nock(ECONOMY_URL)
-      .post('/invoices/INV-2/payments')
-      .reply(200, { content: null })
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
     nock(COMM_URL).post('/send-email').reply(500, {})
 
     await expect(syncPayments(store)).rejects.toThrow(
-      '1 payment(s) rejected by Tenfast could not be reported by email: invoice INV-1, 1500 paid 2026-10-28: Invoice is voided'
+      'Payment for invoice INV-1 was rejected by Tenfast (The invoice is voided in Tenfast) but could not be reported by email'
     )
+    expect(store.cursor).toBe('cursor-start')
+
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    nock(ECONOMY_URL)
+      .post('/invoices/INV-2/payments')
+      .reply(200, { content: null })
+    const emailScope = nock(COMM_URL).post('/send-email').reply(200, {})
+
+    await syncPayments(store)
+
+    expect(emailScope.isDone()).toBe(true)
     expect(store.cursor).toBe('c2')
   })
 
-  it('reports both the run failure and the rejected payments when a later payment fails and the email cannot be sent', async () => {
+  it('stops before the rejected payment when no economy address is configured', async () => {
+    config.emailAddresses.economy = ''
     const store = makeStore('cursor-start')
     twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
-    nock(ECONOMY_URL).post('/invoices/INV-2/payments').reply(500, {})
-    nock(COMM_URL).post('/send-email').reply(500, {})
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
 
-    const run = syncPayments(store)
-
-    await expect(run).rejects.toThrow(
-      'Failed to record payment for invoice INV-2 in Tenfast: unknown. Also, 1 payment(s) rejected by Tenfast could not be reported by email: invoice INV-1, 1500 paid 2026-10-28: Invoice is voided'
-    )
-    await expect(run).rejects.toHaveProperty(
-      'cause.message',
-      'Failed to record payment for invoice INV-2 in Tenfast: unknown'
-    )
-    expect(store.cursor).toBe('c1')
-  })
-
-  it('fails the run when no economy address is configured to report rejected payments to', async () => {
-    config.emailAddresses.economy = ''
-    twoPayments()
-    rejectPayment('INV-1', 'Invoice is voided')
-    nock(ECONOMY_URL)
-      .post('/invoices/INV-2/payments')
-      .reply(200, { content: null })
-
-    await expect(syncPayments(makeStore('cursor-start'))).rejects.toThrow(
+    await expect(syncPayments(store)).rejects.toThrow(
       'could not be reported by email'
     )
+    expect(store.cursor).toBe('cursor-start')
   })
 })
 
