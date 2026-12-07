@@ -146,7 +146,7 @@ const convertInvoiceRowsToCsv = async (invoiceDataRows: InvoiceDataRow[]) => {
     'Voucher Type;Voucher No;Voucher Date;Account;Posting 1;Posting 2;Posting 3;Posting 4;Posting 5;Period Start;No of Periods;Subledger No;Invoice Date;Invoice No;OCR;Due Date;Text;TaxRule;Amount'
 
   const csvLines = invoiceDataRows.map((invoiceDataRow: InvoiceDataRow) => {
-    return `MA;${invoiceDataRow.voucherNo};${(invoiceDataRow.invoiceDate as string).replaceAll('-', '')};${invoiceDataRow.account};${invoiceDataRow.costCode ?? ''};${invoiceDataRow.projectCode ?? ''};${invoiceDataRow.propertyCode ?? ''};${invoiceDataRow.freeCode ?? ''};${counterPartCode};${invoiceDataRow.periodStart};${invoiceDataRow.numPeriods};${invoiceDataRow.subledgerNumber};${(invoiceDataRow.invoiceDate as string).replaceAll('-', '')};${invoiceDataRow.invoiceNumber};${invoiceDataRow.invoiceNumber};${(invoiceDataRow.dueDate as string).replaceAll('-', '')};${invoiceDataRow.invoiceNumber};${invoiceDataRow.vatCode || ''};${invoiceDataRow.totalAmount}`
+    return `MA;${invoiceDataRow.voucherNo};${(invoiceDataRow.invoiceDate as string).replaceAll('-', '')};${invoiceDataRow.account};${invoiceDataRow.costCode ?? ''};${invoiceDataRow.projectCode ?? ''};${invoiceDataRow.propertyCode ?? ''};${invoiceDataRow.freeCode ?? ''};${counterPartCode};${invoiceDataRow.periodStart};${invoiceDataRow.numPeriods};${invoiceDataRow.subledgerNumber};${(invoiceDataRow.invoiceDate as string).replaceAll('-', '')};${invoiceDataRow.invoiceNumber};${''};${(invoiceDataRow.dueDate as string).replaceAll('-', '')};${invoiceDataRow.invoiceNumber};${invoiceDataRow.vatCode || ''};${invoiceDataRow.totalAmount}`
   })
 
   return [csvHeader, ...csvLines]
@@ -155,6 +155,8 @@ const convertInvoiceRowsToCsv = async (invoiceDataRows: InvoiceDataRow[]) => {
 export type ImportResult = {
   /** XML files downloaded and processed in this run */
   filenames: string[]
+  /** Files that could not be read or transformed, with the reason */
+  failedFiles: Record<string, string>
   /** Invoices skipped because they were exported in an earlier run */
   alreadyExported: string[]
   /** Invoices included in csvLines */
@@ -164,8 +166,11 @@ export type ImportResult = {
 }
 
 export const importNewFiles = async (): Promise<ImportResult> => {
-  const { rows: importedInvoiceRows, filenames } =
-    await getNewProcurementInvoiceRows()
+  const {
+    rows: importedInvoiceRows,
+    filenames,
+    failedFiles,
+  } = await getNewProcurementInvoiceRows()
   logger.info(
     { rows: importedInvoiceRows.length },
     'Read invoice rows from files'
@@ -174,6 +179,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
   if (importedInvoiceRows.length === 0) {
     return {
       filenames,
+      failedFiles,
       alreadyExported: [],
       exportedInvoices: [],
       errors: null,
@@ -194,6 +200,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
   if (newInvoiceRows.length === 0) {
     return {
       filenames,
+      failedFiles,
       alreadyExported,
       exportedInvoices: [],
       errors: null,
@@ -222,6 +229,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
 
   return {
     filenames,
+    failedFiles,
     alreadyExported,
     exportedInvoices: summarizeExportedInvoices(batchedInvoiceRows),
     errors: enrichedInvoiceRows.missingFacilities,
