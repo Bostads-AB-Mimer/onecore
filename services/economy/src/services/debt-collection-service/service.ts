@@ -51,21 +51,42 @@ import {
   getRentalProperty,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
 
+const OCR_COLUMN_HEADER = 'OCR'
+
 export const importInvoicesFromCsv = (
   csv: string,
   separator = ','
 ): XledgerRentCase[] => {
   const lines = csv.trim().split('\n')
-  const header = lines[0]
-  const numColumns = header.split(separator).length
+  const headerColumns = lines[0].split(separator)
+  const numColumns = headerColumns.length
+  // Xledger adds an OCR column to the ströfaktura file (EKO-105). A file
+  // without it, like the rent file, is read exactly as before. trim() also
+  // removes CR and a UTF-8 BOM, so the header matches in those files too.
+  const ocrIndex = headerColumns.findIndex(
+    (column) => column.trim() === OCR_COLUMN_HEADER
+  )
 
   return lines.slice(1).map((row) => {
-    const columns = row.split(separator)
-    if (columns.length !== numColumns) {
+    const allColumns = row.split(separator)
+    if (allColumns.length !== numColumns) {
       throw new CsvError(`Invalid number of columns in row: ${row}`)
     }
 
+    let ocr: string | undefined
+    let columns = allColumns
+    if (ocrIndex !== -1) {
+      ocr = allColumns[ocrIndex].trim()
+      // Every ströfaktura has an OCR that payers use, so an empty one is
+      // an error in the file, not a missing value.
+      if (!ocr) {
+        throw new CsvError(`Missing OCR in row: ${row}`)
+      }
+      columns = allColumns.filter((_, index) => index !== ocrIndex)
+    }
+
     return {
+      ...(ocr !== undefined && { ocr }),
       contactCode: columns[XledgerRentCaseColumnIndexes.contactCode],
       invoiceNumber: columns[XledgerRentCaseColumnIndexes.invoiceNumber],
       invoiceDate: new Date(columns[XledgerRentCaseColumnIndexes.invoiceDate]),
@@ -458,6 +479,7 @@ export const enrichOtherInvoices = async (
         remainingAmount: row.remainingAmount,
         careOf: contact.careOf,
         comment: row.comment,
+        ocr: row.ocr,
       }
 
       return {
@@ -767,6 +789,7 @@ const createInvoiceFromOtherInvoice = (
     amount: invoice.remainingAmount,
     comment: invoice.comment ? `       -        Avser: ${invoice.comment}` : '',
     careOf: invoice.careOf,
+    ocr: invoice.ocr,
     rows: [],
     rentalProperties: [],
   }

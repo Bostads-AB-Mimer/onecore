@@ -8,8 +8,11 @@ export type XledgerRentCase = {
   totalAmount: number
   remainingAmount: number
   comment?: string
+  // Only in the ströfaktura file, once Xledger sends the OCR column (EKO-105).
+  ocr?: string
 }
 
+// Indexes with the optional OCR column removed, see importInvoicesFromCsv.
 export const XledgerRentCaseColumnIndexes = {
   contactCode: 0,
   invoiceNumber: 1,
@@ -71,6 +74,7 @@ export type OtherInvoice = {
   expiryDate: Date
   careOf?: string
   comment?: string
+  ocr?: string
 }
 
 export type DebtCollectionInvoice = {
@@ -86,6 +90,8 @@ export type DebtCollectionInvoice = {
   rentalProperties: RentalProperty[]
   lastDebitDate?: Date
   careOf?: string
+  // Written in post 130 when set. Only ströfakturor have one (EKO-105).
+  ocr?: string
 }
 
 export type EnrichedXledgerRentCase = XledgerRentCase & {

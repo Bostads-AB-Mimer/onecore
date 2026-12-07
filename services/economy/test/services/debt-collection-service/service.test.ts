@@ -77,6 +77,7 @@ import {
 
 import {
   createRentInvoiceCsv,
+  createOtherInvoiceCsvWithOcr,
   createBalanceCorrectionCsv,
   sampleRentInvoiceData,
   sampleBalanceCorrectionData,
@@ -495,6 +496,37 @@ describe('Debt Collection Service', () => {
       )
     })
 
+    it('passes the OCR on to the Sergel file (EKO-105)', async () => {
+      // Arrange
+      const csv = createOtherInvoiceCsvWithOcr([
+        { ...sampleRentInvoiceData, ocr: '1234567890123' },
+      ])
+
+      // Act
+      const result = await enrichOtherInvoices(csv)
+
+      // Assert
+      expect(result.ok).toBe(true)
+      expect(getGeneratedInvoices()[0].invoice.ocr).toBe('1234567890123')
+    })
+
+    it('returns a CsvError when a row has no OCR (EKO-105)', async () => {
+      // Arrange
+      const csv = createOtherInvoiceCsvWithOcr([
+        { ...sampleRentInvoiceData, ocr: '' },
+      ])
+
+      // Act
+      const result = await enrichOtherInvoices(csv)
+
+      // Assert
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.error).toBeInstanceOf(CsvError)
+      }
+      expect(generateInkassoSergelFile).not.toHaveBeenCalled()
+    })
+
     it('returns an error when no source has the contact', async () => {
       getContactByContactCode.mockResolvedValue({ ok: true, data: null })
       getXledgerCustomers.mockResolvedValueOnce([])
@@ -615,6 +647,69 @@ describe('Debt Collection Service', () => {
         expect(() => {
           importInvoicesFromCsv(invalidCsvExamples.missingColumns, ';')
         }).toThrow(CsvError)
+      })
+
+      describe('with an OCR column (EKO-105)', () => {
+        const ocrRow = { ...sampleRentInvoiceData, ocr: '1234567890123' }
+
+        it('reads the OCR and the other columns around it', () => {
+          // Arrange
+          const csv = createOtherInvoiceCsvWithOcr([ocrRow])
+
+          // Act
+          const result = importInvoicesFromCsv(csv, ';')
+
+          // Assert
+          expect(result).toEqual([
+            {
+              contactCode: ocrRow.contactCode,
+              invoiceNumber: ocrRow.invoiceNumber,
+              ocr: ocrRow.ocr,
+              invoiceDate: new Date(ocrRow.invoiceDate),
+              expiryDate: new Date(ocrRow.expiryDate),
+              totalAmount: parseFloat(ocrRow.totalAmount),
+              remainingAmount: parseFloat(ocrRow.remainingAmount),
+              comment: ocrRow.comment,
+            },
+          ])
+        })
+
+        it('finds the OCR header behind a UTF-8 BOM and around spaces', () => {
+          // Arrange
+          const csv = createOtherInvoiceCsvWithOcr([ocrRow]).replace(
+            'Kundnr;Fakturanr;OCR;',
+            '\uFEFFKundnr;Fakturanr; OCR ;'
+          )
+
+          // Act
+          const result = importInvoicesFromCsv(csv, ';')
+
+          // Assert
+          expect(result[0].ocr).toBe(ocrRow.ocr)
+          expect(result[0].invoiceDate).toEqual(new Date(ocrRow.invoiceDate))
+        })
+
+        it.each([
+          ['empty', ''],
+          ['blank', '   '],
+        ])('throws CsvError when a row has an %s OCR', (_, ocr) => {
+          // Arrange
+          const csv = createOtherInvoiceCsvWithOcr([{ ...ocrRow, ocr }])
+
+          // Act & Assert
+          expect(() => importInvoicesFromCsv(csv, ';')).toThrow(CsvError)
+        })
+
+        it('leaves out the OCR when the file has no OCR column', () => {
+          // Arrange
+          const csv = createRentInvoiceCsv([sampleRentInvoiceData])
+
+          // Act
+          const result = importInvoicesFromCsv(csv, ';')
+
+          // Assert
+          expect(result[0]).not.toHaveProperty('ocr')
+        })
       })
     })
 

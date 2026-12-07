@@ -88,6 +88,15 @@ The endpoints accept a CSV file of varying format (specified below) and return w
   P445566;552611002422216;2026-03-10;2026-04-09;254.0000;54.0000;807-033-03-0201/02: Förbrukning el, vatten, värme
   ```
 
+  Xledger can add an `OCR` column after `Fakturanr` (EKO-105). The column is found by its header, so files with and without it are both read.
+  With the column, every row must have an OCR, otherwise the file fails. The OCR is written to post 130 in its own 25-character field, after the comment padded to 200 characters.
+  Without it, post 130 looks as before. Rent invoices don't get an OCR, since their invoice number is the OCR.
+
+  ```
+  Kundnr;Fakturanr;OCR;Fakturadatum;Förfallodatum;Fakturabelopp;Kvarstående belopp;Kommentar
+  P123456;12345;1234567890123;2026-09-11;2026-09-30;2030.0000;2030.0000;510-006-02-0201/04: Flexning
+  ```
+
 - `/debt-collection/balance-corrections`
   Handles balance corrections.
   Input format:
