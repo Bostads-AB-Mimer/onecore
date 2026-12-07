@@ -12,6 +12,28 @@ import type {
 
 import { prisma } from './db'
 
+type KvvAreaRow = {
+  id: string
+  code: string
+  name: string | null
+  responsibleKeycloakUserId: string | null
+  costCenter: { id: string; code: string; name: string }
+}
+
+const toLookup = (kvvArea: KvvAreaRow): PropertyKvvAreaLookup => ({
+  kvvArea: { id: kvvArea.id, code: kvvArea.code, name: kvvArea.name ?? null },
+  costCenter: {
+    id: kvvArea.costCenter.id,
+    code: kvvArea.costCenter.code,
+    name: kvvArea.costCenter.name,
+  },
+  responsibleKeycloakUserId: kvvArea.responsibleKeycloakUserId ?? null,
+})
+
+const kvvAreaWithCostCenter = {
+  kvvArea: { include: { costCenter: true } },
+} as const
+
 // Reverse lookup property → kvv-area → cost center. Reads the OneCore-owned
 // link table (not Xpand babuf.fencode), so UI-made moves are reflected.
 //
@@ -32,25 +54,11 @@ export const getKvvAreaByPropertyCode = async (
     const link = await prisma.onecorePropertyKvvArea
       .findUnique({
         where: { propertyCode: propertyCode.trim() },
-        include: { kvvArea: { include: { costCenter: true } } },
+        include: kvvAreaWithCostCenter,
       })
       .then(trimStrings)
 
-    if (!link) return null
-
-    return {
-      kvvArea: {
-        id: link.kvvArea.id,
-        code: link.kvvArea.code,
-        name: link.kvvArea.name ?? null,
-      },
-      costCenter: {
-        id: link.kvvArea.costCenter.id,
-        code: link.kvvArea.costCenter.code,
-        name: link.kvvArea.costCenter.name,
-      },
-      responsibleKeycloakUserId: link.kvvArea.responsibleKeycloakUserId ?? null,
-    }
+    return link ? toLookup(link.kvvArea) : null
   } catch (err) {
     logger.error(
       { err, propertyCode },
@@ -68,26 +76,11 @@ const getKvvAreaByBuildingException = async (
       where: {
         objectType_code: { objectType: 'building', code: buildingCode },
       },
-      include: { kvvArea: { include: { costCenter: true } } },
+      include: kvvAreaWithCostCenter,
     })
     .then(trimStrings)
 
-  if (!exception) return null
-
-  return {
-    kvvArea: {
-      id: exception.kvvArea.id,
-      code: exception.kvvArea.code,
-      name: exception.kvvArea.name ?? null,
-    },
-    costCenter: {
-      id: exception.kvvArea.costCenter.id,
-      code: exception.kvvArea.costCenter.code,
-      name: exception.kvvArea.costCenter.name,
-    },
-    responsibleKeycloakUserId:
-      exception.kvvArea.responsibleKeycloakUserId ?? null,
-  }
+  return exception ? toLookup(exception.kvvArea) : null
 }
 
 type Location = { propertyCode: string; buildingCode: string | null }
@@ -167,6 +160,51 @@ export const resolveKvvArea = async (
     return getKvvAreaByPropertyCode(location.propertyCode)
   } catch (err) {
     logger.error({ err, query }, 'kvv-area-adapter.resolveKvvArea')
+    throw err
+  }
+}
+
+/**
+ * Every distinct KVV-area of a property: its default link first, then the
+ * areas of its buildings' exceptions ordered by area code. Only buildings with
+ * an exception can differ from the default, and exception rows carry their
+ * property code, so no Xpand lookup is needed. Empty when nothing resolves.
+ *
+ * Like the lookups above, deliberately NOT filtered by OPERATING_COMPANY_CODES.
+ */
+export const resolvePropertyKvvAreas = async (
+  propertyCode: string
+): Promise<PropertyKvvAreaLookup[]> => {
+  const code = propertyCode.trim()
+  try {
+    const [link, exceptions] = await Promise.all([
+      prisma.onecorePropertyKvvArea
+        .findUnique({
+          where: { propertyCode: code },
+          include: kvvAreaWithCostCenter,
+        })
+        .then(trimStrings),
+      prisma.onecoreKvvAreaException
+        .findMany({
+          where: { objectType: 'building', propertyCode: code },
+          include: kvvAreaWithCostCenter,
+          orderBy: { kvvArea: { code: 'asc' } },
+        })
+        .then(trimStrings),
+    ])
+
+    const areas = link ? [toLookup(link.kvvArea)] : []
+    for (const { kvvArea } of exceptions) {
+      if (!areas.some((area) => area.kvvArea.id === kvvArea.id)) {
+        areas.push(toLookup(kvvArea))
+      }
+    }
+    return areas
+  } catch (err) {
+    logger.error(
+      { err, propertyCode },
+      'kvv-area-adapter.resolvePropertyKvvAreas'
+    )
     throw err
   }
 }

@@ -68,10 +68,7 @@ export const PropertyBasicInfo = ({
             <p className="font-medium">{propertyDetail.buildings.length}</p>
           </div>
 
-          <PropertyKvvResponsibleField
-            propertyCode={propertyDetail.code}
-            buildingCodes={propertyDetail.buildings.map((b) => b.code)}
-          />
+          <PropertyKvvResponsibleField propertyCode={propertyDetail.code} />
 
           {/*
             TODO:

@@ -1,16 +1,18 @@
-import { skipToken, useQueries, useQuery } from '@tanstack/react-query'
+import { skipToken, useQuery } from '@tanstack/react-query'
 
-import { type KvvAreaResolveParams, kvvAreaService } from '@/services/api/core'
+import {
+  type KvvAreaResolveParams,
+  kvvAreaService,
+  type PropertyKvvAreaLookup,
+} from '@/services/api/core'
 
-import { combineKvvAreas } from '../lib/combineKvvAreas'
 import { KVV_AREA_RESOLVE_QUERY_KEY } from '../lib/queryKeys'
 
-// Shared by the single-location and the property hook so a building page and
-// the property page reuse the same cached building lookup.
-const kvvAreaResolveQuery = (location: KvvAreaResolveParams) => ({
-  queryKey: [KVV_AREA_RESOLVE_QUERY_KEY, location],
-  queryFn: () => kvvAreaService.resolve(location),
-})
+export type KvvAreasResult = {
+  areas: PropertyKvvAreaLookup[]
+  isLoading: boolean
+  isError: boolean
+}
 
 /** KVV-area of one location (rental object or building). */
 export const useKvvAreaResolve = (location: KvvAreaResolveParams | undefined) =>
@@ -20,20 +22,14 @@ export const useKvvAreaResolve = (location: KvvAreaResolveParams | undefined) =>
   })
 
 /**
- * All distinct KVV-areas of a property. A split property has a default area
- * plus building-level exceptions, and resolving by property code only answers
- * the default, so each building is resolved as well.
+ * All distinct KVV-areas of a property, default first. A split property also
+ * lists the areas of its buildings' exceptions. Shares the resolve key prefix
+ * so the same mutations invalidate it.
  */
-export const usePropertyKvvAreas = (
-  propertyCode: string,
-  buildingCodes: string[]
-) =>
-  useQueries({
-    queries: [
-      kvvAreaResolveQuery({ propertyCode }),
-      ...buildingCodes.map((buildingCode) =>
-        kvvAreaResolveQuery({ buildingCode })
-      ),
-    ],
-    combine: combineKvvAreas,
+export const usePropertyKvvAreas = (propertyCode: string): KvvAreasResult => {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: [KVV_AREA_RESOLVE_QUERY_KEY, 'property', propertyCode],
+    queryFn: () => kvvAreaService.resolveProperty(propertyCode),
   })
+  return { areas: data ?? [], isLoading, isError }
+}

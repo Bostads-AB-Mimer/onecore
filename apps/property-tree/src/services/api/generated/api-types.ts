@@ -2582,6 +2582,42 @@ export interface paths {
       }
     }
   }
+  '/kvv-areas/resolve-property': {
+    /**
+     * Resolve every KVV-area (förvaltningsområde) of a property
+     * @description Returns the distinct KVV-areas a property is covered by: the
+     * property's `onecore_property_kvv_area` link first, then the areas of
+     * its buildings' rows in `onecore_kvv_area_exception` (split
+     * properties), ordered by area code. An empty list when nothing
+     * resolves.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-areas, default first. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup'][]
+            }
+          }
+        }
+        /** @description propertyCode is missing or blank. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/kvv-areas/{id}/responsible': {
     /**
      * Update the responsible kvartersvärd for a KVV area

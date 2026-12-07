@@ -75,3 +75,50 @@ describe('kvvAreaService.resolve', () => {
     )
   })
 })
+
+describe('kvvAreaService.resolveProperty', () => {
+  afterEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it("returns the property's KVV-areas", async () => {
+    const content = [{ kvvArea: { code: 'A' }, responsible: null }]
+    GET.mockResolvedValue({
+      data: { content },
+      response: { status: 200, ok: true },
+    } as never)
+
+    await expect(kvvAreaService.resolveProperty('3')).resolves.toEqual(content)
+    expect(GET).toHaveBeenCalledWith('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode: '3' } },
+    })
+  })
+
+  it('returns an empty list when nothing resolves', async () => {
+    GET.mockResolvedValue({
+      data: { content: [] },
+      response: { status: 200, ok: true },
+    } as never)
+
+    await expect(kvvAreaService.resolveProperty('3')).resolves.toEqual([])
+  })
+
+  it('throws on a 404 instead of reporting no areas', async () => {
+    GET.mockResolvedValue({
+      error: { error: 'Not Found' },
+      response: { status: 404, ok: false },
+    } as never)
+
+    await expect(kvvAreaService.resolveProperty('3')).rejects.toEqual({
+      error: 'Not Found',
+    })
+  })
+
+  it('throws on a failed request without a body', async () => {
+    GET.mockResolvedValue({
+      response: { status: 502, ok: false },
+    } as never)
+
+    await expect(kvvAreaService.resolveProperty('3')).rejects.toThrow('502')
+  })
+})

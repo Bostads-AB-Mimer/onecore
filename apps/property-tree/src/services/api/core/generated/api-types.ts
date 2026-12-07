@@ -5317,6 +5317,52 @@ export interface paths {
       }
     }
   }
+  '/kvv-areas/resolve-property': {
+    /**
+     * Resolve every KVV-area (förvaltningsområde) of a property
+     * @description Returns the distinct KVV-areas a property is covered by: its default
+     * area first, then the areas of its buildings' KVV-area exceptions
+     * (split properties), ordered by area code. An empty list when nothing
+     * resolves. Each responsible kvartersvärd is hydrated from Keycloak
+     * (`null` if unset or unreachable). Replaces one
+     * `GET /kvv-areas/resolve` per building on the property page.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property code. */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-areas, default first */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup'][]
+            }
+          }
+        }
+        /** @description propertyCode is missing or blank */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              /**
+               * @description The property service's own explanation, when it
+               * rejected the request. Advisory only.
+               */
+              reason?: string
+            }
+          }
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/market-areas': {
     /**
      * List market areas

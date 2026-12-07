@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   listKvvAreas,
   resolveKvvArea,
+  resolvePropertyKvvAreas,
   updateKvvAreaResponsible,
 } from '../adapters/kvv-area-adapter'
 import { parseRequest } from '../middleware/parse-request'
@@ -14,6 +15,7 @@ import {
   PatchKvvAreaResponsibleSchema,
   PropertyKvvAreaLookupSchema,
   ResolveKvvAreaQuerySchema,
+  ResolvePropertyKvvAreasQuerySchema,
 } from '../types/kvv-area'
 
 const QuerySchema = z.object({
@@ -185,6 +187,73 @@ export const routes = (router: KoaRouter) => {
       }
     } catch (err) {
       logger.error({ err, query: parsed.data }, 'kvv-areas.resolve')
+      ctx.status = 500
+      ctx.body = {
+        reason: 'Internal server error',
+        code: 'KVV_AREA_LOOKUP_FAILED',
+        ...metadata,
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /kvv-areas/resolve-property:
+   *   get:
+   *     summary: Resolve every KVV-area (förvaltningsområde) of a property
+   *     description: |
+   *       Returns the distinct KVV-areas a property is covered by: the
+   *       property's `onecore_property_kvv_area` link first, then the areas of
+   *       its buildings' rows in `onecore_kvv_area_exception` (split
+   *       properties), ordered by area code. An empty list when nothing
+   *       resolves.
+   *     tags:
+   *       - Kvv Areas
+   *     parameters:
+   *       - in: query
+   *         name: propertyCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Property code (Xpand `Property.code`).
+   *     responses:
+   *       200:
+   *         description: The property's KVV-areas, default first.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/PropertyKvvAreaLookup'
+   *       400:
+   *         description: propertyCode is missing or blank.
+   *       500:
+   *         description: Internal server error.
+   */
+  router.get('(.*)/kvv-areas/resolve-property', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, ['propertyCode'])
+    const parsed = ResolvePropertyKvvAreasQuerySchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'Invalid query parameters',
+        data: formatZodIssues(parsed.error),
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const areas = await resolvePropertyKvvAreas(parsed.data.propertyCode)
+      ctx.body = {
+        content: z.array(PropertyKvvAreaLookupSchema).parse(areas),
+        ...metadata,
+      }
+    } catch (err) {
+      logger.error({ err, query: parsed.data }, 'kvv-areas.resolveProperty')
       ctx.status = 500
       ctx.body = {
         reason: 'Internal server error',

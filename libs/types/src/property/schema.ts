@@ -114,6 +114,12 @@ export const ResolveKvvAreaQuerySchema = z.union([
   z.object({ propertyCode: resolveKey }).strict(),
 ])
 
+// GET /kvv-areas/resolve-property: every KVV-area of a property, i.e. its
+// default plus the areas of its buildings' exceptions (split properties).
+export const ResolvePropertyKvvAreasQuerySchema = z
+  .object({ propertyCode: resolveKey })
+  .strict()
+
 // One KVV-area as listed by GET /kvv-areas, with its cost center (distrikt).
 export const KvvAreaWithCostCenterSchema = KvvAreaRefSchema.extend({
   costCenter: CostCenterRefSchema,
