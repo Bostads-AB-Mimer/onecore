@@ -127,6 +127,7 @@ describe('importNewFiles', () => {
     ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
       rows: [...invoiceRows('1', 100), ...invoiceRows('2', 200)],
       filenames: ['a.xml', 'b.xml'],
+      failedFiles: {},
     })
     ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
 
@@ -136,15 +137,34 @@ describe('importNewFiles', () => {
     expect(result.exportedInvoices.map((i) => i.invoiceNumber)).toEqual(['2'])
     expect(result.filenames).toEqual(['a.xml', 'b.xml'])
     expect(result.csvLines).toHaveLength(3) // header + two rows for invoice 2
-    expect(result.csvLines?.slice(1).every((l) => l.includes(';2;2;'))).toBe(
+    // Invoice No is 2 and the OCR column after it is empty
+    expect(result.csvLines?.slice(1).every((l) => l.includes(';2;;'))).toBe(
       true
     )
+  })
+
+  it('leaves the OCR column empty', async () => {
+    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: invoiceRows('2', 200),
+      filenames: ['a.xml'],
+      failedFiles: {},
+    })
+    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+
+    const result = await importNewFiles()
+
+    const [header, ...lines] = result.csvLines ?? []
+    const ocrIndex = header.split(';').indexOf('OCR')
+    expect(ocrIndex).toBeGreaterThan(-1)
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.every((l) => l.split(';')[ocrIndex] === '')).toBe(true)
   })
 
   it('returns no csv but keeps the filenames when everything was already exported', async () => {
     ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
       rows: invoiceRows('1', 100),
       filenames: ['a.xml'],
+      failedFiles: {},
     })
     ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
 
@@ -160,6 +180,7 @@ describe('importNewFiles', () => {
     ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
       rows: invoiceRows('1', 100),
       filenames: ['a.xml'],
+      failedFiles: {},
     })
     ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
     ;(getLastVoucherNumber as jest.Mock).mockImplementation(
@@ -171,5 +192,36 @@ describe('importNewFiles', () => {
     expect(result.exportedInvoices[0].voucherNo).toBe(
       `${getVoucherPrefix()}004`
     )
+  })
+
+  it('passes on files that could not be read', async () => {
+    const failedFiles = {
+      'c.xml': 'Missing or invalid InvoicingPeriod in XML invoice',
+    }
+    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: invoiceRows('1', 100),
+      filenames: ['a.xml', 'c.xml'],
+      failedFiles,
+    })
+    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+
+    const result = await importNewFiles()
+
+    expect(result.failedFiles).toEqual(failedFiles)
+    expect(result.exportedInvoices.map((i) => i.invoiceNumber)).toEqual(['1'])
+  })
+
+  it('passes on failed files when no invoice rows could be read', async () => {
+    const failedFiles = { 'c.xml': 'No invoice lines in XML invoice' }
+    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: [],
+      filenames: ['c.xml'],
+      failedFiles,
+    })
+
+    const result = await importNewFiles()
+
+    expect(result.failedFiles).toEqual(failedFiles)
+    expect(result.csvLines).toBeNull()
   })
 })
