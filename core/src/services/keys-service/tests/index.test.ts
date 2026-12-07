@@ -185,6 +185,21 @@ describe('keys-service', () => {
     })
   })
 
+  describe('POST /keys/bulk-delete', () => {
+    it("passes the keys service's 403 through, without logging deletions", async () => {
+      jest
+        .spyOn(keysAdapter.KeysApi, 'bulkDelete')
+        .mockResolvedValue({ ok: false, err: 'forbidden' })
+
+      const res = await request(app.callback())
+        .post('/keys/bulk-delete')
+        .send({ keyIds: ['00000000-0000-0000-0000-000000000001'] })
+
+      expect(res.status).toBe(403)
+      expect(keysAdapter.LogsApi.create).not.toHaveBeenCalled()
+    })
+  })
+
   describe('POST /keys', () => {
     it('responds with created key on success', async () => {
       const newKey = factory.key.build()
@@ -325,6 +340,22 @@ describe('keys-service', () => {
       const res = await request(app.callback()).delete(`/keys/${key.id}`)
 
       expect(res.status).toBe(500)
+    })
+
+    it("passes the keys service's 403 through", async () => {
+      const key = factory.key.build()
+
+      jest
+        .spyOn(keysAdapter.KeysApi, 'get')
+        .mockResolvedValue({ ok: true, data: key })
+
+      jest
+        .spyOn(keysAdapter.KeysApi, 'remove')
+        .mockResolvedValue({ ok: false, err: 'forbidden' })
+
+      const res = await request(app.callback()).delete(`/keys/${key.id}`)
+
+      expect(res.status).toBe(403)
     })
   })
 

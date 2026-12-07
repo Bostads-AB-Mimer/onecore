@@ -1,11 +1,22 @@
 jest.mock('@onecore/utilities', () => {
   const axios = jest.requireActual('axios')
-  const { errorName, errorMessage, redactedMessage } =
-    jest.requireActual('@onecore/utilities')
+  const {
+    errorName,
+    errorMessage,
+    redactedMessage,
+    loggingStorage,
+    isKeySetUnavailable,
+    SERVICE_AUTH_HEADER,
+    SERVICE_AUTH_REJECTED,
+  } = jest.requireActual('@onecore/utilities')
   return {
     errorName,
     errorMessage,
     redactedMessage,
+    loggingStorage,
+    isKeySetUnavailable,
+    SERVICE_AUTH_HEADER,
+    SERVICE_AUTH_REJECTED,
     logger: {
       info: () => {
         return

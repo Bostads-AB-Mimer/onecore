@@ -25,6 +25,17 @@ export interface Config {
     partnerId: string
     owningInstanceId: string
   }
+  /** Check of the Keycloak token core attaches to calls. Off by default. */
+  serviceAuth: {
+    mode: string
+    issuer: string
+    jwksUrl: string
+    audience: string
+    /** Comma-separated `azp` values of exchanged staff tokens. */
+    userClients: string
+    /** Comma-separated `azp` values of core's own client-credentials tokens. */
+    serviceClients: string
+  }
 }
 
 const config = configPackage({
@@ -52,6 +63,14 @@ const config = configPackage({
       partnerId: '',
       owningInstanceId: '',
     },
+    serviceAuth: {
+      mode: 'off',
+      issuer: '',
+      jwksUrl: '',
+      audience: '',
+      userClients: '',
+      serviceClients: '',
+    },
   },
 })
 
@@ -60,4 +79,5 @@ export default {
   keysDatabase: config.get('keysDatabase'),
   simpleSign: config.get('simplesign'),
   alliera: config.get('alliera'),
+  serviceAuth: config.get('serviceAuth'),
 } as Config

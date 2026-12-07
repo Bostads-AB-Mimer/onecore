@@ -66,6 +66,23 @@ export interface Config {
       realm: string
       clientId: string
       clientSecret: string
+      /**
+       * Tokens core attaches to service calls. Off while clientId is empty.
+       * clientId/clientSecret: core's own client-credentials client, kept
+       * apart from the login client above.
+       */
+      serviceTokens: {
+        clientId: string
+        clientSecret: string
+        /**
+         * The services' shared audience client. Set: staff tokens are
+         * exchanged for service tokens. Empty: core's own token for every
+         * call.
+         */
+        audience: string
+        /** Client scope on the login client that adds `audience`. */
+        scope: string
+      }
     }
   }
   microsoftGraph: {
@@ -164,6 +181,12 @@ const config = configPackage({
         realm: 'onecore-test',
         clientId: 'onecore-test',
         clientSecret: 'your-client-secret',
+        serviceTokens: {
+          clientId: '',
+          clientSecret: '',
+          audience: '',
+          scope: '',
+        },
       },
     },
     microsoftGraph: {

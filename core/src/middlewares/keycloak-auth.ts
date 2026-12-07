@@ -5,7 +5,7 @@ import axios from 'axios'
 import { errors as joseErrors } from 'jose'
 import auth from '../services/auth-service/keycloak'
 import config from '../common/config'
-import { logger } from '@onecore/utilities'
+import { isKeySetUnavailable, logger } from '@onecore/utilities'
 
 /**
  * Try Keycloak JWKS verification.
@@ -51,15 +51,7 @@ async function verifyKeycloakToken(ctx: Context, next: Next) {
     }
 
     // Fetching the signing keys failed: Keycloak is down or unreachable.
-    // jose throws its base JOSEError (ERR_JOSE_GENERIC) when the key set
-    // response isn't 200 or isn't JSON. Every other JOSEError is about the
-    // token, which we can't trust.
-    if (
-      !(error instanceof joseErrors.JOSEError) ||
-      error.code === joseErrors.JOSEError.code ||
-      error instanceof joseErrors.JWKSTimeout ||
-      error instanceof joseErrors.JWKSInvalid
-    ) {
+    if (isKeySetUnavailable(error)) {
       // Not the raw error: fetching the keys can fail with an AxiosError.
       logger.warn(
         {
@@ -79,7 +71,11 @@ async function verifyKeycloakToken(ctx: Context, next: Next) {
     // by a key Keycloak no longer has (e.g. after a key rotation), signed
     // elsewhere, or malformed.
     logger.info(
-      { code: error.code, path: ctx.path },
+      {
+        // isKeySetUnavailable is true for anything but a JOSEError.
+        code: error instanceof joseErrors.JOSEError ? error.code : undefined,
+        path: ctx.path,
+      },
       'Keycloak token could not be verified'
     )
     ctx.status = 401
