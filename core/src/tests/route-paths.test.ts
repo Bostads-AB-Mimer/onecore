@@ -2,10 +2,10 @@ import KoaRouter from '@koa/router'
 import { Context, Next } from 'koa'
 import request from 'supertest'
 
-// The role gate in app.ts picks the role by path prefix, which only holds while
+// The role gate (route-roles.ts) picks the role by path, which only holds while
 // routes have absolute paths. Token extraction and requireAuth are replaced
 // with a stub that puts the roles from the x-roles header on ctx.state.user;
-// requireRole is the real implementation.
+// requireRole and the gate are the real implementations.
 
 jest.mock('@onecore/utilities', () => ({
   ...jest.requireActual('@onecore/utilities'),
@@ -51,17 +51,32 @@ describe('route paths', () => {
     expect(paths.filter((path) => !path.startsWith('/'))).toEqual([])
   })
 
+  // Each path is another route's path behind the prefix that a narrow role is
+  // gated on. No route is registered there, so the role gate lets the request
+  // through and the router answers 404.
   it.each([
     ['infobip-webhook', 'post', '/webhooks/infobip/sendBulkSms'],
+    // /scan-receipt(.*) passes a GET on, so it must not land on GET /files.
     ['scanner-upload', 'get', '/scan-receipt/files'],
     ['contacts:read', 'get', '/v1/contacts/x/communication-log/dispatches/1'],
+    ['contacts:write', 'post', '/v1/contacts/x/sendBulkSms'],
+    ['csc:get', 'get', '/leases/for-csc/x/communication-log/dispatches/1'],
+    ['invoice-notify:post', 'post', '/invoices/notify-batch/x/sendBulkSms'],
+    [
+      'tenant-notifications:lease-termination',
+      'post',
+      '/v1/tenant-notifications/lease-termination-confirmation/x/sendBulkSms',
+    ],
+    ['invoice-channels:read', 'post', '/invoice-channels/x/sendBulkSms'],
   ])(
     'keep a %s account to its own routes (%s %s)',
     async (role, method, path) => {
+      // Act
       const res = await request(app.callback())
         [method as 'get' | 'post'](path)
         .set('x-roles', role)
 
+      // Assert
       expect(res.status).toBe(404)
     }
   )

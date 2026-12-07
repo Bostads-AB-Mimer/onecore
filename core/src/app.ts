@@ -86,20 +86,8 @@ app.use(async (ctx, next) =>
   requireRole(requiredRolesFor(ctx.path, ctx.method))(ctx, next)
 )
 
-// @koa/router matches paths case-insensitively, so these gates compare against
+// @koa/router matches paths case-insensitively, so this gate compares against
 // a lower-cased path — otherwise /GUIDES would route but skip the role check.
-// Requires 'invoice-deferral' in addition to 'api-access' for deferring an invoice.
-// Kept as a separate middleware so api-access is always checked first.
-app.use(async (ctx, next) => {
-  const path = ctx.path.toLowerCase()
-
-  if (ctx.method === 'PUT' && /^\/invoices\/[^/]+\/deferral$/.test(path)) {
-    return requireRole('invoice-deferral')(ctx, next)
-  }
-
-  return next()
-})
-
 // Requires 'guides-admin' in addition to 'api-access' for writing guides.
 // Reading guides needs only api-access.
 app.use(async (ctx, next) => {

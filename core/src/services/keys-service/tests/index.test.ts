@@ -290,13 +290,15 @@ describe('keys-service', () => {
 
   describe('DELETE /keys/:id', () => {
     it('requires the keys-admin role', async () => {
+      // Arrange
       const removeSpy = jest.spyOn(keysAdapter.KeysApi, 'remove')
 
-      // Trailing slash: the router still matches /keys/:id.
+      // Act: with a trailing slash, which the router still matches.
       const res = await request(app.callback())
         .delete('/keys/00000000-0000-0000-0000-000000000001/')
         .set('x-roles', 'api-access')
 
+      // Assert
       expect(res.status).toBe(403)
       expect(removeSpy).not.toHaveBeenCalled()
     })
@@ -343,6 +345,23 @@ describe('keys-service', () => {
       const res = await request(app.callback()).delete(`/keys/${key.id}`)
 
       expect(res.status).toBe(500)
+    })
+  })
+
+  describe('POST /keys/bulk-delete', () => {
+    it('requires the keys-admin role', async () => {
+      // Arrange
+      const bulkDeleteSpy = jest.spyOn(keysAdapter.KeysApi, 'bulkDelete')
+
+      // Act: with a trailing slash, which the router still matches.
+      const res = await request(app.callback())
+        .post('/keys/bulk-delete/')
+        .set('x-roles', 'api-access')
+        .send({ keyIds: ['00000000-0000-0000-0000-000000000001'] })
+
+      // Assert
+      expect(res.status).toBe(403)
+      expect(bulkDeleteSpy).not.toHaveBeenCalled()
     })
   })
 

@@ -26,7 +26,6 @@ import bodyParser from 'koa-bodyparser'
 import type { Contact } from '@onecore/contacts/domain'
 import { economy } from '@onecore/types'
 
-import { requireRole } from '../../../middlewares/keycloak-auth'
 import { routes } from '../index'
 import * as economyAdapter from '../../../adapters/economy-adapter'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
@@ -50,12 +49,6 @@ routes(router)
 app.use(bodyParser())
 app.use((ctx, next) => {
   ctx.state.user = mockUser
-  return next()
-})
-app.use(async (ctx, next) => {
-  if (ctx.method === 'PUT' && /^\/invoices\/[^/]+\/deferral$/.test(ctx.path)) {
-    return requireRole(INVOICE_DEFERRAL_ROLE)(ctx, next)
-  }
   return next()
 })
 app.use(router.routes())
@@ -221,6 +214,24 @@ describe('economy-service routes', () => {
         .send(validBody)
 
       expect(res.status).toBe(403)
+    })
+
+    it('returns 403 without the invoice-deferral role when the path has a trailing slash', async () => {
+      // Arrange
+      mockUser = {
+        ...TEST_USER,
+        realm_access: { roles: ['api-access'] },
+      }
+      const deferSpy = jest.spyOn(economyAdapter, 'deferInvoice')
+
+      // Act: the router is not strict, so this still matches the route.
+      const res = await request(app.callback())
+        .put('/invoices/55123456/deferral/')
+        .send(validBody)
+
+      // Assert
+      expect(res.status).toBe(403)
+      expect(deferSpy).not.toHaveBeenCalled()
     })
 
     it('returns 200 when both Xledger and Tenfast succeed', async () => {
