@@ -303,6 +303,16 @@ describe('leasing-adapter', () => {
       expect(result).toEqual({ ok: false, err: 'contact-not-tenant' })
     })
 
+    it('returns contact-not-tenant when leasing responds with 404 tenfast-tenant-not-found', async () => {
+      nock(config.tenantsLeasesService.url)
+        .get('/contacts/P123456/tenant')
+        .reply(404, { type: 'tenfast-tenant-not-found' })
+
+      const result = await leasingAdapter.getTenantByContactCode('P123456')
+
+      expect(result).toEqual({ ok: false, err: 'contact-not-tenant' })
+    })
+
     it('returns no-valid-housing-contract when leasing responds with 404 no-valid-housing-contract', async () => {
       nock(config.tenantsLeasesService.url)
         .get('/contacts/P123456/tenant')
@@ -333,6 +343,68 @@ describe('leasing-adapter', () => {
       const result = await leasingAdapter.getTenantByContactCode('P123456')
 
       expect(result).toEqual({ ok: false, err: 'get-contact' })
+    })
+  })
+
+  describe(leasingAdapter.getContactsDataBySearchQuery, () => {
+    const hit = {
+      contactCode: 'P1',
+      fullName: 'Test Testsson',
+      protectedIdentity: false,
+      isTenant: true,
+      isParkingSpaceApplicant: false,
+    }
+
+    it('sends the query as parameters and returns the hits', async () => {
+      nock(config.tenantsLeasesService.url)
+        .get('/contacts/search')
+        .query({ q: 'anna & co', contactType: 'person' })
+        .reply(200, { content: [hit] })
+
+      const result = await leasingAdapter.getContactsDataBySearchQuery(
+        'anna & co',
+        'person'
+      )
+
+      expect(result).toEqual({ ok: true, data: [hit] })
+    })
+
+    it('returns invalid-request with the reason when leasing rejects the query', async () => {
+      nock(config.tenantsLeasesService.url)
+        .get('/contacts/search')
+        .query(true)
+        .reply(400, { reason: 'Invalid contactType parameter' })
+
+      const result = await leasingAdapter.getContactsDataBySearchQuery('anna')
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: 'Invalid contactType parameter',
+      })
+    })
+
+    it('returns unknown when leasing answers with an error', async () => {
+      nock(config.tenantsLeasesService.url)
+        .get('/contacts/search')
+        .query(true)
+        .reply(500, { error: 'internal-error' })
+
+      const result = await leasingAdapter.getContactsDataBySearchQuery('anna')
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+    })
+
+    it('returns unknown when the response does not match the schema', async () => {
+      nock(config.tenantsLeasesService.url)
+        .get('/contacts/search')
+        .query(true)
+        .reply(200, { content: [{ contactCode: 'P1' }] })
+
+      const result = await leasingAdapter.getContactsDataBySearchQuery('anna')
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
     })
   })
 })

@@ -2,7 +2,15 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 
-import { useTenantSearch } from '@/entities/tenant'
+import {
+  formatContactSearchAddress,
+  formatContactSearchName,
+  getContactSearchRoles,
+  useTenantSearch,
+} from '@/entities/tenant'
+import { CONTACTS_WRITE_ROLE, RequireRole } from '@/entities/user'
+
+import { CreateContactDialog } from '@/features/tenants'
 
 import { paths } from '@/shared/routes'
 import { Badge } from '@/shared/ui/Badge'
@@ -25,15 +33,21 @@ export function TenantsPage() {
     searchResults,
     showSearchResults,
     isSearching,
+    isSearchError,
   } = useTenantSearch()
 
   return (
     <ViewLayout>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">Kunder</h1>
-        <p className="text-muted-foreground">
-          Sök och hitta hyresgäster och sökande
-        </p>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">Kunder</h1>
+          <p className="text-muted-foreground">
+            Sök och hitta hyresgäster och sökande
+          </p>
+        </div>
+        <RequireRole roles={[CONTACTS_WRITE_ROLE]}>
+          <CreateContactDialog />
+        </RequireRole>
       </div>
 
       <Card>
@@ -91,6 +105,10 @@ export function TenantsPage() {
               <div className="text-center py-8 text-muted-foreground">
                 Söker...
               </div>
+            ) : isSearchError ? (
+              <div className="text-center py-8 text-destructive">
+                Sökningen misslyckades. Försök igen.
+              </div>
             ) : searchResults.length > 0 ? (
               <ResponsiveTable
                 data={searchResults}
@@ -99,13 +117,28 @@ export function TenantsPage() {
                     key: 'name',
                     label: 'Namn',
                     render: (contact) => (
-                      <span className="font-medium">{contact.fullName}</span>
+                      <span className="font-medium">
+                        {formatContactSearchName(contact)}
+                      </span>
                     ),
                   },
                   {
                     key: 'contactCode',
                     label: 'Kontaktkod',
                     render: (contact) => contact.contactCode,
+                    hideOnMobile: true,
+                  },
+                  {
+                    key: 'address',
+                    label: 'Adress',
+                    render: (contact) =>
+                      formatContactSearchAddress(contact.address),
+                    hideOnMobile: true,
+                  },
+                  {
+                    key: 'role',
+                    label: 'Roll',
+                    render: (contact) => getContactSearchRoles(contact),
                     hideOnMobile: true,
                   },
                   {
@@ -127,9 +160,17 @@ export function TenantsPage() {
                   <div className="space-y-2 w-full">
                     <div className="flex justify-between items-start">
                       <div>
-                        <div className="font-medium">{contact.fullName}</div>
+                        <div className="font-medium">
+                          {formatContactSearchName(contact)}
+                        </div>
                         <div className="text-sm text-muted-foreground">
                           {contact.contactCode}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {formatContactSearchAddress(contact.address)}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {getContactSearchRoles(contact)}
                         </div>
                       </div>
                     </div>

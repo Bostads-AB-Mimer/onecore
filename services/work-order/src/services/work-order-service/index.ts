@@ -1,8 +1,18 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  errorName,
+  generateRouteMetadata,
+  logger,
+  redactedMessage,
+} from '@onecore/utilities'
+import {
+  SyncContactToWorkOrderSchema,
+  SyncContactToWorkOrderUndoSchema,
+} from '@onecore/types'
 import * as odooAdapter from './adapters/odoo-adapter'
 import {
+  CloseWorkOrderRequestSchema,
   CreateInspectionWorkOrdersBodySchema,
   CreateInspectionWorkOrdersResponseSchema,
   CreateWorkOrderBodySchema,
@@ -252,19 +262,22 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /workOrders/residenceId/{residenceId}:
+   * /workOrders/rentalId/{rentalId}:
    *   get:
-   *     summary: Get work orders by residence id
+   *     summary: Get work orders by rental id
    *     tags:
    *       - Work Order Service
-   *     description: Retrieves work orders based on the provided residence id.
+   *     description: |
+   *       Retrieves Odoo work orders for a rental object (Lägenhet, Lokal or Bilplats).
+   *       Building-wide and maintenance unit work orders are excluded.
+   *       Lokal and Bilplats work orders created before Odoo 1.0.118 are not found.
    *     parameters:
    *       - in: path
-   *         name: residenceId
+   *         name: rentalId
    *         required: true
    *         schema:
    *           type: string
-   *         description: The residence id to filter work orders.
+   *         description: The rental object code to filter work orders.
    *     responses:
    *       '200':
    *         description: Successfully retrieved work orders.
@@ -299,12 +312,14 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/workOrders/residenceId/:residenceId', async (ctx) => {
+  // Shared by the rentalId route and its deprecated residenceId alias.
+  const getWorkOrdersByRentalIdHandler = async (
+    ctx: KoaRouter.RouterContext,
+    rentalId: string
+  ) => {
     const metadata = generateRouteMetadata(ctx)
     try {
-      const workOrders = await odooAdapter.getWorkOrdersByResidenceId(
-        ctx.params.residenceId
-      )
+      const workOrders = await odooAdapter.getWorkOrdersByRentalId(rentalId)
       ctx.status = 200
       ctx.body = {
         content: {
@@ -322,7 +337,65 @@ export const routes = (router: KoaRouter) => {
         }
       }
     }
-  })
+  }
+
+  router.get('(.*)/workOrders/rentalId/:rentalId', (ctx) =>
+    getWorkOrdersByRentalIdHandler(ctx, ctx.params.rentalId)
+  )
+
+  /**
+   * @swagger
+   * /workOrders/residenceId/{residenceId}:
+   *   get:
+   *     summary: Get work orders by residence id
+   *     deprecated: true
+   *     tags:
+   *       - Work Order Service
+   *     description: Deprecated alias of /workOrders/rentalId/{rentalId}, kept for callers outside core. Use /workOrders/rentalId/{rentalId} instead.
+   *     parameters:
+   *       - in: path
+   *         name: residenceId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The rental object code to filter work orders.
+   *     responses:
+   *       '200':
+   *         description: Successfully retrieved work orders.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     workOrders:
+   *                       type: array
+   *                       items:
+   *                         $ref: '#/components/schemas/WorkOrder'
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *       '500':
+   *         description: Internal server error. Failed to retrieve work orders.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Internal server error
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('(.*)/workOrders/residenceId/:residenceId', (ctx) =>
+    getWorkOrdersByRentalIdHandler(ctx, ctx.params.residenceId)
+  )
 
   /**
    * @swagger
@@ -1658,6 +1731,332 @@ export const routes = (router: KoaRouter) => {
           error: error.message,
           ...metadata,
         }
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /contacts/{contactCode}/sync:
+   *   post:
+   *     summary: Sync a contact to Odoo
+   *     description: Updates tenant records in Odoo that match the provided contact code. If no matching tenants are found, the operation is skipped.
+   *     tags: [Contacts]
+   *     parameters:
+   *       - in: path
+   *         name: contactCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The contact code to sync
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - contactCode
+   *               - fullName
+   *             properties:
+   *               contactCode:
+   *                 type: string
+   *               fullName:
+   *                 type: string
+   *               emailAddress:
+   *                 type: string
+   *                 nullable: true
+   *               phoneNumber:
+   *                 type: string
+   *                 nullable: true
+   *     responses:
+   *       200:
+   *         description: Contact synced successfully to Odoo
+   *       400:
+   *         description: Invalid request body
+   *       500:
+   *         description: Failed to sync contact to Odoo
+   */
+  router.post('(.*)/contacts/:contactCode/sync', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const parseResult = SyncContactToWorkOrderSchema.safeParse(ctx.request.body)
+
+    if (!parseResult.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid request body',
+        details: parseResult.error.issues,
+        ...metadata,
+      }
+      return
+    }
+
+    const body = parseResult.data
+    const { contactCode } = ctx.params as { contactCode: string }
+
+    if (body.contactCode !== contactCode) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Path contactCode must match body contactCode',
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const result = await odooAdapter.syncContact(body)
+
+      if (!result.ok) {
+        ctx.status = 500
+        ctx.body = {
+          error: 'Failed to sync contact to Odoo',
+          details: result.err,
+          ...metadata,
+        }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = {
+        content: result.data && { updatedCount: result.data.updatedCount },
+        skipped: result.data === null,
+        ...(result.data && { undo: { tenants: result.data.previous } }),
+        ...metadata,
+      }
+    } catch (err: unknown) {
+      logger.error(
+        {
+          contactCode,
+          errorName: errorName(err),
+          message: redactedMessage(err, [
+            body.fullName,
+            body.emailAddress,
+            body.phoneNumber,
+          ]),
+        },
+        'Error syncing contact to Odoo'
+      )
+      ctx.status = 500
+      ctx.body = {
+        error: 'Internal server error',
+        ...metadata,
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /contacts/{contactCode}/undo-sync:
+   *   post:
+   *     summary: Restore tenant values in Odoo after a failed contact sync
+   *     description: Writes back the values a contact sync replaced, as returned in its undo object. Tenants that no longer exist are skipped.
+   *     tags: [Contacts]
+   *     parameters:
+   *       - in: path
+   *         name: contactCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - tenants
+   *             properties:
+   *               tenants:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   required: [id, fullName, emailAddress, phoneNumber]
+   *                   properties:
+   *                     id:
+   *                       type: integer
+   *                     fullName:
+   *                       type: string
+   *                     emailAddress:
+   *                       type: string
+   *                       nullable: true
+   *                     phoneNumber:
+   *                       type: string
+   *                       nullable: true
+   *     responses:
+   *       200:
+   *         description: Tenants restored
+   *       400:
+   *         description: Invalid request body, or a tenant belongs to another contact
+   *       500:
+   *         description: Failed to restore tenants in Odoo
+   */
+  router.post('(.*)/contacts/:contactCode/undo-sync', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { contactCode } = ctx.params as { contactCode: string }
+    const parseResult = SyncContactToWorkOrderUndoSchema.safeParse(
+      ctx.request.body
+    )
+
+    if (!parseResult.success) {
+      ctx.status = 400
+      ctx.body = { error: 'Invalid request body', ...metadata }
+      return
+    }
+
+    const result = await odooAdapter.restoreContact(
+      contactCode,
+      parseResult.data.tenants
+    )
+
+    if (!result.ok) {
+      logger.error(
+        { contactCode, err: result.err },
+        'Error undoing contact sync'
+      )
+      ctx.status = result.err === 'foreign-tenant' ? 400 : 500
+      ctx.body = { error: result.err, ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { content: result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /workOrders/{workOrderId}/close-request:
+   *   post:
+   *     summary: Request, on the tenant's behalf, that a work order be closed
+   *     tags:
+   *       - Work Order Service
+   *     description: |
+   *       Records that the tenant wants the work order closed. Nothing is closed
+   *       here: Odoo posts a close_request_from_tenant message and flags the
+   *       request, and whoever handles the case accepts or declines it. Staff
+   *       who close a work order themselves use /workOrders/{workOrderId}/close.
+   *     parameters:
+   *       - in: path
+   *         name: workOrderId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The Odoo id of the work order.
+   *     requestBody:
+   *       required: false
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               reason:
+   *                 type: string
+   *                 maxLength: 1000
+   *                 description: Optional reason from the tenant, shown to the handler.
+   *                 example: The washing machine works again.
+   *     responses:
+   *       '200':
+   *         description: Close request recorded in Odoo.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 message:
+   *                   type: string
+   *                   example: Close requested for work order with ID {workOrderId}
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *       '400':
+   *         description: The request body is malformed, or the reason is longer than 1000 characters.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *       '409':
+   *         description: Odoo refused the request. One is already pending, the work order is closed, or it is hidden from Mina sidor.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: close-request-conflict
+   *                 reason:
+   *                   type: string
+   *                   enum: [already_pending, closed, hidden]
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *       '500':
+   *         description: Internal server error. Odoo could not be reached or failed.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                   example: Internal server error
+   *                 metadata:
+   *                   type: object
+   *                   description: Route metadata
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('(.*)/workOrders/:workOrderId/close-request', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const { workOrderId } = ctx.params
+
+    try {
+      // An empty POST has no body at all. That is a request without a reason.
+      const { reason } = CloseWorkOrderRequestSchema.parse(
+        ctx.request.body ?? {}
+      )
+
+      await odooAdapter.requestCloseWorkOrder(parseInt(workOrderId, 10), reason)
+
+      ctx.status = 200
+      ctx.body = {
+        message: `Close requested for work order with ID ${workOrderId}`,
+        ...metadata,
+      }
+    } catch (error: unknown) {
+      if (error instanceof z.ZodError) {
+        ctx.status = 400
+        ctx.body = {
+          error: error.issues.map(({ message, path }) => ({ message, path })),
+          ...metadata,
+        }
+        return
+      }
+
+      // Odoo said no, for a reason the tenant can be told about. This is an
+      // answer, not a failure.
+      if (error instanceof odooAdapter.CloseRequestConflictError) {
+        ctx.status = 409
+        ctx.body = {
+          error: 'close-request-conflict',
+          reason: error.reason,
+          ...metadata,
+        }
+        return
+      }
+
+      logger.error({ err: error }, 'work-order-service.requestCloseWorkOrder')
+      ctx.status = 500
+      ctx.body = {
+        error: error instanceof Error ? error.message : 'Internal server error',
+        ...metadata,
       }
     }
   })

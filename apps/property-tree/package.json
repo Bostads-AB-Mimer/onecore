@@ -3,9 +3,6 @@
   "version": "1.5.0",
   "type": "module",
   "private": true,
-  "engines": {
-    "node": ">=20"
-  },
   "scripts": {
     "build": "vite build",
     "dev": "wait-on http://localhost:5050/swagger && wait-on http://localhost:5010/swagger && pnpm run generate-api-types && pnpm run generate-api-types:core && vite",
@@ -31,6 +28,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@headlessui/react": "^1.7.19",
+    "@hookform/resolvers": "^5.4.0",
     "@onecore/types": "workspace:*",
     "@radix-ui/react-accordion": "^1.2.20",
     "@radix-ui/react-alert-dialog": "^1.1.23",

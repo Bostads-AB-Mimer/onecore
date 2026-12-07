@@ -5,6 +5,7 @@ import path from 'path'
 import { InvoiceDataRow } from '../../../common/types'
 import { logger } from '@onecore/utilities'
 import SftpClient from 'ssh2-sftp-client'
+import { getPeriodInformationFromDateStrings } from '../../common/adapters/xledger-adapter'
 
 const sftpConfig: SftpClient.ConnectOptions = {
   host: config.procurementInvoices.sftp.host,
@@ -30,6 +31,9 @@ const xmlParserOptions = {
   ignoreAttributes: false,
   ignoreNameSpace: false,
   removeNSPrefix: true,
+  // An invoice with a single <InvoiceLine> would otherwise parse to an object
+  // instead of an array
+  isArray: (name: string) => name === 'InvoiceLine',
 }
 
 enum ProcurementInvoiceType {
@@ -38,31 +42,6 @@ enum ProcurementInvoiceType {
   heating = 3,
   cooling = 4,
   solar = 5,
-}
-
-/**
- * How many months to backdate costs from IssueDate
- * Index is month number according to Date.getMonth()
- * - i.e. 0 = January
- *
- * Example:
- * Invoice has issue date 2025-04-05, with invoice period 2025-03-01 to 2025-03-31
- * Issue date has javascript month number 3, table below indicates -1, meaning
- * the invoice will be put one month earlier than invoice, which is March.
- */
-const periodMonthInformation: Record<number, number> = {
-  0: -1,
-  1: -1,
-  2: 0,
-  3: 0,
-  4: -1,
-  5: 0,
-  6: -1,
-  7: -1,
-  8: -1,
-  9: 0,
-  10: -1, // TEMPORARY for 2025! Should be 0 from 2026 onward.
-  11: -1, // TEMPORARY for 2025! Should be 0 from 2026 onward.
 }
 
 const ledgerAccount = '2460'
@@ -84,17 +63,42 @@ const accountMap: Record<ProcurementInvoiceType, { costAccount: string }> = {
   },
 }
 
-const getPeriodInfo = (procurementInvoice: any) => {
-  const invoiceMonth = new Date(
-    Date.parse(procurementInvoice.IssueDate)
-  ).getMonth()
+const isoDatePattern = /^\d{4}-\d{2}-\d{2}/
 
-  const monthPeriodInfo = periodMonthInformation[invoiceMonth]
+/**
+ * Cost period for the invoice, taken from <InvoicingPeriod> and expressed
+ * relative to IssueDate as Xledger expects: periodStart is the month offset
+ * from the invoice date (e.g. -1 for the month before) and numPeriods the
+ * number of months the cost is spread over. Both are empty when the period is
+ * the invoice month itself.
+ *
+ * Example: IssueDate 2025-10-06 with InvoicingPeriod 2025-09-01 – 2025-09-30
+ * gives periodStart -1, numPeriods 1.
+ */
+export const getPeriodInfo = (procurementInvoice: {
+  IssueDate: string
+  InvoicingPeriod?: { StartDateTime?: unknown; EndDateTime?: unknown }
+}) => {
+  const start = procurementInvoice.InvoicingPeriod?.StartDateTime
+  const end = procurementInvoice.InvoicingPeriod?.EndDateTime
 
-  return {
-    periodStart: monthPeriodInfo == 0 ? '' : monthPeriodInfo,
-    numPeriods: monthPeriodInfo == 0 ? '' : 1,
+  if (
+    typeof start !== 'string' ||
+    typeof end !== 'string' ||
+    !isoDatePattern.test(start) ||
+    !isoDatePattern.test(end) ||
+    end < start
+  ) {
+    throw new Error('Missing or invalid InvoicingPeriod in XML invoice')
   }
+
+  const { periodStart, periods } = getPeriodInformationFromDateStrings(
+    procurementInvoice.IssueDate,
+    start,
+    end
+  )
+
+  return { periodStart, numPeriods: periods }
 }
 
 const getTaxRule = (
@@ -119,16 +123,16 @@ const getTaxRule = (
 const transformXmlToInvoiceRows = (
   procurementInvoice: any
 ): InvoiceDataRow[] => {
-  if (
-    !procurementInvoice['InvoiceLine'] ||
-    procurementInvoice['InvoiceLine'].length <= 1
-  ) {
+  const invoiceLines = procurementInvoice['InvoiceLine']
+  if (!Array.isArray(invoiceLines) || invoiceLines.length === 0) {
     logger.error(
       { parsedXml: procurementInvoice },
       'No invoice lines in XML invoice'
     )
     throw new Error('No invoice lines in XML invoice')
   }
+  const firstLineNote =
+    typeof invoiceLines[0]?.Note === 'string' ? invoiceLines[0].Note : ''
 
   let invoiceType: ProcurementInvoiceType | undefined
 
@@ -144,9 +148,7 @@ const transformXmlToInvoiceRows = (
     isCredit = true
   } else {
     // Normal invoice
-    switch (
-      procurementInvoice['InvoiceLine'][0].Note.split(' ')[0].toLowerCase()
-    ) {
+    switch (firstLineNote.split(' ')[0].toLowerCase()) {
       case 'elhandel':
         invoiceType = ProcurementInvoiceType.electricity
         break
@@ -167,10 +169,14 @@ const transformXmlToInvoiceRows = (
 
   if (!invoiceType) {
     logger.error(
-      { invoiceLine: procurementInvoice['InvoiceLine'][0].Note },
+      { invoiceLine: firstLineNote },
       'Could not determine invoice type from xml'
     )
-    throw new Error('Could not determine invoice type from xml')
+    throw new Error(
+      firstLineNote
+        ? `Could not determine invoice type from xml (first line note: "${firstLineNote}")`
+        : 'Could not determine invoice type from xml (first invoice line has no Note)'
+    )
   }
 
   const periodInfo = getPeriodInfo(procurementInvoice)
@@ -212,8 +218,12 @@ const transformXmlToInvoiceRows = (
   ]
 }
 
+const errorText = (err: unknown) =>
+  err instanceof Error ? err.message : String(err)
+
 const readXmlFiles = async (xmlFileNames: string[]) => {
-  const xmlFiles: any[] = []
+  const xmlFiles: { filename: string; invoice: any }[] = []
+  const failedFiles: Record<string, string> = {}
 
   for (const xmlFileName of xmlFileNames) {
     try {
@@ -222,27 +232,36 @@ const readXmlFiles = async (xmlFileNames: string[]) => {
       )
       const parser = new XMLParser(xmlParserOptions)
       const xmlContents = parser.parse(xmlFile)['Invoice']
-      xmlFiles.push(xmlContents)
-    } catch (err) {
+      if (!xmlContents) {
+        throw new Error('No Invoice element in XML file')
+      }
+      xmlFiles.push({ filename: xmlFileName, invoice: xmlContents })
+    } catch (err: unknown) {
       logger.error({ xmlFileName, err }, 'Error reading xml file')
+      failedFiles[xmlFileName] = errorText(err)
     }
   }
 
   // Sort files to be able to group them into the same vouchers later
-  const sortedXmlFiles = xmlFiles.sort((fileA: any, fileB: any) => {
-    const periodInfoA = getPeriodInfo(fileA)
-    const periodInfoB = getPeriodInfo(fileB)
+  xmlFiles.sort(({ invoice: fileA }, { invoice: fileB }) => {
+    // Invoices without a valid InvoicingPeriod sort first and are rejected
+    // when transformed, so compare the raw period strings here.
+    const periodA = fileA.InvoicingPeriod ?? {}
+    const periodB = fileB.InvoicingPeriod ?? {}
 
     return (
       (fileA.IssueDate as string).localeCompare(fileB.IssueDate as string) ||
-      (periodInfoA.periodStart as number) -
-        (periodInfoB.periodStart as number) ||
-      (periodInfoA.numPeriods as number) - (periodInfoB.numPeriods as number) ||
+      String(periodA.StartDateTime ?? '').localeCompare(
+        String(periodB.StartDateTime ?? '')
+      ) ||
+      String(periodA.EndDateTime ?? '').localeCompare(
+        String(periodB.EndDateTime ?? '')
+      ) ||
       (fileA.ID as number) - (fileB.ID as number)
     )
   })
 
-  return sortedXmlFiles
+  return { xmlFiles, failedFiles }
 }
 
 const getXmlFilenames = async () => {
@@ -263,19 +282,20 @@ const getXmlFilenames = async () => {
 }
 
 /**
- * Copy file from sftp to local filesystem
- *
- * @param filename
- * @returns
+ * Copy files from sftp to local filesystem, using a single connection
  */
-const getFile = async (filename: string) => {
+const getFiles = async (filenames: string[]) => {
+  if (filenames.length === 0) return
+
   const sftp = new SftpClient()
   try {
     await sftp.connect(sftpConfig)
-    await sftp.fastGet(
-      path.join(directory, filename),
-      path.join(config.procurementInvoices.importDirectory, filename)
-    )
+    for (const filename of filenames) {
+      await sftp.fastGet(
+        path.join(directory, filename),
+        path.join(config.procurementInvoices.importDirectory, filename)
+      )
+    }
   } catch (err) {
     throw new Error('SFTP : ' + JSON.stringify(err))
   } finally {
@@ -283,60 +303,89 @@ const getFile = async (filename: string) => {
   }
 }
 
-const markAsImportedSftp = async (filename: string) => {
-  const sftp = new SftpClient()
-  try {
-    await sftp.connect(sftpConfig)
-    await sftp.rename(
-      path.join(directory, filename),
-      path.join(directory, filename.replace('.xml', '.xml-imported'))
-    )
-  } catch (err) {
-    throw new Error('SFTP : ' + JSON.stringify(err))
-  } finally {
-    await sftp.end()
-  }
-}
+const importedFilename = (filename: string) =>
+  filename.replace(/\.xml$/i, '.xml-imported')
 
-export const getNewProcurementInvoiceRows = async () => {
+export const getNewProcurementInvoiceRows = async (): Promise<{
+  rows: InvoiceDataRow[]
+  filenames: string[]
+  /** Files that could not be read or transformed, with the reason */
+  failedFiles: Record<string, string>
+}> => {
   const xmlFilenames = await getXmlFilenames()
   logger.info(
     { numberOfFiles: xmlFilenames.length },
     'Got xml filenames, copying files from sftp'
   )
-  for (const xmlFilename of xmlFilenames) {
-    await getFile(xmlFilename)
-  }
+  await getFiles(xmlFilenames)
   logger.info({ numberOfFiles: xmlFilenames.length }, 'Processing xml files')
 
-  const xmlFiles = await readXmlFiles(xmlFilenames)
+  const { xmlFiles, failedFiles } = await readXmlFiles(xmlFilenames)
 
   const invoiceRows: InvoiceDataRow[] = []
 
-  for (const xmlFile of xmlFiles) {
+  for (const { filename, invoice } of xmlFiles) {
     try {
-      const fileInvoiceRows = await transformXmlToInvoiceRows(xmlFile)
-
-      invoiceRows.push(...fileInvoiceRows)
-    } catch (err) {
-      logger.error({ err }, 'Error transforming xml file')
+      invoiceRows.push(...transformXmlToInvoiceRows(invoice))
+    } catch (err: unknown) {
+      logger.error({ err, filename }, 'Error transforming xml file')
+      failedFiles[filename] = errorText(err)
     }
   }
 
-  return invoiceRows
+  return { rows: invoiceRows, filenames: xmlFilenames, failedFiles }
 }
 
-export const markProcurementFilesAsImported = async () => {
-  const files = await fs.readdir(config.procurementInvoices.importDirectory)
+/**
+ * Renames the given files on the sftp server to *.xml-imported, using a
+ * single connection, and removes the local copies.
+ *
+ * Does not throw: a file that cannot be renamed is reported in `failed` and
+ * will be picked up again by the next run, where its invoices are skipped
+ * because they are already recorded as exported.
+ */
+export const markProcurementFilesAsImported = async (
+  filenames: string[]
+): Promise<{ marked: string[]; failed: Record<string, string> }> => {
+  const marked: string[] = []
+  const failed: Record<string, string> = {}
 
-  const xmlFileNames = files.filter((file) => {
-    return file.endsWith('.xml')
-  })
+  if (filenames.length === 0) return { marked, failed }
 
-  for (const file of xmlFileNames) {
-    await fs.unlink(path.join(config.procurementInvoices.importDirectory, file))
-    await markAsImportedSftp(file)
+  const sftp = new SftpClient()
+  try {
+    await sftp.connect(sftpConfig)
+
+    for (const filename of filenames) {
+      try {
+        await sftp.rename(
+          path.join(directory, filename),
+          path.join(directory, importedFilename(filename))
+        )
+        marked.push(filename)
+      } catch (err) {
+        failed[filename] = err instanceof Error ? err.message : String(err)
+        logger.error({ err, filename }, 'Could not mark file as imported')
+      }
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    logger.error({ err }, 'Could not connect to sftp to mark files as imported')
+    filenames
+      .filter((filename) => !marked.includes(filename) && !failed[filename])
+      .forEach((filename) => (failed[filename] = message))
+  } finally {
+    await sftp.end().catch(() => undefined)
   }
 
-  return files.length
+  for (const filename of filenames) {
+    await fs.rm(
+      path.join(config.procurementInvoices.importDirectory, filename),
+      {
+        force: true,
+      }
+    )
+  }
+
+  return { marked, failed }
 }

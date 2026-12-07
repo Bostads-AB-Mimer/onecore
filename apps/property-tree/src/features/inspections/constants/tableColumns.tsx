@@ -6,7 +6,9 @@
  */
 
 import type { ReactNode } from 'react'
-import { ExternalLink, Eye, Loader2, Play, PlayCircle } from 'lucide-react'
+import { Eye, Loader2, Play, PlayCircle } from 'lucide-react'
+
+import { findMainPhoneNumber } from '@/entities/tenant'
 
 import { components } from '@/services/api/core/generated/api-types'
 
@@ -21,6 +23,7 @@ import {
   SelectValue,
 } from '@/shared/ui/Select'
 
+import { formatInspectorName } from '../lib/inspectorIdentity'
 import {
   canResume,
   canStart,
@@ -29,7 +32,6 @@ import {
   isXpandSource,
   XPAND_ACTION_LABEL,
 } from './statuses'
-import { formatInspectorName } from '../lib/inspectorIdentity'
 
 type Inspection = components['schemas']['InspectionWithSource']
 type KeycloakUser = components['schemas']['KeycloakUser']
@@ -50,9 +52,8 @@ export interface InspectionTableColumn {
  */
 function getMainPhoneNumber(inspection: Inspection): string {
   return (
-    inspection.lease?.tenants?.[0]?.phoneNumbers?.find(
-      (number) => number.isMainNumber
-    )?.phoneNumber || 'N/A'
+    findMainPhoneNumber(inspection.lease?.tenants?.[0]?.phoneNumbers)
+      ?.phoneNumber || 'N/A'
   )
 }
 

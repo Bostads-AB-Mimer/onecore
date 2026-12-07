@@ -12,6 +12,7 @@ import {
   MiscellaneousInvoiceArticle,
   MiscellaneousInvoiceBaseItem,
   PaymentStatus,
+  PaymentSyncEvent,
   SubmitMiscellaneousInvoiceErrorCodes,
   XledgerContact,
   XledgerProject,
@@ -21,8 +22,7 @@ import { match, P } from 'ts-pattern'
 
 import config from '../../../common/config'
 import { AdapterResult, InvoiceDataRow } from '../../../common/types'
-
-const TENANT_COMPANY_DB_ID = 44668660
+import { InvoiceWithAccounting } from '@src/common/types/typesv2'
 
 const XledgerAuthHeader = {
   Authorization: 'token ' + config.xledger.apiToken,
@@ -81,6 +81,46 @@ export const retryDelayMs = (attempt: number, random = Math.random) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * Thrown when Xledger could not be reached or answered that it is down, so
+ * callers can tell "try again later" apart from other failures.
+ */
+export class XledgerUnavailableError extends Error {
+  constructor(readonly status?: number) {
+    super(`Xledger unavailable${status ? ` (status ${status})` : ''}`)
+    this.name = 'XledgerUnavailableError'
+  }
+}
+
+const RETRY_ERROR_CODES = new Set([
+  'BAD_REQUEST.BURST_RATE_LIMIT_REACHED',
+  'BAD_REQUEST.BURST_LIMIT_REACHED',
+  'BAD_REQUEST.CONCURRENCY_LIMIT_REACHED',
+])
+
+// Xledger is down or the request never reached it. 504 is left out since it
+// may also mean a slow query, and retrying that only adds load.
+const UNAVAILABLE_STATUSES = new Set([502, 503])
+const UNAVAILABLE_CODES = new Set(['ECONNREFUSED', 'ECONNRESET'])
+
+const getUnavailableStatus = (
+  err: unknown
+): { status?: number } | undefined => {
+  if (!axios.isAxiosError(err)) return undefined
+  const status = err.response?.status
+  if (status !== undefined) {
+    return UNAVAILABLE_STATUSES.has(status) ? { status } : undefined
+  }
+  return err.code && UNAVAILABLE_CODES.has(err.code) ? {} : undefined
+}
+
+// Only reads are retried. A write may already have been applied when Xledger
+// (or a gateway in front of it) answers with an error, so a retry could, for
+// example, create a miscellaneous invoice twice. Every write in this adapter
+// is a GraphQL mutation or a file upload.
+const isRead = (query: XledgerGraphQlQuery, attachment?: unknown) =>
+  !attachment && !/^\s*mutation\b/.test(query.query)
+
 let inFlight = 0
 const waiting: Array<() => void> = []
 
@@ -103,23 +143,55 @@ const makeXledgerRequest = async (
   query: XledgerGraphQlQuery,
   attachment?: any // TODO formidable file PersistentFileStorage
 ): Promise<any> => {
-  const { maxAttempts } = xledgerRequestPolicy
+  const { maxAttempts, unavailableMaxAttempts } = xledgerRequestPolicy
+  let unavailableAttempts = 0
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await acquireSlot()
-    let result: XledgerResponse
+    let result: XledgerResponse | undefined
     try {
       result = await makeXledgerHttpRequest(query, attachment)
-    } catch (err) {
+    } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.code === 'ECONNABORTED') {
         logger.warn(
           { attempt, timeoutMs: xledgerRequestPolicy.timeoutMs, inFlight },
           `Xledger request timed out\n${stringifyGraphQlQuery(query)}`
         )
       }
-      throw err
+      const unavailable = getUnavailableStatus(err)
+      if (!unavailable) throw err
+
+      unavailableAttempts++
+      const retryable = isRead(query, attachment)
+      const isLast =
+        !retryable ||
+        unavailableAttempts >= unavailableMaxAttempts ||
+        attempt === maxAttempts
+      logger.warn(
+        {
+          attempt: unavailableAttempts,
+          maxAttempts: unavailableMaxAttempts,
+          status: unavailable.status,
+          code: axios.isAxiosError(err) ? err.code : undefined,
+          retryable,
+        },
+        !retryable
+          ? 'Xledger unavailable, not retrying a write since it may have been applied'
+          : isLast
+            ? 'Xledger unavailable, giving up'
+            : 'Xledger unavailable, waiting and retrying'
+      )
+      // A write may have been applied, so it must not look like "try again later".
+      if (!retryable) throw err
+      if (isLast) throw new XledgerUnavailableError(unavailable.status)
     } finally {
       releaseSlot()
+    }
+
+    // No result means Xledger was unavailable and we try again.
+    if (!result) {
+      await sleep(retryDelayMs(unavailableAttempts))
+      continue
     }
 
     if (result.status === 'ok') {
@@ -142,7 +214,7 @@ const makeXledgerRequest = async (
       result.data.map((error: any) => error.message).join('\n')
     )
     logger.error(
-      result.data,
+      { err: error },
       `Error making Xledger request\n${stringifyGraphQlQuery(query)}\n(${getCallerFromError(error)})`
     )
     throw error
@@ -158,13 +230,11 @@ const makeXledgerHttpRequest = async (
   let result: axios.AxiosResponse
 
   if (attachment) {
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
     const formData = new FormData()
 
     const fileBuffer = fs.readFileSync(attachment.filepath)
     formData.append(
       attachment.originalFilename,
-      // eslint-disable-next-line n/no-unsupported-features/node-builtins
       new Blob([fileBuffer]),
       attachment.originalFilename
     )
@@ -186,9 +256,7 @@ const makeXledgerHttpRequest = async (
 
   if (result.status === 200) {
     if (result.data && result.data.errors) {
-      if (
-        result.data.errors[0].code === 'BAD_REQUEST.BURST_RATE_LIMIT_REACHED'
-      ) {
+      if (RETRY_ERROR_CODES.has(result.data.errors[0].code)) {
         return { status: 'retry', data: {} }
       } else {
         return { status: 'error', data: result.data.errors, query: query.query }
@@ -231,7 +299,7 @@ const dateToXledgerDateString = (date: Date): string => {
 }
 
 // Extract deferment date from description like "Anstånd till 2025-12-31"
-const getDefermentDate = (
+export const getDefermentDate = (
   description: string | undefined
 ): Date | undefined => {
   if (!description) return undefined
@@ -240,6 +308,11 @@ const getDefermentDate = (
     return new Date(match[1])
   }
   return undefined
+}
+
+export type ParsedXledgerInvoice = {
+  invoice: Invoice
+  defermentEndDate?: Date
 }
 
 /*
@@ -259,7 +332,7 @@ function getInvoiceCredit(invoiceNode: any): Invoice['credit'] {
     .otherwise(() => null)
 }
 
-const transformToInvoice = (invoiceData: any): Invoice => {
+const transformToInvoice = (invoiceData: any): ParsedXledgerInvoice => {
   const InvoiceTypeMap: Record<number, Invoice['type']> = {
     600: 'Other',
     797: 'Regular',
@@ -292,16 +365,17 @@ const transformToInvoice = (invoiceData: any): Invoice => {
     }
   }
 
+  const defermentEndDate = getDefermentDate(invoiceData.node.text)
+
   const invoice: Omit<Invoice, 'paymentStatus'> = {
     invoiceId: invoiceData.node.invoiceNumber,
-    leaseId: 'missing',
+    leaseIds: [],
     reference: invoiceData.node.subledger.code,
     amount: parseFloat(invoiceData.node.amount),
     invoiceDate: dateFromString(invoiceData.node.invoiceDate),
     fromDate: dateFromString(invoiceData.node.period.fromDate),
     toDate: dateFromString(invoiceData.node.period.toDate),
     expirationDate: dateFromString(invoiceData.node.dueDate),
-    defermentDate: getDefermentDate(invoiceData.node.text),
     debitStatus: 0,
     transactionType: InvoiceTransactionType.Rent,
     transactionTypeName: randomUUID(),
@@ -322,14 +396,16 @@ const transformToInvoice = (invoiceData: any): Invoice => {
 
   // TODO? handle overpaid invoices (negative remainingAmount)?
   // TODO? DO we want a unique status for invoices paid after due date?
-  function getPaymentStatus(invoice: Omit<Invoice, 'paymentStatus'>) {
-    //Can remainingAmount be negative? otherwise skip check
+  function getPaymentStatus(
+    invoice: Omit<Invoice, 'paymentStatus'>,
+    defermentEndDate?: Date
+  ) {
     if (!invoice.remainingAmount || invoice.remainingAmount <= 0) {
       return PaymentStatus.Paid
     }
 
     const now = new Date()
-    const overdueDate = invoice.defermentDate ?? invoice.expirationDate
+    const overdueDate = defermentEndDate ?? invoice.expirationDate
 
     if (overdueDate && now > dayjs(overdueDate).endOf('day').toDate()) {
       return PaymentStatus.Overdue
@@ -341,7 +417,15 @@ const transformToInvoice = (invoiceData: any): Invoice => {
     return PaymentStatus.Unpaid
   }
 
-  return { ...invoice, paymentStatus: getPaymentStatus(invoice) }
+  const invoiceWithPaymentStatus = {
+    ...invoice,
+    paymentStatus: getPaymentStatus(invoice, defermentEndDate),
+  }
+
+  return {
+    invoice: invoiceWithPaymentStatus,
+    ...(defermentEndDate && { defermentEndDate }),
+  }
 }
 
 export interface XledgerCustomer {
@@ -388,10 +472,10 @@ const transformToCustomer = (customerData: any): XledgerCustomer => {
   }
 }
 
-const getCustomer = async (contactCode: string) => {
+export const getCustomer = async (contactCode: string) => {
   const query = {
-    query: `{
-      customers(first: 1, filter: { code: "${contactCode}" }) {
+    query: gql`{
+      customers(first: 1, filter: { code: "${escapeGraphQLString(contactCode)}" }) {
         edges {
           node {
             code
@@ -415,30 +499,78 @@ const getCustomer = async (contactCode: string) => {
   const result = await makeXledgerRequest(query)
 
   if (result.data?.errors) {
-    logger.error(result.data.errors[0], 'Error querying Xledger')
+    logger.error({ error: result.data.errors[0] }, 'Error querying Xledger')
   }
 
   return result.data?.customers?.edges?.[0]?.node ?? null
 }
 
-const addContact = async (contact: any) => {
-  const customerQuery = {
-    query: `mutation AddCustomers {
-      addCustomers(inputs:[
-        {
-          node: {
-            company:{dbId: ${TENANT_COMPANY_DB_ID}},
-            code:"${contact.ContactCode}",
-            description:"${contact.FullName}",
-            streetAddress:"${contact.StreetAddress}",
-            zipCode:"${contact.PostalCode}",
-            place:"${contact.City}"
+const escapeGraphQLString = (value: string): string =>
+  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+export interface XledgerCustomerData {
+  contactCode: string
+  fullName: string
+  address: {
+    street: string
+    postalCode: string
+    city: string
+  }
+  emailAddress?: string
+}
+
+export const addCustomer = async (contact: XledgerCustomerData) => {
+  // Each customer in Xledger must be connected to a company, so we need to create that first
+  const companyQuery = {
+    query: gql`
+      mutation AddCompany {
+        addCompanies(
+          inputs: [
+            {
+              node: {
+                description: ${JSON.stringify(contact.fullName)}
+              }
+            }
+          ]
+        ) {
+          edges {
+            node {
+              dbId
+            }
           }
         }
-      ]) {
-        edges { node {dbId} }
       }
-    }`,
+    `,
+  }
+
+  const companyResult = await makeXledgerRequest(companyQuery)
+  const companyDbId = companyResult.data.addCompanies.edges[0].node.dbId
+
+  const customerQuery = {
+    query: gql`
+      mutation AddCustomer {
+        addCustomers(inputs: [
+          {
+            node: {
+              company: {
+                dbId: ${companyDbId}
+              },
+              code: "${escapeGraphQLString(contact.contactCode)}",
+              description: "${escapeGraphQLString(contact.fullName)}",
+              streetAddress: "${escapeGraphQLString(contact.address?.street || '')}",
+              zipCode: "${escapeGraphQLString(contact.address?.postalCode || '')}",
+              place: "${escapeGraphQLString(contact.address?.city || '')}"
+            }
+          }
+        ]) {
+          edges {
+            node {
+              dbId
+            }
+          }
+        }
+      }
+    `,
   }
 
   const customerResult = await makeXledgerRequest(customerQuery)
@@ -446,13 +578,13 @@ const addContact = async (contact: any) => {
   return customerResult.data.addCustomers.edges[0].node.dbId
 }
 
-const contactHasChanged = (xledgerContact: any, dbContact: any) => {
+const customerHasChanged = (xledgerCustomer: any, dbCustomer: any) => {
   if (
-    xledgerContact.description != dbContact.FullName ||
-    xledgerContact.email != dbContact.Email ||
-    xledgerContact.address.streetAddress != dbContact.Street ||
-    xledgerContact.address.zipCode != dbContact.PostalCode ||
-    xledgerContact.address.place != dbContact.City
+    xledgerCustomer.description != dbCustomer.FullName ||
+    xledgerCustomer.email != dbCustomer.Email ||
+    xledgerCustomer.address.streetAddress != dbCustomer.Street ||
+    xledgerCustomer.address.zipCode != dbCustomer.PostalCode ||
+    xledgerCustomer.address.place != dbCustomer.City
   ) {
     return true
   } else {
@@ -460,30 +592,51 @@ const contactHasChanged = (xledgerContact: any, dbContact: any) => {
   }
 }
 
-const updateContact = async (xledgerContact: any, dbContact: any) => {
-  if (contactHasChanged(xledgerContact, dbContact)) {
-    // Todo lookup/make sure tenant company exists.
-    const customerQuery = {
-      query: `mutation UpdateContact {
-        updateCustomer(dbId: "${xledgerContact.dbId}", description: "${dbContact.FullName}", streetAddress: "${dbContact.Street}", zipCode: "${dbContact.PostalCode}", place: "${dbContact.City}") {
-          dbId
+export const updateCustomer = async (
+  existingCustomer: any,
+  customerPayload: XledgerCustomerData
+) => {
+  if (customerHasChanged(existingCustomer, customerPayload)) {
+    const query = {
+      query: gql`
+        mutation UpdateCustomer {
+          updateCustomers(inputs: [
+            {
+              node: {
+                dbId: "${existingCustomer.dbId}",
+                description: "${escapeGraphQLString(customerPayload.fullName)}",
+                streetAddress: "${escapeGraphQLString(customerPayload.address?.street || '')}",
+                zipCode: "${escapeGraphQLString(customerPayload.address?.postalCode || '')}",
+                place: "${escapeGraphQLString(customerPayload.address?.city || '')}",
+                email: "${escapeGraphQLString(customerPayload.emailAddress || '')}"
+              }
+            }
+          ]) {
+            edges {
+              node {
+                dbId
+              }
+            }
+          }
         }
-      }`,
+      `,
     }
 
-    const customerResult = await makeXledgerRequest(customerQuery)
+    const customerResult = await makeXledgerRequest(query)
 
-    const customerDbId = customerResult.data.updateCustomer.dbId
-    return customerDbId
+    return customerResult.data.updateCustomers.edges[0].node.dbId
   } else {
-    logger.info({}, `Contact ${dbContact.ContactCode} not changed, skipping`)
+    logger.info(
+      {},
+      `Customer ${customerPayload.contactCode} not changed, skipping`
+    )
   }
 }
 
 const getCustomerDbId = async (contactCode: string): Promise<string | null> => {
   const query = {
-    query: `{
-      customers (first: 1, filter: { code: "${contactCode}" }) {
+    query: gql`{
+      customers (first: 1, filter: { code: "${escapeGraphQLString(contactCode)}" }) {
         edges {
           node {
             code
@@ -497,7 +650,7 @@ const getCustomerDbId = async (contactCode: string): Promise<string | null> => {
 
   const result = await makeXledgerRequest(query)
 
-  return result.data?.customers?.edges?.[0].node.dbId ?? null
+  return result.data?.customers?.edges?.[0]?.node?.dbId ?? null
 }
 
 export const getCustomers = async (
@@ -542,7 +695,7 @@ export const getCustomers = async (
   const result = await makeXledgerRequest(query)
 
   if (!result.data && result.data.errors) {
-    logger.error(result.data.errors[0], 'Error querying Xledger')
+    logger.error({ error: result.data.errors[0] }, 'Error querying Xledger')
   }
 
   const customers = result.data.customers.edges.map((e: any) =>
@@ -556,6 +709,59 @@ export const getCustomers = async (
   }
 
   return customers
+}
+
+const CUSTOMER_CODE_CHUNK_SIZE = 100
+
+export const getExistingCustomerCodes = async (
+  contactCodes: string[]
+): Promise<string[]> => {
+  const query = gql`
+    query ($first: Int!, $filter: Customer_Filter, $after: String) {
+      customers(first: $first, filter: $filter, after: $after) {
+        edges {
+          cursor
+          node {
+            code
+          }
+        }
+        pageInfo {
+          hasNextPage
+        }
+      }
+    }
+  `
+  const existing: string[] = []
+
+  for (let i = 0; i < contactCodes.length; i += CUSTOMER_CODE_CHUNK_SIZE) {
+    const chunk = contactCodes.slice(i, i + CUSTOMER_CODE_CHUNK_SIZE)
+    let after: string | undefined
+
+    for (;;) {
+      const result = await makeXledgerRequest({
+        query,
+        variables: {
+          first: CUSTOMER_CODE_CHUNK_SIZE,
+          filter: { code_in: chunk },
+          after,
+        },
+      })
+
+      const {
+        edges,
+        pageInfo,
+      }: {
+        edges: { cursor: string; node: { code: string } }[]
+        pageInfo: { hasNextPage: boolean }
+      } = result.data.customers
+      existing.push(...edges.map((edge) => String(edge.node.code).trim()))
+
+      if (!pageInfo.hasNextPage || edges.length === 0) break
+      after = edges[edges.length - 1].cursor
+    }
+  }
+
+  return existing
 }
 
 export const getProjects = async (
@@ -587,7 +793,7 @@ export const getProjects = async (
   const result = await makeXledgerRequest(query)
 
   if (!result.data && result.data.errors) {
-    logger.error(result.data.errors[0], 'Error querying Xledger')
+    logger.error({ error: result.data.errors[0] }, 'Error querying Xledger')
   }
 
   const projects = result.data.projects.edges.map((e: any) =>
@@ -636,7 +842,7 @@ export const getContacts = async (
   const result = await makeXledgerRequest(query)
 
   if (!result.data && result.data.errors) {
-    logger.error(result.data.errors[0], 'Error querying Xledger')
+    logger.error({ error: result.data.errors[0] }, 'Error querying Xledger')
   }
 
   const contacts = result.data.contacts.edges.map((e: any) =>
@@ -691,7 +897,7 @@ export async function getInvoicePaymentEvents(
   invoiceMatchId: string
 ): Promise<InvoicePaymentEvent[]> {
   const query = {
-    query: `{
+    query: gql`{
       arTransactions(first: 25, filter: { matchId: ${invoiceMatchId} }) {
         edges {
           node {
@@ -806,9 +1012,119 @@ export async function getAllInvoicePaymentEvents(
   return events
 }
 
+// headerTransactionSourceDbId values for payment types (used in GraphQL filter):
+// OCR = 5205, BAA = 49334581, BA = 611
+
+export async function getLatestPaymentCursor(): Promise<string | null> {
+  const query = {
+    query: gql`
+      query {
+        arTransactions(
+          last: 1
+          filter: { headerTransactionSourceDbId_in: [5205, 49334581, 611] }
+        ) {
+          edges {
+            cursor
+          }
+        }
+      }
+    `,
+  }
+
+  const result = await makeXledgerRequest(query)
+  const edges = result.data?.arTransactions?.edges
+  return edges?.length > 0 ? edges[0].cursor : null
+}
+
+export interface PaymentsSinceResult {
+  events: PaymentSyncEvent[]
+  lastCursor: string | null
+}
+
+export async function getPaymentsSince(
+  afterCursor: string
+): Promise<PaymentsSinceResult> {
+  return fetchPaymentsPage({ after: afterCursor })
+}
+
+async function fetchPaymentsPage(params: {
+  after: string
+}): Promise<PaymentsSinceResult> {
+  const query = {
+    query: gql`
+      query ($after: String) {
+        arTransactions(
+          first: 1000
+          after: $after
+          filter: { headerTransactionSourceDbId_in: [5205, 49334581, 611] }
+        ) {
+          edges {
+            cursor
+            node {
+              matchId
+              invoiceNumber
+              extIdentifier
+              amount
+              text
+              paymentDate
+              lastPaymentDate
+              invoiceAmount
+              invoiceRemaining
+              transactionHeader {
+                transactionNumber
+                postedDate
+                transactionSource {
+                  dbId
+                  code
+                  description
+                }
+              }
+            }
+          }
+          pageInfo {
+            hasNextPage
+          }
+        }
+      }
+    `,
+    variables: { after: params.after },
+  }
+
+  const result = await makeXledgerRequest(query)
+
+  logger.info(
+    {
+      after: params.after,
+      hasData: !!result.data?.arTransactions,
+      edgesCount: result.data?.arTransactions?.edges?.length ?? 0,
+      hasNextPage: result.data?.arTransactions?.pageInfo?.hasNextPage,
+    },
+    'xledger-adapter.fetchPaymentsPage: response'
+  )
+
+  if (!result.data?.arTransactions?.edges) {
+    return { events: [], lastCursor: null }
+  }
+
+  const edges = result.data.arTransactions.edges
+  const lastCursor: string | null =
+    edges.length > 0 ? edges.at(-1).cursor : null
+
+  const events = edges
+    .map((e: any) => mapToPaymentSyncEvent(e.node, e.cursor))
+    .filter((e: PaymentSyncEvent | null): e is PaymentSyncEvent => e !== null)
+
+  if (result.data.arTransactions.pageInfo.hasNextPage && lastCursor) {
+    const next = await fetchPaymentsPage({ after: lastCursor })
+    return { events: [...events, ...next.events], lastCursor: next.lastCursor }
+  }
+
+  return { events, lastCursor }
+}
+
 function mapToInvoicePaymentEvent(event: any): InvoicePaymentEvent {
   return {
-    type: event.type,
+    type: event.transactionHeader.transactionSource.code,
     invoiceId: event.invoiceNumber,
     matchId: event.matchId,
     amount: parseFloat(event.amount),
@@ -821,10 +1137,52 @@ function mapToInvoicePaymentEvent(event: any): InvoicePaymentEvent {
   }
 }
 
+// Resolves the invoice ID for payment sync based on source type per Magnus at View:
+// - OCR: original invoice is in extIdentifier
+// - BAA: original invoice is in invoiceNumber (extIdentifier also works)
+// - BA: may lack invoice reference — returns null so the event can be skipped
+function resolvePaymentSyncInvoiceId(event: any): string | null {
+  const code: string = event.transactionHeader.transactionSource.code
+  if (code === 'OCR') return event.extIdentifier ?? null
+  if (code === 'BAA') return event.invoiceNumber ?? event.extIdentifier ?? null
+  return event.invoiceNumber ?? event.extIdentifier ?? null
+}
+
+function mapToPaymentSyncEvent(
+  event: any,
+  cursor: string
+): PaymentSyncEvent | null {
+  const invoiceId = resolvePaymentSyncInvoiceId(event)
+  if (!invoiceId) {
+    logger.info(
+      {
+        matchId: event.matchId,
+        code: event.transactionHeader.transactionSource.code,
+      },
+      'xledger-adapter: skipping payment with no resolvable invoice reference'
+    )
+    return null
+  }
+
+  return {
+    slTransactionType: event.slTransactionType?.name ?? null,
+    type: event.transactionHeader.transactionSource.code,
+    invoiceId,
+    matchId: event.matchId,
+    amount: parseFloat(event.amount),
+    paymentDate: event.transactionHeader.postedDate
+      ? new Date(event.transactionHeader.postedDate)
+      : new Date(event.paymentDate),
+    text: event.text,
+    transactionSourceCode: event.transactionHeader.transactionSource.code,
+    cursor,
+  }
+}
+
 export const getInvoicesByContactCode = async (
   contactCode: string,
   filters?: { from?: Date }
-): Promise<Invoice[] | null> => {
+): Promise<ParsedXledgerInvoice[] | null> => {
   const xledgerId = await getCustomerDbId(contactCode)
 
   if (!xledgerId) {
@@ -873,13 +1231,13 @@ export const getInvoicesByContactCode = async (
  */
 export const getInvoicesByInvoiceNumbers = async (
   invoiceNumbers: string[]
-): Promise<Invoice[]> => {
+): Promise<ParsedXledgerInvoice[]> => {
   const CHUNK_SIZE = 50
   // One invoice number can match several transaction rows (e.g. a regular row
   // plus a loss row on account 1529), so the page size must be well above the
   // chunk size — Xledger truncates at `first` without reporting it.
   const PAGE_SIZE = 10000
-  const invoices: Invoice[] = []
+  const invoices: ParsedXledgerInvoice[] = []
 
   for (let i = 0; i < invoiceNumbers.length; i += CHUNK_SIZE) {
     const chunk = invoiceNumbers.slice(i, i + CHUNK_SIZE)
@@ -923,7 +1281,7 @@ export const getInvoicesByInvoiceNumbers = async (
       }
 
       invoices.push(...edges.map(transformToInvoice))
-    } catch (err) {
+    } catch (err: unknown) {
       logger.error(
         { err, invoiceNumbers: chunk.length },
         'adapter.getInvoicesByInvoiceNumbers'
@@ -937,7 +1295,7 @@ export const getInvoicesByInvoiceNumbers = async (
 
 export const getInvoices = async (from?: Date, to?: Date) => {
   const query = {
-    query: `
+    query: gql`
       query($from: String, $to: String) {
         arTransactions(
           first: 10000,
@@ -962,7 +1320,11 @@ export const getInvoices = async (from?: Date, to?: Date) => {
   }
 
   const result = await makeXledgerRequest(query)
-  return result.data?.arTransactions?.edges?.map(transformToInvoice) ?? []
+  return (
+    result.data?.arTransactions?.edges.map(
+      (e: any) => transformToInvoice(e).invoice
+    ) ?? []
+  )
 }
 
 export const getAllInvoicesWithMatchIds = async ({
@@ -1024,8 +1386,9 @@ export const getAllInvoicesWithMatchIds = async ({
 
   const invoicesWithMatchIds: Invoice[] = result.data.arTransactions.edges.map(
     (e: any): Invoice => {
+      const { invoice } = transformToInvoice(e)
       return {
-        ...transformToInvoice(e),
+        ...invoice,
         matchId: e.node.matchId,
       }
     }
@@ -1041,22 +1404,28 @@ export const getAllInvoicesWithMatchIds = async ({
   return { content: invoicesWithMatchIds, pageInfo }
 }
 
-export async function getInvoiceByInvoiceNumber(invoiceNumber: string) {
+export async function getInvoiceByInvoiceNumber(
+  invoiceNumber: string
+): Promise<ParsedXledgerInvoice | null> {
   const q = {
-    query: `query {
-      arTransactions(
-        first: 1
-        filter: {
-          invoiceNumber: "${invoiceNumber}", headerTransactionSourceDbId_in: [600, 797, 3536]
-        }
-      ) {
+    query: gql`
+      query ($invoiceNumber: String!) {
+        arTransactions(
+          first: 1
+          filter: {
+            invoiceNumber: $invoiceNumber
+            headerTransactionSourceDbId_in: [600, 797, 3536]
+          }
+        ) {
           edges {
             node {
               ${invoiceNodeFragment}
             }
           }
         }
-    }`,
+      }
+    `,
+    variables: { invoiceNumber },
   }
 
   try {
@@ -1066,31 +1435,80 @@ export async function getInvoiceByInvoiceNumber(invoiceNumber: string) {
       return null
     }
 
-    const [invoice] =
+    const [parsed] =
       result.data?.arTransactions.edges.map(transformToInvoice) ?? []
-    return invoice
+    return parsed ?? null
   } catch (err) {
     logger.error(err, 'Error getting invoice from Xledger')
     throw err
   }
 }
 
+/*
+ * Downloads the PDF Xledger keeps for an invoice (e.g. a miscellaneous
+ * invoice). invoiceFile.url is a link Xledger hands out that opens without an
+ * Xledger login, so no auth header is sent with it.
+ */
+export async function getInvoiceFile(
+  invoiceNumber: string
+): Promise<
+  AdapterResult<Buffer, 'invoice-not-found' | 'file-not-found' | 'unknown'>
+> {
+  let parsed: ParsedXledgerInvoice | null
+  try {
+    parsed = await getInvoiceByInvoiceNumber(invoiceNumber)
+  } catch {
+    // getInvoiceByInvoiceNumber has already logged the failure.
+    return { ok: false, err: 'unknown' }
+  }
+  if (!parsed) return { ok: false, err: 'invoice-not-found' }
+
+  const fileUrl = parsed.invoice.invoiceFileUrl
+  if (!fileUrl) return { ok: false, err: 'file-not-found' }
+
+  try {
+    const response = await axios.get(fileUrl, {
+      responseType: 'arraybuffer',
+      timeout: xledgerRequestPolicy.timeoutMs,
+      validateStatus: () => true,
+    })
+
+    if (response.status === 404) return { ok: false, err: 'file-not-found' }
+    if (response.status !== 200) {
+      logger.error(
+        { invoiceNumber, status: response.status },
+        'xledger-adapter.getInvoiceFile'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+
+    return { ok: true, data: Buffer.from(response.data) }
+  } catch (err: unknown) {
+    logger.error({ err, invoiceNumber }, 'xledger-adapter.getInvoiceFile')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 export async function getInvoiceMatchId(invoiceNumber: string) {
   const q = {
-    query: `query {
-      arTransactions(
-        first: 1
-        filter: {
-          invoiceNumber: "${invoiceNumber}", headerTransactionSourceDbId_in: [600, 797, 3536]
-        }
-      ) {
+    query: gql`
+      query ($invoiceNumber: String!) {
+        arTransactions(
+          first: 1
+          filter: {
+            invoiceNumber: $invoiceNumber
+            headerTransactionSourceDbId_in: [600, 797, 3536]
+          }
+        ) {
           edges {
             node {
               matchId
             }
           }
         }
-    }`,
+      }
+    `,
+    variables: { invoiceNumber },
   }
 
   try {
@@ -1243,25 +1661,6 @@ const transformToMiscellaneousInvoiceBaseItem = (
     costCentre: node.glObject1?.code ?? null,
   }
 }
-
-export const syncContact = async (
-  dbContact: any
-): Promise<AdapterResult<any, string>> => {
-  const xledgerContact = await getCustomer(dbContact.ContactCode)
-
-  try {
-    if (!xledgerContact) {
-      await addContact(dbContact)
-    } else {
-      await updateContact(xledgerContact, dbContact)
-    }
-
-    return { ok: true, data: xledgerContact }
-  } catch (error) {
-    return { ok: false, err: (error as any).message }
-  }
-}
-
 export const createCustomerLedgerRow = (
   invoiceDataRows: InvoiceDataRow[],
   batchId: string,
@@ -1319,33 +1718,45 @@ export const transformContact = (contact: InvoiceDataRow): InvoiceDataRow => {
   }
 }
 
-const getTaxRule = (totalAmount: number, totalVat: number, account: string) => {
-  const vatRate = Math.round((totalVat * 100) / (totalAmount - totalVat))
+const getTaxRuleFromPercentage = (vatPercentage: number, account: string) => {
   const accounts208 = ['3012', '3014', '3016']
 
-  switch (vatRate) {
-    case 25:
-      return accounts208.includes(account) ? '208' : '2'
-    case 12:
-      return '21'
-    case 6:
-      return '22'
+  switch (vatPercentage) {
+    case 0.25:
+      return accounts208.includes(account) ? '208N' : '2N'
+    case 0.12:
+      return '21N'
+    case 0.06:
+      return '22N'
     default:
       return ''
   }
 }
 
-export const getPeriodInformation = (
-  invoiceDate: Date | null,
-  fromDate: Date,
-  toDate: Date
+export const setInvoiceRowsTaxRule = (invoice: InvoiceWithAccounting) => {
+  invoice.invoiceRows.forEach((row) => {
+    if (row.vat && row.vat !== 0) {
+      row.taxRule = getTaxRuleFromPercentage(row.vat, row.account ?? '')
+    }
+  })
+}
+
+export const getPeriodInformationFromDateStrings = (
+  invoiceDate: string | null,
+  fromDate: string,
+  toDate: string
 ): { periodStart: string; periods: string } => {
   if (!invoiceDate) {
     invoiceDate = fromDate
   }
 
-  const toStart = fromDate.getMonth() - invoiceDate.getMonth()
-  const invoiceInterval = toDate.getMonth() - fromDate.getMonth()
+  // Months since year 0 for a "YYYY-MM-DD" string, so differences stay
+  // correct across New Year.
+  const monthIndex = (date: string) =>
+    parseInt(date.substring(0, 4)) * 12 + parseInt(date.substring(5, 7))
+
+  const toStart = monthIndex(fromDate) - monthIndex(invoiceDate)
+  const invoiceInterval = monthIndex(toDate) - monthIndex(fromDate)
 
   const periodInformation = {
     periodStart: toStart == 0 ? '' : toStart.toString(),
@@ -1358,54 +1769,12 @@ export const getPeriodInformation = (
   return periodInformation
 }
 
-export const transformAggregatedInvoiceRow = (
-  invoiceRow: InvoiceDataRow,
-  chunkNumber: number
-): InvoiceDataRow => {
-  const periodInformation = getPeriodInformation(
-    null,
-    dateFromXledgerDateString(invoiceRow.InvoiceFromDate as string),
-    dateFromXledgerDateString(invoiceRow.InvoiceToDate as string)
-  )
-
-  const transformedRow = {
-    voucherType: 'AR',
-    voucherNo:
-      '1' +
-      invoiceRow.BatchId.toString().padStart(5, '0') +
-      chunkNumber.toString().padStart(3, '0'),
-    voucherDate: invoiceRow.InvoiceFromDate,
-    account: invoiceRow.Account,
-    posting1: invoiceRow.CostCode,
-    posting2: invoiceRow.ProjectCode,
-    posting3: invoiceRow.Property,
-    posting4: invoiceRow.FreeCode,
-    posting5: invoiceRow.CounterPart,
-    periodStart: periodInformation.periodStart,
-    noOfPeriods: periodInformation.periods,
-    subledgerNo: '',
-    invoiceDate: '',
-    invoiceNo: '',
-    ocr: '',
-    dueDate: '',
-    text: '',
-    taxRule: getTaxRule(
-      invoiceRow.totalAmount as number,
-      invoiceRow.totalVat as number,
-      invoiceRow.Account as string
-    ).toString(),
-    amount: -invoiceRow.totalAmount,
-    totalAccount: invoiceRow.TotalAccount,
-  }
-
-  return transformedRow
-}
-
 export const uploadFile = async (filename: string, csvFile: string) => {
   const sftpConfig: SftpClient.ConnectOptions = {
     host: config.xledger.sftp.host,
     username: config.xledger.sftp.username,
     password: config.xledger.sftp.password,
+    port: config.xledger.sftp.port,
   }
 
   if (config.xledger.sftp.useSshDss) {
@@ -1437,6 +1806,7 @@ export const uploadFile = async (filename: string, csvFile: string) => {
     await sftp.connect(sftpConfig)
     await sftp.put(stream, remoteDir + '/' + filename)
   } catch (err) {
+    logger.error({ err }, 'SFTP Error')
     throw new Error('SFTP : ' + JSON.stringify(err))
   } finally {
     await sftp.end()
@@ -1445,6 +1815,92 @@ export const uploadFile = async (filename: string, csvFile: string) => {
 
 export const healthCheck = async () => {
   return {}
+}
+
+const getArTransactionDbId = async (
+  invoiceNumber: string
+): Promise<number | null> => {
+  const q = {
+    query: gql`
+      query ($invoiceNumber: String!) {
+        arTransactions(
+          first: 1
+          filter: {
+            invoiceNumber: $invoiceNumber
+            headerTransactionSourceDbId_in: [600, 797, 3536]
+          }
+        ) {
+          edges {
+            node {
+              dbId
+            }
+          }
+        }
+      }
+    `,
+    variables: { invoiceNumber },
+  }
+
+  const result = await makeXledgerRequest(q)
+  return result.data?.arTransactions?.edges?.[0]?.node?.dbId ?? null
+}
+
+// Strips any existing "Anstånd till YYYY-MM-DD" segment before appending the
+// new one, so the getDefermentDate() regex always matches the latest date.
+const buildDeferralText = (
+  existingText: string | undefined,
+  dueDateString: string
+): string => {
+  const deferralPart = `Anstånd till ${dueDateString}`
+  const stripped = existingText
+    ? existingText.replace(/,?\s*Anstånd till \d{4}-\d{2}-\d{2}/g, '').trim()
+    : undefined
+  return stripped ? `${stripped}, ${deferralPart}` : deferralPart
+}
+
+export const updateInvoiceDeferralDate = async (
+  invoiceNumber: string,
+  newDueDate: Date
+): Promise<void> => {
+  const [dbId, parsed] = await Promise.all([
+    getArTransactionDbId(invoiceNumber),
+    getInvoiceByInvoiceNumber(invoiceNumber),
+  ])
+
+  if (!dbId) {
+    throw new Error(
+      `Could not find Xledger transaction for invoice ${invoiceNumber}`
+    )
+  }
+
+  const dueDateString = dateToGraphQlDateString(newDueDate)
+  const text = buildDeferralText(parsed?.invoice.description, dueDateString)
+
+  const mutation = {
+    query: gql`
+      mutation ($dbId: Int!, $dueDate: DateString!, $text: String!) {
+        updateArTransactions(
+          inputs: {
+            node: {
+              dbId: $dbId
+              dueDate: $dueDate
+              deferredDueDate: $dueDate
+              text: $text
+            }
+          }
+        ) {
+          edges {
+            node {
+              dbId
+            }
+          }
+        }
+      }
+    `,
+    variables: { dbId, dueDate: dueDateString, text },
+  }
+
+  await makeXledgerRequest(mutation)
 }
 
 // Xledger reports a missing customer (subledger) only via the human-readable

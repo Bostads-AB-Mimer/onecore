@@ -2,6 +2,7 @@ import { AxiosError, HttpStatusCode } from 'axios'
 import {
   Contact,
   CreateNoteOfInterestErrorCodes,
+  CreateOfferErrorCodes,
   DetailedApplicant,
   GetActiveOfferByListingIdErrorCodes,
   Listing,
@@ -118,7 +119,10 @@ const removeApplicant = async (applicantId: string) => {
 const getContactsDataBySearchQuery = async (
   q: string
 ): Promise<
-  AdapterResult<Array<Pick<Contact, 'fullName' | 'contactCode'>>, unknown>
+  AdapterResult<
+    Array<Pick<Contact, 'fullName' | 'contactCode' | 'protectedIdentity'>>,
+    unknown
+  >
 > => {
   try {
     const result = await getFromCore<{ content: Array<Contact> }>({
@@ -294,7 +298,7 @@ const createNoteOfInterestForInternalParkingSpace = async (params: {
 
 const createOffer = async (params: {
   listingId: string
-}): Promise<AdapterResult<unknown, unknown>> => {
+}): Promise<AdapterResult<unknown, CreateOfferErrorCodes | 'unknown'>> => {
   try {
     const response = await getFromCore<any>({
       method: 'post',
@@ -304,7 +308,29 @@ const createOffer = async (params: {
 
     return { ok: true, data: response.data.content }
   } catch (err) {
-    return { ok: false, err, statusCode: 500 }
+    const axiosError = err as AxiosError<{ error?: CreateOfferErrorCodes }>
+    if (
+      axiosError.response?.status === HttpStatusCode.NotFound &&
+      axiosError.response.data?.error === CreateOfferErrorCodes.NoApplicants
+    ) {
+      return {
+        ok: false,
+        err: CreateOfferErrorCodes.NoApplicants,
+        statusCode: 404,
+      }
+    }
+    if (
+      axiosError.response?.status === HttpStatusCode.ServiceUnavailable &&
+      axiosError.response.data?.error ===
+        CreateOfferErrorCodes.ServiceUnavailable
+    ) {
+      return {
+        ok: false,
+        err: CreateOfferErrorCodes.ServiceUnavailable,
+        statusCode: 503,
+      }
+    }
+    return { ok: false, err: 'unknown', statusCode: 500 }
   }
 }
 
@@ -698,28 +724,64 @@ async function getLeasesByContactCode(contactCode: string) {
   return { ok: true, data: response.data.content }
 }
 
+type CreatedNonScoredLease = {
+  leaseId?: string
+  creditCheckType?: string
+  // Missing when core's answer has no valid VAT decision. The lease exists
+  // then anyway, so it is not treated as a failure.
+  vat?: leasing.v1.ParkingSpaceVatDecision
+}
+
 const createLeaseForNonScoredParkingSpace = async (params: {
   parkingSpaceId: string
   contactCode: string
   startDate: string
 }): Promise<
   AdapterResult<
-    unknown,
+    CreatedNonScoredLease,
     | 'internal-credit-check-failed'
     | 'external-credit-check-failed'
     | 'invalid-address'
     | 'already-has-lease'
+    | 'parking-space-not-found'
+    | 'rental-object-not-found'
+    | 'parkingspace-not-external'
+    | 'applicant-not-found'
+    | 'fetch-invoices-failed'
+    | 'create-lease-failed'
+    | 'rental-object-not-available'
+    | 'get-tenant-failed'
     | 'unknown'
   >
 > => {
   try {
-    const response = await getFromCore<any>({
+    const response = await getFromCore<{
+      content?: { leaseId?: string; creditCheckType?: string; vat?: unknown }
+    }>({
       method: 'post',
       url: `${coreBaseUrl}/parking-spaces/${params.parkingSpaceId}/leases`,
       data: { contactCode: params.contactCode, startDate: params.startDate },
     })
 
-    return { ok: true, data: response.data.content }
+    const content = response.data.content
+    // safeParse, not parse: the lease is already created, so a malformed VAT
+    // decision must not turn the answer into an error.
+    const vat = leasing.v1.ParkingSpaceVatDecisionSchema.safeParse(content?.vat)
+    if (!vat.success) {
+      logger.warn(
+        { parkingSpaceId: params.parkingSpaceId },
+        'core-adapter.createLeaseForNonScoredParkingSpace: no valid VAT decision in response'
+      )
+    }
+
+    return {
+      ok: true,
+      data: {
+        leaseId: content?.leaseId,
+        creditCheckType: content?.creditCheckType,
+        vat: vat.success ? vat.data : undefined,
+      },
+    }
   } catch (err) {
     if (err instanceof AxiosError && err.response?.data) {
       const statusCode = err.response.status
@@ -727,24 +789,27 @@ const createLeaseForNonScoredParkingSpace = async (params: {
       const errorCode =
         err.response.data?.error || err.response.data?.content?.errorCode
 
-      // Handle both 400 BadRequest and 404 NotFound for validation errors
-      if (statusCode === HttpStatusCode.BadRequest || statusCode === 404) {
-        // Map error codes from core service
-        if (errorCode === 'internal-credit-check-failed') {
-          return { ok: false, err: 'internal-credit-check-failed', statusCode }
-        }
-        if (errorCode === 'external-credit-check-failed') {
-          return { ok: false, err: 'external-credit-check-failed', statusCode }
-        }
-        if (
-          errorCode === 'invalid-address' ||
-          errorCode === 'applicant-missing-address'
-        ) {
+      // Map known error codes from core service regardless of status code —
+      // core returns 404 for some validation errors and 500 for some
+      // technical failures, but both carry a specific, user-facing reason.
+      // `internal-error` (core's own catch-all) is intentionally excluded —
+      // it carries no more information than 'unknown' does.
+      switch (errorCode) {
+        case 'internal-credit-check-failed':
+        case 'external-credit-check-failed':
+        case 'already-has-lease':
+        case 'parking-space-not-found':
+        case 'rental-object-not-found':
+        case 'parkingspace-not-external':
+        case 'applicant-not-found':
+        case 'fetch-invoices-failed':
+        case 'create-lease-failed':
+        case 'rental-object-not-available':
+        case 'get-tenant-failed':
+          return { ok: false, err: errorCode, statusCode }
+        case 'invalid-address':
+        case 'applicant-missing-address':
           return { ok: false, err: 'invalid-address', statusCode }
-        }
-        if (errorCode === 'already-has-lease') {
-          return { ok: false, err: 'already-has-lease', statusCode }
-        }
       }
     }
 

@@ -1,6 +1,9 @@
 import { loggedAxios as axios, logger } from '@onecore/utilities'
-import { RentalObject } from '@onecore/types'
-import { HttpStatusCode } from 'axios'
+import {
+  RentalObject,
+  RentalObjectAvailabilityInfo,
+  RentalObjectRent,
+} from '@onecore/types'
 
 import config from '../../common/config'
 import { AdapterResult } from '../types'
@@ -9,14 +12,32 @@ const tenantsLeasesServiceUrl = config.tenantsLeasesService.url
 
 const getParkingSpaceByCode = async (
   rentalObjectCode: string
-): Promise<AdapterResult<RentalObject, 'not-found' | 'unknown'>> => {
+): Promise<
+  AdapterResult<RentalObject, 'not-found' | 'unavailable' | 'unknown'>
+> => {
   try {
     const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/parking-spaces/by-code/${rentalObjectCode}`
+      `${tenantsLeasesServiceUrl}/parking-spaces/by-code/${rentalObjectCode}`,
+      { validateStatus: () => true }
     )
     if (response.status === 404) {
       logger.error({ rentalObjectCode }, 'Parking space not found for code:')
       return { ok: false, err: 'not-found' }
+    }
+    // Leasing couldn't fetch the rent and vacancy date for the parking space
+    if (response.status === 503) {
+      logger.error(
+        { rentalObjectCode, error: response.data?.error },
+        'leasing-adapter.getParkingSpaceByCode: availability unavailable'
+      )
+      return { ok: false, err: 'unavailable' }
+    }
+    if (response.status !== 200) {
+      logger.error(
+        { rentalObjectCode, status: response.status },
+        'leasing-adapter.getParkingSpaceByCode: unexpected status'
+      )
+      return { ok: false, err: 'unknown' }
     }
     return { ok: true, data: response.data.content }
   } catch (error) {
@@ -70,34 +91,146 @@ const getAllVacantParkingSpaces = async (): Promise<
   }
 }
 
-const getParkingSpaceByRentalObjectCode = async (
-  rentalObjectCode: string
+const getRentalObjectAvailabilityByCode = async (
+  rentalObjectCode: string,
+  // The day to give the rent total for (yyyy-mm-dd). Left out gives the rent
+  // of today.
+  rentAt?: string
 ): Promise<
   AdapterResult<
-    RentalObject,
-    'get-rental-object-failed' | 'rental-object-not-found'
+    RentalObjectAvailabilityInfo,
+    'availability-not-found' | 'invalid-rent-at' | 'unknown'
   >
 > => {
   try {
     const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/parking-spaces/by-code/${rentalObjectCode}`
+      `${tenantsLeasesServiceUrl}/rental-objects/by-code/${rentalObjectCode}/availability`,
+      { params: { rentAt }, validateStatus: (status) => status < 500 }
     )
-    if (response.status == HttpStatusCode.NotFound) {
-      return { ok: false, err: 'rental-object-not-found' }
+    if (response.status === 400) {
+      logger.warn(
+        { rentalObjectCode, rentAt },
+        'leasing-adapter.getRentalObjectAvailabilityByCode: invalid rentAt'
+      )
+      return { ok: false, err: 'invalid-rent-at' }
+    }
+    if (response.status === 404) {
+      logger.error(
+        { rentalObjectCode },
+        'Rental object availability not found for code:'
+      )
+      return { ok: false, err: 'availability-not-found' }
     }
     return { ok: true, data: response.data.content }
   } catch (error) {
     logger.error(
       error,
-      'getParkingSpaceByRentalObjectCode. Error fetching rentalobject:'
+      `Error retrieving rental object availability by code: ${rentalObjectCode}`
     )
-    return { ok: false, err: 'get-rental-object-failed' }
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const getRentalObjectRentByCode = async (
+  rentalObjectCode: string
+): Promise<
+  AdapterResult<
+    { rentalObjectCode: string; rent: RentalObjectRent },
+    'not-found' | 'unknown'
+  >
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/rental-objects/by-code/${rentalObjectCode}/rent`
+    )
+    if (response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+    return { ok: true, data: response.data.content }
+  } catch (error) {
+    logger.error(
+      error,
+      `Error retrieving rental object rent by code: ${rentalObjectCode}`
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const getRentalObjectLegacyRentByCode = async (
+  rentalObjectCode: string
+): Promise<
+  AdapterResult<
+    { rentalObjectCode: string; rent: RentalObjectRent },
+    'not-found' | 'unknown'
+  >
+> => {
+  try {
+    const response = await axios.get(
+      `${tenantsLeasesServiceUrl}/rental-objects/by-code/${rentalObjectCode}/rent-legacy`
+    )
+    if (response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+    return { ok: true, data: response.data.content }
+  } catch (error) {
+    logger.error(
+      error,
+      `Error retrieving legacy rental object rent by code: ${rentalObjectCode}`
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+const getRentalObjectAvailabilities = async (
+  rentalObjectCodes?: string[],
+  // The day to give the rent total for (yyyy-mm-dd), per rental object code.
+  // A code left out gets the rent of today.
+  rentAtByRentalObjectCode?: Record<string, string>
+): Promise<
+  AdapterResult<
+    RentalObjectAvailabilityInfo[],
+    'availabilities-not-found' | 'invalid-request' | 'unknown'
+  >
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/rental-objects/availabilities`,
+      { rentalObjectCodes, rentAtByRentalObjectCode },
+      { validateStatus: (status) => status < 500 }
+    )
+    if (response.status === 400) {
+      logger.warn(
+        {
+          rentalObjectCodeCount: rentalObjectCodes?.length ?? 0,
+          rentAtCount: Object.keys(rentAtByRentalObjectCode ?? {}).length,
+        },
+        'leasing-adapter.getRentalObjectAvailabilities: invalid request'
+      )
+      return { ok: false, err: 'invalid-request' }
+    }
+    if (response.status === 404) {
+      logger.error(
+        { rentalObjectCodes },
+        'Rental object availabilities not found for codes:'
+      )
+      return { ok: false, err: 'availabilities-not-found' }
+    }
+    return { ok: true, data: response.data.content }
+  } catch (error) {
+    logger.error(
+      error,
+      `Error retrieving rental object availabilities by codes: ${rentalObjectCodes?.join(', ')}`
+    )
+    return { ok: false, err: 'unknown' }
   }
 }
 
 export {
   getAllVacantParkingSpaces,
-  getParkingSpaceByRentalObjectCode,
   getParkingSpaceByCode,
   getParkingSpaces,
+  getRentalObjectAvailabilityByCode,
+  getRentalObjectAvailabilities,
+  getRentalObjectLegacyRentByCode,
+  getRentalObjectRentByCode,
 }

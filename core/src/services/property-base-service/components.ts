@@ -9,6 +9,30 @@ import * as schemas from './schemas'
 import { addComponent } from '../../processes/components'
 import { ProcessStatus } from '../../common/types'
 
+// How each analyze-image failure is reported to the caller. The AI service
+// rejecting the platform's own credentials is a 503, never a 401: a 401 would
+// tell the caller that their own token is invalid.
+const ANALYZE_IMAGE_FAILURES: Record<
+  propertyBaseAdapter.AnalyzeComponentImageError,
+  { status: number; message: string }
+> = {
+  invalid_request: { status: 400, message: 'Invalid request' },
+  ai_provider_unauthorized: {
+    status: 503,
+    message: 'AI analysis is not available',
+  },
+  ai_provider_rate_limited: {
+    status: 429,
+    message: 'AI analysis is rate limited, try again later',
+  },
+  ai_provider_timeout: { status: 504, message: 'AI analysis timed out' },
+  invalid_ai_response: {
+    status: 502,
+    message: 'AI analysis returned an unusable result',
+  },
+  analysis_failed: { status: 500, message: 'AI analysis failed' },
+}
+
 export const routes = (router: KoaRouter) => {
   /**
    * @swagger
@@ -2863,14 +2887,42 @@ export const routes = (router: KoaRouter) => {
    *                   $ref: '#/components/schemas/AIComponentAnalysis'
    *       400:
    *         description: Invalid request (e.g., image too large, missing required fields)
+   *       429:
+   *         description: The AI service is rate limited (reason ai_provider_rate_limited)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/AnalyzeComponentImageError'
    *       500:
-   *         description: AI analysis failed
+   *         description: AI analysis failed (reason analysis_failed)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/AnalyzeComponentImageError'
+   *       502:
+   *         description: The AI service did not return a usable analysis (reason invalid_ai_response)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/AnalyzeComponentImageError'
+   *       503:
+   *         description: The AI service is not available (reason ai_provider_unauthorized)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/AnalyzeComponentImageError'
+   *       504:
+   *         description: The AI service timed out (reason ai_provider_timeout)
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/AnalyzeComponentImageError'
    *     security:
    *       - bearerAuth: []
    */
   router.post('/components/analyze-image', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const body = schemas.AnalyzeComponentImageRequestSchema.safeParse(
+    const body = property.AnalyzeComponentImageRequestSchema.safeParse(
       ctx.request.body
     )
 
@@ -2884,15 +2936,13 @@ export const routes = (router: KoaRouter) => {
       const result = await propertyBaseAdapter.analyzeComponentImage(body.data)
 
       if (!result.ok) {
-        ctx.status = result.statusCode ?? 500
-        ctx.body = { error: result.err, ...metadata }
+        const failure = ANALYZE_IMAGE_FAILURES[result.err]
+        ctx.status = failure.status
+        ctx.body = { error: failure.message, reason: result.err, ...metadata }
         return
       }
 
-      ctx.body = {
-        content: schemas.AIComponentAnalysisSchema.parse(result.data),
-        ...metadata,
-      }
+      ctx.body = { content: result.data, ...metadata }
     } catch (error) {
       logger.error({ error, metadata }, 'Internal server error')
       ctx.status = 500

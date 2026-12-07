@@ -19,6 +19,7 @@ import { z } from 'zod'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as internalParkingSpaceProcesses from '../../processes/parkingspaces/internal'
 import { ProcessStatus } from '../../common/types'
+import { statusByParkingSpaceError } from './helpers/parking-space'
 
 export const routes = (router: KoaRouter) => {
   /**
@@ -146,13 +147,18 @@ export const routes = (router: KoaRouter) => {
         )
 
         const leaseAreaCodes = new Set<string>()
+        // A tenant who has given notice on their only housing contract (no
+        // upcoming one) may not rent a scored parking space, so they only see
+        // NON_SCORED listings.
         if (tenantResult.ok) {
-          const current =
-            tenantResult.data.currentHousingContract?.residentialArea?.code
-          const upcoming =
-            tenantResult.data.upcomingHousingContract?.residentialArea?.code
-          if (current) leaseAreaCodes.add(current)
-          if (upcoming) leaseAreaCodes.add(upcoming)
+          if (!tenantResult.data.isAboutToLeave) {
+            const current =
+              tenantResult.data.currentHousingContract?.residentialArea?.code
+            const upcoming =
+              tenantResult.data.upcomingHousingContract?.residentialArea?.code
+            if (current) leaseAreaCodes.add(current)
+            if (upcoming) leaseAreaCodes.add(upcoming)
+          }
         } else if (
           tenantResult.err !== 'contact-not-tenant' &&
           tenantResult.err !== 'no-valid-housing-contract'
@@ -403,8 +409,12 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       '201':
    *         description: Offer creation successful.
+   *       '404':
+   *         description: No eligible applicant found for the listing.
    *       '500':
    *         description: Internal server error. Failed to create the offer.
+   *       '503':
+   *         description: The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -422,7 +432,7 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    ctx.status = 500
+    ctx.status = result.httpStatus
     ctx.body = { error: result.error, ...metadata }
 
     // Step 6: Communicate error to dev team and customer service
@@ -516,9 +526,7 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!parkingSpacesResult.ok) {
-      parkingSpacesResult.err === 'not-found'
-        ? (ctx.status = 404)
-        : (ctx.status = 500)
+      ctx.status = statusByParkingSpaceError[parkingSpacesResult.err]
       ctx.body = {
         error: 'Error getting parking spaces from leasing',
         ...metadata,

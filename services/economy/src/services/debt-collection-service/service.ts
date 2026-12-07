@@ -1,35 +1,55 @@
-import { logger } from '@onecore/utilities'
-import {
-  getInvoices,
-  getContacts as getXpandContacts,
-  getRentalProperties,
-  getInvoiceRows,
-} from '../common/adapters/xpand-db-adapter'
+import { roundCurrency } from '@src/utils/roundCurrency'
+import { runWithConcurrency } from '@onecore/utilities'
 import {
   getCustomers as getXledgerCustomers,
   XledgerCustomer,
 } from '../common/adapters/xledger-adapter'
+import {
+  getContacts as getXpandContacts,
+  getInvoices as getXpandInvoices,
+  getInvoiceRows as getXpandInvoiceRows,
+  getRentalProperties as getXpandRentalProperties,
+} from '../common/adapters/xpand-db-adapter'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
 import generateInkassoSergelFile from './converters/generateInkassoSergelFile'
 import { getDateString, joinStrings, rightPad } from './converters/utils'
 import {
-  Invoice,
+  DebtCollectionInvoice,
   EnrichedXledgerRentCase,
   OtherInvoice,
   XledgerBalanceCorrection,
   XledgerBalanceCorrectionColumnIndexes,
   XledgerRentCase,
   XledgerRentCaseColumnIndexes,
-  RentalProperty,
   RentInvoice,
   EnrichedXledgerBalanceCorrection,
 } from '../common/types'
-import { InvoiceDeliveryMethod, XpandContact } from '@src/common/types'
-import { RentInvoiceRow } from '@onecore/types'
+import {
+  AdapterResult,
+  InvoiceDeliveryMethod,
+  XpandContact,
+} from '@src/common/types'
+import {
+  Contact,
+  Invoice,
+  InvoiceRow,
+  Lease,
+  LeaseType,
+  RentalProperty,
+  RentInvoiceRow,
+} from '@onecore/types'
 import {
   extractLeaseIdsFromInvoiceRows,
   getRentalIdFromLeaseId,
+  XPAND_HEADER_ROW_TYPE,
+  XPAND_LEASE_ID_REGEX,
 } from '../common/helpers'
+import {
+  getContactByContactCode,
+  getInvoiceByOcr,
+  getLease,
+  getRentalProperty,
+} from '@src/common/adapters/tenfast/tenfast-adapter'
 
 export const importInvoicesFromCsv = (
   csv: string,
@@ -119,6 +139,10 @@ const transformXledgerCustomerToXpandContact = (
     isTenant: false,
     autogiro: false,
     invoiceDeliveryMethod: InvoiceDeliveryMethod.Other,
+    protectedIdentity: false,
+    deceased: false,
+    emigrated: false,
+    noAdvertising: false,
   }
 }
 
@@ -129,22 +153,183 @@ export type EnrichResponse =
     }
   | { ok: false; error: Error }
 
+const TENFAST_CONCURRENCY = 10
+
+/**
+ * Looks up each id in Tenfast. Ids Tenfast doesn't know (null) are returned in
+ * missingIds so the caller can look for them in Xpand. A failed lookup throws:
+ * an unknown result must not be treated as "not in Tenfast".
+ */
+const getFromTenfast = async <T>(
+  ids: string[],
+  fetch: (id: string) => Promise<AdapterResult<T | null, string>>
+): Promise<{ found: T[]; missingIds: string[] }> => {
+  const uniqueIds = [...new Set(ids)]
+  const results = await runWithConcurrency(
+    uniqueIds,
+    async (id) => ({ id, result: await fetch(id) }),
+    TENFAST_CONCURRENCY
+  )
+
+  const found: T[] = []
+  const missingIds: string[] = []
+  for (const { id, result } of results) {
+    if (!result.ok) {
+      throw new Error(result.err)
+    }
+    if (result.data === null) {
+      missingIds.push(id)
+    } else {
+      found.push(result.data)
+    }
+  }
+
+  return { found, missingIds }
+}
+
+/** Contacts from Tenfast, falling back to Xpand for codes Tenfast lacks. */
+const getContactsFromTenfastAndXpand = async (
+  contactCodes: string[]
+): Promise<Contact[]> => {
+  const tenfast = await getFromTenfast(contactCodes, getContactByContactCode)
+  const xpandContacts = await getXpandContacts(tenfast.missingIds)
+
+  return [...tenfast.found, ...xpandContacts]
+}
+
+/**
+ * Rental properties from Tenfast, falling back to Xpand for ids Tenfast
+ * lacks.
+ */
+const getRentalPropertiesFromTenfastAndXpand = async (
+  rentalPropertyIds: string[]
+): Promise<RentalProperty[]> => {
+  const tenfast = await getFromTenfast(rentalPropertyIds, getRentalProperty)
+  const xpandRentalProperties = await getXpandRentalProperties(
+    tenfast.missingIds
+  )
+
+  return [...tenfast.found, ...xpandRentalProperties]
+}
+
+type RentInvoiceLookup = {
+  tenfastInvoices: Invoice[]
+  xpandInvoices: RentInvoice[]
+  xpandInvoiceRows: RentInvoiceRow[]
+  leases: Lease[]
+  rentalProperties: RentalProperty[]
+}
+
+/**
+ * Finds each invoice in Tenfast, falling back to Xpand. Then fetches the
+ * leases and rental properties those invoices refer to. Leases only come from
+ * Tenfast (Xpand invoices carry their lease ids in their rows); rental
+ * properties fall back to Xpand.
+ */
+const getRentInvoicesFromTenfastAndXpand = async (
+  invoiceNumbers: string[]
+): Promise<RentInvoiceLookup> => {
+  const tenfast = await getFromTenfast(invoiceNumbers, async (ocr) => {
+    const result = await getInvoiceByOcr(ocr)
+    return result.ok
+      ? { ok: true, data: result.data?.invoice ?? null }
+      : { ok: false, err: result.err }
+  })
+
+  const [xpandInvoices, xpandInvoiceRows, tenfastLeases] = await Promise.all([
+    getXpandInvoices(tenfast.missingIds),
+    getXpandInvoiceRows(tenfast.missingIds),
+    getFromTenfast(
+      tenfast.found.flatMap((i) => i.leaseIds),
+      getLease
+    ),
+  ])
+
+  const rentalPropertyIds = [
+    ...tenfast.found.flatMap((invoice) =>
+      getRentalPropertyIdsForTenfastInvoice(invoice, tenfastLeases.found)
+    ),
+    ...extractLeaseIdsFromInvoiceRows(xpandInvoiceRows).map(
+      getRentalIdFromLeaseId
+    ),
+  ]
+  const rentalProperties =
+    await getRentalPropertiesFromTenfastAndXpand(rentalPropertyIds)
+
+  return {
+    tenfastInvoices: tenfast.found,
+    xpandInvoices,
+    xpandInvoiceRows,
+    leases: tenfastLeases.found,
+    rentalProperties,
+  }
+}
+
+/**
+ * The rental property of each of the invoice's leases. A lease missing from
+ * Tenfast falls back to the rental id in its lease id.
+ */
+const getRentalPropertyIdsForTenfastInvoice = (
+  invoice: Invoice,
+  leases: Lease[]
+): string[] =>
+  invoice.leaseIds.map(
+    (leaseId) =>
+      leases.find((l) => l.leaseId === leaseId)?.rentalPropertyId ??
+      getRentalIdFromLeaseId(leaseId)
+  )
+
+/** Last debit date of the invoice's main lease, if any lease is in Tenfast. */
+const getLastDebitDateForTenfastInvoice = (
+  invoice: Invoice,
+  leases: Lease[]
+): Date | undefined => {
+  const leasesForInvoice = leases.filter((l) =>
+    invoice.leaseIds.includes(l.leaseId)
+  )
+
+  return leasesForInvoice.length > 0
+    ? getMainLease(leasesForInvoice).lastDebitDate
+    : undefined
+}
+
+/** The Xpand invoice's rows, lease ids, rental properties and reference. */
+const getXpandInvoiceDetails = (
+  invoice: RentInvoice,
+  lookup: RentInvoiceLookup
+) => {
+  const invoiceRows = lookup.xpandInvoiceRows.filter(
+    (ir) => ir.invoiceNumber === invoice.invoiceNumber
+  )
+  const leaseIds = extractLeaseIdsFromInvoiceRows(invoiceRows)
+  const rentalIds = leaseIds.map(getRentalIdFromLeaseId)
+  const rentalProperties = lookup.rentalProperties.filter((r) =>
+    rentalIds.includes(r.rentalPropertyId)
+  )
+
+  if (rentalProperties.length === 0) {
+    throw new Error(
+      `Rental properties not found for invoice ${invoice.invoiceNumber}`
+    )
+  }
+
+  return {
+    invoiceRows,
+    rentalProperties,
+    reference: getReferenceForInvoice(leaseIds, rentalProperties),
+  }
+}
+
 export const enrichRentInvoices = async (
   csv: string
 ): Promise<EnrichResponse> => {
   try {
     const rows = importInvoicesFromCsv(csv, ';')
 
-    const [contacts, invoices, allInvoiceRows] = await Promise.all([
-      getXpandContacts(rows.map((row) => row.contactCode)),
-      getInvoices(rows.map((row) => row.invoiceNumber)),
-      getInvoiceRows(rows.map((row) => row.invoiceNumber)),
+    const [contacts, lookup] = await Promise.all([
+      getContactsFromTenfastAndXpand(rows.map((row) => row.contactCode)),
+      getRentInvoicesFromTenfastAndXpand(rows.map((row) => row.invoiceNumber)),
     ])
-
-    const allLeaseIds = extractLeaseIdsFromInvoiceRows(allInvoiceRows)
-    const rentalProperties = await getRentalProperties(
-      allLeaseIds.map(getRentalIdFromLeaseId)
-    )
 
     const enrichedInvoices = rows.map((row): EnrichedXledgerRentCase => {
       const contact = contacts.find((c) => c.contactCode === row.contactCode)
@@ -154,8 +339,32 @@ export const enrichRentInvoices = async (
           `Contact not found for contact code '${row.contactCode}'`
         )
       }
-      const invoice = invoices.find(
+      const amountPaid = row.totalAmount - row.remainingAmount
+
+      const xpandInvoice = lookup.xpandInvoices.find(
         (i) => i.invoiceNumber === row.invoiceNumber
+      )
+      if (xpandInvoice) {
+        const { invoiceRows, rentalProperties, reference } =
+          getXpandInvoiceDetails(xpandInvoice, lookup)
+
+        return {
+          ...row,
+          contact,
+          invoice: createInvoiceFromRentInvoiceWithRentalProperties(
+            { ...xpandInvoice, reference },
+            rentalProperties,
+            addRoundoffToRentRow(
+              aggregateXpandRows(invoiceRows).map(toInvoiceRow),
+              xpandInvoice.roundoff ?? 0
+            ),
+            amountPaid
+          ),
+        }
+      }
+
+      const invoice = lookup.tenfastInvoices.find(
+        (i) => i.invoiceId === row.invoiceNumber
       )
       if (!invoice) {
         // TODO how to handle this?
@@ -163,55 +372,48 @@ export const enrichRentInvoices = async (
           `Invoice not found for invoice number '${row.invoiceNumber}'`
         )
       }
-
-      const invoiceRows = allInvoiceRows.filter(
-        (ir) => ir.invoiceNumber === invoice.invoiceNumber
-      )
-      const leaseIdsForInvoice = extractLeaseIdsFromInvoiceRows(invoiceRows)
-      const rentalPropertiesForInvoice = rentalProperties.filter(
-        (rentalProperty) =>
-          leaseIdsForInvoice
-            .map(getRentalIdFromLeaseId)
-            .includes(rentalProperty.rentalId)
-      )
-
-      if (rentalPropertiesForInvoice.length === 0) {
+      if (!invoice.expirationDate) {
         throw new Error(
-          `Rental properties not found for invoice ${invoice.invoiceNumber}`
+          `Invoice ${invoice.invoiceId} does not have an expiration date`
         )
       }
 
-      const reference = getReferenceForInvoice(
-        leaseIdsForInvoice,
-        rentalPropertiesForInvoice
+      const rentalPropertyIds = getRentalPropertyIdsForTenfastInvoice(
+        invoice,
+        lookup.leases
       )
-
-      const aggregatedRows = aggregateRows(invoiceRows)
-      const aggregatedRowsWithRoundoff = addRoundoffToFirstRow(
-        aggregatedRows,
-        invoice.roundoff
+      const rentalPropertiesForInvoice = lookup.rentalProperties.filter((r) =>
+        rentalPropertyIds.includes(r.rentalPropertyId)
       )
+      if (rentalPropertiesForInvoice.length === 0) {
+        throw new Error(
+          `Rental properties not found for invoice ${invoice.invoiceId}`
+        )
+      }
 
       return {
         ...row,
         contact,
         invoice: createInvoiceFromRentInvoiceWithRentalProperties(
           {
-            invoiceNumber: invoice.invoiceNumber,
-            reference: reference,
-            roundoff: invoice.roundoff,
+            invoiceNumber: invoice.invoiceId,
+            reference: invoice.reference,
             fromDate: new Date(invoice.fromDate),
             toDate: new Date(invoice.toDate),
             invoiceDate: new Date(invoice.invoiceDate),
-            expiryDate: new Date(invoice.expiryDate),
-            lastDebitDate: invoice.lastDebitDate
-              ? new Date(invoice.lastDebitDate)
-              : undefined,
-            careOf: invoice.careOf ?? undefined,
+            expiryDate: invoice.expirationDate,
+            lastDebitDate: getLastDebitDateForTenfastInvoice(
+              invoice,
+              lookup.leases
+            ),
+            careOf: contact.careOf ?? undefined,
           },
           rentalPropertiesForInvoice,
-          aggregatedRowsWithRoundoff,
-          row.totalAmount - row.remainingAmount
+          addTenfastRoundoff(
+            aggregateRows(invoice.invoiceRows),
+            invoice.amount
+          ),
+          amountPaid
         ),
       }
     })
@@ -232,11 +434,11 @@ export const enrichOtherInvoices = async (
     const rows = importInvoicesFromCsv(csv, ';')
     const contactCodes = rows.map((row) => row.contactCode)
 
-    const [xpandContacts, xledgerCustomers] = await Promise.all([
-      getXpandContacts(contactCodes),
+    const [contacts, xledgerCustomers] = await Promise.all([
+      getContactsFromTenfastAndXpand(contactCodes),
       getXledgerCustomers(contactCodes),
     ])
-    const allContacts = xpandContacts.concat(
+    const allContacts = contacts.concat(
       xledgerCustomers.map(transformXledgerCustomerToXpandContact)
     )
 
@@ -280,42 +482,50 @@ export const enrichBalanceCorrections = async (
   try {
     const rows = importBalanceCorrectionsFromCsv(csv, ';')
 
-    const [invoices, allInvoiceRows] = await Promise.all([
-      getInvoices(rows.map((row) => row.invoiceNumber)),
-      getInvoiceRows(rows.map((row) => row.invoiceNumber)),
-    ])
-
-    const leaseIds = extractLeaseIdsFromInvoiceRows(allInvoiceRows)
-    const rentalProperties = await getRentalProperties(
-      leaseIds.map(getRentalIdFromLeaseId)
+    const lookup = await getRentInvoicesFromTenfastAndXpand(
+      rows.map((row) => row.invoiceNumber)
     )
 
     const enrichedBalanceCorrections = rows.map(
       (row): EnrichedXledgerBalanceCorrection => {
-        const invoice = invoices.find(
+        const xpandInvoice = lookup.xpandInvoices.find(
           (i) => i.invoiceNumber === row.invoiceNumber
+        )
+        if (xpandInvoice) {
+          const { rentalProperties, reference } = getXpandInvoiceDetails(
+            xpandInvoice,
+            lookup
+          )
+
+          return {
+            ...row,
+            hasInvoice: true,
+            reference,
+            lastDebitDate: xpandInvoice.lastDebitDate,
+            rentalProperty: getMainRentalProperty(rentalProperties),
+          }
+        }
+
+        const invoice = lookup.tenfastInvoices.find(
+          (i) => i.invoiceId === row.invoiceNumber
         )
 
         if (invoice) {
-          const invoiceRows = allInvoiceRows.filter(
-            (ir) => ir.invoiceNumber === invoice.invoiceNumber
-          )
-          const leaseIdsForInvoice = extractLeaseIdsFromInvoiceRows(invoiceRows)
-          const rentalPropertiesForInvoice = rentalProperties.filter(
+          const rentalPropertiesForInvoice = lookup.rentalProperties.filter(
             (rentalProperty) =>
-              leaseIdsForInvoice
+              invoice.leaseIds
                 .map(getRentalIdFromLeaseId)
-                .includes(rentalProperty.rentalId)
+                .includes(rentalProperty.rentalPropertyId)
           )
 
           if (rentalPropertiesForInvoice.length === 0) {
             throw new Error(
-              `Rental properties not found for invoice ${invoice.invoiceNumber}`
+              `Rental properties not found for invoice ${invoice.invoiceId}`
             )
           }
 
           const reference = getReferenceForInvoice(
-            leaseIdsForInvoice,
+            invoice.leaseIds,
             rentalPropertiesForInvoice
           )
 
@@ -323,7 +533,10 @@ export const enrichBalanceCorrections = async (
             ...row,
             hasInvoice: true,
             reference: reference,
-            lastDebitDate: invoice.lastDebitDate,
+            lastDebitDate: getLastDebitDateForTenfastInvoice(
+              invoice,
+              lookup.leases
+            ),
             rentalProperty: getMainRentalProperty(rentalPropertiesForInvoice),
           }
         }
@@ -347,75 +560,27 @@ export const enrichBalanceCorrections = async (
   }
 }
 
-export const addRoundoffToFirstRow = (
-  rows: RentInvoiceRow[],
-  roundoff: number
-) => {
-  if (rows.length === 0) {
-    return rows
-  }
+export const aggregateRows = (rows: InvoiceRow[]): InvoiceRow[] => {
+  const groups: InvoiceRow[][] = []
 
-  return [
-    {
-      ...rows[0],
-      amount: rows[0].amount + roundoff,
-    },
-    ...rows.slice(1),
-  ]
-}
-
-export const aggregateRows = (rows: RentInvoiceRow[]): RentInvoiceRow[] => {
-  const groups: RentInvoiceRow[][] = []
-
-  // We should rewrite this when we have time
-  let i = 0
-  while (i < rows.length) {
-    const row = rows[i]
-
-    if (row.rowType === 3) {
-      // Header row
-      const regex = /^[A-Z\d]{3}-[A-Z\d]{3}-[A-Z\d]{2}-[A-Z\d]{4}\/\d{2}/i
-      const match = row.text.match(regex)
-      if (!match) {
-        logger.error(
-          { row: JSON.stringify(row) },
-          'Row text does not match regular expression for lease ids'
-        )
-        throw new Error(
-          `${row.text} does not match regular expression for lease ids`
-        )
-      }
-
-      const currentGroup: RentInvoiceRow[] = []
-
-      // Group following rows with same printgroup until we hit a new header or end
-      i++
-      const printGroup = rows[i].printGroup
-      currentGroup.push(rows[i])
-      i++
-
-      while (
-        i < rows.length &&
-        rows[i].rowType !== 3 &&
-        rows[i].printGroup === printGroup
-      ) {
-        currentGroup.push(rows[i])
-        i++
-      }
-
-      groups.push(currentGroup)
-    } else {
-      // No printgroup or printgroup without header row, do not group
+  rows.forEach((row) => {
+    if (!row.printGroup) {
       groups.push([row])
-      i++
+      return
     }
-  }
 
-  const getMainRow = (groupRows: RentInvoiceRow[]) => {
+    const existingGroup = groups.find((g) => g[0].printGroup === row.printGroup)
+
+    if (existingGroup) {
+      existingGroup.push(row)
+    } else {
+      groups.push([row])
+    }
+  })
+
+  const getMainRow = (groupRows: InvoiceRow[]) => {
     return (
-      groupRows.find(
-        (row) => row.text === 'Hyra bostad' || row.text === 'Hyra p-plats'
-      ) ?? groupRows[0]
+      groupRows.find((row) => isRentRowText(row.invoiceRowText)) ?? groupRows[0]
     )
   }
 
@@ -423,7 +588,7 @@ export const aggregateRows = (rows: RentInvoiceRow[]): RentInvoiceRow[] => {
     acc.push({
       ...getMainRow(group),
       amount: group.reduce(
-        (sum, row) => sum + row.amount + row.reduction + row.vat,
+        (sum, row) => sum + (row.amount + row.deduction) * (1 + row.vat),
         0
       ),
     })
@@ -432,10 +597,148 @@ export const aggregateRows = (rows: RentInvoiceRow[]): RentInvoiceRow[] => {
   }, [])
 }
 
+/**
+ * Aggregates Xpand invoice rows. A header row (rowType 3, text starts with a
+ * lease id) is followed by the rows of its print group; each group becomes one
+ * row. Other rows stay as they are. Amounts include reduction and VAT, which
+ * Xpand stores as amounts.
+ */
+export const aggregateXpandRows = (
+  rows: RentInvoiceRow[]
+): RentInvoiceRow[] => {
+  const groups: RentInvoiceRow[][] = []
+
+  let i = 0
+  while (i < rows.length) {
+    const row = rows[i]
+
+    if (row.rowType !== XPAND_HEADER_ROW_TYPE) {
+      groups.push([row])
+      i++
+      continue
+    }
+
+    if (!XPAND_LEASE_ID_REGEX.test(row.text)) {
+      throw new Error(
+        `${row.text} does not match regular expression for lease ids`
+      )
+    }
+
+    // Skip the header and group the following rows that share its first
+    // row's print group
+    i++
+    if (i >= rows.length) {
+      break
+    }
+    const currentGroup: RentInvoiceRow[] = [rows[i]]
+    const printGroup = rows[i].printGroup
+    i++
+
+    while (
+      i < rows.length &&
+      rows[i].rowType !== XPAND_HEADER_ROW_TYPE &&
+      rows[i].printGroup === printGroup
+    ) {
+      currentGroup.push(rows[i])
+      i++
+    }
+
+    groups.push(currentGroup)
+  }
+
+  return groups.map((group) => ({
+    ...(group.find((row) => isRentRowText(row.text)) ?? group[0]),
+    amount: group.reduce(
+      (sum, row) => sum + row.amount + row.reduction + row.vat,
+      0
+    ),
+  }))
+}
+
+/** The rent row of a residence or parking space, the main row of an invoice. */
+const isRentRowText = (text: string | null | undefined) =>
+  text === 'Hyra bostad' || text === 'Hyra p-plats'
+
+/**
+ * Puts the invoice's roundoff on its rent row, or on the first row if it has
+ * none, so the other rows (e.g. home insurance) keep their own amounts.
+ */
+export const addRoundoffToRentRow = (
+  rows: InvoiceRow[],
+  roundoff: number
+): InvoiceRow[] => {
+  if (rows.length === 0) {
+    return rows
+  }
+
+  const rentRowIndex = rows.findIndex((row) =>
+    isRentRowText(row.invoiceRowText)
+  )
+  const index = rentRowIndex === -1 ? 0 : rentRowIndex
+
+  return rows.map((row, i) =>
+    i === index ? { ...row, amount: row.amount + roundoff } : row
+  )
+}
+
+/**
+ * Tenfast's invoice rows keep their öre while the invoice amount is rounded to
+ * whole kronor, and the rows carry no roundoff. Puts the difference on the
+ * rent row, as Xpand's roundoff is, so the rows add up to the invoice amount.
+ * A difference of a krona or more is not rounding and is left alone.
+ */
+export const addTenfastRoundoff = (
+  rows: InvoiceRow[],
+  invoiceAmount: number
+): InvoiceRow[] => {
+  // Rows with VAT can have fractions of an öre. Round each row first, as the
+  // file prints it, so the rows and the invoice total agree to the öre.
+  const roundedRows = rows.map((row) => ({
+    ...row,
+    amount: roundCurrency(row.amount),
+  }))
+  const rowsTotal = roundedRows.reduce((sum, row) => sum + row.amount, 0)
+  const roundoff = roundCurrency(invoiceAmount - rowsTotal)
+
+  return Math.abs(roundoff) < 1
+    ? addRoundoffToRentRow(roundedRows, roundoff)
+    : roundedRows
+}
+
+/**
+ * Maps an aggregated Xpand row to the Tenfast row shape the converters use.
+ * Its amount already includes reduction and VAT, so those are zero.
+ */
+export const toInvoiceRow = (row: RentInvoiceRow): InvoiceRow => ({
+  amount: row.amount,
+  deduction: 0,
+  vat: 0,
+  roundoff: 0,
+  totalAmount: row.amount,
+  fromDate: row.fromDate.toISOString(),
+  toDate: row.toDate.toISOString(),
+  // Not used by the debt collection files
+  invoiceDate: '',
+  invoiceDueDate: '',
+  invoiceNumber: row.invoiceNumber,
+  invoiceRowText: row.text,
+  printGroup: row.printGroup,
+  rentArticle: row.code,
+  rowType: row.rowType,
+})
+
+const getMainLease = (leases: Lease[]) => {
+  if (leases.length === 0) {
+    throw new Error('getMainLease requires at least one lease')
+  }
+
+  return leases.find((l) => l.type === LeaseType.HousingContract) ?? leases[0]
+}
+
 const getMainRentalProperty = (rentalProperties: RentalProperty[]) => {
   return (
     rentalProperties.find(
-      (property) => property.rentalPropertyType === 'Residence'
+      (property) => property.rentalPropertyType === 'bostad'
     ) ?? rentalProperties[0]
   )
 }
@@ -449,12 +752,14 @@ const getReferenceForInvoice = (
   return (
     leaseIds.find(
       (leaseId) =>
-        getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalId
+        getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalPropertyId
     ) ?? ''
   )
 }
 
-const createInvoiceFromOtherInvoice = (invoice: OtherInvoice): Invoice => {
+const createInvoiceFromOtherInvoice = (
+  invoice: OtherInvoice
+): DebtCollectionInvoice => {
   return {
     invoiceNumber: invoice.invoiceNumber,
     invoiceDate: invoice.invoiceDate,
@@ -470,58 +775,50 @@ const createInvoiceFromOtherInvoice = (invoice: OtherInvoice): Invoice => {
 const createInvoiceFromRentInvoiceWithRentalProperties = (
   invoice: RentInvoice,
   rentalProperties: RentalProperty[],
-  rows: RentInvoiceRow[],
+  rows: InvoiceRow[],
   amountPaid: number
-): Invoice => {
-  const removePaidRows = (
-    rows: RentInvoiceRow[],
+): DebtCollectionInvoice => {
+  /*
+    If the invoice is partially paid, we need to subtract the paid amount from the invoice row amounts.
+    If an invoice row is fully paid this way, it is removed.
+    Invoice rows for "Hyra bostad" (residence) should be paid first, and rows for "Mimers hemförsäkring" (home insurance) last.
+    Other invoice rows can be in any order.
+  */
+  const removePaidAmountFromInvoiceRows = (
+    rows: InvoiceRow[],
     paid: number
-  ): RentInvoiceRow[] => {
+  ): InvoiceRow[] => {
     if (paid === 0 || rows.length === 0) {
       return rows
     }
 
-    const sorted = rows
-      .sort((a, b) => {
-        if (a.rentType === b.rentType) {
-          return 0
-        }
+    /*
+      Put "Hyra bostad"-rows first and "Mimers hemförsäkring"-rows last.
+    */
+    const sorted = rows.sort((a, b) => {
+      const aInvoiceRowLowerCase = a.invoiceRowText?.toLowerCase()
+      const bInvoiceRowLowerCase = b.invoiceRowText?.toLowerCase()
 
-        if (a.rentType === 'Hemförsäkring') {
-          return 1
-        }
+      if (aInvoiceRowLowerCase === 'mimers hemförsäkring') {
+        return 1
+      }
 
-        if (b.rentType === 'Hemförsäkring') {
-          return -1
-        }
+      if (bInvoiceRowLowerCase === 'mimers hemförsäkring') {
+        return -1
+      }
 
-        if (a.rentType === 'Hyra bostad') {
-          return -1
-        }
+      if (aInvoiceRowLowerCase === 'hyra bostad') {
+        return -1
+      }
 
-        if (b.rentType === 'Hyra bostad') {
-          return 1
-        }
+      if (bInvoiceRowLowerCase === 'hyra bostad') {
+        return 1
+      }
 
-        return 0
-      })
-      .sort((a, b) => {
-        if (a.type === b.type) {
-          return 0
-        }
+      return 0
+    })
 
-        if (a.type === 'Rent') {
-          return -1
-        }
-
-        if (b.type === 'Rent') {
-          return 1
-        }
-
-        return 0
-      })
-
-    const remainingRows: RentInvoiceRow[] = []
+    const remainingRows: InvoiceRow[] = []
 
     let i = 0
     while (i < sorted.length) {
@@ -546,7 +843,7 @@ const createInvoiceFromRentInvoiceWithRentalProperties = (
     return remainingRows
   }
 
-  const unpaidRows = removePaidRows(rows, amountPaid)
+  const unpaidRows = removePaidAmountFromInvoiceRows(rows, amountPaid)
 
   return {
     invoiceNumber: invoice.invoiceNumber,
@@ -576,18 +873,22 @@ const createRentInvoiceComment = (
     ' ',
     `${getDateString(invoice.fromDate)}-${getDateString(invoice.toDate)}`,
     ' Enhet:',
-    rightPad(rentalProperty.postalCode?.replaceAll(' ', '') ?? '', 6, ' '),
+    rightPad(
+      rentalProperty.address?.postalCode?.replaceAll(' ', '') ?? '',
+      6,
+      ' '
+    ),
     ' ',
-    rightPad(rentalProperty.code, 4, ' '),
+    rightPad(rentalProperty.rentalPropertyId, 4, ' '),
     ' ',
-    rightPad(rentalProperty.address, 32, ' '),
+    rightPad(rentalProperty.address?.street ?? '', 32, ' '),
     rightPad(rentalProperty.type, 30, ' '),
     rightPad(
-      `Area: ${rentalProperty.areaSize?.toFixed(1).replace('.', ',') ?? '0,0'}`,
+      `Area: ${rentalProperty.size?.toFixed(1).replace('.', ',') ?? '0,0'}`,
       20,
       ' '
     ),
-    rentalProperty.rentalPropertyType === 'Residence'
+    rentalProperty.rentalPropertyType === 'bostad'
       ? 'Vid ev avhysning, måste förråd tömmas!'
       : '',
   ])

@@ -49,6 +49,9 @@ export type {
 }
 
 // Extract types from the generated schemas
+export type ContactPhoneNumber = NonNullable<
+  components['schemas']['Contact']['phoneNumbers']
+>[number]
 export type Company = components['schemas']['Company']
 export type CompanyDetails = components['schemas']['CompanyDetails']
 export type CostCenterSummary = components['schemas']['CostCenterSummary']
@@ -62,6 +65,7 @@ export type Building = components['schemas']['Building']
 export type Staircase = components['schemas']['Staircase']
 export type Residence = components['schemas']['Residence']
 export type ResidenceDetails = components['schemas']['ResidenceDetails']
+export type ResidenceMedia = components['schemas']['ResidenceMedia']
 export type ResidenceSearchResult =
   components['schemas']['ResidenceSearchResult']
 export type ResidenceSummary = components['schemas']['ResidenceSummary']
@@ -257,19 +261,33 @@ export interface Tenant {
   nationalRegistrationNumber: string
   birthDate: string
   address: Address
-  phoneNumbers: Array<{
-    phoneNumber: string
-    type: string
-    isMainNumber: number
-  }>
+  phoneNumbers: ContactPhoneNumber[]
   emailAddress: string
   isTenant: boolean
   parkingSpaceWaitingList: WaitingListResponse
   specialAttention: boolean
+  protectedIdentity: components['schemas']['Contact']['protectedIdentity']
+  protectedIdentityDetails?: components['schemas']['Contact']['protectedIdentityDetails']
   isAboutToLeave: boolean
   currentHousingContract: ContractType
   parkingSpaceContracts: ContractType[]
   housingContracts: ContractType[]
+}
+
+export type RelatedContactRole =
+  | 'trustee'
+  | 'administrator'
+  | 'trusteeFor'
+  | 'administratorFor'
+  | 'otherInvoiceRecipient'
+  | 'otherInvoiceRecipientFor'
+
+export interface RelatedContact {
+  contactCode: string
+  role: RelatedContactRole
+  fullName: string
+  firstName: string
+  lastName: string
 }
 
 // Queue System Types

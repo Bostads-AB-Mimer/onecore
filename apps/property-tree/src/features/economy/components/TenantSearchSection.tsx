@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 
+import { formatContactSearchName } from '@/entities/tenant'
 import {
   TenantSearchResult,
   useTenantSearch,
@@ -12,12 +13,15 @@ import { Label } from '@/shared/ui/Label'
 
 interface TenantSearchSectionProps {
   tenantName?: string
+  /** The selected customer, or undefined when none is selected. */
+  selectedContactCode?: string
   onSelectTenant: (tenant: TenantSearchResult | null) => void
   error?: string
 }
 
 export function TenantSearchSection({
   tenantName,
+  selectedContactCode,
   onSelectTenant,
   error,
 }: TenantSearchSectionProps) {
@@ -38,11 +42,13 @@ export function TenantSearchSection({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Cleared when no customer is selected. Not keyed on the name: a protected
+  // identity has an empty name even when selected.
   useEffect(() => {
-    if (!tenantName) {
+    if (!selectedContactCode) {
       setSearchQuery('')
     }
-  }, [tenantName, setSearchQuery])
+  }, [selectedContactCode, setSearchQuery])
 
   const handleSearch = (query: string) => {
     setSearchQuery(query)
@@ -100,9 +106,11 @@ export function TenantSearchSection({
                   onClick={() => handleSelectCustomer(tenant)}
                   className="w-full px-3 py-2 text-left hover:bg-accent hover:text-accent-foreground transition-colors"
                 >
-                  <div className="font-medium">{tenant.fullName}</div>
+                  <div className="font-medium">
+                    {formatContactSearchName(tenant)}
+                  </div>
                   <div className="text-sm opacity-70">
-                    {tenant.contactCode} • {tenant.fullName}
+                    {tenant.contactCode} • {formatContactSearchName(tenant)}
                   </div>
                 </button>
               ))}

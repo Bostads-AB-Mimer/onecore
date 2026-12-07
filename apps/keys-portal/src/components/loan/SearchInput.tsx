@@ -11,6 +11,7 @@ import {
 import { SearchDropdown } from '@/components/ui/search-dropdown'
 import { searchAll } from '@/services/api/unifiedSearchService'
 import type { UnifiedSearchResult } from '@/services/api/unifiedSearchService'
+import { formatContactSearchName } from '@/utils/formatContactSearchName'
 import {
   getRentalSearchDisplay,
   getContactSearchDisplay,
@@ -32,7 +33,7 @@ function formatResult(result: UnifiedSearchResult) {
   if (result.type === 'contact') {
     const isCompany = result.data.contactCode?.toUpperCase().startsWith('F')
     return {
-      primaryText: result.data.fullName ?? 'Okänt namn',
+      primaryText: formatContactSearchName(result.data),
       secondaryText: `${result.data.contactCode} ${isCompany ? '· Företag' : '· Person'}`,
       searchableText: `${result.data.fullName} ${result.data.contactCode} ${result.data.nationalRegistrationNumber}`,
       ...getContactSearchDisplay(),

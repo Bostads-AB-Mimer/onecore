@@ -3,6 +3,7 @@ import { generateRouteMetadata, logger } from '@onecore/utilities'
 import { keys } from '@onecore/types'
 import { LogsApi } from '../../adapters/keys-adapter'
 import { contactsAdapter } from '../../adapters/contacts-adapter'
+import { revealProtectedTenantList } from '../../processes/contacts'
 import { transformContacts } from '../../api/v1/contacts/transform'
 
 export const getUserName = (ctx: Context): string =>
@@ -59,7 +60,14 @@ export const enrichWithContacts = async (
   )
   if (codes.length === 0) return undefined
 
-  const result = await contactsAdapter.getByContactCodeBatch(codes)
+  // The adapter's validateStatus swallows HTTP errors, but a connection-level
+  // failure (contacts service down) still throws. Catch it here so a missing
+  // sidecar never takes the whole route down with it.
+  const result = await contactsAdapter
+    .getByContactCodeBatch(codes)
+    .then((r) => revealProtectedTenantList(r))
+    .catch((err: unknown) => ({ ok: false, err }) as const)
+
   if (!result.ok) {
     logger.error(
       { err: result.err, codeCount: codes.length, metadata },

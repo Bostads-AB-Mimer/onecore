@@ -21,6 +21,7 @@ import {
   FacilityDetailsSchema,
   ResidenceSummarySchema,
   RentalBlockSchema,
+  RentalIdsWithBlockResponseSchema,
 } from '../schemas'
 import { LeaseStatus } from '@onecore/types'
 
@@ -32,7 +33,7 @@ app.use(router.routes())
 
 beforeEach(jest.resetAllMocks)
 describe('@onecore/property-service', () => {
-  describe('GET /buildings', () => {
+  describe('GET /property/buildings', () => {
     it('returns 200 and a list of buildings', async () => {
       const buildingsMock = factory.building.buildList(3)
       const getBuildingsSpy = jest
@@ -73,7 +74,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /buildings/:id', () => {
+  describe('GET /property/buildings/:id', () => {
     it('returns 200 and a building by id', async () => {
       const buildingMock = factory.building.build()
       const getBuildingSpy = jest
@@ -119,7 +120,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /buildings/by-building-code/:buildingCode', () => {
+  describe('GET /property/buildings/by-building-code/:buildingCode', () => {
     it('returns 200 and a building by code', async () => {
       const buildingMock = factory.building.build()
       const getBuildingSpy = jest
@@ -215,7 +216,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /properties', () => {
+  describe('GET /property/properties', () => {
     it('returns 200 and a list of properties', async () => {
       const propertiesMock = factory.property.buildList(3)
       const getPropertiesSpy = jest
@@ -243,7 +244,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /properties/:propertyId', () => {
+  describe('GET /property/properties/:propertyId', () => {
     it('returns 200 and a property', async () => {
       const propertyDetails = factory.propertyDetails.build()
       const getPropertyDetailsSpy = jest
@@ -274,7 +275,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /properties/search', () => {
+  describe('GET /property/properties/search', () => {
     it('returns 200 and a list of properties', async () => {
       const propertiesMock = factory.property.buildList(3)
       const getPropertiesSpy = jest
@@ -315,7 +316,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /residences', () => {
+  describe('GET /property/residences', () => {
     it('returns 200 and a list of residences', async () => {
       const residences = factory.residence.buildList(3)
       const getResidencesSpy = jest
@@ -342,7 +343,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /residences/by-rental-id/:rentalId', () => {
+  describe('GET /property/residences/by-rental-id/:rentalId', () => {
     it('returns 200 and a residence', async () => {
       const residenceDetails = factory.residenceByRentalIdDetails.build()
       const getResidenceDetailsSpy = jest
@@ -403,7 +404,54 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /staircases', () => {
+  describe('GET /property/residences/by-rental-id/:rentalId/media', () => {
+    const path = '/residences/by-rental-id/705-025-01-0103/media'
+
+    it('returns 200 and the media', async () => {
+      const media = {
+        images: ['https://pub.mimer.nu/bofaktablad/a_1.jpg'],
+        imageLevel: 'shared' as const,
+        energyDeclarationUrl: null,
+      }
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceMedia')
+        .mockResolvedValueOnce({ ok: true, data: media })
+
+      const res = await request(app.callback()).get(path)
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual(media)
+    })
+
+    it('returns 200 with empty content when nothing is published', async () => {
+      const media = { images: [], imageLevel: null, energyDeclarationUrl: null }
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceMedia')
+        .mockResolvedValueOnce({ ok: true, data: media })
+
+      const res = await request(app.callback()).get(path)
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual(media)
+    })
+
+    it.each([
+      ['invalid-rental-id', 400],
+      ['media-unavailable', 503],
+      ['unknown', 500],
+    ] as const)('maps %s to status %i', async (err, status) => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceMedia')
+        .mockResolvedValueOnce({ ok: false, err })
+
+      const res = await request(app.callback()).get(path)
+
+      expect(res.status).toBe(status)
+      expect(res.body.reason).toBe(err)
+    })
+  })
+
+  describe('GET /property/staircases', () => {
     it('returns 200 and a list of staircases', async () => {
       const staircasesMock = factory.staircase.buildList(3)
       const getStaircasesSpy = jest
@@ -431,7 +479,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /rooms', () => {
+  describe('GET /property/rooms', () => {
     it('returns 400 if residenceId query parameter is missing', async () => {
       const res = await request(app.callback()).get('/rooms')
 
@@ -452,7 +500,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /maintenance-units/by-rental-id/:id', () => {
+  describe('GET /property/maintenance-units/by-rental-id/:id', () => {
     it('returns 200 and a list of maintenance units for a rental property', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -489,7 +537,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /maintenance-units/by-building-code/:buildingCode', () => {
+  describe('GET /property/maintenance-units/by-building-code/:buildingCode', () => {
     it('returns 200 and a list of maintenance units for a building', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -539,7 +587,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /facilities/by-rental-id/:rentalId', () => {
+  describe('GET /property/facilities/by-rental-id/:rentalId', () => {
     it('returns 200 and a facility', async () => {
       const facilityMock = factory.facilityDetails.build()
       const getFacilitySpy = jest
@@ -585,7 +633,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /maintenance-units/by-property-code/:code', () => {
+  describe('GET /property/maintenance-units/by-property-code/:code', () => {
     it('returns 200 and a list of maintenance units for a property', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -701,7 +749,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /residences/summary/by-building-code/:buildingCode', () => {
+  describe('GET /property/residences/summary/by-building-code/:buildingCode', () => {
     it('returns 200 and a list of residence summaries', async () => {
       const residenceSummariesMock = factory.residenceSummary.buildList(3)
       const getResidenceSummariesSpy = jest
@@ -762,7 +810,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /residences/rental-blocks/by-rental-id/:rentalId', () => {
+  describe('GET /property/residences/rental-blocks/by-rental-id/:rentalId', () => {
     it('returns 200 and a list of rental blocks', async () => {
       const rentalBlocksMock = factory.rentalBlock.buildList(3)
       const getRentalBlocksSpy = jest
@@ -835,6 +883,70 @@ describe('@onecore/property-service', () => {
       expect(getRentalBlocksSpy).toHaveBeenCalledWith('1234', {
         active: undefined,
       })
+    })
+  })
+  describe('GET /residences/rental-blocks/rental-ids', () => {
+    it('returns 200 and the parsed query, coercing a single blockReason to an array', async () => {
+      const getRentalIdsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getRentalIdsWithBlock')
+        .mockResolvedValueOnce({ ok: true, data: ['705-022-04-0201'] })
+
+      const res = await request(app.callback()).get(
+        '/residences/rental-blocks/rental-ids?blockReason=SKADEDJUR&active=true'
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual(['705-022-04-0201'])
+      expect(getRentalIdsSpy).toHaveBeenCalledWith({
+        blockReason: ['SKADEDJUR'],
+        active: true,
+      })
+      expect(() =>
+        RentalIdsWithBlockResponseSchema.parse({ content: res.body.content })
+      ).not.toThrow()
+    })
+
+    it('returns 200 and keeps repeated blockReason params as a list', async () => {
+      const getRentalIdsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getRentalIdsWithBlock')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+
+      const res = await request(app.callback()).get(
+        '/residences/rental-blocks/rental-ids?blockReason=SKADEDJUR&blockReason=OMBYGGNAD'
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual([])
+      expect(getRentalIdsSpy).toHaveBeenCalledWith({
+        blockReason: ['SKADEDJUR', 'OMBYGGNAD'],
+        active: undefined,
+      })
+    })
+
+    it('returns 400 for an unparseable active filter', async () => {
+      const getRentalIdsSpy = jest.spyOn(
+        propertyBaseAdapter,
+        'getRentalIdsWithBlock'
+      )
+
+      const res = await request(app.callback()).get(
+        '/residences/rental-blocks/rental-ids?active=maybe'
+      )
+
+      expect(res.status).toBe(400)
+      expect(getRentalIdsSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 500 if an error occurs', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getRentalIdsWithBlock')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback()).get(
+        '/residences/rental-blocks/rental-ids?blockReason=SKADEDJUR'
+      )
+
+      expect(res.status).toBe(500)
     })
   })
 })

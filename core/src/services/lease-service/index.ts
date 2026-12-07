@@ -6,24 +6,29 @@
  * course, there are always exceptions).
  */
 import KoaRouter from '@koa/router'
-import dayjs from 'dayjs'
 import {
   GetActiveOfferByListingIdErrorCodes,
   RouteErrorResponse,
   leasing,
   schemas as typesSchemas,
 } from '@onecore/types'
-import { logger, generateRouteMetadata } from '@onecore/utilities'
+import {
+  logger,
+  generateRouteMetadata,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 import { z } from 'zod'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
-import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as propertyManagementAdapter from '../../adapters/property-management-adapter'
 import { ProcessStatus } from '../../common/types'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import * as internalParkingSpaceProcesses from '../../processes/parkingspaces/internal'
 import { createLeaseForExternalParkingSpace } from '../../processes/parkingspaces/external'
-import { makeAdminApplicationProfileRequestParams } from './helpers/application-profile'
+import {
+  makeAdminApplicationProfileRequestParams,
+  makeClientApplicationProfileRequestParams,
+} from './helpers/application-profile'
 import { schemas } from './schemas'
 import { isAllowedNumResidents } from './services/is-allowed-num-residents'
 
@@ -33,91 +38,22 @@ import { routes as commentsRoutes } from './comments'
 import { routes as rentalObjectsRoutes } from './rental-objects'
 import { routes as textContentRoutes } from './text-content'
 import { routes as areaTextContentRoutes } from './area-text-content'
+import { routes as leasesRoutes } from './leases'
 import { routes as keysExportRoutes } from './keys-export'
 
 import { registerSchema } from '../../utils/openapi'
+import { Contact, Lease, RentalObjectRentInfo } from './schemas/lease'
+import { ContactSearchResultSchema } from './schemas/contact-search'
+import { addAddressesToSearchHits } from './helpers/contact-search'
+import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
-  GetLeasesByRentalPropertyIdQueryParams,
-  Lease,
-  Contact,
-  mapLease,
-} from './schemas/lease'
-
-const getLeaseWithRelatedEntities = async (rentalId: string) => {
-  const lease = await leasingAdapter.getLease(rentalId, 'true')
-
-  return lease
-}
-
-type LeaseQuery = Record<string, string | string[] | undefined>
-
-type LeaseQueryResolution =
-  | { ok: true; query: LeaseQuery; emptyResult: boolean }
-  | { ok: false; reason: string }
-
-// Sentinel kvv-area code injected when the buildingManager filter resolves to
-// zero areas. Lets downstream code (notably Excel export) hit the leasing
-// adapter and produce a properly-formatted empty result rather than having to
-// build a synthetic response path.
-const NO_MATCH_KVV_AREA_CODE = '__no_match__'
-
-/**
- * Resolves the `buildingManager` query param (Keycloak user IDs) to
- * `kvvAreaCodes` (area codes) using the property-base service. The
- * `buildingManager` key is always removed from the forwarded query because the
- * leasing service no longer accepts it.
- *
- * Note: the param is called `buildingManager` for historical reasons but now
- * carries Keycloak user IDs of property managers (kvartersvärdar). This helper
- * is the seam that translates that into the area codes the leasing service
- * actually filters on.
- *
- * - When no user IDs are present, the query is forwarded unchanged (minus the
- *   `buildingManager` key).
- * - When the property-base lookup fails, returns a 500.
- * - When the lookup returns no kvv-areas, returns `emptyResult: true` and
- *   injects a sentinel kvv-area code so callers may either short-circuit or
- *   forward the query and get an empty result back from the leasing service.
- */
-async function resolveBuildingManagerToKvvAreaCodes(
-  query: LeaseQuery
-): Promise<LeaseQueryResolution> {
-  const raw = query.buildingManager
-  const userIds: string[] = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'string' && raw.length > 0
-      ? [raw]
-      : []
-
-  // Strip buildingManager from forwarded query regardless of resolution path.
-  const { buildingManager: _omit, ...rest } = query
-
-  if (userIds.length === 0) {
-    return { ok: true, query: rest, emptyResult: false }
-  }
-
-  const lookup = await propertyBaseAdapter.listKvvAreas({
-    responsibleUserIds: userIds,
-  })
-  if (!lookup.ok) {
-    return { ok: false, reason: 'Failed to resolve building managers' }
-  }
-
-  const kvvAreaCodes = lookup.data.map((area) => area.code)
-  if (kvvAreaCodes.length === 0) {
-    return {
-      ok: true,
-      query: { ...rest, kvvAreaCodes: [NO_MATCH_KVV_AREA_CODE] },
-      emptyResult: true,
-    }
-  }
-
-  return {
-    ok: true,
-    query: { ...rest, kvvAreaCodes },
-    emptyResult: false,
-  }
-}
+  resolvePersonnummerInQuery,
+  toMessageRecipients,
+} from '../../adapters/contacts-adapter/lease-query'
+import {
+  tenantAwareContactLookup,
+  withProtectedIdentityDetails,
+} from '../../processes/contacts'
 
 /**
  * @swagger
@@ -143,6 +79,8 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PaginationMeta', typesSchemas.PaginationMetaSchema)
   registerSchema('PaginationLinks', typesSchemas.PaginationLinksSchema)
   registerSchema('Contact', Contact)
+  registerSchema('ContactSearchResult', ContactSearchResultSchema)
+  registerSchema('RentalObjectRentInfo', RentalObjectRentInfo)
 
   // TODO: Remove this once all routes are migrated to the new application
   // profile (with housing references)
@@ -155,150 +93,6 @@ export const routes = (router: KoaRouter) => {
   areaTextContentRoutes(router)
   keysExportRoutes(router)
 
-  /**
-   * @swagger
-   * /leases/search:
-   *   get:
-   *     summary: Search and filter leases
-   *     tags:
-   *       - Lease service
-   *     description: Search leases with comprehensive filtering options including text search, object type, status, date ranges, and property hierarchy filters.
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: Free-text search (contract ID, tenant name, PNR, contact code, address)
-   *       - in: query
-   *         name: objectType
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Object types (e.g., residence, parking))
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['0', '1', '2', '3']
-   *         description: Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended)
-   *       - in: query
-   *         name: startDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: startDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum end date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum end date (YYYY-MM-DD)
-   *       - in: query
-   *         name: property
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Property/estate names
-   *       - in: query
-   *         name: buildingCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Building codes
-   *       - in: query
-   *         name: areaCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Area codes (Område)
-   *       - in: query
-   *         name: districtNames
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: District names
-   *       - in: query
-   *         name: buildingManager
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering
-   *       - in: query
-   *         name: page
-   *         schema:
-   *           type: integer
-   *           default: 1
-   *         description: Page number
-   *       - in: query
-   *         name: limit
-   *         schema:
-   *           type: integer
-   *           default: 20
-   *           maximum: 100
-   *         description: Items per page
-   *       - in: query
-   *         name: includeEnded
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Include Upphört (ended) contracts. Excluded by default for performance.
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode]
-   *         description: Sort field
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *         description: Sort direction
-   *     responses:
-   *       '200':
-   *         description: Successfully retrieved lease search results with pagination
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/LeaseSearchResult'
-   *                 _meta:
-   *                   $ref: '#/components/schemas/PaginationMeta'
-   *                 _links:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/PaginationLinks'
-   *       '400':
-   *         description: Invalid query parameters
-   *       '500':
-   *         description: Internal server error
-   *     security:
-   *       - bearerAuth: []
-   */
   /**
    * @swagger
    * /leases/parking-space-types:
@@ -347,176 +141,9 @@ export const routes = (router: KoaRouter) => {
     }
   })
 
-  router.get('/leases/search', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const resolved = await resolveBuildingManagerToKvvAreaCodes(ctx.query)
-    if (!resolved.ok) {
-      ctx.status = 500
-      ctx.body = { error: resolved.reason, ...metadata }
-      return
-    }
-    if (resolved.emptyResult) {
-      // No matching kvv-areas -> short-circuit with an empty paginated
-      // response (no need to hit the leasing service).
-      ctx.status = 200
-      ctx.body = {
-        content: [],
-        _meta: { totalRecords: 0, page: 1, limit: 50 },
-        ...metadata,
-      }
-      return
-    }
-
-    try {
-      const result = await leasingAdapter.searchLeases(resolved.query)
-
-      ctx.status = 200
-      ctx.body = result
-    } catch (error: unknown) {
-      logger.error({ error, metadata }, 'Error searching leases')
-      ctx.status = 500
-      ctx.body = {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Unknown error occurred during lease search',
-        ...metadata,
-      }
-    }
-  })
-
-  /**
-   * @swagger
-   * /leases/export:
-   *   get:
-   *     summary: Export leases to Excel
-   *     tags:
-   *       - Lease service
-   *     description: Export lease search results to Excel file. Uses same filters as /leases/search but without pagination.
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: Free-text search (contract ID, tenant name, PNR, contact code, address)
-   *       - in: query
-   *         name: objectType
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Object types (e.g., residence, parking)
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: ['0', '1', '2', '3']
-   *         description: Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended)
-   *       - in: query
-   *         name: startDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: startDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum end date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum end date (YYYY-MM-DD)
-   *       - in: query
-   *         name: property
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Property/estate names
-   *       - in: query
-   *         name: buildingCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Building codes
-   *       - in: query
-   *         name: areaCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Area codes (Område)
-   *       - in: query
-   *         name: districtNames
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: District names
-   *       - in: query
-   *         name: buildingManager
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering
-   *     produces:
-   *       - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-   *     responses:
-   *       200:
-   *         description: Excel file download
-   *       500:
-   *         description: Internal server error
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/export', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-
-    const resolved = await resolveBuildingManagerToKvvAreaCodes(ctx.query)
-    if (!resolved.ok) {
-      ctx.status = 500
-      ctx.body = { error: resolved.reason, ...metadata }
-      return
-    }
-    // For export, an empty kvv-area result still goes through the leasing
-    // adapter (via the NO_MATCH sentinel in resolved.query) so we get back a
-    // valid empty .xlsx blob instead of a JSON payload that would corrupt the
-    // download.
-    try {
-      const result = await leasingAdapter.exportLeasesToExcel(resolved.query)
-
-      if (!result.ok) {
-        logger.error({ err: result.err, metadata }, 'Lease export failed')
-        ctx.status = 500
-        ctx.body = { error: 'Internal server error', ...metadata }
-        return
-      }
-
-      ctx.set('Content-Type', result.data.contentType)
-      ctx.set('Content-Disposition', result.data.contentDisposition)
-      ctx.status = 200
-      ctx.body = result.data.data
-    } catch (error) {
-      logger.error({ error, metadata }, 'Error exporting leases to Excel')
-      ctx.status = 500
-      ctx.body = { error: 'Internal server error', ...metadata }
-    }
-  })
+  // Must be registered before leasesRoutes: /leases/:id would otherwise
+  // swallow /leases/parking-space-types.
+  leasesRoutes(router)
 
   /**
    * @swagger
@@ -525,13 +152,23 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get contacts matching lease search filters
    *     tags:
    *       - Lease service
-   *     description: Retrieves contact information for tenants matching the given lease search filters.
+   *     description: Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact with protected identity and for a contact the contacts service has no record of.
    *     parameters:
    *       - in: query
    *         name: q
    *         schema:
    *           type: string
    *         description: Free-text search (contract ID, tenant name, PNR, contact code, address)
+   *       - in: query
+   *         name: name
+   *         schema:
+   *           type: string
+   *         description: Search by tenant name
+   *       - in: query
+   *         name: address
+   *         schema:
+   *           type: string
+   *         description: Search by rental object address
    *       - in: query
    *         name: objectType
    *         schema:
@@ -545,8 +182,22 @@ export const routes = (router: KoaRouter) => {
    *           type: array
    *           items:
    *             type: string
-   *             enum: ['0', '1', '2', '3']
-   *         description: Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended)
+   *             enum: [current, active, upcoming, abouttoend, ended, pendingsignature, preliminaryterminated, notsent]
+   *         description: Contract status filter
+   *       - in: query
+   *         name: leaseType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Lease type filter
+   *       - in: query
+   *         name: parkingSpaceType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Parking space type filter
    *       - in: query
    *         name: startDateFrom
    *         schema:
@@ -571,6 +222,18 @@ export const routes = (router: KoaRouter) => {
    *           type: string
    *           format: date
    *         description: Maximum end date (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
    *       - in: query
    *         name: property
    *         schema:
@@ -606,6 +269,18 @@ export const routes = (router: KoaRouter) => {
    *           items:
    *             type: string
    *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering
+   *       - in: query
+   *         name: sortBy
+   *         schema:
+   *           type: string
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
+   *         description: Sort field
+   *       - in: query
+   *         name: sortOrder
+   *         schema:
+   *           type: string
+   *           enum: [asc, desc]
+   *         description: Sort direction
    *     responses:
    *       '200':
    *         description: Successful response with contact information
@@ -618,8 +293,14 @@ export const routes = (router: KoaRouter) => {
    *                   type: array
    *                   items:
    *                     $ref: '#/components/schemas/ContactInfo'
+   *       '400':
+   *         description: Invalid query parameters
    *       '500':
    *         description: Internal server error
+   *       '502':
+   *         description: Phone and e-mail could not be read from the contacts service (error contacts-lookup-failed). No contacts are returned.
+   *       '503':
+   *         description: The lease service is still loading its leases. Retry shortly.
    *     security:
    *       - bearerAuth: []
    */
@@ -638,9 +319,20 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const result = await leasingAdapter.getContactsByFilters(resolved.query)
+    const contactsQuery = await resolvePersonnummerInQuery(resolved.query)
+    const result = await leasingAdapter.getContactsByFilters(contactsQuery)
 
     if (!result.ok) {
+      if (result.err === 'invalid-request') {
+        ctx.status = 400
+        ctx.body = { error: 'Invalid query parameters', ...metadata }
+        return
+      }
+      if (result.err === 'service-unavailable') {
+        ctx.status = 503
+        ctx.body = { error: 'Lease service is warming up', ...metadata }
+        return
+      }
       ctx.status = 500
       ctx.body = {
         error: 'Unknown error occurred fetching contacts',
@@ -649,232 +341,158 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    ctx.status = 200
-    ctx.body = result.data
-  })
-
-  /**
-   * @swagger
-   * /leases/by-rental-property-id/{rentalPropertyId}:
-   *   get:
-   *     summary: Get leases with related entities for a specific rental property id
-   *     tags:
-   *       - Lease service
-   *     description: Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified rental property id.
-   *     parameters:
-   *       - in: path
-   *         name: rentalPropertyId
-   *         required: true
-   *         schema:
-   *           type: string
-   *         description: Rental roperty id of the building/residence to fetch leases for.
-   *       - in: query
-   *         name: includeUpcomingLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include upcoming leases in the response
-   *       - in: query
-   *         name: includeTerminatedLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include terminated leases in the response
-   *       - in: query
-   *         name: includeContacts
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include contact information in the response
-   *       - in: query
-   *         name: includeRentInfo
-   *         schema:
-   *           type: boolean
-   *           default: true
-   *         description: Whether to include rent information in the response
-   *     responses:
-   *       '200':
-   *         description: Successful response with leases and related entities
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/Lease'
-   *       '400':
-   *         description: Invalid query parameters
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/by-rental-property-id/:rentalPropertyId', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-    const queryParams = GetLeasesByRentalPropertyIdQueryParams.safeParse(
-      ctx.query
+    const recipients = await toMessageRecipients(
+      result.data,
+      'contacts/from-lease-search'
     )
-
-    if (!queryParams.success) {
-      ctx.status = 400
-      ctx.body = {
-        reason: 'Invalid query parameters',
-        error: queryParams.error,
-        ...metadata,
-      }
+    if (!recipients.ok) {
+      ctx.status = 502
+      ctx.body = { error: recipients.err, ...metadata }
       return
     }
 
-    try {
-      const leases = await leasingAdapter.getLeasesForPropertyId(
-        ctx.params.rentalPropertyId,
-        queryParams.data
-      )
-
-      ctx.status = 200
-      ctx.body = {
-        content: leases.map(mapLease),
-        ...metadata,
-      }
-    } catch (err) {
-      logger.error({ err, metadata }, 'Error fetching leases from leasing')
-      ctx.status = 500
-    }
-  })
-
-  /**
-   * @swagger
-   * /leases/by-pnr/{pnr}:
-   *   get:
-   *     summary: Get leases with related entities for a specific Personal Number (PNR)
-   *     tags:
-   *       - Lease service
-   *     description: Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified Personal Number (PNR).
-   *     parameters:
-   *       - in: path
-   *         name: pnr
-   *         required: true
-   *         schema:
-   *           type: string
-   *         description: Personal Number (PNR) of the individual to fetch leases for.
-   *       - in: query
-   *         name: includeUpcomingLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include upcoming leases in the response
-   *       - in: query
-   *         name: includeTerminatedLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include terminated leases in the response
-   *     responses:
-   *       '200':
-   *         description: Successful response with leases and related entities
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/Lease'
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/by-pnr/:pnr', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx, [
-      'includeUpcomingLeases',
-      'includeTerminatedLeases',
-    ])
-    const includeTerminatedLeases = ctx.query.includeTerminatedLeases === 'true'
-    const includeUpcomingLeases = ctx.query.includeUpcomingLeases === 'true'
-
-    const responseData = await leasingAdapter.getLeasesForPnr(ctx.params.pnr, {
-      includeUpcomingLeases,
-      includeTerminatedLeases,
-      includeContacts: true,
-    })
-
     ctx.status = 200
-    ctx.body = {
-      content: responseData,
-      ...metadata,
-    }
+    ctx.body = makeSuccessResponseBody(recipients.data, metadata)
   })
 
   /**
    * @swagger
-   * /leases/by-contact-code/{contactCode}:
-   *   get:
-   *     summary: Get leases with related entities for a specific contact code
+   * /leases/by-lease-id/{leaseId}/preliminary-termination:
+   *   post:
+   *     summary: Preliminary termination of a lease
    *     tags:
    *       - Lease service
-   *     description: Retrieves lease information along with related entities (such as tenants, properties, etc.) for the specified contact code.
+   *     description: Initiates a preliminary termination for the specified lease.
    *     parameters:
    *       - in: path
-   *         name: contactCode
+   *         name: leaseId
    *         required: true
    *         schema:
    *           type: string
-   *         description: Contact code of the individual to fetch leases for.
-   *       - in: query
-   *         name: includeUpcomingLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include upcoming leases in the response
-   *       - in: query
-   *         name: includeTerminatedLeases
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Whether to include terminated leases in the response
+   *         description: The unique identifier of the lease to terminate.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - contactCode
+   *               - lastDebitDate
+   *               - desiredMoveDate
+   *             properties:
+   *               contactCode:
+   *                 type: string
+   *                 description: The contact code of the tenant
+   *               lastDebitDate:
+   *                 type: string
+   *                 format: date-time
+   *                 description: The last debit date for the lease
+   *               desiredMoveDate:
+   *                 type: string
+   *                 format: date-time
+   *                 description: The desired move-out date
+   *               reason:
+   *                 type: string
+   *                 minLength: 1
+   *                 maxLength: 60
+   *                 default: Uppsägning av hyresgäst
+   *                 description: The reason for the termination
    *     responses:
    *       '200':
-   *         description: Successful response with leases and related entities
+   *         description: Preliminary termination initiated successfully
    *         content:
    *           application/json:
    *             schema:
    *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     $ref: '#/components/schemas/Lease'
+   *       '400':
+   *         description: Invalid request body or tenant missing valid email address
+   *       '404':
+   *         description: Lease not found
+   *       '500':
+   *         description: Internal server error. Failed to terminate lease.
    *     security:
    *       - bearerAuth: []
    */
-  router.get('/leases/by-contact-code/:contactCode', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx, [
-      'includeUpcomingLeases',
-      'includeTerminatedLeases',
-    ])
-    const includeTerminatedLeases =
-      ctx.query.includeTerminatedLeases === 'true' ? true : false
-    const includeUpcomingLeases =
-      ctx.query.includeUpcomingLeases === 'true' ? true : false
 
-    const responseData = await leasingAdapter.getLeasesForContactCode(
-      ctx.params.contactCode,
-      {
-        includeUpcomingLeases,
-        includeTerminatedLeases,
-        includeContacts: true,
+  router.post(
+    '/leases/by-lease-id/:leaseId/preliminary-termination',
+    parseRequestBody(leasing.v1.PreliminaryTerminateLeaseRequestSchema),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      const { contactCode, lastDebitDate, desiredMoveDate, reason } = ctx
+        .request.body as leasingAdapter.PreliminaryTerminateLeaseRequestParams
+
+      try {
+        const result = await leasingAdapter.preliminaryTerminateLease(
+          ctx.params.leaseId,
+          {
+            contactCode,
+            lastDebitDate,
+            desiredMoveDate,
+            reason,
+          }
+        )
+
+        if (!result.ok) {
+          if (result.err === 'lease-not-found') {
+            ctx.status = 404
+            ctx.body = {
+              message: 'Lease not found',
+              ...metadata,
+            }
+            return
+          }
+
+          if (result.err === 'tenant-email-missing') {
+            ctx.status = 400
+            ctx.body = {
+              error: result.err,
+              message: 'Tenant missing valid email address',
+              ...metadata,
+            }
+            return
+          }
+
+          if (result.err === 'termination-not-required') {
+            ctx.status = 400
+            ctx.body = {
+              error: result.err,
+              message:
+                'Lease expires within notice period, no termination required',
+              ...metadata,
+            }
+            return
+          }
+
+          ctx.status = 500
+          ctx.body = {
+            error: 'Failed to preliminary terminate lease',
+            ...metadata,
+          }
+          return
+        }
+
+        ctx.status = 200
+        ctx.body = {
+          content: result.data,
+          message: 'Preliminary termination request received',
+          ...metadata,
+        }
+      } catch (error) {
+        logger.error(
+          { error, leaseId: ctx.params.leaseId },
+          'Error in preliminary lease termination'
+        )
+        ctx.status = 500
+        ctx.body = {
+          error: 'Internal server error',
+          ...metadata,
+        }
       }
-    )
-
-    ctx.body = {
-      content: responseData,
-      ...metadata,
     }
-  })
+  )
 
   /**
    * @swagger
@@ -1352,7 +970,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Search contacts by name, PNR, contact code, or email
    *     tags:
    *       - Lease service
-   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
+   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@". Returns at most 10 hits, each with its roles and its current invoice address from the contacts service. The address is null for a protected identity, for a contact without an address, and when the contacts service cannot be reached.
    *     parameters:
    *       - in: query
    *         name: q
@@ -1371,9 +989,9 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Contact'
+   *                     $ref: '#/components/schemas/ContactSearchResult'
    *       '400':
-   *         description: Bad request. The query parameter 'q' must be a string.
+   *         description: Bad request (error invalid-request). The query parameter 'q' must be a string and 'contactType' must be "company" or "person"; reason says which check failed.
    *       '500':
    *         description: Internal server error. Failed to retrieve contacts.
    *     security:
@@ -1404,12 +1022,23 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!res.ok) {
+      if (res.err === 'invalid-request') {
+        ctx.status = 400
+        ctx.body = {
+          error: res.err,
+          reason: res.detail ?? 'Invalid search query',
+          ...metadata,
+        }
+        return
+      }
       ctx.status = 500
       ctx.body = { error: res.err, ...metadata }
-    } else {
-      ctx.status = 200
-      ctx.body = { content: res.data, ...metadata }
+      return
     }
+
+    const hits = await addAddressesToSearchHits(res.data)
+    ctx.status = 200
+    ctx.body = makeSuccessResponseBody(hits, metadata)
   })
 
   /**
@@ -1540,7 +1169,10 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 200
     ctx.body = {
-      content: res.data,
+      content: await withProtectedIdentityDetails(
+        tenantAwareContactLookup,
+        res.data
+      ),
       ...metadata,
     }
   })
@@ -1636,7 +1268,10 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 200
     ctx.body = {
-      content: res.data,
+      content: await withProtectedIdentityDetails(
+        tenantAwareContactLookup,
+        res.data
+      ),
       ...metadata,
     }
   })
@@ -1680,44 +1315,6 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /leases/{id}:
-   *   get:
-   *     summary: Get lease by ID
-   *     tags:
-   *       - Lease service
-   *     description: Retrieves lease details along with related entities based on the provided ID.
-   *     parameters:
-   *       - in: path
-   *         name: id
-   *         required: true
-   *         schema:
-   *           type: string
-   *         description: The ID of the lease to retrieve.
-   *     responses:
-   *       '200':
-   *         description: Successful response with the requested lease and related entities
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   $ref: '#/components/schemas/Lease'
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/leases/:id', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-    const responseData = await getLeaseWithRelatedEntities(ctx.params.id)
-
-    ctx.body = {
-      content: responseData,
-      ...metadata,
-    }
-  })
-
-  /**
-   * @swagger
    * /offers/{offerId}/accept:
    *   post:
    *     summary: Accept an offer
@@ -1734,8 +1331,14 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       '202':
    *         description: Offer accepted successful.
+   *       '409':
+   *         description: >
+   *           The rental object is not available from the lease start date,
+   *           so no lease was created. error is rental-object-not-available.
    *       '500':
    *         description: Internal server error. Failed to accept the offer.
+   *       '503':
+   *         description: The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -1793,46 +1396,6 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 202
     ctx.body = { message: 'Offer denied successfully', ...metadata }
-  })
-
-  /**
-   * @swagger
-   * /offers/{offerId}/expire:
-   *   get:
-   *     summary: Expire an offer
-   *     tags:
-   *       - Lease service
-   *     description: Expires an offer
-   *     parameters:
-   *       - in: path
-   *         name: offerId
-   *         required: true
-   *         schema:
-   *           type: string
-   *         description: The ID of the offer to expire
-   *     responses:
-   *       '202':
-   *         description: Offer expired successful.
-   *       '500':
-   *         description: Internal server error. Failed to expire the offer.
-   *     security:
-   *       - bearerAuth: []
-   */
-  router.get('/offers/:offerId/expire', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-    const result = await internalParkingSpaceProcesses.expireOffer(
-      parseInt(ctx.params.offerId)
-    )
-
-    if (result.processStatus === ProcessStatus.successful) {
-      logger.info(result)
-      ctx.status = 202
-      ctx.body = { message: 'Offer expired successfully', ...metadata }
-      return
-    }
-
-    ctx.status = 500
-    ctx.body = { error: result.error, ...metadata }
   })
 
   /**
@@ -2496,37 +2059,6 @@ export const routes = (router: KoaRouter) => {
     }
   )
 
-  type UpdateClientApplicationProfileRequestParams = z.infer<
-    typeof schemas.client.applicationProfile.UpdateApplicationProfileRequestParams
-  >
-
-  function makeClientApplicationProfileRequestParams(
-    body: UpdateClientApplicationProfileRequestParams,
-    existingProfile?: leasingAdapter.GetApplicationProfileResponseData
-  ): leasingAdapter.CreateOrUpdateApplicationProfileRequestParams {
-    return {
-      expiresAt: dayjs(new Date()).add(6, 'months').toDate(),
-      numChildren: body.numChildren,
-      numAdults: body.numAdults,
-      housingType: body.housingType,
-      landlord: body.landlord,
-      housingTypeDescription: body.housingTypeDescription,
-      lastUpdatedAt: new Date(),
-      housingReference: {
-        comment: existingProfile?.housingReference.comment ?? null,
-        email: body.housingReference.email,
-        phone: body.housingReference.phone,
-        reviewedAt: existingProfile?.housingReference.reviewedAt ?? null,
-        reviewedBy: existingProfile?.housingReference.reviewedBy ?? null,
-        reasonRejected:
-          existingProfile?.housingReference.reasonRejected ?? null,
-        reviewStatus:
-          existingProfile?.housingReference.reviewStatus ?? 'PENDING',
-        expiresAt: existingProfile?.housingReference.expiresAt ?? null,
-      },
-    }
-  }
-
   /**
    * @swagger
    * /contacts/{contactCode}/application-profile/client:
@@ -2756,12 +2288,38 @@ export const routes = (router: KoaRouter) => {
    *               format: date-time
    *               description: Start date of the lease.
    *     responses:
-   *       '201':
+   *       '200':
    *         description: Lease successfully created
    *         content:
    *           application/json:
    *             schema:
    *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     leaseId:
+   *                       type: string
+   *                     message:
+   *                       type: string
+   *                     creditCheckType:
+   *                       type: string
+   *                       enum: [extern, intern]
+   *                     vat:
+   *                       type: object
+   *                       description: >
+   *                         Whether the lease got VAT, and why. No VAT when the
+   *                         tenant has a current or upcoming housing contract
+   *                         in the parking space's residential area.
+   *                       properties:
+   *                         includeVAT:
+   *                           type: boolean
+   *                         reason:
+   *                           type: string
+   *                           enum:
+   *                             - housing-contract-in-area
+   *                             - no-housing-contract-in-area
+   *                             - not-a-tenant
    *       '400':
    *         description: Bad request
    *         content:
@@ -2772,16 +2330,34 @@ export const routes = (router: KoaRouter) => {
    *                 message:
    *                   type: string
    *                   example: Parking space id is missing. It needs to be passed in the url.
+   *       '409':
+   *         description: >
+   *           The rental object is not available from the start date, so no
+   *           lease was created. error is rental-object-not-available.
    *       '500':
-   *         description: Internal server error
+   *         description: >
+   *           Internal server error. error is get-tenant-failed when the
+   *           applicant's housing contracts could not be fetched to decide VAT;
+   *           no lease was created then.
    *         content:
    *           application/json:
    *             schema:
    *               type: object
    *               properties:
-   *                 message:
+   *                 error:
    *                   type: string
-   *                   example: A technical error has occured.
+   *                   enum:
+   *                     - get-tenant-failed
+   *                     - fetch-invoices-failed
+   *                     - create-lease-failed
+   *                     - internal-error
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     message:
+   *                       type: string
+   *       '503':
+   *         description: The internal credit check could not be done because invoices are temporarily unavailable (error fetch-invoices-failed), or the parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -2824,7 +2400,10 @@ export const routes = (router: KoaRouter) => {
         triggeredBy
       )
       ctx.status = result.httpStatus
-      ctx.body = { content: result.response, ...metadata }
+      ctx.body =
+        result.processStatus === ProcessStatus.successful
+          ? { content: result.response, ...metadata }
+          : { error: result.error, content: result.response, ...metadata }
     } catch (error) {
       logger.error(error, 'Error')
       ctx.status = 500
@@ -2879,6 +2458,8 @@ export const routes = (router: KoaRouter) => {
    *                 message:
    *                   type: string
    *                   example: Contact code is missing. It needs to be passed in the body (contactCode)
+   *       '403':
+   *         description: The applicant may not rent a scored parking space. errorCode applicant-not-tenant when they have no current or upcoming lease, or housing-contract-terminated when they have given notice on their only housing contract and have no upcoming one.
    *       '500':
    *         description: Internal server error
    *         content:
@@ -2889,6 +2470,8 @@ export const routes = (router: KoaRouter) => {
    *                 message:
    *                   type: string
    *                   example: A technical error has occured.
+   *       '503':
+   *         description: The internal credit check could not be done because invoices are temporarily unavailable, or the parking space's rent and vacancy date could not be fetched (errorCode service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
