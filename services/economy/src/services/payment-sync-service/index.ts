@@ -102,7 +102,7 @@ export function routes(router: KoaRouter) {
    *       404:
    *         description: No invoice with this OCR number in Tenfast.
    *       409:
-   *         description: Tenfast refused the payment, e.g. because the invoice is voided or the payment date is in a locked accounting period.
+   *         description: The invoice is credited or voided in Tenfast and can never take the payment.
    *         content:
    *           application/json:
    *             schema:
@@ -113,7 +113,7 @@ export function routes(router: KoaRouter) {
    *                   enum: [payment-rejected]
    *                 reason:
    *                   type: string
-   *                   description: Tenfast's reason for refusing the payment.
+   *                   description: Why the invoice cannot take the payment.
    *       500:
    *         description: Tenfast could not be reached or answered unexpectedly.
    */

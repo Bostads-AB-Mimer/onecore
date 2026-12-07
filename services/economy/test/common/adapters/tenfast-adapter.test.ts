@@ -1593,6 +1593,28 @@ describe(recordPaymentForInvoice, () => {
   })
 
   it.each([
+    ['krediterad' as const, 'The invoice is credited in Tenfast'],
+    ['makulerad' as const, 'The invoice is voided in Tenfast'],
+  ])(
+    'returns payment-rejected without posting when the invoice is %s',
+    async (state, reason) => {
+      mockAxios.request.mockResolvedValueOnce({
+        status: 200,
+        data: TenfastInvoiceFactory.build({ state }),
+      })
+
+      const result = await recordPaymentForInvoice(payment)
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'payment-rejected',
+        detail: reason,
+      })
+      expect(mockAxios.request).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
     [400, { message: 'Invoice is voided' }, 'Invoice is voided'],
     [
       403,
@@ -1600,14 +1622,15 @@ describe(recordPaymentForInvoice, () => {
       'Accounting period is locked',
     ],
     [400, 'Bad request', 'Bad request'],
-    // Never the raw body: it is logged and emailed (DEV-128).
+    // Never the raw body: it is logged (DEV-128).
     [403, { code: 42 }, 'Tenfast responded with HTTP 403'],
     [400, { message: '' }, 'Tenfast responded with HTTP 400'],
     [400, '', 'Tenfast responded with HTTP 400'],
     [400, 'x'.repeat(250), `${'x'.repeat(200)}…`],
   ])(
-    'returns payment-rejected with the reason when transaction POST returns %i',
+    'returns unknown and logs the reason when transaction POST returns %i',
     async (status, data, reason) => {
+      const errorLog = jest.spyOn(logger, 'error')
       mockAxios.request
         .mockResolvedValueOnce({
           status: 200,
@@ -1617,12 +1640,12 @@ describe(recordPaymentForInvoice, () => {
 
       const result = await recordPaymentForInvoice(payment)
 
-      expect(result).toEqual({
-        ok: false,
-        err: 'payment-rejected',
-        statusCode: status,
-        detail: reason,
-      })
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.objectContaining({ status, reason }),
+        'tenfast-adapter.recordPaymentForInvoice: unexpected status'
+      )
+      errorLog.mockRestore()
     }
   )
 

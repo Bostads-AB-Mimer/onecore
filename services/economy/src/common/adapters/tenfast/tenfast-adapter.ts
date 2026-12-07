@@ -34,6 +34,7 @@ import {
   TenfastInvoiceRow,
   TenfastRentArticleSchema,
   TenfastRentArticle,
+  TenfastInvoiceState,
 } from './schemas'
 
 import {
@@ -883,9 +884,17 @@ const tenfastErrorReason = (data: unknown, status: number): string => {
 export type RecordPaymentError =
   'not-found' | 'payment-rejected' | 'unknown' | 'schema-error'
 
+// Tenfast won't book a payment against a credited or voided invoice, however
+// often it is retried.
+const STATES_REFUSING_PAYMENT: ReadonlySet<TenfastInvoiceState> = new Set([
+  'krediterad',
+  'makulerad',
+])
+
 /**
- * For 'payment-rejected', `detail` is Tenfast's reason for refusing the
- * payment.
+ * 'payment-rejected' means the invoice can never take this payment (it is
+ * credited or voided); `detail` says why. Every other failure, including a
+ * 400 or 403 from Tenfast, is 'unknown', since it may affect every payment.
  */
 export const recordPaymentForInvoice = async (params: {
   ocr: string
@@ -906,6 +915,18 @@ export const recordPaymentForInvoice = async (params: {
       'tenfast-adapter.recordPaymentForInvoice: invoice lookup'
     )
 
+    // Decided from the invoice, not from Tenfast's answer to the POST: a 400
+    // or 403 there may come from our request or the api-token and then hits
+    // every payment, which must stop the sync rather than skip them all.
+    if (STATES_REFUSING_PAYMENT.has(invoice.state)) {
+      const reason = `The invoice is ${invoice.state === 'krediterad' ? 'credited' : 'voided'} in Tenfast`
+      logger.warn(
+        { ocr: params.ocr, invoiceId: invoice._id, state: invoice.state },
+        'tenfast-adapter.recordPaymentForInvoice: invoice cannot take payments'
+      )
+      return { ok: false, err: 'payment-rejected', detail: reason }
+    }
+
     const res = await makeTenfastRequest('/v1/hyresvard/transactions', {
       method: 'POST',
       params: { hyresvard: companyId },
@@ -916,8 +937,8 @@ export const recordPaymentForInvoice = async (params: {
         method: params.method,
         hyra: invoice._id,
       },
-      // Handle every status here: a refused payment must come back as a
-      // typed error, not a thrown AxiosError that reads as 'unknown'.
+      // Handle every status here, so a refusal is logged with Tenfast's
+      // reason instead of as a thrown AxiosError.
       validateStatus: () => true,
     })
 
@@ -928,25 +949,12 @@ export const recordPaymentForInvoice = async (params: {
       return { ok: false, err: 'not-found' }
     }
 
-    // Tenfast refuses a payment it can't book against this invoice, e.g. a
-    // voided invoice (400) or a payment date in a locked accounting period
-    // (403). The caller decides whether to skip the payment.
-    if (res.status === 400 || res.status === 403) {
-      const reason = tenfastErrorReason(res.data, res.status)
-      logger.warn(
-        { ocr: params.ocr, status: res.status, reason },
-        'tenfast-adapter.recordPaymentForInvoice: payment rejected by Tenfast'
-      )
-      return {
-        ok: false,
-        err: 'payment-rejected',
-        statusCode: res.status,
-        detail: reason,
-      }
-    }
-
     logger.error(
-      { status: res.status },
+      {
+        ocr: params.ocr,
+        status: res.status,
+        reason: tenfastErrorReason(res.data, res.status),
+      },
       'tenfast-adapter.recordPaymentForInvoice: unexpected status'
     )
     return { ok: false, err: 'unknown' }

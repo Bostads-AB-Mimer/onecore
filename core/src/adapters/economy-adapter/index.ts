@@ -845,8 +845,8 @@ export type RecordInvoicePaymentError =
   'not-found' | 'payment-rejected' | 'unknown'
 
 /**
- * For 'payment-rejected', `detail` is Tenfast's reason for refusing the
- * payment.
+ * 'payment-rejected' means the invoice can never take the payment (it is
+ * credited or voided); `detail` says why.
  */
 export async function recordInvoicePayment(
   invoiceId: string,
