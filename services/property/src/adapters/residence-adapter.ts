@@ -624,12 +624,20 @@ function transformRentalBlock(
 ) {
   const ps = rb.propertyStructure
 
+  // Xpand char columns are space-padded, and older rows are padded while newer
+  // ones aren't. Trim before the || fallbacks: a blank-only value is truthy and
+  // would otherwise win over the next field.
+  const residenceCode = ps?.residenceCode?.trim()
+  const parkingSpaceCode = ps?.parkingSpaceCode?.trim()
+  const localeCode = ps?.localeCode?.trim()
+  const rentalObjectCode = ps?.rentalObjectCode?.trim()
+
   // Determine category based on which code field is populated (priority order)
   const getCategory = () => {
-    if (ps?.residenceCode) return 'Bostad' as const
-    if (ps?.parkingSpaceCode) return 'Bilplats' as const
-    if (ps?.localeCode) return 'Lokal' as const
-    if (ps?.rentalObjectCode) return 'Förråd' as const
+    if (residenceCode) return 'Bostad' as const
+    if (parkingSpaceCode) return 'Bilplats' as const
+    if (localeCode) return 'Lokal' as const
+    if (rentalObjectCode) return 'Förråd' as const
     return 'Övrigt' as const
   }
   const category = getCategory()
@@ -638,9 +646,9 @@ function transformRentalBlock(
   const residenceType = ps?.residence?.residenceType
 
   return {
-    id: rb.id,
-    blockReasonId: rb.blockReasonId,
-    blockReason: rb.blockReason?.caption || null,
+    id: rb.id.trim(),
+    blockReasonId: rb.blockReasonId?.trim() || null,
+    blockReason: rb.blockReason?.caption?.trim() || null,
     fromDate: rb.fromDate,
     toDate: rb.toDate,
     amount:
@@ -648,33 +656,34 @@ function transformRentalBlock(
       calculateEstimatedHyresbortfall(yearlyRent, rb.fromDate, rb.toDate),
     rentalObject: {
       code:
-        ps?.residenceCode ||
-        ps?.parkingSpaceCode ||
-        ps?.localeCode ||
-        ps?.rentalObjectCode ||
+        residenceCode ||
+        parkingSpaceCode ||
+        localeCode ||
+        rentalObjectCode ||
         null,
       name:
-        ps?.residenceName ||
-        ps?.parkingSpaceName ||
-        ps?.localeName ||
-        ps?.rentalObjectName ||
+        ps?.residenceName?.trim() ||
+        ps?.parkingSpaceName?.trim() ||
+        ps?.localeName?.trim() ||
+        ps?.rentalObjectName?.trim() ||
         null,
       category,
-      address: ps?.name || null,
-      rentalId: ps?.rentalId || null,
-      residenceId: ps?.residence?.id || null,
+      address: ps?.name?.trim() || null,
+      rentalId: ps?.rentalId?.trim() || null,
+      residenceId: ps?.residence?.id?.trim() || null,
       yearlyRent,
-      type: residenceType?.name || null,
+      type: residenceType?.name?.trim() || null,
     },
     building: {
-      code: ps?.buildingCode || null,
-      name: ps?.buildingName || null,
+      code: ps?.buildingCode?.trim() || null,
+      name: ps?.buildingName?.trim() || null,
     },
     property: {
-      code: ps?.propertyCode || null,
-      name: ps?.propertyName || null,
+      code: ps?.propertyCode?.trim() || null,
+      name: ps?.propertyName?.trim() || null,
     },
-    distrikt: ps?.administrativeUnit?.district || fallbackDistrikt || null,
+    distrikt:
+      ps?.administrativeUnit?.district?.trim() || fallbackDistrikt || null,
   }
 }
 
