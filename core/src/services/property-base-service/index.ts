@@ -131,9 +131,13 @@ export const routes = (router: KoaRouter) => {
   registerSchema('DocumentWithUrl', schemas.DocumentWithUrlSchema)
   registerSchema(
     'AnalyzeComponentImageRequest',
-    schemas.AnalyzeComponentImageRequestSchema
+    property.AnalyzeComponentImageRequestSchema
   )
-  registerSchema('AIComponentAnalysis', schemas.AIComponentAnalysisSchema)
+  registerSchema('AIComponentAnalysis', property.AIComponentAnalysisSchema)
+  registerSchema(
+    'AnalyzeComponentImageError',
+    schemas.AnalyzeComponentImageErrorSchema
+  )
   registerSchema(
     'ApartmentTemperaturePoint',
     schemas.ApartmentTemperaturePointSchema
@@ -1622,7 +1626,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get all rental blocks (paginated)
    *     tags:
    *       - Property base Service
-   *     description: Retrieves all rental blocks for residences across the system with pagination support
+   *     description: |
+   *       Retrieves all rental blocks for residences across the system with pagination support.
+   *       Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
    *     parameters:
    *       - in: query
    *         name: active
@@ -1644,7 +1650,7 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: integer
    *           minimum: 1
-   *           maximum: 100
+   *           maximum: 1000
    *           default: 20
    *         description: Number of items per page
    *     responses:
@@ -1680,6 +1686,8 @@ export const routes = (router: KoaRouter) => {
    *                       rel:
    *                         type: string
    *                         enum: [self, first, last, prev, next]
+   *       '400':
+   *         description: Invalid query parameters, e.g. limit above 1000 or page below 1.
    *       '500':
    *         description: Internal server error.
    *         content:
@@ -1814,7 +1822,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get all block reasons
    *     tags:
    *       - Property base Service
-   *     description: Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *     description: |
+   *       Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *       Requires the realm role rental-blocks:read or api-access.
    *     responses:
    *       200:
    *         description: Successfully retrieved block reasons

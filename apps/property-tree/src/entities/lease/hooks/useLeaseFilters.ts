@@ -1,4 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+
+import { propertyManagersQueryOptions } from '@/entities/user'
 
 import { authService } from '@/services/api/core/authService'
 import {
@@ -8,14 +11,24 @@ import {
 } from '@/services/api/core/leaseSearchService'
 
 import { useUrlFilters } from '@/shared/hooks/useUrlFilters'
-import type { SearchFilterOption } from '@/shared/ui/filters/MultiSelectSearchFilterDropdown'
+import type { SearchFilterOption } from '@/shared/ui/filters/types'
 
+import { isLeaseTypeFilter } from '../lib/leaseType'
 import { DEFAULT_PAGE_SIZE, parsePageSize } from '../lib/pageSize'
 import { useLeaseSearch } from './useLeaseSearch'
 
 type PropertyManager = Awaited<
   ReturnType<typeof authService.getUsersByRole>
 >[number]
+
+const toBuildingManagerOption = (
+  user: PropertyManager
+): SearchFilterOption => ({
+  label:
+    `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.username,
+  value: user.id,
+  description: user.attributes?.employeeId?.[0],
+})
 
 const FILTER_KEYS = [
   'objectType',
@@ -30,6 +43,8 @@ const FILTER_KEYS = [
   'startDateTo',
   'endDateFrom',
   'endDateTo',
+  'createdDateFrom',
+  'createdDateTo',
   'sortBy',
   'sortOrder',
 ] as const
@@ -59,13 +74,6 @@ const LEASE_STATUS_VALUES: LeaseStatusFilter[] = [
 const isLeaseStatusFilter = (v: string): v is LeaseStatusFilter =>
   (LEASE_STATUS_VALUES as string[]).includes(v)
 
-// These filters only allow a single value at a time
-const SINGLE_SELECT_FILTERS = [
-  'property',
-  'district',
-  'buildingManager',
-] as const
-
 export function useLeaseFilters() {
   const filters = useUrlFilters({
     filterKeys: FILTER_KEYS,
@@ -87,28 +95,18 @@ export function useLeaseFilters() {
     [updateUrlParams]
   )
 
-  // Wrap setFilterValues to enforce single-select for certain filters
-  const setFilterValues = useCallback(
-    (key: string, values: string[]) => {
-      if (
-        SINGLE_SELECT_FILTERS.includes(
-          key as (typeof SINGLE_SELECT_FILTERS)[number]
-        )
-      ) {
-        // Single-select: keep only the newest value
-        const current = urlSearchParams.getAll(key)
-        const newValue = values.find((v) => !current.includes(v))
-        const singleValue = newValue ?? values[values.length - 1]
-
-        filters.setFilterValues(
-          key,
-          singleValue && values.length > 0 ? [singleValue] : []
-        )
-      } else {
-        filters.setFilterValues(key, values)
-      }
+  // objectType and parkingSpaceType are mutually exclusive ("Bilplats" vs a
+  // specific subtype) — write both in one step so clearing one and setting
+  // the other doesn't lose either change. See ObjectTypeFilter's
+  // onObjectAndParkingSpaceTypeChange prop.
+  const setObjectAndParkingSpaceType = useCallback(
+    (objectTypes: string[], parkingSpaceTypes: string[]) => {
+      filters.setMultipleFilterValues({
+        objectType: objectTypes,
+        parkingSpaceType: parkingSpaceTypes,
+      })
     },
-    [urlSearchParams, filters]
+    [filters]
   )
 
   const selectedObjectTypes = useMemo(
@@ -119,8 +117,10 @@ export function useLeaseFilters() {
     () => urlSearchParams.getAll('status').filter(isLeaseStatusFilter),
     [urlSearchParams]
   )
+  // A saved link may hold a contract type the filter no longer offers
+  // (e.g. Campuskontrakt); dropped rather than sent as a hidden filter.
   const selectedLeaseTypes = useMemo(
-    () => urlSearchParams.getAll('leaseType'),
+    () => urlSearchParams.getAll('leaseType').filter(isLeaseTypeFilter),
     [urlSearchParams]
   )
   const selectedTenantName = urlSearchParams.get('tenantName') || ''
@@ -152,6 +152,8 @@ export function useLeaseFilters() {
   const startDateTo = urlSearchParams.get('startDateTo') || ''
   const endDateFrom = urlSearchParams.get('endDateFrom') || ''
   const endDateTo = urlSearchParams.get('endDateTo') || ''
+  const createdDateFrom = urlSearchParams.get('createdDateFrom') || ''
+  const createdDateTo = urlSearchParams.get('createdDateTo') || ''
 
   const searchParams = useMemo(
     () => ({
@@ -179,6 +181,8 @@ export function useLeaseFilters() {
       startDateTo: startDateTo || undefined,
       endDateFrom: endDateFrom || undefined,
       endDateTo: endDateTo || undefined,
+      createdDateFrom: createdDateFrom || undefined,
+      createdDateTo: createdDateTo || undefined,
       sortBy,
       sortOrder,
     }),
@@ -196,6 +200,8 @@ export function useLeaseFilters() {
       startDateTo,
       endDateFrom,
       endDateTo,
+      createdDateFrom,
+      createdDateTo,
       sortBy,
       sortOrder,
     ]
@@ -227,33 +233,41 @@ export function useLeaseFilters() {
     [updateUrlParams]
   )
 
-  // Building manager filter: fetch once from Keycloak (property-manager role), filter client-side
-  const propertyManagersRef = useRef<PropertyManager[] | null>(null)
+  // Building manager filter: one cached list from Keycloak (property-manager role), filtered client-side.
+  // The query cache shares one request between concurrent callers and does not keep a failure.
+  const queryClient = useQueryClient()
+  const loadPropertyManagers = useCallback(
+    () => queryClient.ensureQueryData(propertyManagersQueryOptions),
+    [queryClient]
+  )
 
   const searchBuildingManagers = useCallback(
     async (query: string): Promise<SearchFilterOption[]> => {
-      if (!propertyManagersRef.current) {
-        propertyManagersRef.current =
-          await authService.getUsersByRole('property-manager')
-      }
+      const propertyManagers = await loadPropertyManagers()
 
       const q = query.toLowerCase()
-      return propertyManagersRef.current
+      return propertyManagers
         .filter((u) => {
           const fullName =
             `${u.firstName ?? ''} ${u.lastName ?? ''}`.toLowerCase()
           const employeeId = (u.attributes?.employeeId?.[0] ?? '').toLowerCase()
           return fullName.includes(q) || employeeId.includes(q)
         })
-        .map((u) => ({
-          label:
-            `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username,
-          value: u.id,
-          description: u.attributes?.employeeId?.[0],
-        }))
+        .map(toBuildingManagerOption)
         .sort((a, b) => a.label.localeCompare(b.label, 'sv'))
     },
-    []
+    [loadPropertyManagers]
+  )
+
+  // Names chosen building manager ids (e.g. from a saved link); ids not found are left out
+  const resolveBuildingManagerLabels = useCallback(
+    async (values: string[]): Promise<SearchFilterOption[]> => {
+      const propertyManagers = await loadPropertyManagers()
+      return propertyManagers
+        .filter((u) => values.includes(u.id))
+        .map(toBuildingManagerOption)
+    },
+    [loadPropertyManagers]
   )
 
   // Parking space types: fetch once on first request, cache result
@@ -270,7 +284,7 @@ export function useLeaseFilters() {
 
   return {
     ...filters,
-    setFilterValues, // Override with exclusive-filter-aware version
+    setObjectAndParkingSpaceType,
     pageSize,
     setPageSize,
 
@@ -287,6 +301,8 @@ export function useLeaseFilters() {
     startDateTo,
     endDateFrom,
     endDateTo,
+    createdDateFrom,
+    createdDateTo,
 
     // Sorting
     sortBy,
@@ -295,6 +311,7 @@ export function useLeaseFilters() {
 
     // Search function for async filter dropdown
     searchBuildingManagers,
+    resolveBuildingManagerLabels,
 
     // Parking space type loader for hierarchical objekttyp filter
     loadParkingSpaceTypes,

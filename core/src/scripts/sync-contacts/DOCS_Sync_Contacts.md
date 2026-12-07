@@ -6,7 +6,7 @@ Ett fristående script (`core/src/scripts/sync-contacts/index.ts`) hämtar de ko
 
 ## Vilka ändringar som plockas upp
 
-Contacts-tjänsten (`GET /contacts/sync`) läser `cmlog`-rader som börjar med `Kontakt ` och plockar ut kontaktkoden ur första ordet efter. Flera ändringar av samma kontakt blir en synk, med den senaste tidsstämpeln. Kontaktuppgifterna läses därefter ur Xpand, i en enda fråga för alla ändrade koder. En kontaktkod som inte längre finns i Xpand faller bort tyst. Det kan även en befintlig kontakt göra: frågan begränsas till lika många kontaktrader som koder, så om en kod har två rader i Xpands kontakttabell trängs en annan ändrad kontakt ut — utan logg och utan mejl. Om sådana dubbletter finns i Xpand i dag är inte kontrollerat.
+Contacts-tjänsten (`GET /contacts/sync`) läser `cmlog`-rader på kontakttabellen (`keydbtbl` = `_RXJ0UWYHC`) som börjar med `Kontakt `, och hittar kontakten via radens `keycode` (= `cmctc.keycmctc`). Synken använder alltså kontaktens nuvarande kod, inte koden i texten: kontakter som skapas via mimer.nu får ofta ny kod direkt efter att de skapats, och texten uppdateras inte då. Rader vars kategori (`logcat`) är ett skickat meddelande — `SMS har skapats`, `E-post skickat` eller `Skickad via SMS` — hoppas över, så ett massutskick från Xpand ger ingen synk. Alla andra kategorier läses, även nya som Xpand lägger till och rader utan kategori. Ny adress, e-postadress eller telefon loggar ingen egen `Kontakt`-rad, men kommer nästan alltid med en `Värde ändrat`-rad inom en minut. Flera ändringar av samma kontakt blir en synk, med den senaste tidsstämpeln. Kontaktuppgifterna läses därefter ur Xpand, i en enda fråga för alla ändrade koder. En kontaktkod som inte längre finns i Xpand faller bort tyst. Det kan även en befintlig kontakt göra: frågan begränsas till lika många kontaktrader som koder, så om en kod har två rader i Xpands kontakttabell trängs en annan ändrad kontakt ut — utan logg och utan mejl. Om sådana dubbletter finns i Xpand i dag är inte kontrollerat.
 
 ## Vad som synkas
 
@@ -26,7 +26,7 @@ Core plattar ut kontakten till en synkpayload (`payload.ts`) och skickar olika d
 Två undantag ändrar vad som skickas:
 
 - **Skyddad identitet.** För en kontakt med skyddade personuppgifter (lagsökt) visas de riktiga uppgifterna om kontakten är hyresgäst på ett avtal i Tenfast som gäller, ska börja gälla, är uppsagt eller slutade för högst 60 dagar sedan, eller är annan fakturamottagare på en aktiv relation. Contacts avgör fakturamottagare själv; hyresgäst avgör Core, som för varje kontakt Contacts dolt frågar Leasing om avtal i Tenfast och då hämtar kontakten igen med `verifiedTenants` (`revealProtectedTenants`). Avtal i Xpand räknas inte. Går uppslaget mot Tenfast inte att göra förblir kontakten dold. Uppgifterna i Xpand är redan fingerade för dem, och synken skickar dem vidare som för alla andra. Övriga kontakter med skyddad identitet får namnet `redacted` och ingen adress, e-post eller telefon, i alla miljöer. Synken skriver det vidare: kunden i Xledger får namnet `redacted` och tom adress och e-post, och hyresgästen i Odoo får namnet `redacted` (e-post och telefon lämnas som de var). Det rör i praktiken bara tidigare hyresgäster som flyttade för mer än 60 dagar sedan, och har bedömts inte vara värt att åtgärda ([AVTAL-361](https://linear.app/mimer-onecore/issue/AVTAL-361)).
-- **Testmiljöer.** Utanför produktion (`NODE_ENV` är inte `production`) ersätter Contacts all e-post och alla telefonnummer med `redacted`. I `epic-avtal-49`, där jobbet körs, skriver synken därför `redacted` som e-post i Xledger och Odoo och som telefon i Odoo. Det är inget fel i synken.
+- **Testmiljöer.** Vad Contacts och Leasing visar som e-post och telefon styrs av `CONTACT_DETAILS__MODE`: `real` ger uppgifterna från Xpand, `placeholder` ger `redacted+<kontaktkod>@example.invalid` och ett telefonnummer i serien 070-174 06 05–99 som PTS har reserverat för fiktion, och `redacted` ger `redacted`. Utan inställningen gäller `real` om `NODE_ENV` är `production`, annars `redacted`. Stage och `epic-avtal-49` kör `placeholder`, så synken skriver platshållarna som e-post i Xledger och Odoo och som telefon i Odoo. Ingen av dem kan ta emot post eller sms. Det är inget fel i synken.
 
 Tenfast-kolumnen är tom med flit: dit skickas **bara kontaktkoden**. Tenfast hämtar själv färska kontaktuppgifter från ONECore och uppdaterar hyresgästen, och alla relationer som pekar på samma kontakt.
 
@@ -101,7 +101,7 @@ sequenceDiagram
     PVC -->> Core: Saved position (or none — sync everything)
 
     Core ->> Contacts: GET /contacts/sync?since={position}
-    Contacts ->> Xpand: cmlog rows starting "Kontakt "
+    Contacts ->> Xpand: contact-table cmlog rows starting "Kontakt ", joined to cmctc, minus sent-message categories
     Xpand -->> Contacts: Rows
     note over Contacts: One entry per contact code —<br/>latest logtime wins
     Contacts ->> Xpand: Contacts by code

@@ -1,6 +1,11 @@
 import { Context } from 'koa'
 import { communication } from '@onecore/types'
-import { logger, paginateKnex, PaginatedResponse } from '@onecore/utilities'
+import {
+  escapeLike,
+  logger,
+  paginateKnex,
+  PaginatedResponse,
+} from '@onecore/utilities'
 
 import { db } from '../../../common/db'
 import { audienceCriteriaToRows } from '../audience-criteria'
@@ -282,9 +287,6 @@ export async function getCustomerMessages(
         new Date(a.dispatch.sendAt).getTime()
     )
 }
-
-// Escape MSSQL LIKE metacharacters; used with `ESCAPE '\'`.
-const escapeLike = (s: string) => s.replace(/[\\%_[]/g, (c) => `\\${c}`)
 
 const AUTOMATIC_USER = 'Automatiskt utskick'
 

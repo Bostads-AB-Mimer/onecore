@@ -25,6 +25,7 @@ import {
   type SyncRentalObjectTypeResponse,
 } from '@onecore/types'
 import config from '../../common/config'
+import { errorLogFields } from '../../utils/error-log'
 
 //todo: move to global config or handle error statuses in middleware
 // Accept 2xx–4xx as resolved responses so adapters can inspect the status code directly.
@@ -192,29 +193,52 @@ const getContactsDataBySearchQuery = async (
   q: string,
   contactType?: 'company' | 'person'
 ): Promise<
-  AdapterResult<
-    Array<
-      Pick<Contact, 'fullName' | 'contactCode' | 'nationalRegistrationNumber'>
-    >,
-    unknown
-  >
+  AdapterResult<leasing.v1.ContactSearchHit[], 'invalid-request' | 'unknown'>
 > => {
   try {
-    let url = `${tenantsLeasesServiceUrl}/contacts/search?q=${q}`
-    if (contactType) {
-      url += `&contactType=${contactType}`
-    }
-
-    const response = await axios.get<{ content: Array<Contact> }>(url)
+    const response = await axios.get<unknown>(
+      `${tenantsLeasesServiceUrl}/contacts/search`,
+      {
+        params: { q, contactType },
+        // Answer every status here instead of relying on the process-wide
+        // validateStatus that this adapter sets.
+        validateStatus: () => true,
+      }
+    )
 
     if (response.status === 200) {
-      return { ok: true, data: response.data.content }
+      const { content } = z
+        .object({ content: z.array(leasing.v1.ContactSearchHitSchema) })
+        .parse(response.data)
+      return { ok: true, data: content }
     }
 
-    throw response.data
-  } catch (err) {
-    logger.error({ err }, 'leasingAdapter.getContactsBySearchQuery')
-    return { ok: false, err }
+    if (response.status === 400) {
+      // Leasing rejected the query (e.g. a bad contactType) and says why.
+      const body = z.object({ reason: z.string() }).safeParse(response.data)
+      logger.warn(
+        { status: response.status, error: response.data },
+        'leasingAdapter.getContactsDataBySearchQuery.invalidRequest'
+      )
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: body.success ? body.data.reason : undefined,
+      }
+    }
+
+    logger.error(
+      { status: response.status, error: response.data },
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    logger.error(
+      errorLogFields(err),
+      'leasingAdapter.getContactsDataBySearchQuery'
+    )
+    return { ok: false, err: 'unknown' }
   }
 }
 
@@ -685,9 +709,37 @@ const getContactsByFilters = async (
   }
 }
 
+// The 400 body leasing sends when its query validation fails
+const LeasingInvalidQueryBodySchema = z.object({
+  details: z.array(
+    z.object({
+      path: z.array(z.union([z.string(), z.number()])),
+      message: z.string(),
+    })
+  ),
+})
+
+/**
+ * Turns leasing's validation issues into one readable line, e.g.
+ * "createdDateFrom: Invalid date", so the reason survives the trip through
+ * core. Returns undefined when the body is not in the expected shape.
+ */
+const describeInvalidQuery = (body: unknown): string | undefined => {
+  const parsed = LeasingInvalidQueryBodySchema.safeParse(body)
+  if (!parsed.success || parsed.data.details.length === 0) return undefined
+
+  return parsed.data.details
+    .map(({ path, message }) =>
+      path.length > 0 ? `${path.join('.')}: ${message}` : message
+    )
+    .join('; ')
+}
+
 const getLeasesForExport = async (
   queryParams: Record<string, string | string[] | undefined>
-): Promise<AdapterResult<leasing.v1.LeaseSearchResult[], 'unknown'>> => {
+): Promise<
+  AdapterResult<leasing.v1.LeaseSearchResult[], 'invalid-request' | 'unknown'>
+> => {
   try {
     const response = await axios.get(
       `${tenantsLeasesServiceUrl}/leases/export`,
@@ -696,15 +748,33 @@ const getLeasesForExport = async (
         paramsSerializer: {
           indexes: null,
         },
+        // Explicit validateStatus: the process-wide default (<500) would read
+        // a 400 as success and return undefined content
+        validateStatus: (status) => status === 200,
       }
     )
 
     return { ok: true, data: response.data.content }
-  } catch (err) {
+  } catch (err: unknown) {
     // Let 503s (cache warming up) bubble up so the route can detect them,
     // same as searchLeases.
     if (err instanceof AxiosError && err.response?.status === 503) throw err
-    logger.error({ err }, 'leasingAdapter.getLeasesForExport')
+
+    const status = err instanceof AxiosError ? err.response?.status : undefined
+
+    if (err instanceof AxiosError && status === 400) {
+      return {
+        ok: false,
+        err: 'invalid-request',
+        statusCode: 400,
+        detail: describeInvalidQuery(err.response?.data),
+      }
+    }
+
+    logger.error(
+      { status, error: err instanceof Error ? err.message : String(err) },
+      'leasingAdapter.getLeasesForExport'
+    )
     return { ok: false, err: 'unknown' }
   }
 }

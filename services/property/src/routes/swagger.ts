@@ -2,6 +2,7 @@ import KoaRouter from '@koa/router'
 import swaggerJsdoc from 'swagger-jsdoc'
 import zodToJsonSchema from 'zod-to-json-schema'
 import { property } from '@onecore/types'
+import { z } from 'zod'
 
 import * as types from '@src/types'
 
@@ -216,12 +217,23 @@ const schemas = {
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
-  ...zodToJsonSchema(types.AnalyzeComponentImageRequestSchema, {
+  ...zodToJsonSchema(property.AnalyzeComponentImageRequestSchema, {
     name: 'AnalyzeComponentImageRequest',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
-  ...zodToJsonSchema(types.AIComponentAnalysisSchema, {
+  ...zodToJsonSchema(
+    z.object({
+      error: z.string(),
+      reason: property.AnalyzeComponentImageErrorCodeSchema,
+    }),
+    {
+      name: 'AnalyzeComponentImageError',
+      target: 'openApi3',
+      $refStrategy: 'none',
+    }
+  ).definitions,
+  ...zodToJsonSchema(property.AIComponentAnalysisSchema, {
     name: 'AIComponentAnalysis',
     target: 'openApi3',
     $refStrategy: 'none',

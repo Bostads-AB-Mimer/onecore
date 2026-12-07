@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   getContacts,
   getContactByContactCode,
+  getLeaseIdsByRentalObjectCode,
 } from '../adapters/xpand/tenant-lease-adapter'
 import { getParkingSpaceTypes } from '../adapters/xpand/lease-search-adapter'
 import {
@@ -69,197 +70,6 @@ const getEndedXpandLeases = async (
 }
 
 export const routes = (router: KoaRouter) => {
-  /**
-   * @swagger
-   * /leases/search:
-   *   get:
-   *     summary: Search and filter leases
-   *     description: Search leases with comprehensive filtering options including text search, object type, status, date ranges, and property hierarchy filters.
-   *     tags: [Leases]
-   *     parameters:
-   *       - in: query
-   *         name: q
-   *         schema:
-   *           type: string
-   *         description: Free-text search (contract ID, tenant name, PNR, contact code, address)
-   *       - in: query
-   *         name: objectType
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Object type codes (balgh, babps, balok)
-   *       - in: query
-   *         name: status
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *             enum: [current, upcoming, aboutToEnd, ended, "0", "1", "2", "3"]
-   *         description: "Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended)"
-   *       - in: query
-   *         name: startDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: startDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum start date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateFrom
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Minimum last debit date (YYYY-MM-DD)
-   *       - in: query
-   *         name: endDateTo
-   *         schema:
-   *           type: string
-   *           format: date
-   *         description: Maximum last debit date (YYYY-MM-DD)
-   *       - in: query
-   *         name: property
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Property/estate names
-   *       - in: query
-   *         name: buildingCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Building codes
-   *       - in: query
-   *         name: areaCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: Area codes (Område)
-   *       - in: query
-   *         name: districtNames
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: District names
-   *       - in: query
-   *         name: kvvAreaCodes
-   *         schema:
-   *           type: array
-   *           items:
-   *             type: string
-   *         description: KVV-area codes (bafen.code) — filters leases to those in the listed förvaltningsområden
-   *       - in: query
-   *         name: page
-   *         schema:
-   *           type: integer
-   *           default: 1
-   *         description: Page number
-   *       - in: query
-   *         name: limit
-   *         schema:
-   *           type: integer
-   *           default: 20
-   *           maximum: 500
-   *         description: Items per page
-   *       - in: query
-   *         name: includeEnded
-   *         schema:
-   *           type: boolean
-   *           default: false
-   *         description: Include Upphört (ended) contracts, including those that ended in Xpand before Tenfast. Excluded by default for performance.
-   *       - in: query
-   *         name: sortBy
-   *         schema:
-   *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode]
-   *         description: Sort field
-   *       - in: query
-   *         name: sortOrder
-   *         schema:
-   *           type: string
-   *           enum: [asc, desc]
-   *           default: desc
-   *         description: Sort direction
-   *     responses:
-   *       200:
-   *         description: Successfully retrieved lease search results with pagination
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *                     properties:
-   *                       leaseId:
-   *                         type: string
-   *                       objectTypeCode:
-   *                         type: string
-   *                       leaseType:
-   *                         type: string
-   *                       contacts:
-   *                         type: array
-   *                         items:
-   *                           type: object
-   *                           properties:
-   *                             name:
-   *                               type: string
-   *                             contactCode:
-   *                               type: string
-   *                             email:
-   *                               type: string
-   *                               nullable: true
-   *                             phone:
-   *                               type: string
-   *                               nullable: true
-   *                       rentalObjectCode:
-   *                         type: string
-   *                         nullable: true
-   *                       address:
-   *                         type: string
-   *                         nullable: true
-   *                       startDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       lastDebitDate:
-   *                         type: string
-   *                         format: date
-   *                         nullable: true
-   *                       status:
-   *                         type: integer
-   *                         enum: [0, 1, 2, 3]
-   *                         description: "LeaseStatus: 0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended"
-   *                 _meta:
-   *                   type: object
-   *                   properties:
-   *                     totalRecords:
-   *                       type: integer
-   *                     page:
-   *                       type: integer
-   *                     limit:
-   *                       type: integer
-   *                     count:
-   *                       type: integer
-   *                 _links:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *       400:
-   *         description: Invalid query parameters
-   *       500:
-   *         description: Internal server error
-   */
   /**
    * @swagger
    * /leases/parking-space-types:
@@ -328,6 +138,21 @@ export const routes = (router: KoaRouter) => {
    *             type: string
    *         description: Object type codes
    *       - in: query
+   *         name: parkingSpaceType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Parking-space type codes (babpt.code), from GET /leases/parking-space-types
+   *       - in: query
+   *         name: leaseType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *             enum: [Bostadskontrakt, Lokalkontrakt, Garagekontrakt, P-Platskontrakt, Övrigt]
+   *         description: "Contract type (Kontraktstyp) filter. Garagekontrakt and P-Platskontrakt are derived from the parking space's type in Xpand: a parking lease on a space with a garage type is a Garagekontrakt, any other parking lease a P-Platskontrakt. Rows carry the derived value only in a request that filters on one of those two, and in the export; elsewhere Tenfast parking leases show P-Platskontrakt. Övrigt matches every contract type not listed. Leases that ended in Xpand keep the contract type they had there. If the parking-space types cannot be read from Xpand, a request that needs them fails with 500 instead of returning unfiltered or underived rows."
+   *       - in: query
    *         name: status
    *         schema:
    *           type: array
@@ -358,6 +183,18 @@ export const routes = (router: KoaRouter) => {
    *           type: string
    *           format: date
    *         description: Maximum end date (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
    *       - in: query
    *         name: property
    *         schema:
@@ -392,6 +229,8 @@ export const routes = (router: KoaRouter) => {
       'startDateTo',
       'endDateFrom',
       'endDateTo',
+      'createdDateFrom',
+      'createdDateTo',
       'property',
       'buildingCodes',
       'areaCodes',
@@ -473,6 +312,13 @@ export const routes = (router: KoaRouter) => {
    *             type: string
    *         description: Object type codes (bostad, parkering, lokal, ovrigt)
    *       - in: query
+   *         name: parkingSpaceType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Parking-space type codes (babpt.code), from GET /leases/parking-space-types
+   *       - in: query
    *         name: status
    *         schema:
    *           type: array
@@ -480,6 +326,14 @@ export const routes = (router: KoaRouter) => {
    *             type: string
    *             enum: [current, active, upcoming, abouttoend, ended, pendingsignature, preliminaryterminated, notsent]
    *         description: Contract status filter
+   *       - in: query
+   *         name: leaseType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *             enum: [Bostadskontrakt, Lokalkontrakt, Garagekontrakt, P-Platskontrakt, Övrigt]
+   *         description: "Contract type (Kontraktstyp) filter. Garagekontrakt and P-Platskontrakt are derived from the parking space's type in Xpand: a parking lease on a space with a garage type is a Garagekontrakt, any other parking lease a P-Platskontrakt. Rows carry the derived value only in a request that filters on one of those two, and in the export; elsewhere Tenfast parking leases show P-Platskontrakt. Övrigt matches every contract type not listed. Leases that ended in Xpand keep the contract type they had there. If the parking-space types cannot be read from Xpand, a request that needs them fails with 500 instead of returning unfiltered or underived rows."
    *       - in: query
    *         name: startDateFrom
    *         schema:
@@ -505,6 +359,18 @@ export const routes = (router: KoaRouter) => {
    *           format: date
    *         description: Maximum end date (YYYY-MM-DD)
    *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
    *         name: property
    *         schema:
    *           type: array
@@ -518,6 +384,27 @@ export const routes = (router: KoaRouter) => {
    *           items:
    *             type: string
    *         description: District names (stadsdel)
+   *       - in: query
+   *         name: buildingCodes
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Building codes
+   *       - in: query
+   *         name: areaCodes
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Area codes (Område)
+   *       - in: query
+   *         name: kvvAreaCodes
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: KVV-area codes (bafen.code) — filters leases to those in the listed förvaltningsområden
    *       - in: query
    *         name: includeEnded
    *         schema:
@@ -541,7 +428,7 @@ export const routes = (router: KoaRouter) => {
    *         name: sortBy
    *         schema:
    *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId]
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
    *         description: Sort field
    *       - in: query
    *         name: sortOrder
@@ -591,11 +478,15 @@ export const routes = (router: KoaRouter) => {
       'address',
       'objectType',
       'status',
+      'leaseType',
+      'parkingSpaceType',
       'property',
       'startDateFrom',
       'startDateTo',
       'endDateFrom',
       'endDateTo',
+      'createdDateFrom',
+      'createdDateTo',
       'page',
       'limit',
       'sortBy',
@@ -679,6 +570,13 @@ export const routes = (router: KoaRouter) => {
    *             type: string
    *         description: Object type codes (bostad, parkering, lokal, ovrigt)
    *       - in: query
+   *         name: parkingSpaceType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         description: Parking-space type codes (babpt.code), from GET /leases/parking-space-types
+   *       - in: query
    *         name: status
    *         schema:
    *           type: array
@@ -686,6 +584,14 @@ export const routes = (router: KoaRouter) => {
    *             type: string
    *             enum: [current, active, upcoming, abouttoend, ended, pendingsignature, preliminaryterminated, notsent]
    *         description: Contract status filter
+   *       - in: query
+   *         name: leaseType
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *             enum: [Bostadskontrakt, Lokalkontrakt, Garagekontrakt, P-Platskontrakt, Övrigt]
+   *         description: "Contract type (Kontraktstyp) filter. Garagekontrakt and P-Platskontrakt are derived from the parking space's type in Xpand: a parking lease on a space with a garage type is a Garagekontrakt, any other parking lease a P-Platskontrakt. Rows carry the derived value only in a request that filters on one of those two, and in the export; elsewhere Tenfast parking leases show P-Platskontrakt. Övrigt matches every contract type not listed. Leases that ended in Xpand keep the contract type they had there. If the parking-space types cannot be read from Xpand, a request that needs them fails with 500 instead of returning unfiltered or underived rows."
    *       - in: query
    *         name: includeEnded
    *         schema:
@@ -712,6 +618,18 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *           format: date
+   *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
    *       - in: query
    *         name: property
    *         schema:
@@ -759,10 +677,14 @@ export const routes = (router: KoaRouter) => {
       'address',
       'objectType',
       'status',
+      'leaseType',
+      'parkingSpaceType',
       'startDateFrom',
       'startDateTo',
       'endDateFrom',
       'endDateTo',
+      'createdDateFrom',
+      'createdDateTo',
       'property',
       'buildingCodes',
       'areaCodes',
@@ -1310,7 +1232,11 @@ export const routes = (router: KoaRouter) => {
    *           then, or a next tenant has a lease on it that is signed or
    *           not yet signed. error is rental-object-not-available.
    *       500:
-   *         description: Internal server error. Failed to create lease.
+   *         description: >
+   *           Internal server error. Failed to create lease. error is
+   *           could-not-get-xpand-lease-ids when the rental object's leases in
+   *           Xpand, which the new lease number continues from, could not be
+   *           read.
    */
   router.post('(.*)/leases', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
@@ -1350,11 +1276,28 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      // Tenfast only got the leases that were running or to come at the
+      // migration, so the new lease's number must continue from Xpand's too.
+      // Without them it could repeat an Xpand lease's number, so no lease is
+      // created (AVTAL-612).
+      const xpandLeaseIdsResult = await getLeaseIdsByRentalObjectCode(
+        request.parkingSpaceId
+      )
+      if (!xpandLeaseIdsResult.ok) {
+        ctx.status = 500
+        ctx.body = {
+          error: 'could-not-get-xpand-lease-ids',
+          ...metadata,
+        }
+        return
+      }
+
       const createLeaseTenfastResult = await tenfastAdapter.createLease(
         contactResult.data,
         request.parkingSpaceId,
         fromDate,
-        request.includeVAT
+        request.includeVAT,
+        xpandLeaseIdsResult.data
       )
 
       if (createLeaseTenfastResult.ok) {

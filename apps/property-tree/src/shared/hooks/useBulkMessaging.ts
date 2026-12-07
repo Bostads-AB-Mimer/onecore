@@ -17,6 +17,8 @@ export interface Contact {
   email: string | null
 }
 
+type SelectionEntry = Pick<SelectedItem, 'label' | 'contacts'>
+
 export interface UseBulkMessagingOptions<TItem> {
   /** Items currently displayed on the page */
   items: TItem[]
@@ -26,6 +28,13 @@ export interface UseBulkMessagingOptions<TItem> {
   getItemId: (item: TItem) => string
   /** Extract contacts from an item */
   getContacts: (item: TItem) => Contact[]
+  /** Label shown for a selected item in the selection list (defaults to its id) */
+  getItemLabel?: (item: TItem) => string
+  /**
+   * Identifies the current search/filter. While "all results" is selected the
+   * selection is cleared when it changes; a ticked selection is kept.
+   */
+  resultsKey?: string
   /** Fetch all contacts matching current filters (for "select all results") */
   fetchAllContacts?: () => Promise<Contact[]>
   /** Send bulk SMS - returns the result plus any non-blocking warnings */
@@ -50,9 +59,17 @@ export interface UseBulkMessagingOptions<TItem> {
   }>
 }
 
+export interface SelectedItem {
+  id: string
+  label: string
+  contacts: Contact[]
+}
+
 export interface UseBulkMessagingReturn {
   // Selection state
   selectedIds: string[]
+  /** Selected items in tick order, including those from other pages/searches */
+  selectedItems: SelectedItem[]
   allResultsSelected: boolean
   selectedCount: number
 
@@ -63,6 +80,7 @@ export interface UseBulkMessagingReturn {
   toggleSelectAll: () => void
   clearSelection: () => void
   isSelected: (id: string) => boolean
+  removeFromSelection: (id: string) => void
 
   // Modal state
   showSmsModal: boolean
@@ -99,19 +117,31 @@ export function useBulkMessaging<TItem>({
   totalCount,
   getItemId,
   getContacts,
+  getItemLabel,
+  resultsKey,
   fetchAllContacts,
   sendBulkSms,
   sendBulkEmail,
 }: UseBulkMessagingOptions<TItem>): UseBulkMessagingReturn {
   const { toast } = useToast()
 
-  // Selected item ids, each with the contacts it had when it was selected.
-  // Contacts are captured at selection time because `items` only holds the
-  // current page: a selection made on another page keeps its recipients.
-  const [selection, setSelection] = useState<ReadonlyMap<string, Contact[]>>(
-    () => new Map()
-  )
+  // Selected item ids, each with the label and contacts it had when it was
+  // selected. They are captured at selection time because `items` only holds
+  // the current page: a selection made on another page or search keeps them.
+  const [selection, setSelection] = useState<
+    ReadonlyMap<string, SelectionEntry>
+  >(() => new Map())
   const [allResultsSelected, setAllResultsSelected] = useState(false)
+  // "All results" only describes one search, so it ends when the search
+  // changes. Adjusting state during render avoids a frame with stale rows.
+  const [previousResultsKey, setPreviousResultsKey] = useState(resultsKey)
+  if (resultsKey !== previousResultsKey) {
+    setPreviousResultsKey(resultsKey)
+    if (allResultsSelected) {
+      setAllResultsSelected(false)
+      setSelection(new Map())
+    }
+  }
   // Anchor for shift-click range selection: the last individually clicked item
   const lastClickedIdRef = useRef<string | null>(null)
 
@@ -133,28 +163,46 @@ export function useBulkMessaging<TItem>({
   // Computed selection count
   const selectedCount = allResultsSelected ? totalCount : selection.size
 
-  const contactsOnPage = useCallback(
-    (id: string): Contact[] => {
+  const entryOf = useCallback(
+    (item: TItem): SelectionEntry => ({
+      label: getItemLabel ? getItemLabel(item) : getItemId(item),
+      contacts: getContacts(item),
+    }),
+    [getItemLabel, getItemId, getContacts]
+  )
+
+  const entryOnPage = useCallback(
+    (id: string): SelectionEntry => {
       const item = items.find((candidate) => getItemId(candidate) === id)
-      return item ? getContacts(item) : []
+      return item ? entryOf(item) : { label: id, contacts: [] }
     },
-    [items, getItemId, getContacts]
+    [items, getItemId, entryOf]
+  )
+
+  // The selection to edit: in "all results" mode only the rows on the current
+  // page are known, so changes start from those.
+  const baseSelection = useCallback(
+    (prev: ReadonlyMap<string, SelectionEntry>) =>
+      allResultsSelected
+        ? new Map(items.map((item) => [getItemId(item), entryOf(item)]))
+        : new Map(prev),
+    [allResultsSelected, items, getItemId, entryOf]
   )
 
   // Toggle single item selection
   const toggleSelection = useCallback(
     (id: string) => {
       lastClickedIdRef.current = id
+      const entry = entryOnPage(id)
       setAllResultsSelected(false)
-      const contacts = contactsOnPage(id)
       setSelection((prev) => {
-        const next = new Map(prev)
+        const next = baseSelection(prev)
         if (next.has(id)) next.delete(id)
-        else next.set(id, contacts)
+        else next.set(id, entry)
         return next
       })
     },
-    [contactsOnPage]
+    [entryOnPage, baseSelection]
   )
 
   // Select the range between the last clicked item and `id` on the current
@@ -168,19 +216,33 @@ export function useBulkMessaging<TItem>({
       )
       lastClickedIdRef.current = id
       setAllResultsSelected(false)
-      const added = range.map((rangeId): [string, Contact[]] => [
+      const added = range.map((rangeId): [string, SelectionEntry] => [
         rangeId,
-        contactsOnPage(rangeId),
+        entryOnPage(rangeId),
       ])
       setSelection((prev) => {
-        const next = new Map(prev)
-        added.forEach(([rangeId, contacts]) => {
-          if (!next.has(rangeId)) next.set(rangeId, contacts)
+        const next = baseSelection(prev)
+        added.forEach(([rangeId, entry]) => {
+          if (!next.has(rangeId)) next.set(rangeId, entry)
         })
         return next
       })
     },
-    [items, getItemId, contactsOnPage]
+    [items, getItemId, entryOnPage, baseSelection]
+  )
+
+  // Remove one item from the selection (from the selection list)
+  const removeFromSelection = useCallback(
+    (id: string) => {
+      if (lastClickedIdRef.current === id) lastClickedIdRef.current = null
+      setAllResultsSelected(false)
+      setSelection((prev) => {
+        const next = baseSelection(prev)
+        next.delete(id)
+        return next
+      })
+    },
+    [baseSelection]
   )
 
   // Toggle select all (selects ALL results, not just current page)
@@ -192,10 +254,10 @@ export function useBulkMessaging<TItem>({
     } else {
       setAllResultsSelected(true)
       setSelection(
-        new Map(items.map((item) => [getItemId(item), getContacts(item)]))
+        new Map(items.map((item) => [getItemId(item), entryOf(item)]))
       )
     }
-  }, [allResultsSelected, selection.size, items, getItemId, getContacts])
+  }, [allResultsSelected, selection.size, items, getItemId, entryOf])
 
   // Clear all selection
   const clearSelection = useCallback(() => {
@@ -203,6 +265,16 @@ export function useBulkMessaging<TItem>({
     setSelection(new Map())
     setAllResultsSelected(false)
   }, [])
+
+  const selectedItems = useMemo(
+    () =>
+      Array.from(selection, ([id, entry]) => ({
+        id,
+        label: entry.label,
+        contacts: entry.contacts,
+      })),
+    [selection]
+  )
 
   // Check if item is selected
   const isSelected = useCallback(
@@ -427,6 +499,7 @@ export function useBulkMessaging<TItem>({
   return {
     // Selection state
     selectedIds,
+    selectedItems,
     allResultsSelected,
     selectedCount,
 
@@ -436,6 +509,7 @@ export function useBulkMessaging<TItem>({
     toggleSelectAll,
     clearSelection,
     isSelected,
+    removeFromSelection,
 
     // Modal state
     showSmsModal,
@@ -459,9 +533,11 @@ export function useBulkMessaging<TItem>({
 }
 
 /** The contacts of every selected item, first occurrence per contact code */
-function uniqueContacts(selection: ReadonlyMap<string, Contact[]>): Contact[] {
+function uniqueContacts(
+  selection: ReadonlyMap<string, SelectionEntry>
+): Contact[] {
   const byCode = new Map<string, Contact>()
-  selection.forEach((contacts) => {
+  selection.forEach(({ contacts }) => {
     contacts.forEach((contact) => {
       if (!byCode.has(contact.contactCode)) {
         byCode.set(contact.contactCode, contact)

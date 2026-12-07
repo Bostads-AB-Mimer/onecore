@@ -28,8 +28,10 @@ import config from '../../../../common/config'
 import { AdapterResult } from '../../adapters/types'
 import * as tenfastApi from './tenfast-api'
 import { filterByStatus, GetLeasesFilters } from './filters'
+import { toSwedishDay } from '../../helpers/swedish-day'
 import {
   CLAIMING_STAGES,
+  getNextLeaseId,
   getVacantFrom,
   isClaimingLease,
   LeaseStageInfo,
@@ -57,11 +59,17 @@ export class TenfastHttpError extends Error {
   }
 }
 
+// Tenfast's default page size is 100; 500 is the highest it accepts
+// (AVTAL-550), confirmed in both test and production.
+const TENFAST_PAGE_SIZE = 500
+
 /**
  * Fetches all pages from a paginated Tenfast endpoint.
  *
  * @param buildUrl - Called with the cursor string for subsequent pages, or
- *                   null on the first request (no paginate param).
+ *                   null on the first request (no paginate param). Every
+ *                   call site already has a query string, so `&limit=...`
+ *                   always lands correctly.
  * @param schema   - Zod schema for the paginated response. Must have
  *                   `records`, `next`, and `totalCount` fields.
  * @returns        - All records across all pages combined, typed as the
@@ -95,7 +103,7 @@ const fetchAllPages = async <
 
     const response = await tenfastApi.request({
       method: 'get',
-      url: buildUrl(next),
+      url: `${buildUrl(next)}&limit=${TENFAST_PAGE_SIZE}`,
     })
 
     if (response.status !== 200 && response.status !== 201) {
@@ -114,11 +122,18 @@ const fetchAllPages = async <
   return records
 }
 
+/**
+ * Creates a lease on the rental object and returns its id. The id continues
+ * from the highest number among the object's Tenfast leases (voided ones
+ * included) and `earlierLeaseIds`, the object's leases in Xpand: leases that
+ * ended before the migration exist only there (AVTAL-612).
+ */
 export const createLease = async (
   contact: Contact,
   rentalObjectCode: string,
   fromDate: Date,
-  includeVAT: boolean
+  includeVAT: boolean,
+  earlierLeaseIds: string[]
 ): Promise<
   AdapterResult<
     string,
@@ -179,8 +194,20 @@ export const createLease = async (
     }
   }
 
+  // Not atomic either, like the availability check: two leases created on the
+  // object at the same moment get the same id. Whether Tenfast refuses an id
+  // it already has, and with what error, is unknown, so a failed create is
+  // logged with the id rather than retried with the next one.
+  const newLeaseId = getNextLeaseId(rentalObjectCode, [
+    ...earlierLeaseIds,
+    ...leasesResult.data.flatMap((lease) =>
+      lease.externalId ? [lease.externalId] : []
+    ),
+  ])
+
   try {
     const createLeaseRequestData = buildLeaseRequestData(
+      newLeaseId,
       tenantResult.data,
       rentalObjectResponse.data,
       fromDate,
@@ -193,16 +220,23 @@ export const createLease = async (
       url: `${tenfastBaseUrl}/v1/hyresvard/avtal?hyresvard=${tenfastCompanyId}`,
       data: createLeaseRequestData,
     })
-    if (leaseResponse.status === 400)
-      return handleTenfastError(
-        leaseResponse.data.error,
-        'create-lease-bad-request'
+    if (leaseResponse.status !== 200 && leaseResponse.status !== 201) {
+      logger.error(
+        {
+          externalId: newLeaseId,
+          status: leaseResponse.status,
+          error: leaseResponse.data?.error,
+        },
+        'tenfast-adapter.createLease: Tenfast did not create the lease with this id'
       )
-    else if (leaseResponse.status !== 200 && leaseResponse.status !== 201)
-      return handleTenfastError(
-        { error: leaseResponse.data.error, status: leaseResponse.status },
-        'lease-could-not-be-created'
-      )
+      return {
+        ok: false,
+        err:
+          leaseResponse.status === 400
+            ? 'create-lease-bad-request'
+            : 'lease-could-not-be-created',
+      }
+    }
 
     // Only the id is needed by callers (see leases.ts route docs: response
     // is { LeaseId: string }) — no need to parse the full lease shape, which
@@ -212,14 +246,24 @@ export const createLease = async (
     if (typeof leaseId !== 'string' || !leaseId)
       return handleTenfastError(leaseResponse.data, 'could-not-parse-lease')
 
+    // The lease was created, so its id is returned whichever it is, but an id
+    // other than ours means Tenfast numbered it and it can clash with Xpand.
+    if (leaseId !== newLeaseId)
+      logger.error(
+        { sentExternalId: newLeaseId, externalId: leaseId },
+        'tenfast-adapter.createLease: Tenfast created the lease with another id than the one sent'
+      )
+
     return { ok: true, data: leaseId }
   } catch (err) {
+    // A 5xx reply, a timeout or a network error lands here. Tenfast may still
+    // have created the lease, so the id it would have is logged too.
     const responseData = isAxiosError(err) ? err.response?.data : undefined
     logger.error(
-      { err, responseData },
+      { err, responseData, externalId: newLeaseId },
       'tenfast-adapter.createLease: caught exception'
     )
-    return handleTenfastError(err, 'lease-could-not-be-created')
+    return { ok: false, err: 'lease-could-not-be-created' }
   }
 }
 
@@ -715,14 +759,12 @@ export const getAvailabilityForVacantRentalObjects = async (
           | 'get-rental-object-bad-request'
       }
 
-  // This endpoint is slow (multiple seconds) for large portfolios: Tenfast
-  // caps every paginated endpoint at 100 records per page regardless of the
-  // `limit` requested (tried up to 1000), and pagination is cursor-based so
-  // pages must be fetched sequentially, not in parallel. With ~2000+ vacant/
-  // soon-vacant parking spaces, that's 20+ sequential round trips just for
-  // this loop. No workaround found on our side — raised with Tenfast to ask
-  // for a higher page size cap. The three fetches below at least run
-  // concurrently with each other rather than one after another.
+  // Pagination is cursor-based, so pages must be fetched sequentially, not
+  // in parallel. Tenfast's default page size is 100; 500 is the highest it
+  // accepts (AVTAL-550, confirmed in both test and production), cutting the
+  // ~20+ sequential round trips this loop needed for ~2000+ vacant/
+  // soon-vacant parking spaces down to a handful. The three fetches below
+  // also run concurrently with each other rather than one after another.
   const fetchVacantOrSoonVacant =
     async (): Promise<VacantOrSoonVacantResult> => {
       let page = ''
@@ -737,7 +779,7 @@ export const getAvailabilityForVacantRentalObjects = async (
           // `all` is required here: the claimed-lease filter below has to see
           // unsigned leases too, or an object with a draft or a lease out for
           // signing would wrongly be listed as vacant.
-          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all&paginate=${page}`,
+          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all&limit=${TENFAST_PAGE_SIZE}&paginate=${page}`,
         })
         if (rentalObjectResponse.status === 400)
           return handleTenfastError(
@@ -996,6 +1038,9 @@ export const getAvailabilityForRentalObject = async (
 ): Promise<
   AdapterResult<
     RentalObjectAvailabilityInfo,
+    // rental-object-not-found: Tenfast answered but doesn't have the object.
+    // The other errors mean the lookup itself failed.
+    | 'rental-object-not-found'
     | 'could-not-find-rental-object'
     | 'could-not-parse-rental-object'
     | 'could-not-find-leases'
@@ -1018,7 +1063,7 @@ export const getAvailabilityForRentalObject = async (
   if (!rentalObjectResult.data) {
     return {
       ok: false,
-      err: 'could-not-find-rental-object',
+      err: 'rental-object-not-found',
     }
   }
 
@@ -1241,6 +1286,7 @@ function handleTenfastError<E extends string>(
 }
 
 function buildLeaseRequestData(
+  externalId: string,
   tenant: TenfastTenant,
   rentalObject: TenfastRentalObject,
   fromDate: Date,
@@ -1262,6 +1308,9 @@ function buildLeaseRequestData(
     : rentalObjectRows
 
   return {
+    // `<rental object code>/NN`. Tenfast uses it as the lease number instead
+    // of numbering the lease itself (confirmed by Tenfast on AVTAL-612).
+    externalId,
     hyresgaster: [tenant?._id],
     hyresobjekt: [rentalObject._id],
     avtalsbyggare: true,
@@ -1613,12 +1662,6 @@ export const getLeaseByExternalId = async (
     return { ok: false, err: 'unknown' }
   }
 }
-
-// Swedish day, so UTC midnight and Swedish midnight give the same date.
-const toSwedishDay = (date: Date) =>
-  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(
-    date
-  )
 
 const hasEnded = (endDate: Date | null | undefined, now: Date) =>
   !!endDate && toSwedishDay(endDate) < toSwedishDay(now)

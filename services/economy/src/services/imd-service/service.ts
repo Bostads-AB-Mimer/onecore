@@ -88,6 +88,7 @@ type UnprocessedIMDRow = IMDRow &
   (
     | { reason: 'no-rental-object' }
     | { reason: 'no-active-lease' }
+    | { reason: 'lease-starts-late'; leaseId: string }
     | { reason: 'amount-too-low' }
     | { reason: 'tenant-moved' }
     | { reason: 'multiple-leases'; leaseIds: string[] }
@@ -123,6 +124,22 @@ function hasTenantMoved(lease: LeaseMatch, consumptionFrom: Date): boolean {
   )
 }
 
+// A lease that starts during the period is billed for the whole period only if
+// it starts on or before the period's 15th day. One that starts later is left
+// for manual handling, since much of the consumption likely isn't the new
+// tenant's. A fixed day keeps the rule the same whatever the month's length.
+const LAST_BILLED_START_DAY = 15
+
+function startsTooLateInPeriod(
+  lease: LeaseMatch,
+  period: { from: Date }
+): boolean {
+  const lastBilledStart = dayjs
+    .utc(period.from)
+    .add(LAST_BILLED_START_DAY - 1, 'day')
+  return dayjs.utc(lease.leaseStartDate).isAfter(lastBilledStart, 'day')
+}
+
 type EnrichResult = {
   enriched: Array<EnrichedIMDRow>
   unprocessed: Array<UnprocessedIMDRow>
@@ -148,6 +165,12 @@ function classifyRows(
           ...row,
           reason: 'multiple-leases',
           leaseIds: lookup.leaseIds,
+        })
+      } else if (startsTooLateInPeriod(lookup, row)) {
+        acc.unprocessed.push({
+          ...row,
+          reason: 'lease-starts-late',
+          leaseId: lookup.leaseId,
         })
       } else if (hasTenantMoved(lookup, row.from)) {
         acc.unprocessed.push({ ...row, reason: 'tenant-moved' })
@@ -443,6 +466,10 @@ function getReasonLabel(row: UnprocessedIMDRow): string {
     .with(
       { reason: 'no-active-lease' },
       () => 'Inget aktivt kontrakt i perioden'
+    )
+    .with(
+      { reason: 'lease-starts-late' },
+      ({ leaseId }) => `Kontraktet börjar efter den 15:e: ${leaseId}`
     )
     .with({ reason: 'amount-too-low' }, () => 'Belopp under 15 kr')
     .with(

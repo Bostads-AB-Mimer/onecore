@@ -119,7 +119,10 @@ const removeApplicant = async (applicantId: string) => {
 const getContactsDataBySearchQuery = async (
   q: string
 ): Promise<
-  AdapterResult<Array<Pick<Contact, 'fullName' | 'contactCode'>>, unknown>
+  AdapterResult<
+    Array<Pick<Contact, 'fullName' | 'contactCode' | 'protectedIdentity'>>,
+    unknown
+  >
 > => {
   try {
     const result = await getFromCore<{ content: Array<Contact> }>({
@@ -314,6 +317,17 @@ const createOffer = async (params: {
         ok: false,
         err: CreateOfferErrorCodes.NoApplicants,
         statusCode: 404,
+      }
+    }
+    if (
+      axiosError.response?.status === HttpStatusCode.ServiceUnavailable &&
+      axiosError.response.data?.error ===
+        CreateOfferErrorCodes.ServiceUnavailable
+    ) {
+      return {
+        ok: false,
+        err: CreateOfferErrorCodes.ServiceUnavailable,
+        statusCode: 503,
       }
     }
     return { ok: false, err: 'unknown', statusCode: 500 }

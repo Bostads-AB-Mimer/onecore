@@ -43,9 +43,17 @@ let root: Root
 let result: UseBulkMessagingReturn
 const fetchAllContacts = vi.fn<() => Promise<Contact[]>>()
 
-function Harness({ items }: { items: Lease[] }) {
+function Harness({
+  items,
+  resultsKey,
+}: {
+  items: Lease[]
+  resultsKey?: string
+}) {
   result = useBulkMessaging({
     items,
+    resultsKey,
+    getItemLabel: (lease) => `Label ${lease.leaseId}`,
     totalCount: page1.length + page2.length,
     getItemId: (lease) => lease.leaseId,
     // A new function on every render, like in LeasesPage.
@@ -58,9 +66,9 @@ function Harness({ items }: { items: Lease[] }) {
 }
 
 /** Show a page of leases, like paging in the list does */
-function showPage(items: Lease[]) {
+function showPage(items: Lease[], resultsKey?: string) {
   act(() => {
-    root.render(createElement(Harness, { items }))
+    root.render(createElement(Harness, { items, resultsKey }))
   })
 }
 
@@ -165,5 +173,115 @@ describe('useBulkMessaging selection across pages', () => {
 
     expect(fetchAllContacts).toHaveBeenCalledOnce()
     expect(smsCodes()).toEqual(['P1', 'P2', 'P3'])
+  })
+})
+
+describe('useBulkMessaging selection across searches', () => {
+  it('lists the selected items with their labels in tick order', () => {
+    showPage(page1)
+    act(() => result.toggleSelection('L2'))
+    act(() => result.toggleSelection('L1'))
+
+    expect(result.selectedItems).toEqual([
+      { id: 'L2', label: 'Label L2', contacts: [erik] },
+      { id: 'L1', label: 'Label L1', contacts: [anna] },
+    ])
+  })
+
+  it('keeps the selected items when the items shown change', () => {
+    showPage(page1, 'a')
+    act(() => result.toggleSelection('L1'))
+    showPage(page2, 'b')
+    act(() => result.toggleSelection('L4'))
+
+    expect(result.selectedCount).toBe(2)
+    expect(result.selectedItems?.map((i) => i.label)).toEqual([
+      'Label L1',
+      'Label L4',
+    ])
+    expect(smsCodes()).toEqual(['P1', 'P3'])
+  })
+
+  it('drops a removed id from the count and the recipients', () => {
+    showPage(page1)
+    act(() => result.toggleSelection('L1'))
+    act(() => result.toggleSelection('L2'))
+
+    act(() => result.removeFromSelection('L1'))
+
+    expect(result.selectedCount).toBe(1)
+    expect(result.selectedIds).toEqual(['L2'])
+    expect(result.isSelected('L1')).toBe(false)
+    expect(smsCodes()).toEqual(['P2'])
+    expect(emailCodes()).toEqual(['P2'])
+  })
+
+  it('resets the shift-click anchor when the anchor id is removed', () => {
+    showPage(page1)
+    act(() => result.toggleSelection('L1'))
+    act(() => result.removeFromSelection('L1'))
+
+    act(() => result.selectRange('L3'))
+
+    // Without an anchor only the target is selected, not L1..L3.
+    expect(result.selectedIds).toEqual(['L3'])
+  })
+
+  it('clears all-results mode when resultsKey changes', () => {
+    showPage(page1, 'q=a')
+    act(() => result.toggleSelectAll())
+    expect(result.allResultsSelected).toBe(true)
+
+    showPage(page1, 'q=b')
+
+    expect(result.allResultsSelected).toBe(false)
+    expect(result.selectedCount).toBe(0)
+    expect(result.selectedIds).toEqual([])
+    expect(result.smsRecipients).toEqual([])
+  })
+
+  it('keeps a ticked selection when resultsKey changes', () => {
+    showPage(page1, 'q=a')
+    act(() => result.toggleSelection('L1'))
+
+    showPage(page2, 'q=b')
+
+    expect(result.allResultsSelected).toBe(false)
+    expect(result.selectedCount).toBe(1)
+    expect(result.selectedItems?.map((i) => i.id)).toEqual(['L1'])
+    expect(smsCodes()).toEqual(['P1'])
+  })
+
+  it('falls back to the id as label without getItemLabel', () => {
+    function NoLabelHarness() {
+      result = useBulkMessaging({
+        items: page1,
+        totalCount: 3,
+        getItemId: (lease) => lease.leaseId,
+        getContacts: (lease) => lease.contacts,
+        sendBulkSms: vi.fn(),
+        sendBulkEmail: vi.fn(),
+      })
+      return null
+    }
+    act(() => root.render(createElement(NoLabelHarness)))
+    act(() => result.toggleSelection('L1'))
+
+    expect(result.selectedItems).toEqual([
+      { id: 'L1', label: 'L1', contacts: [anna] },
+    ])
+  })
+
+  it('selects the current page rows minus the unticked one in all-results mode', () => {
+    showPage(page1, 'q=a')
+    act(() => result.toggleSelectAll())
+    showPage(page2, 'q=a')
+
+    act(() => result.toggleSelection('L4'))
+
+    expect(result.allResultsSelected).toBe(false)
+    expect(result.selectedIds).toEqual(['L5'])
+    expect(result.selectedCount).toBe(1)
+    expect(smsCodes()).toEqual(['P2'])
   })
 })

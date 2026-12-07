@@ -60,6 +60,19 @@ describe('createInMemoryIdempotencyStore', () => {
     expect(store.claim('key-1', 'hash-a')).toBe('claimed')
   })
 
+  it('keeps a key marked outcome-unknown, so a retry cannot claim it', () => {
+    const store = createInMemoryIdempotencyStore(60_000)
+    store.claim('key-1', 'hash-a')
+    store.markOutcomeUnknown('key-1', 'hash-a')
+
+    expect(store.claim('key-1', 'hash-a')).toBe('outcome-unknown')
+    expect(store.claim('key-1', 'hash-b')).toBe('conflict')
+    // Neither a release nor a late success reopens or settles it.
+    store.release('key-1', 'hash-a')
+    store.markSucceeded('key-1', 'hash-a')
+    expect(store.claim('key-1', 'hash-a')).toBe('outcome-unknown')
+  })
+
   it('returns the summary stored with a succeeded key', () => {
     const store = createInMemoryIdempotencyStore(60_000)
     const summary = { sentCount: 1, skippedContactCodes: ['P654321'] }

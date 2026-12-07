@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { PlusCircle } from 'lucide-react'
 
-import { type TenantSearchResult, useTenantSearch } from '@/entities/tenant'
+import {
+  formatContactSearchName,
+  type TenantSearchResult,
+  useTenantSearch,
+} from '@/entities/tenant'
 
 import type { RelationRoleType } from '@/services/api/core/tenantService'
 
@@ -85,7 +89,7 @@ export const AddRelationDialog = ({
           close()
           toast({
             title: `${RELATION_ROLE_LABELS[roleType]} tillagd`,
-            description: `${selected.fullName} (${selected.contactCode})`,
+            description: `${formatContactSearchName(selected)} (${selected.contactCode})`,
           })
         },
         onError: (error) =>
@@ -185,7 +189,7 @@ export const AddRelationDialog = ({
                         'bg-muted font-medium'
                     )}
                   >
-                    {candidate.fullName}{' '}
+                    {formatContactSearchName(candidate)}{' '}
                     <span className="text-muted-foreground">
                       {candidate.contactCode}
                     </span>
@@ -195,8 +199,11 @@ export const AddRelationDialog = ({
             )}
             {selected && (
               <p className="text-sm">
-                Vald: <span className="font-medium">{selected.fullName}</span> (
-                {selected.contactCode})
+                Vald:{' '}
+                <span className="font-medium">
+                  {formatContactSearchName(selected)}
+                </span>{' '}
+                ({selected.contactCode})
               </p>
             )}
           </div>

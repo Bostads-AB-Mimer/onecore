@@ -122,3 +122,59 @@ describe('GET /kvv-areas/resolve', () => {
     expect(res.status).toBe(500)
   })
 })
+
+describe('GET /kvv-areas/resolve-property', () => {
+  it("returns the property's KVV-areas", async () => {
+    const spy = jest
+      .spyOn(kvvAreaAdapter, 'resolvePropertyKvvAreas')
+      .mockResolvedValue([lookupResult()])
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/resolve-property?propertyCode=06601'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([lookupResult()])
+    expect(spy).toHaveBeenCalledWith('06601')
+  })
+
+  it('returns 200 with an empty list when nothing resolves', async () => {
+    jest.spyOn(kvvAreaAdapter, 'resolvePropertyKvvAreas').mockResolvedValue([])
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/resolve-property?propertyCode=nope'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([])
+  })
+
+  it.each([
+    ['missing', '/kvv-areas/resolve-property'],
+    ['blank', '/kvv-areas/resolve-property?propertyCode=%20'],
+    [
+      'combined with another key',
+      '/kvv-areas/resolve-property?propertyCode=06601&buildingCode=307-048',
+    ],
+  ])('returns 400 when propertyCode is %s', async (_, url) => {
+    const spy = jest.spyOn(kvvAreaAdapter, 'resolvePropertyKvvAreas')
+
+    const res = await request(app.callback()).get(url)
+
+    expect(res.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 when the adapter throws', async () => {
+    jest
+      .spyOn(kvvAreaAdapter, 'resolvePropertyKvvAreas')
+      .mockRejectedValue(new Error('boom'))
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/resolve-property?propertyCode=06601'
+    )
+
+    expect(res.status).toBe(500)
+    expect(res.body.code).toBe('KVV_AREA_LOOKUP_FAILED')
+  })
+})

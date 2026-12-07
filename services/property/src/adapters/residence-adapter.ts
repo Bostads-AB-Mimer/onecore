@@ -14,7 +14,10 @@ import {
   getPrismaOperator,
 } from '../utils/rentalBlockSearchAnalyzer'
 
-import { OPERATING_COMPANY_CODES } from './company-scope'
+import {
+  OPERATING_COMPANY_CODES,
+  operatingCompanyStructureWhere,
+} from './company-scope'
 import { prisma } from './db'
 //todo: add types
 
@@ -38,6 +41,16 @@ function buildActiveFilter(active?: boolean): Prisma.RentalBlockWhereInput {
   }
   return {}
 }
+
+/**
+ * Database order for paged rental block lists. fromDate alone is not unique,
+ * so the id breaks ties — otherwise rows sharing a date can be skipped or
+ * repeated across pages.
+ */
+const rentalBlockOrderBy = [
+  { fromDate: 'desc' },
+  { id: 'asc' },
+] satisfies Prisma.RentalBlockOrderByWithRelationInput[]
 
 /**
  * Sorts rental blocks: future blocks first (sorted by fromDate descending),
@@ -611,7 +624,10 @@ function transformRentalBlock(
 ) {
   const ps = rb.propertyStructure
 
-  // Determine category based on which code field is populated (priority order)
+  // Determine category based on which code field is populated (priority order).
+  // Decide on the untrimmed values, like the kategori filters (IS NOT NULL) do,
+  // so in the normal case the category shown matches the filter that returned
+  // the row.
   const getCategory = () => {
     if (ps?.residenceCode) return 'Bostad' as const
     if (ps?.parkingSpaceCode) return 'Bilplats' as const
@@ -625,43 +641,48 @@ function transformRentalBlock(
   const residenceType = ps?.residence?.residenceType
 
   return {
-    id: rb.id,
-    blockReasonId: rb.blockReasonId,
-    blockReason: rb.blockReason?.caption || null,
+    id: rb.id.trim(),
+    blockReasonId: rb.blockReasonId?.trim() || null,
+    blockReason: rb.blockReason?.caption?.trim() || null,
     fromDate: rb.fromDate,
     toDate: rb.toDate,
     amount:
       rb.amount ??
       calculateEstimatedHyresbortfall(yearlyRent, rb.fromDate, rb.toDate),
+    // Xpand char columns are space-padded on older rows. Pick the field first,
+    // then trim, so trimming never changes which field is chosen.
     rentalObject: {
       code:
-        ps?.residenceCode ||
-        ps?.parkingSpaceCode ||
-        ps?.localeCode ||
-        ps?.rentalObjectCode ||
-        null,
+        (
+          ps?.residenceCode ||
+          ps?.parkingSpaceCode ||
+          ps?.localeCode ||
+          ps?.rentalObjectCode
+        )?.trim() || null,
       name:
-        ps?.residenceName ||
-        ps?.parkingSpaceName ||
-        ps?.localeName ||
-        ps?.rentalObjectName ||
-        null,
+        (
+          ps?.residenceName ||
+          ps?.parkingSpaceName ||
+          ps?.localeName ||
+          ps?.rentalObjectName
+        )?.trim() || null,
       category,
-      address: ps?.name || null,
-      rentalId: ps?.rentalId || null,
-      residenceId: ps?.residence?.id || null,
+      address: ps?.name?.trim() || null,
+      rentalId: ps?.rentalId?.trim() || null,
+      residenceId: ps?.residence?.id?.trim() || null,
       yearlyRent,
-      type: residenceType?.name || null,
+      type: residenceType?.name?.trim() || null,
     },
     building: {
-      code: ps?.buildingCode || null,
-      name: ps?.buildingName || null,
+      code: ps?.buildingCode?.trim() || null,
+      name: ps?.buildingName?.trim() || null,
     },
     property: {
-      code: ps?.propertyCode || null,
-      name: ps?.propertyName || null,
+      code: ps?.propertyCode?.trim() || null,
+      name: ps?.propertyName?.trim() || null,
     },
-    distrikt: ps?.administrativeUnit?.district || fallbackDistrikt || null,
+    distrikt:
+      ps?.administrativeUnit?.district?.trim() || fallbackDistrikt || null,
   }
 }
 
@@ -1002,9 +1023,10 @@ export const getAllRentalBlocks = async (options?: {
 
     // Build where clause
     const whereClause = {
-      // Filter for valid rental IDs at DB level
+      // Filter for valid rental IDs at DB level, and leave out sold stock
       propertyStructure: {
         rentalId: { not: '' },
+        ...operatingCompanyStructureWhere,
       },
       ...activeFilter,
     }
@@ -1055,9 +1077,7 @@ export const getAllRentalBlocks = async (options?: {
             },
           },
         },
-        orderBy: {
-          fromDate: 'desc',
-        },
+        orderBy: rentalBlockOrderBy,
         ...(limit && { take: limit }),
         ...(offset && { skip: offset }),
       }),
@@ -1079,7 +1099,9 @@ export const getAllRentalBlocks = async (options?: {
     const fencodesMissingDistrikt = [
       ...new Set(
         rentalBlocks
-          .filter((rb) => !rb.propertyStructure?.administrativeUnit?.district)
+          .filter(
+            (rb) => !rb.propertyStructure?.administrativeUnit?.district?.trim()
+          )
           .map((rb) => rb.propertyStructure?.managementUnitCode?.trim())
           .filter((code): code is string => !!code)
       ),
@@ -1152,10 +1174,11 @@ function buildRentalBlockWhereClause(
 
   const andConditions: Prisma.RentalBlockWhereInput[] = []
 
-  // Base filter: must have a rentalId
+  // Base filter: must have a rentalId, and leave out sold stock
   andConditions.push({
     propertyStructure: {
       rentalId: { not: '' },
+      ...operatingCompanyStructureWhere,
     },
   })
 
@@ -1326,6 +1349,11 @@ async function searchRentalBlocksWithDistriktRaw(
   // Base filter: must have a rentalId
   conditions.push("babuf.hyresid IS NOT NULL AND babuf.hyresid <> ''")
 
+  // Leave out sold stock, same allowlist as buildRentalBlockWhereClause.
+  // The codes are constants, not input; cmpcode is space-padded, hence the trim.
+  const companyCodes = OPERATING_COMPANY_CODES.map(escapeSqlString).join(', ')
+  conditions.push(`LTRIM(RTRIM(babuf.cmpcode)) IN (${companyCodes})`)
+
   // Distrikt filter via fencode → bafen.code join (supports multi-select)
   const distrikter = toArray(distrikt)
   if (distrikter.length > 0) {
@@ -1441,7 +1469,7 @@ async function searchRentalBlocksWithDistriktRaw(
     LEFT JOIN babuf ON hyspt.keycmobj = babuf.keycmobj
     LEFT JOIN bafen ON bafen.code = babuf.fencode
     WHERE ${whereClause}
-    ORDER BY hyspt.fdate DESC
+    ORDER BY hyspt.fdate DESC, hyspt.keyhyspt ASC
     ${paginationClause}
   `)
 
@@ -1529,9 +1557,7 @@ export const searchRentalBlocks = async (
       rentalBlocks = await prisma.rentalBlock.findMany({
         where: { id: { in: result.ids } },
         include: rentalBlockInclude,
-        orderBy: {
-          fromDate: 'desc',
-        },
+        orderBy: rentalBlockOrderBy,
       })
     } else {
       // No distrikt filter - use standard Prisma query
@@ -1543,9 +1569,7 @@ export const searchRentalBlocks = async (
         rentalBlocks = await prisma.rentalBlock.findMany({
           where: whereClause,
           include: rentalBlockInclude,
-          orderBy: {
-            fromDate: 'desc',
-          },
+          orderBy: rentalBlockOrderBy,
           ...(limit && { take: limit }),
           ...(offset && { skip: offset }),
         })
@@ -1556,9 +1580,7 @@ export const searchRentalBlocks = async (
           prisma.rentalBlock.findMany({
             where: whereClause,
             include: rentalBlockInclude,
-            orderBy: {
-              fromDate: 'desc',
-            },
+            orderBy: rentalBlockOrderBy,
             ...(limit && { take: limit }),
             ...(offset && { skip: offset }),
           }),
@@ -1585,7 +1607,9 @@ export const searchRentalBlocks = async (
     const fencodesMissingDistrikt = [
       ...new Set(
         rentalBlocks
-          .filter((rb) => !rb.propertyStructure?.administrativeUnit?.district)
+          .filter(
+            (rb) => !rb.propertyStructure?.administrativeUnit?.district?.trim()
+          )
           .map((rb) => rb.propertyStructure?.managementUnitCode?.trim())
           .filter((code): code is string => !!code)
       ),

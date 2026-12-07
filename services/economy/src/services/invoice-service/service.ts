@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import {
   getContacts as getInvoiceContacts,
   getCounterPartCustomers,
@@ -18,13 +19,20 @@ import {
   getInvoicesByContactCode as getXledgerInvoicesByContactCode,
   getInvoicesByInvoiceNumbers as getXledgerInvoicesByInvoiceNumbers,
   ParsedXledgerInvoice,
+  getExistingCustomerCodes,
   getPeriodInformationFromDateStrings,
   setInvoiceRowsTaxRule,
   transformContact,
   updateInvoiceDeferralDate,
   uploadFile as uploadFileToXledger,
 } from '../common/adapters/xledger-adapter'
-import { economy, Invoice, InvoiceRow, PaymentStatus } from '@onecore/types'
+import {
+  economy,
+  Invoice,
+  InvoiceRow,
+  PaymentStatus,
+  RentInvoiceRow,
+} from '@onecore/types'
 import { errorMessage, logger } from '@onecore/utilities'
 import {
   getInvoiceRows,
@@ -53,16 +61,21 @@ import { TenfastRentArticle } from '@src/common/adapters/tenfast/schemas'
 import { AdapterResult } from '@src/common/types'
 import { withInvoiceDeferral } from '@src/common/invoice-deferral'
 import {
+  getTenfastInvoicesByOcr,
+  toLeaseDetails,
+  toRentInvoiceRows,
+} from './tenfast-report-invoices'
+import {
   getInvoiceArticle,
   getInvoiceByOcr,
   setGracePeriod,
   getInvoicesByContactCode as getTenfastInvoicesByContactCode,
-  getInvoicesForTenant,
-  getTenantByContactCode,
   getAutogiroConsentByNationalRegistrationNumber,
   getInvoicesNotExported,
   getInvoicesByOcr,
   getRentalLosses,
+  getRecipientCodesOfInvoicesNotExported,
+  ParsedTenfastInvoice,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
 import config, { isRentalLossExcludedAccount } from '@src/common/config'
 import { postChannelLookup } from './adapters/stralfors/stralfors-adapter'
@@ -99,8 +112,26 @@ export const uploadInvoiceFile = async (
   await uploadFileToXledger(filename, csvContent)
 }
 
+// Rent invoice numbers that Xpand has no rows for, to look up in Tenfast instead,
+// where the invoice number in Xledger is the OCR number. Rent invoice numbers
+// start with 55; other invoices are not in Tenfast, so they aren't looked up.
+const rentInvoiceIdsWithoutRows = (
+  invoiceIds: string[],
+  rows: { invoiceNumber: string }[]
+) => {
+  const withRows = new Set(rows.map((row) => row.invoiceNumber))
+  return [...new Set(invoiceIds)].filter(
+    (id) => id.startsWith('55') && !withRows.has(id)
+  )
+}
+
 export const fetchInvoiceRows = async (invoiceIds: string[]) => {
-  return getInvoiceRows(invoiceIds)
+  const xpandRows = await getInvoiceRows(invoiceIds)
+  const missing = rentInvoiceIdsWithoutRows(invoiceIds, xpandRows)
+  if (missing.length === 0) return xpandRows
+
+  const tenfastInvoices = await getTenfastInvoicesByOcr(missing)
+  return [...xpandRows, ...(await toRentInvoiceRows(tenfastInvoices))]
 }
 
 export const fetchPaymentEvents = async (matchIds: number[]) => {
@@ -109,7 +140,32 @@ export const fetchPaymentEvents = async (matchIds: number[]) => {
 
 export const getLeaseDetails = async (invoiceIds: string[]) => {
   const invoiceRows = await getInvoiceRows(invoiceIds)
+  const missing = rentInvoiceIdsWithoutRows(invoiceIds, invoiceRows)
+  const missingIds = new Set(missing)
 
+  const [xpandDetails, tenfastDetails] = await Promise.all([
+    getXpandLeaseDetails(
+      invoiceIds.filter((id) => !missingIds.has(id)),
+      invoiceRows
+    ),
+    missing.length > 0
+      ? getTenfastInvoicesByOcr(missing).then(toLeaseDetails)
+      : Promise.resolve([]),
+  ])
+
+  const detailsById = new Map(
+    [...xpandDetails, ...tenfastDetails].map((d) => [d.invoiceId, d])
+  )
+  // An invoice found in neither system gets no leases, as before
+  return invoiceIds.map(
+    (invoiceId) => detailsById.get(invoiceId) ?? { invoiceId, details: [] }
+  )
+}
+
+const getXpandLeaseDetails = async (
+  invoiceIds: string[],
+  invoiceRows: RentInvoiceRow[]
+) => {
   return Promise.all(
     invoiceIds.map(async (id) => {
       const invoiceRowsForInvoice = invoiceRows.filter(
@@ -335,9 +391,45 @@ const hasRentNoticePdf = (tenfastInvoice: Invoice): boolean =>
   tenfastInvoice.invoiceId !== ''
 
 /*
+ * Tenfast invoices for a shared lease billed to the other lease holder are
+ * missed by the contact-scoped Xledger lookup, so they are looked up by
+ * invoice number. Best-effort: on failure they stay Tenfast-only.
+ */
+const getXledgerInvoicesMissedForContact = async (
+  tenfastInvoices: ParsedTenfastInvoice[],
+  xledgerInvoices: ParsedXledgerInvoice[],
+  contactCode: string
+): Promise<ParsedXledgerInvoice[]> => {
+  const xledgerInvoiceIds = new Set(
+    xledgerInvoices.map((parsed) => parsed.invoice.invoiceId)
+  )
+  // Credited Tenfast invoices have no OCR (invoiceId is '') to look up.
+  const missedInvoiceIds = tenfastInvoices
+    .map((parsed) => parsed.invoice.invoiceId)
+    .filter(
+      (invoiceId) => invoiceId !== '' && !xledgerInvoiceIds.has(invoiceId)
+    )
+  if (missedInvoiceIds.length === 0) {
+    return []
+  }
+
+  try {
+    return await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+  } catch {
+    logger.warn(
+      { contactCode },
+      'getInvoicesByContactCode: could not look up Tenfast invoices in Xledger by invoice number, returning them from Tenfast'
+    )
+    return []
+  }
+}
+
+/*
  * A contact's invoices from Xledger, Tenfast and Xpand.
  *
- * Xledger is the base list. Tenfast adds invoices not yet in Xledger, Xpand
+ * Xledger is the base list, including invoices on a shared lease billed to a
+ * co-holder that are looked up by invoice number. Tenfast adds invoices not
+ * yet in Xledger, Xpand
  * adds invoices that predate Xledger (the contact's own, and those billed to
  * a co-holder on a shared lease). For the period and the invoice rows,
  * Tenfast takes precedence over Xpand, and Xpand over Xledger.
@@ -352,7 +444,15 @@ export const getInvoicesByContactCode = async (
     getTenfastInvoicesByContactCode(contactCode, { from }),
     getXpandInvoicesIfAvailable(contactCode, from),
   ])
-  const xledgerInvoices = xledgerResult ?? []
+  const contactXledgerInvoices = xledgerResult ?? []
+  const xledgerInvoices = [
+    ...contactXledgerInvoices,
+    ...(await getXledgerInvoicesMissedForContact(
+      tenfastInvoices,
+      contactXledgerInvoices,
+      contactCode
+    )),
+  ]
   const isXpandAvailable = xpandResult !== undefined
   const xpandInvoices = xpandResult ?? []
 
@@ -618,68 +718,6 @@ export const getInvoiceDetails = async (
   })
 }
 
-export const getInvoiceDetailsForContactCode = async (
-  contactCode: string,
-  from?: Date
-): Promise<Invoice[]> => {
-  const tenfastTenantResult = await getTenantByContactCode(contactCode)
-  if (!tenfastTenantResult.ok || tenfastTenantResult.data === null) {
-    return []
-  }
-
-  const tenfastInvoicesResult = await getInvoicesForTenant(
-    tenfastTenantResult.data._id,
-    from
-  )
-  if (!tenfastInvoicesResult.ok) {
-    return []
-  }
-
-  return enrichInvoices(
-    tenfastInvoicesResult.data.map((parsed) =>
-      withInvoiceDeferral(parsed.invoice, {
-        tenfastDeferral: parsed.tenfastDeferral,
-      })
-    )
-  )
-}
-
-const enrichInvoices = async (invoices: Invoice[]): Promise<Invoice[]> => {
-  const allInvoiceRows = invoices.flatMap((i) => i.invoiceRows)
-  const articleIds = allInvoiceRows.reduce<string[]>((acc, ir) => {
-    if (ir.rentArticle) {
-      acc.push(ir.rentArticle)
-    }
-    return acc
-  }, [])
-
-  const articleResults = await Promise.all(
-    articleIds.map((id) => getInvoiceArticle(id))
-  )
-  const articles = articleResults.reduce<TenfastRentArticle[]>((acc, ar) => {
-    if (ar.ok) {
-      acc.push(ar.data)
-    }
-    return acc
-  }, [])
-
-  return invoices.map((i): Invoice => {
-    return {
-      ...i,
-      invoiceRows: i.invoiceRows.map((ir) => {
-        const article = articles.find((a) => {
-          return a._id === ir.rentArticle
-        })
-
-        return {
-          ...ir,
-          invoiceRowText: article?.title ?? null,
-        }
-      }),
-    }
-  })
-}
-
 const enrichInvoiceRowsWithText = async (
   invoiceRows: InvoiceRow[]
 ): Promise<InvoiceRow[]> => {
@@ -690,8 +728,9 @@ const enrichInvoiceRowsWithText = async (
     return acc
   }, [])
 
+  // One lookup per article, even when several rows use it.
   const articleResults = await Promise.all(
-    articleIds.map((id) => getInvoiceArticle(id))
+    [...new Set(articleIds)].map((id) => getInvoiceArticle(id))
   )
   const articles = articleResults.reduce<TenfastRentArticle[]>((acc, ar) => {
     if (ar.ok) {
@@ -818,6 +857,108 @@ const prepareInvoicesForAccounting = async (
   return { invoices: prepared, errors }
 }
 
+export const isInternalRecipient = (contactCode: string | undefined) =>
+  contactCode?.startsWith('I') ?? false
+
+export type InvoiceRecipientsMissingAsCustomersResult =
+  | { ok: true; data: economy.InvoiceRecipientsMissingAsCustomersResponse }
+  | {
+      ok: false
+      err: economy.InvoiceRecipientsMissingAsCustomersErrorResponse['error']
+      reason: string
+    }
+
+export const getInvoiceRecipientsMissingAsCustomers = async (
+  companyId: string
+): Promise<InvoiceRecipientsMissingAsCustomersResult> => {
+  const company = config.companies.find(
+    (company) => company.xpandId.localeCompare(companyId) === 0
+  )
+  if (!company) {
+    return {
+      ok: false,
+      err: 'unknown-company',
+      reason: `Could not find company ${companyId}`,
+    }
+  }
+
+  const recipientsResult = await getRecipientCodesOfInvoicesNotExported(company)
+  if (!recipientsResult.ok) {
+    return { ok: false, err: 'tenfast-failed', reason: recipientsResult.err }
+  }
+
+  const recipients = recipientsResult.data.filter(
+    (code) => !isInternalRecipient(code)
+  )
+  if (recipients.length === 0) {
+    return { ok: true, data: { recipients: 0, missingCustomerCodes: [] } }
+  }
+
+  try {
+    const existing = new Set(await getExistingCustomerCodes(recipients))
+    return {
+      ok: true,
+      data: {
+        recipients: recipients.length,
+        missingCustomerCodes: recipients.filter((code) => !existing.has(code)),
+      },
+    }
+  } catch (err: unknown) {
+    logger.error(
+      { companyId, error: errorMessage(err) },
+      'Could not look up existing Xledger customers'
+    )
+    return { ok: false, err: 'xledger-failed', reason: errorMessage(err) }
+  }
+}
+
+const holdBackInvoicesWithMissingCustomer = async (
+  invoices: InvoiceWithAccounting[]
+): Promise<{
+  invoices: InvoiceWithAccounting[]
+  errors: economy.RentalInvoiceExportError[]
+  missingCustomerCodes: string[]
+}> => {
+  const recipientCodes = [
+    ...new Set(
+      invoices.flatMap((invoice) =>
+        invoice.recipientContactCode
+          ? [invoice.recipientContactCode.trim()]
+          : []
+      )
+    ),
+  ]
+  if (recipientCodes.length === 0) {
+    return { invoices, errors: [], missingCustomerCodes: [] }
+  }
+
+  const existing = new Set(await getExistingCustomerCodes(recipientCodes))
+  const missingCustomerCodes = recipientCodes.filter(
+    (code) => !existing.has(code)
+  )
+  if (missingCustomerCodes.length === 0) {
+    return { invoices, errors: [], missingCustomerCodes }
+  }
+
+  const missing = new Set(missingCustomerCodes)
+  const errors: economy.RentalInvoiceExportError[] = []
+  const kept: InvoiceWithAccounting[] = []
+  for (const invoice of invoices) {
+    const code = invoice.recipientContactCode?.trim()
+    if (code && missing.has(code)) {
+      errors.push({
+        invoiceNumber: invoice.invoiceId,
+        code: 'missing-customer',
+        error: `Customer ${code} is missing in Xledger`,
+      })
+    } else {
+      kept.push(invoice)
+    }
+  }
+
+  return { invoices: kept, errors, missingCustomerCodes }
+}
+
 export const exportRentalInvoicesAccounting = async (
   companyId: string,
   numberOfChunks: number = 1
@@ -825,12 +966,14 @@ export const exportRentalInvoicesAccounting = async (
   exportedInvoices: InvoiceWithAccounting[]
   skippedInvoices: InvoiceWithAccounting[]
   errors: economy.RentalInvoiceExportError[]
+  missingCustomerCodes: string[]
 }> => {
   try {
     const errors: economy.RentalInvoiceExportError[] = []
     const CHUNK_SIZE = 1000 // 100
     const invoices: InvoiceWithAccounting[] = []
     const skippedInvoices: InvoiceWithAccounting[] = []
+    const missingCustomerCodes = new Set<string>()
 
     const company = config.companies.find(
       (company) => company.xpandId.localeCompare(companyId) === 0
@@ -857,11 +1000,11 @@ export const exportRentalInvoicesAccounting = async (
 
       // TODO: add logic for internal customers instead of filtering them out.
       let chunkInvoices = invoicesResult.data.invoices.filter((invoice) => {
-        return !invoice.recipientContactCode?.startsWith('I')
+        return !isInternalRecipient(invoice.recipientContactCode)
       })
 
       let skipped = invoicesResult.data.invoices.filter((invoice) => {
-        return invoice.recipientContactCode?.startsWith('I')
+        return isInternalRecipient(invoice.recipientContactCode)
       })
 
       skippedInvoices.push(...skipped)
@@ -878,8 +1021,16 @@ export const exportRentalInvoicesAccounting = async (
           exportedInvoices: [],
           skippedInvoices,
           errors,
+          missingCustomerCodes: [...missingCustomerCodes],
         }
       }
+
+      const heldBack = await holdBackInvoicesWithMissingCustomer(chunkInvoices)
+      errors.push(...heldBack.errors)
+      heldBack.missingCustomerCodes.forEach((code) =>
+        missingCustomerCodes.add(code)
+      )
+      chunkInvoices = heldBack.invoices
 
       const prepared = await prepareInvoicesForAccounting(
         company,
@@ -916,6 +1067,7 @@ export const exportRentalInvoicesAccounting = async (
       exportedInvoices: invoices,
       skippedInvoices,
       errors,
+      missingCustomerCodes: [...missingCustomerCodes],
     }
   } catch (error: any) {
     logger.error(error, 'Error importing invoices')
@@ -960,11 +1112,11 @@ export const exportRentalInvoicesAccountingByOcr = async (
 
   // TODO: add logic for internal customers instead of filtering them out.
   const skippedInvoices = invoicesResult.data.invoices.filter((invoice) => {
-    return invoice.recipientContactCode?.startsWith('I')
+    return isInternalRecipient(invoice.recipientContactCode)
   })
 
   const relevantInvoices = invoicesResult.data.invoices.filter((invoice) => {
-    return !invoice.recipientContactCode?.startsWith('I')
+    return !isInternalRecipient(invoice.recipientContactCode)
   })
 
   const prepared = await prepareInvoicesForAccounting(company, relevantInvoices)
@@ -1986,9 +2138,6 @@ const daysInclusive = (from: Date, to: Date): number => {
   if (ms < 0) return 0
   return Math.floor(ms / (24 * 60 * 60 * 1000)) + 1
 }
-
-const roundCurrency = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100
 
 const datesAreContiguous = (a: Date, b: Date): boolean => {
   // a ends the day before b starts: a.to = 2026-07-10 -> b.from = 2026-07-11

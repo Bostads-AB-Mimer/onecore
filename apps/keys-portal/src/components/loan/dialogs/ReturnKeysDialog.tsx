@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { KeyDetails, CardDetails } from '@/services/types'
 import { ReturnKeysDialogBase } from '@/components/shared/dialogs/ReturnKeysDialogBase'
 import { CommentInput } from '@/components/shared/CommentInput'
@@ -15,11 +15,11 @@ type Props = {
   allKeys: KeyDetails[]
   allCards?: CardDetails[]
   /**
-   * Tenant returns pass this to collect an "available to next tenant from" date
-   * (defaulted to the lease end). Omit for maintenance returns — their keys go back
-   * to a pool, so there is no next tenant.
+   * Tenant returns set this to offer an optional "available to next tenant from" date.
+   * It starts empty: only staff who have the outgoing tenant's word pick a date.
+   * Omit for maintenance returns — their keys go back to a pool, so there is no next tenant.
    */
-  availability?: { leaseEndDate?: string }
+  offerAvailabilityDate?: boolean
   onSuccess: () => void
 }
 
@@ -34,7 +34,7 @@ export function ReturnKeysDialog({
   cardIds = [],
   allKeys,
   allCards = [],
-  availability,
+  offerAvailabilityDate = false,
   onSuccess,
 }: Props) {
   const { addSignature } = useCommentWithSignature()
@@ -44,10 +44,16 @@ export function ReturnKeysDialog({
   const [comment, setComment] = useState('')
   const [confirmAllMissing, setConfirmAllMissing] = useState(false)
 
-  const leaseEndDate = availability?.leaseEndDate
-  useEffect(() => {
-    setAvailableDate(leaseEndDate ? new Date(leaseEndDate) : undefined)
-  }, [leaseEndDate])
+  // The dialog stays mounted between returns, so clear the form on every close
+  // (cancel or success) — a date or comment must never carry over to the next receipt.
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      setAvailableDate(undefined)
+      setComment('')
+      setConfirmAllMissing(false)
+    }
+    onOpenChange(next)
+  }
 
   const r = useReturnKeys({
     open,
@@ -55,13 +61,13 @@ export function ReturnKeysDialog({
     cardIds,
     allKeys,
     allCards,
-    onClose: () => onOpenChange(false),
+    onClose: () => handleOpenChange(false),
     onSuccess,
   })
 
   // The availability date is tenant-only: offered when the call site allows it AND the
   // resolved loan is a tenant loan (so a maintenance loan on the tenant page won't show it).
-  const showAvailability = !!availability && r.includesTenantLoan
+  const showAvailability = offerAvailabilityDate && r.includesTenantLoan
 
   const opts = () => ({
     availableToNextTenantFrom: showAvailability
@@ -104,7 +110,7 @@ export function ReturnKeysDialog({
     <>
       <ReturnKeysDialogBase
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={handleOpenChange}
         loanGroups={r.loanGroups}
         loading={r.loading}
         selectedKeyIds={r.selectedKeyIds}

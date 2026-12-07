@@ -17,5 +17,9 @@ jest.mock('@onecore/utilities', () => {
     buildPaginatedResponse: utilities.buildPaginatedResponse,
     buildPaginationLinks: utilities.buildPaginationLinks,
     parsePaginationParams: utilities.parsePaginationParams,
+    contactDetailsMode: utilities.contactDetailsMode,
+    escapeLike: utilities.escapeLike,
+    placeholderEmailAddress: utilities.placeholderEmailAddress,
+    placeholderPhoneNumber: utilities.placeholderPhoneNumber,
   }
 })
