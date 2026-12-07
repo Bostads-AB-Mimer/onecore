@@ -110,7 +110,7 @@ describe('syncPayments', () => {
       expect(capturedBody).toContain('cursor-seed')
     })
 
-    it('keeps the saved cursor but fails the run when the email cannot be sent', async () => {
+    it('saves no cursor when the email cannot be sent, and reports and saves it on the next run', async () => {
       const store = makeStore()
       nock(ECONOMY_URL)
         .get('/payments/latest-cursor')
@@ -118,20 +118,32 @@ describe('syncPayments', () => {
       nock(COMM_URL).post('/send-email').reply(500, {})
 
       await expect(syncPayments(store)).rejects.toThrow(
-        'could not be reported by email'
+        'Could not report by email'
       )
-      expect(store.cursor).toBe('cursor-seed')
+      expect(store.saves).toEqual([])
+
+      nock(ECONOMY_URL)
+        .get('/payments/latest-cursor')
+        .reply(200, { content: 'cursor-later' })
+      const emailScope = nock(COMM_URL).post('/send-email').reply(200, {})
+
+      await syncPayments(store)
+
+      expect(emailScope.isDone()).toBe(true)
+      expect(store.cursor).toBe('cursor-later')
     })
 
-    it('fails the run when no economy address is configured', async () => {
+    it('saves no cursor when no economy address is configured', async () => {
       config.emailAddresses.economy = ''
+      const store = makeStore()
       nock(ECONOMY_URL)
         .get('/payments/latest-cursor')
         .reply(200, { content: 'cursor-seed' })
 
-      await expect(syncPayments(makeStore())).rejects.toThrow(
-        'could not be reported by email'
+      await expect(syncPayments(store)).rejects.toThrow(
+        'Could not report by email'
       )
+      expect(store.saves).toEqual([])
     })
 
     it('throws when the latest cursor fetch fails', async () => {

@@ -168,16 +168,19 @@ async function startFromLatestCursor(store: CursorStore) {
   if (!latest.data) {
     throw new Error('No cursor found in Xledger — ledger may be empty')
   }
+  // Report before saving: once the cursor is saved, no later run comes back
+  // here, so a failed email would leave the skipped payments unreported. If it
+  // fails, the next run starts over and reports it then.
+  if (!(await notifyStartedFromLatest(latest.data))) {
+    throw new Error(
+      `Could not report by email that the sync would start from Xledger's latest payment (cursor ${latest.data}); no cursor saved`
+    )
+  }
   await store.save(latest.data)
   logger.warn(
     { lastCursor: latest.data },
     'latest cursor saved, starting from here on next run'
   )
-  if (!(await notifyStartedFromLatest(latest.data))) {
-    throw new Error(
-      `Sync started from Xledger's latest payment (cursor ${latest.data}) but this could not be reported by email`
-    )
-  }
 }
 
 async function fetchPaymentsAfter(cursor: string) {
