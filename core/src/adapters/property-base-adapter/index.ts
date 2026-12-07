@@ -1548,4 +1548,5 @@ export {
   createDocument,
   // AI Analysis
   analyzeComponentImage,
+  type AnalyzeComponentImageError,
 } from './components'

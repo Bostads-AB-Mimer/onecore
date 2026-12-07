@@ -14,7 +14,9 @@ import { ProcessStatus } from '../../../common/types'
 const app = new Koa()
 const router = new KoaRouter()
 routes(router)
-app.use(bodyParser())
+// Match the real app's 50mb limit (core/src/app.ts) — koa-bodyparser's
+// default 1mb would 413 large-image bodies before Zod validation runs
+app.use(bodyParser({ jsonLimit: '50mb' }))
 app.use(router.routes())
 
 beforeEach(jest.resetAllMocks)
@@ -168,6 +170,9 @@ describe('Component Categories API', () => {
   describe('DELETE /component-categories/:id', () => {
     it('returns 204 on success', async () => {
       jest
+        .spyOn(propertyBaseAdapter, 'getComponentTypes')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      jest
         .spyOn(propertyBaseAdapter, 'deleteComponentCategory')
         .mockResolvedValueOnce({ ok: true, data: undefined })
 
@@ -179,6 +184,9 @@ describe('Component Categories API', () => {
     })
 
     it('returns 404 when not found', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentTypes')
+        .mockResolvedValueOnce({ ok: true, data: [] })
       jest
         .spyOn(propertyBaseAdapter, 'deleteComponentCategory')
         .mockResolvedValueOnce({ ok: false, err: 'not_found' })
@@ -335,6 +343,9 @@ describe('Component Types API', () => {
   describe('DELETE /component-types/:id', () => {
     it('returns 204 on success', async () => {
       jest
+        .spyOn(propertyBaseAdapter, 'getComponentSubtypes')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      jest
         .spyOn(propertyBaseAdapter, 'deleteComponentType')
         .mockResolvedValueOnce({ ok: true, data: undefined })
 
@@ -346,6 +357,9 @@ describe('Component Types API', () => {
     })
 
     it('returns 404 when not found', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentSubtypes')
+        .mockResolvedValueOnce({ ok: true, data: [] })
       jest
         .spyOn(propertyBaseAdapter, 'deleteComponentType')
         .mockResolvedValueOnce({ ok: false, err: 'not_found' })
@@ -526,6 +540,9 @@ describe('Component Subtypes API', () => {
   describe('DELETE /component-subtypes/:id', () => {
     it('returns 204 on success', async () => {
       jest
+        .spyOn(propertyBaseAdapter, 'getComponentModels')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      jest
         .spyOn(propertyBaseAdapter, 'deleteComponentSubtype')
         .mockResolvedValueOnce({ ok: true, data: undefined })
 
@@ -537,6 +554,9 @@ describe('Component Subtypes API', () => {
     })
 
     it('returns 404 when not found', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentModels')
+        .mockResolvedValueOnce({ ok: true, data: [] })
       jest
         .spyOn(propertyBaseAdapter, 'deleteComponentSubtype')
         .mockResolvedValueOnce({ ok: false, err: 'not_found' })
@@ -719,6 +739,9 @@ describe('Component Models API', () => {
   describe('DELETE /component-models/:id', () => {
     it('returns 204 on success', async () => {
       jest
+        .spyOn(propertyBaseAdapter, 'getComponents')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      jest
         .spyOn(propertyBaseAdapter, 'deleteComponentModel')
         .mockResolvedValueOnce({ ok: true, data: undefined })
 
@@ -730,6 +753,9 @@ describe('Component Models API', () => {
     })
 
     it('returns 404 when not found', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponents')
+        .mockResolvedValueOnce({ ok: true, data: [] })
       jest
         .spyOn(propertyBaseAdapter, 'deleteComponentModel')
         .mockResolvedValueOnce({ ok: false, err: 'not_found' })
@@ -959,6 +985,9 @@ describe('Components API', () => {
   describe('DELETE /components/:id', () => {
     it('returns 204 on success', async () => {
       jest
+        .spyOn(propertyBaseAdapter, 'getComponentInstallations')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      jest
         .spyOn(propertyBaseAdapter, 'deleteComponent')
         .mockResolvedValueOnce({ ok: true, data: undefined })
 
@@ -970,6 +999,9 @@ describe('Components API', () => {
     })
 
     it('returns 404 when not found', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentInstallations')
+        .mockResolvedValueOnce({ ok: true, data: [] })
       jest
         .spyOn(propertyBaseAdapter, 'deleteComponent')
         .mockResolvedValueOnce({ ok: false, err: 'not_found' })
@@ -1330,6 +1362,7 @@ describe('POST /components/analyze-image', () => {
     const analysis = {
       componentCategory: 'Kitchen',
       componentType: 'Dishwasher',
+      componentTypeId: null,
       componentSubtype: 'Built-in dishwasher',
       manufacturer: 'Bosch',
       model: 'SMS68TI02E',
@@ -1368,6 +1401,7 @@ describe('POST /components/analyze-image', () => {
     const analysis = {
       componentCategory: null,
       componentType: 'Dishwasher',
+      componentTypeId: null,
       componentSubtype: null,
       manufacturer: 'Bosch',
       model: null,
@@ -1399,16 +1433,64 @@ describe('POST /components/analyze-image', () => {
     })
   })
 
-  it('returns 500 when analysis fails', async () => {
+  it('accepts a base64 image above 10MiB up to the shared 14M character limit', async () => {
+    const analysis = {
+      componentCategory: null,
+      componentType: null,
+      componentTypeId: null,
+      componentSubtype: null,
+      manufacturer: null,
+      model: null,
+      serialNumber: null,
+      estimatedAge: null,
+      condition: null,
+      specifications: null,
+      dimensions: null,
+      warrantyMonths: null,
+      ncsCode: null,
+      additionalInformation: null,
+      confidence: 0,
+    }
     jest
       .spyOn(propertyBaseAdapter, 'analyzeComponentImage')
-      .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+      .mockResolvedValueOnce({ ok: true, data: analysis })
+
+    const res = await request(app.callback())
+      .post('/components/analyze-image')
+      // Above core's old 10 * 1024 * 1024 limit, below property's 14_000_000
+      .send({ image: 'a'.repeat(11_000_000) })
+
+    expect(res.status).toBe(200)
+  })
+
+  it('rejects a base64 image above the shared 14M character limit', async () => {
+    const res = await request(app.callback())
+      .post('/components/analyze-image')
+      .send({ image: 'a'.repeat(14_000_001) })
+
+    expect(res.status).toBe(400)
+  })
+
+  it.each([
+    ['ai_provider_unauthorized', 503],
+    ['ai_provider_rate_limited', 429],
+    ['ai_provider_timeout', 504],
+    ['invalid_ai_response', 502],
+    ['analysis_failed', 500],
+    ['invalid_request', 400],
+  ] as const)('reports %s as %i with the reason', async (err, status) => {
+    jest
+      .spyOn(propertyBaseAdapter, 'analyzeComponentImage')
+      .mockResolvedValueOnce({ ok: false, err })
 
     const res = await request(app.callback())
       .post('/components/analyze-image')
       .send({ image: 'base64imagedata' })
 
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(status)
+    expect(res.body.reason).toBe(err)
+    // Never 401: that would read as the caller's own token being invalid
+    expect(res.status).not.toBe(401)
   })
 })
 

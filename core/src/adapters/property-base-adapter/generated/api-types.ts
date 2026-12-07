@@ -2928,6 +2928,11 @@ export interface paths {
             image: string
             /** @description Optional additional base64 encoded image (max 10MB) - combine typeplate + product photo for best results */
             additionalImage?: string
+            /**
+             * Format: uuid
+             * @description Optional component category id from the component library - the service uses it to select the analysis prompt and to constrain the classification to the component types under that category (falls back to a general prompt when omitted or unknown)
+             */
+            categoryId?: string
           }
         }
       }
@@ -2941,6 +2946,11 @@ export interface paths {
                 componentCategory?: string | null
                 /** @description Component type (e.g., Kylskåp, Diskmaskin, Tvättmaskin) */
                 componentType?: string | null
+                /**
+                 * Format: uuid
+                 * @description Id of the component library type that componentType matched - null when no categoryId was sent or the type is not in the category
+                 */
+                componentTypeId?: string | null
                 /** @description Specific variant (e.g., 60cm integrerad, Fristående 190-215 liter) */
                 componentSubtype?: string | null
                 /** @description Brand/manufacturer name */
@@ -2973,9 +2983,35 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description AI analysis failed */
+        /** @description The AI provider rate limit is exceeded (reason ai_provider_rate_limited) */
+        429: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description AI analysis failed (reason analysis_failed) */
         500: {
-          content: never
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider did not return a usable analysis (reason invalid_ai_response) */
+        502: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider rejected the service's credentials (reason ai_provider_unauthorized) */
+        503: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider timed out (reason ai_provider_timeout) */
+        504: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
         }
       }
     }
@@ -4614,10 +4650,27 @@ export interface components {
     AnalyzeComponentImageRequest: {
       image: string
       additionalImage?: string
+      /** Format: uuid */
+      categoryId?: string
+    }
+    AnalyzeComponentImageError: {
+      error: string
+      /** @enum {string} */
+      reason:
+        | 'ai_provider_unauthorized'
+        | 'ai_provider_rate_limited'
+        | 'ai_provider_timeout'
+        | 'invalid_ai_response'
+        | 'analysis_failed'
     }
     AIComponentAnalysis: {
       componentCategory: string | null
       componentType: string | null
+      /**
+       * Format: uuid
+       * @default null
+       */
+      componentTypeId?: string | null
       componentSubtype: string | null
       manufacturer: string | null
       model: string | null
