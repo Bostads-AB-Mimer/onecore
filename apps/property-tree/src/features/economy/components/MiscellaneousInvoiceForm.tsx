@@ -13,19 +13,21 @@ import { CalendarIcon } from 'lucide-react'
 
 import { useLeasesByContactCode } from '@/entities/lease'
 import { useRentalProperties } from '@/entities/rental-property'
-import { useTenant } from '@/entities/tenant'
+import { formatContactSearchName, useTenant } from '@/entities/tenant'
 import { TenantSearchResult } from '@/entities/tenant/hooks/useTenantSearch'
 import { useUser } from '@/entities/user'
 
 import { Lease as CoreLease } from '@/services/api/core'
 import { economyService } from '@/services/api/core/economyService'
 
+import { useLeavePageGuard } from '@/shared/hooks/useLeavePageGuard'
 import { useToast } from '@/shared/hooks/useToast'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/Button'
 import { Calendar } from '@/shared/ui/Calendar'
 import { Card } from '@/shared/ui/Card'
 import { Label } from '@/shared/ui/Label'
+import { LeavePageDialog } from '@/shared/ui/LeavePageDialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/Popover'
 import { SearchableSelect } from '@/shared/ui/SearchableSelect'
 import { Separator } from '@/shared/ui/Separator'
@@ -50,6 +52,10 @@ import {
 } from './MiscellaneousInvoiceReceipt'
 import { TenantSearchSection } from './TenantSearchSection'
 import { UnknownSubmitOutcomeAlert } from './UnknownSubmitOutcomeAlert'
+
+// The customer is picked in the search or comes from the URL as a full
+// tenant; the form only needs the code and the name.
+type SelectedCustomer = Pick<TenantSearchResult, 'contactCode' | 'fullName'>
 
 interface FormErrors {
   reference?: string
@@ -116,6 +122,19 @@ export function MiscellaneousInvoiceForm() {
     },
   })
 
+  // isSubmitting already covers merging the attachments, before the mutation starts
+  const isSending = isSubmitting || submitInvoiceMutation.isPending
+  // Leaving mid-send loses the receipt or unknown-outcome warning even though
+  // the invoice may still be created, which leads to duplicate invoices
+  const { blocker } = useLeavePageGuard(isSending)
+  const leavePageDialog = (
+    <LeavePageDialog
+      blocker={blocker}
+      title="Underlaget skickas"
+      description="Om du lämnar sidan nu ser du inte om underlaget gick iväg. Fakturan kan skapas ändå."
+    />
+  )
+
   const { data: contacts, isLoading: isLoadingContacts } = useXledgerContacts()
   const { data: projects, isLoading: isLoadingProjects } = useXledgerProjects()
 
@@ -133,8 +152,9 @@ export function MiscellaneousInvoiceForm() {
 
   // Form state
   const [invoiceDate, setInvoiceDate] = useState<Date>(new Date())
-  const [selectedTenant, setSelectedTenant] =
-    useState<TenantSearchResult | null>(null)
+  const [selectedTenant, setSelectedTenant] = useState<SelectedCustomer | null>(
+    null
+  )
   const { data: leases } = useLeasesByContactCode(selectedTenant?.contactCode)
 
   const { data: rentalProperties } = useRentalProperties(
@@ -183,7 +203,7 @@ export function MiscellaneousInvoiceForm() {
   )
 
   const handleSelectTenant = useCallback(
-    (tenant: TenantSearchResult | null) => {
+    (tenant: SelectedCustomer | null) => {
       setSelectedTenant(tenant)
       setLeaseId(null)
       setCostCentre(undefined)
@@ -192,6 +212,19 @@ export function MiscellaneousInvoiceForm() {
       setContactCodeParam(tenant?.contactCode ?? null)
     },
     [setContactCodeParam]
+  )
+
+  // The form keeps the name to show on the receipt, so a protected identity
+  // gets its label instead of the empty name the search returns
+  const handleSelectSearchHit = useCallback(
+    (hit: TenantSearchResult | null) =>
+      handleSelectTenant(
+        hit && {
+          contactCode: hit.contactCode,
+          fullName: formatContactSearchName(hit),
+        }
+      ),
+    [handleSelectTenant]
   )
 
   const contactCodeFromUrl = searchParams.get('contactCode')
@@ -388,11 +421,16 @@ export function MiscellaneousInvoiceForm() {
   }
 
   if (receipt) {
+    // The receipt renders in onSuccess, while the mutation is still pending,
+    // so the dialog must exist here too or a blocked navigation would hang
     return (
-      <MiscellaneousInvoiceReceipt
-        receipt={receipt}
-        onCreateNew={handleReset}
-      />
+      <>
+        <MiscellaneousInvoiceReceipt
+          receipt={receipt}
+          onCreateNew={handleReset}
+        />
+        {leavePageDialog}
+      </>
     )
   }
 
@@ -481,7 +519,8 @@ export function MiscellaneousInvoiceForm() {
                   ? 'Laddar kund...'
                   : selectedTenant?.fullName
               }
-              onSelectTenant={handleSelectTenant}
+              selectedContactCode={selectedTenant?.contactCode}
+              onSelectTenant={handleSelectSearchHit}
               error={errors.contactCode}
             />
           </div>
@@ -548,20 +587,14 @@ export function MiscellaneousInvoiceForm() {
             </Button>
             <Button
               type="submit"
-              disabled={
-                isSubmitting ||
-                submitInvoiceMutation.isPending ||
-                !selectedTenant ||
-                !leaseId
-              }
+              disabled={isSending || !selectedTenant || !leaseId}
             >
-              {isSubmitting || submitInvoiceMutation.isPending
-                ? 'Skickar...'
-                : 'Skicka underlag'}
+              {isSending ? 'Skickar...' : 'Skicka underlag'}
             </Button>
           </div>
         </div>
       </Card>
+      {leavePageDialog}
     </form>
   )
 }

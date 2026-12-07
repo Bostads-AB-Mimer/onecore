@@ -43,6 +43,8 @@ import { routes as keysExportRoutes } from './keys-export'
 
 import { registerSchema } from '../../utils/openapi'
 import { Contact, Lease, RentalObjectRentInfo } from './schemas/lease'
+import { ContactSearchResultSchema } from './schemas/contact-search'
+import { addAddressesToSearchHits } from './helpers/contact-search'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
   resolvePersonnummerInQuery,
@@ -77,6 +79,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PaginationMeta', typesSchemas.PaginationMetaSchema)
   registerSchema('PaginationLinks', typesSchemas.PaginationLinksSchema)
   registerSchema('Contact', Contact)
+  registerSchema('ContactSearchResult', ContactSearchResultSchema)
   registerSchema('RentalObjectRentInfo', RentalObjectRentInfo)
 
   // TODO: Remove this once all routes are migrated to the new application
@@ -219,6 +222,18 @@ export const routes = (router: KoaRouter) => {
    *           type: string
    *           format: date
    *         description: Maximum end date (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
    *       - in: query
    *         name: property
    *         schema:
@@ -955,7 +970,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Search contacts by name, PNR, contact code, or email
    *     tags:
    *       - Lease service
-   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
+   *     description: Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@". Returns at most 10 hits, each with its roles and its current invoice address from the contacts service. The address is null for a protected identity, for a contact without an address, and when the contacts service cannot be reached.
    *     parameters:
    *       - in: query
    *         name: q
@@ -974,9 +989,9 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Contact'
+   *                     $ref: '#/components/schemas/ContactSearchResult'
    *       '400':
-   *         description: Bad request. The query parameter 'q' must be a string.
+   *         description: Bad request (error invalid-request). The query parameter 'q' must be a string and 'contactType' must be "company" or "person"; reason says which check failed.
    *       '500':
    *         description: Internal server error. Failed to retrieve contacts.
    *     security:
@@ -1007,12 +1022,23 @@ export const routes = (router: KoaRouter) => {
     )
 
     if (!res.ok) {
+      if (res.err === 'invalid-request') {
+        ctx.status = 400
+        ctx.body = {
+          error: res.err,
+          reason: res.detail ?? 'Invalid search query',
+          ...metadata,
+        }
+        return
+      }
       ctx.status = 500
       ctx.body = { error: res.err, ...metadata }
-    } else {
-      ctx.status = 200
-      ctx.body = { content: res.data, ...metadata }
+      return
     }
+
+    const hits = await addAddressesToSearchHits(res.data)
+    ctx.status = 200
+    ctx.body = makeSuccessResponseBody(hits, metadata)
   })
 
   /**
@@ -1311,6 +1337,8 @@ export const routes = (router: KoaRouter) => {
    *           so no lease was created. error is rental-object-not-available.
    *       '500':
    *         description: Internal server error. Failed to accept the offer.
+   *       '503':
+   *         description: The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -2329,7 +2357,7 @@ export const routes = (router: KoaRouter) => {
    *                     message:
    *                       type: string
    *       '503':
-   *         description: The internal credit check could not be done because invoices are temporarily unavailable. error is fetch-invoices-failed. Trying again later may work.
+   *         description: The internal credit check could not be done because invoices are temporarily unavailable (error fetch-invoices-failed), or the parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */
@@ -2443,7 +2471,7 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                   example: A technical error has occured.
    *       '503':
-   *         description: The internal credit check could not be done because invoices are temporarily unavailable (errorCode service-unavailable). Trying again later may work.
+   *         description: The internal credit check could not be done because invoices are temporarily unavailable, or the parking space's rent and vacancy date could not be fetched (errorCode service-unavailable). Trying again later may work.
    *     security:
    *       - bearerAuth: []
    */

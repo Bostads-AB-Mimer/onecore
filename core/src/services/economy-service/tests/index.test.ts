@@ -777,24 +777,15 @@ describe('economy-service routes', () => {
   })
 
   describe('GET /autogiro-consent/:nationalRegistrationNumber', () => {
-    const mockConsent = {
-      _id: 'abc123',
-      hyresgast: '191212121212',
-      hyresvardBankgiro: '5050-1005',
-      payerNumber: 12345,
-      fixedDueDay: null,
-      isCompany: false,
+    const mockConsent: { payerSSN: string; status: 'ACTIVE' | 'MANUAL' } = {
       payerSSN: '191212121212',
       status: 'ACTIVE',
-      statusChangedAt: '2024-01-01T00:00:00.000Z',
-      extra: { nameAndAddress1: 'Test Testsson', mismatch: null },
-      payerBankAccountNumber: '83059876',
     }
 
     it('returns 200 with consent data on success', async () => {
       jest.spyOn(economyAdapter, 'getAutogiroConsent').mockResolvedValue({
         ok: true,
-        data: mockConsent as any,
+        data: mockConsent,
       })
 
       const res = await request(app.callback()).get(

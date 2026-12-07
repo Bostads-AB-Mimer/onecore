@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import axios from 'axios'
 
 import config, { isRentalObjectRequirementException } from '../../config'
@@ -318,16 +319,13 @@ export const getInvoicesForTenant = async (
 
 export const getContactByContactCode = async (
   contactCode: string
-): Promise<AdapterResult<Contact, string>> => {
+): Promise<AdapterResult<Contact | null, string>> => {
   const tenfastTenantResult = await getTenantByContactCode(contactCode)
   if (!tenfastTenantResult.ok) {
     return { ok: false, err: tenfastTenantResult.err }
   }
   if (!tenfastTenantResult.data) {
-    return {
-      ok: false,
-      err: `Contact with contactCode ${contactCode} not found`,
-    }
+    return { ok: true, data: null }
   }
 
   const contact = transformTenfastTenantToContact(tenfastTenantResult.data)
@@ -398,6 +396,23 @@ export const getInvoicesByContactCode = async (
 }
 
 /**
+ * The article code (e.g. HYRAB) for each Tenfast article id, looked up once
+ * per id. An article that can't be fetched is left out; getInvoiceArticle
+ * logs the failure.
+ */
+export const getArticleCodesById = async (
+  articleIds: string[]
+): Promise<Map<string, string>> => {
+  const entries = await Promise.all(
+    [...new Set(articleIds)].map(async (articleId) => {
+      const result = await getInvoiceArticle(articleId)
+      return result.ok ? ([[articleId, result.data.code]] as const) : []
+    })
+  )
+  return new Map(entries.flat())
+}
+
+/**
  * Tenfast invoice rows reference their article by Tenfast's internal id.
  * Shown to users, replace it with the article code (e.g. HYRAB). Only on
  * this read path: the accounting export looks articles up by id. A row whose
@@ -407,19 +422,8 @@ const replaceRentArticleIdsWithCodes = async (
   invoices: ParsedTenfastInvoice[]
 ) => {
   const rows = invoices.flatMap((parsed) => parsed.invoice.invoiceRows)
-  const articleIds = [
-    ...new Set(
-      rows.flatMap((row) => (row.rentArticle ? [row.rentArticle] : []))
-    ),
-  ]
-
-  const codeById = new Map(
-    await Promise.all(
-      articleIds.map(async (articleId) => {
-        const result = await getInvoiceArticle(articleId)
-        return [articleId, result.ok ? result.data.code : undefined] as const
-      })
-    )
+  const codeById = await getArticleCodesById(
+    rows.flatMap((row) => (row.rentArticle ? [row.rentArticle] : []))
   )
 
   for (const row of rows) {
@@ -430,22 +434,18 @@ const replaceRentArticleIdsWithCodes = async (
 
 export const getRentalProperty = async (
   rentalPropertyCode: string
-): Promise<AdapterResult<RentalProperty, string>> => {
+): Promise<AdapterResult<RentalProperty | null, string>> => {
   try {
     const result = await makeTenfastRequest(
       `/v1/hyresvard/extras/hyresobjekt/${encodeURIComponent(rentalPropertyCode)}`,
-      { params: { hyresvard: companyId } }
+      {
+        params: { hyresvard: companyId },
+        validateStatus: (status) => status === 200 || status === 404,
+      }
     )
 
     if (result.status === 404) {
-      return {
-        ok: false,
-        err: `Rental property with rentalPropertyCode ${rentalPropertyCode} not found`,
-      }
-    }
-
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
+      return { ok: true, data: null }
     }
 
     const parsed = TenfastRentalPropertySchema.safeParse(result.data)
@@ -455,9 +455,13 @@ export const getRentalProperty = async (
     }
 
     return { ok: true, data: transformToRentalProperty(parsed.data) }
-  } catch (err: any) {
-    logger.error(err)
-    return { ok: false, err: err.message }
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { rentalPropertyCode, status, error: errorMessage(err) },
+      'tenfast-adapter.getRentalProperty'
+    )
+    return { ok: false, err: errorMessage(err) }
   }
 }
 
@@ -485,19 +489,18 @@ const transformToRentalProperty = (
 
 export const getLease = async (
   leaseId: string
-): Promise<AdapterResult<Lease, string>> => {
+): Promise<AdapterResult<Lease | null, string>> => {
   try {
     const result = await makeTenfastRequest(
       `/v1/hyresvard/extras/avtal/${encodeURIComponent(leaseId)}`,
-      { params: { hyresvard: companyId, populate: 'hyresobjekt,hyresgaster' } }
+      {
+        params: { hyresvard: companyId, populate: 'hyresobjekt,hyresgaster' },
+        validateStatus: (status) => status === 200 || status === 404,
+      }
     )
 
     if (result.status === 404) {
-      return { ok: false, err: `Lease with leaseId ${leaseId} not found` }
-    }
-
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
+      return { ok: true, data: null }
     }
 
     const parsed = TenfastLeaseSchema.safeParse(result.data)
@@ -507,9 +510,13 @@ export const getLease = async (
     }
 
     return { ok: true, data: transformToLease(parsed.data) }
-  } catch (err: any) {
-    logger.error(err)
-    return { ok: false, err: err.message }
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { leaseId, status, error: errorMessage(err) },
+      'tenfast-adapter.getLease'
+    )
+    return { ok: false, err: errorMessage(err) }
   }
 }
 
@@ -592,7 +599,11 @@ const transformToLease = (tenfastLease: TenfastLease): Lease => {
   }
 }
 
-const fetchTenfastInvoiceByOcr = async (
+/**
+ * The whole invoice with its leases (`avtal`, with their rental objects) and
+ * rows, as Tenfast returns it.
+ */
+export const fetchTenfastInvoiceByOcr = async (
   ocr: string
 ): Promise<
   AdapterResult<TenfastInvoice, 'not-found' | 'unknown' | 'schema-error'>
@@ -607,14 +618,17 @@ const fetchTenfastInvoiceByOcr = async (
     )
 
     if (result.status === 404) {
-      logger.info({ ocr }, 'deferral: Tenfast OCR lookup returned 404')
+      logger.info(
+        { ocr },
+        'tenfast-adapter.fetchTenfastInvoiceByOcr: invoice not found'
+      )
       return { ok: false, err: 'not-found' }
     }
 
     if (result.status !== 200) {
       logger.info(
         { ocr, status: result.status },
-        'deferral: Tenfast OCR lookup returned unexpected status'
+        'tenfast-adapter.fetchTenfastInvoiceByOcr: unexpected status'
       )
       return { ok: false, err: 'unknown' }
     }
@@ -629,8 +643,12 @@ const fetchTenfastInvoiceByOcr = async (
     }
 
     return { ok: true, data: parsed.data }
-  } catch (err: any) {
-    logger.error(err, 'tenfast-adapter.fetchTenfastInvoiceByOcr')
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { ocr, status, error: errorMessage(err) },
+      'tenfast-adapter.fetchTenfastInvoiceByOcr'
+    )
     return { ok: false, err: 'unknown' }
   }
 }
@@ -934,6 +952,7 @@ export const updateLeaseInvoiceRows = async (params: {
 
 export type LeaseMatch = {
   leaseId: string
+  leaseStartDate: Date
   leaseEndDate: Date | null
   tenantIds: string[]
 }
@@ -947,19 +966,37 @@ const BATCH_SIZE = 500
 // Stages that represent leases that were never fully activated
 const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress'])
 
+// Leases that cover the whole period decide the match. Only when there are
+// none can a single lease that starts during the period take the row, and the
+// caller decides from its start date whether it does. Several leases in the
+// period are all returned, so the row is left for manual handling. A single
+// lease that ends during the period matches nothing.
 function findMatchingLeases(
   leases: TenfastBatchGetLease[],
   periodStart: Date,
   periodEnd: Date
 ): TenfastBatchGetLease[] {
-  // Only consider leases that cover the entire period — started on or before
-  // periodStart and ends on or after periodEnd (or has no end date).
-  return leases.filter((lease) => {
-    if (EXCLUDED_STAGES.has(lease.stage)) return false
-    if (lease.startDate > periodStart) return false
-    if (lease.endDate !== null && lease.endDate < periodEnd) return false
-    return true
-  })
+  const candidates = leases.filter((lease) => !EXCLUDED_STAGES.has(lease.stage))
+
+  const coveringPeriod = candidates.filter(
+    (lease) =>
+      lease.startDate <= periodStart &&
+      (lease.endDate === null || lease.endDate >= periodEnd)
+  )
+  if (coveringPeriod.length > 0) return coveringPeriod
+
+  // A voided lease never took effect, so it neither takes the row nor counts
+  // as a second lease in the period.
+  const inPeriod = candidates.filter(
+    (lease) =>
+      lease.stage !== 'voided' &&
+      lease.startDate <= periodEnd &&
+      (lease.endDate === null || lease.endDate >= periodStart)
+  )
+  if (inPeriod.length !== 1) return inPeriod
+
+  const [lease] = inPeriod
+  return lease.endDate === null || lease.endDate >= periodEnd ? inPeriod : []
 }
 
 export const getActiveLeasesByRentalObjectCodes = async (params: {
@@ -1020,6 +1057,7 @@ export const getActiveLeasesByRentalObjectCodes = async (params: {
       if (matches.length === 1) {
         batchMap.set(record.externalId, {
           leaseId: matches[0].externalId,
+          leaseStartDate: matches[0].startDate,
           leaseEndDate: matches[0].endDate ?? null,
           tenantIds: matches[0].hyresgaster.map((tenant) =>
             typeof tenant === 'string' ? tenant : tenant._id
@@ -1770,18 +1808,25 @@ export const getAutogiroConsentByNationalRegistrationNumber = async (
       autogiroConsentResponse.data
     )
     if (!parsedResponse.success) {
-      logger.warn(JSON.stringify(parsedResponse.error, null, 2))
+      logger.warn(
+        { issues: parsedResponse.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
+    // PENDING, FAILED and CANCELLED do not count as autogiro (AVTAL-704).
     const activeConsent = parsedResponse.data.records.find(
-      (record) => record.status !== 'CANCELLED'
+      (record) => record.status === 'ACTIVE' || record.status === 'MANUAL'
     )
     if (!activeConsent) return { ok: true, data: null }
 
     const parsedConsent = TenfastAutogiroConsentSchema.safeParse(activeConsent)
     if (!parsedConsent.success) {
-      logger.warn(JSON.stringify(parsedConsent.error, null, 2))
+      logger.warn(
+        { issues: parsedConsent.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
@@ -1809,9 +1854,6 @@ const daysInclusive = (from: Date, to: Date): number => {
   if (ms < 0) return 0
   return Math.floor(ms / (24 * 60 * 60 * 1000)) + 1
 }
-
-const roundCurrency = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100
 
 // The part of a rent row that falls within an uncontracted interval, prorated
 // by the days the row is valid there. A rent row is only valid between its own

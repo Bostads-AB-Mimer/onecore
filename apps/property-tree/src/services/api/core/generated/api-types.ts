@@ -1922,6 +1922,10 @@ export interface paths {
           endDateFrom?: string
           /** @description Maximum end date (YYYY-MM-DD) */
           endDateTo?: string
+          /** @description Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateFrom?: string
+          /** @description Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateTo?: string
           /** @description Property/estate names */
           property?: string[]
           /** @description Building codes */
@@ -2099,6 +2103,10 @@ export interface paths {
           endDateFrom?: string
           /** @description Maximum end date (YYYY-MM-DD) */
           endDateTo?: string
+          /** @description Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateFrom?: string
+          /** @description Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateTo?: string
           /** @description Property/estate names */
           property?: string[]
           /** @description Building codes */
@@ -2128,6 +2136,10 @@ export interface paths {
           content: {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
           }
+        }
+        /** @description Invalid query parameters */
+        400: {
+          content: never
         }
         /** @description Internal server error */
         500: {
@@ -2395,6 +2407,10 @@ export interface paths {
           endDateFrom?: string
           /** @description Maximum end date (YYYY-MM-DD) */
           endDateTo?: string
+          /** @description Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateFrom?: string
+          /** @description Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateTo?: string
           /** @description Property/estate names */
           property?: string[]
           /** @description Building codes */
@@ -2798,7 +2814,7 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['Contact'][]
+              content?: components['schemas']['ContactSearchResult'][]
             }
           }
         }
@@ -9250,23 +9266,9 @@ export interface paths {
           content: {
             'application/json': {
               content: {
-                _id: string
-                hyresgast: string
-                hyresvardBankgiro: string
-                payerNumber: number
-                /** Format: date-time */
-                fixedDueDay: string | null
-                isCompany: boolean
                 payerSSN: string
                 /** @enum {string} */
                 status: 'ACTIVE' | 'MANUAL'
-                /** Format: date-time */
-                statusChangedAt: string
-                extra: {
-                  nameAndAddress1: string
-                  mismatch: string | null
-                }
-                payerBankAccountNumber: string
               }
             }
           }
@@ -13687,6 +13689,8 @@ export interface components {
       lastDebitDate: string | null
       /** Format: date-time */
       signedAt: string | null
+      /** Format: date-time */
+      createdAt: string | null
       /** @enum {number} */
       status: 0 | 1 | 2 | 3 | 4 | 5 | 6
       rentalObjectCode: string | null
@@ -13744,6 +13748,19 @@ export interface components {
       protectedIdentity: boolean
       /** @enum {string} */
       protectedIdentityDetails?: 'shown' | 'withheld' | 'unavailable'
+    }
+    ContactSearchResult: {
+      contactCode: string
+      fullName: string
+      protectedIdentity: boolean
+      isTenant: boolean
+      isParkingSpaceApplicant: boolean
+      nationalRegistrationNumber?: string
+      address: {
+        street: string | null
+        postalCode: string | null
+        city: string | null
+      } | null
     }
     RentalObjectRentInfo: {
       rentalObjectCode: string

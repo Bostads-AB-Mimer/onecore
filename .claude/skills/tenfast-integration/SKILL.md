@@ -23,18 +23,34 @@ Agents only read from it (GET, and batch-get POSTs that only read). Never call
 createLease, import-contact or any other write to try something out — test
 writes with mocks, or ask a person to do it in the Tenfast UI.
 
-## Pagination is capped and sequential
+## Pagination is capped (now 500) and sequential
 
-Every paginated endpoint hard-caps at **100 records per page**, regardless of
-a `limit` param you pass (tested up to 1000 — ignored). Pagination is
-cursor-based via a `paginate` query param and a `next` cursor in the
-response, so pages of the _same_ query must be fetched sequentially — there's
-no way to parallelize within one query.
+Every paginated endpoint defaults to **100 records per page**, but accepts
+`limit` up to **500** (AVTAL-255/550) — confirmed in both test and
+production for `avtal/search`, the `avtal` list endpoint, `hyresobjekt`, and
+`extras/avtal/articles/:id` (checked directly against Tenfast test with a
+real article: 100 records with no `limit`, 500 with `limit=500`, out of a
+totalCount in the thousands). Pagination is cursor-based via a `paginate`
+query param and a `next` cursor in the response, so pages of the _same_
+query must be fetched sequentially — there's no way to parallelize within
+one query.
 
-- If a query can return thousands of records (e.g. all vacant/soon-vacant
-  parking spaces), expect multiple seconds just from round-trip count. No
-  workaround found on our side; this has been raised with Tenfast's developer
-  to ask for a higher page-size cap.
+- All four paginated endpoints we use now accept `limit=500`, so this isn't
+  tested, but the expectation (per AVTAL-550, and ordinary REST practice) is
+  that an endpoint which doesn't support it would just ignore it and fall
+  back to 100 per page rather than error — so sending `limit=500`
+  everywhere should be safe even on an endpoint added later. If a new call
+  site ever answers 400 because of the `limit` param specifically, that
+  assumption was wrong — verify it the way the four above were verified,
+  don't just assume it holds.
+- **Always send `limit=500`** on a new paginated call site — the shared
+  `fetchAllPages` helper already does this for every call that goes through
+  it. If you add a call site that bypasses `fetchAllPages` (as
+  `fetchVacantOrSoonVacant` does, for its own reasons), add `limit=500`
+  there too, or you're back to 100 by default.
+- Even at 500/page, a query can still return thousands of records (e.g. all
+  vacant/soon-vacant parking spaces) and take multiple seconds from
+  round-trip count alone — just far fewer round trips than before.
 - **Independent queries** (different filters/endpoints) _can_ run
   concurrently via `Promise.all` — that's real savings. Don't try to broaden
   one query's filter to avoid a second query "to save a round trip"; a
