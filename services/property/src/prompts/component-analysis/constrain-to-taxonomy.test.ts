@@ -43,6 +43,14 @@ describe('constrainToTaxonomy', () => {
     expect(result.componentType).toBe('Köksfläkt')
   })
 
+  it('matches a library name that contains a line break', () => {
+    const result = constrainToTaxonomy(
+      { ...analysis, componentType: 'Kyl och frys' },
+      { categoryName: 'Vitvaror', availableTypes: ['Kyl och\nfrys'] }
+    )
+    expect(result.componentType).toBe('Kyl och\nfrys')
+  })
+
   it('nulls a componentType that is not in the category', () => {
     const result = constrainToTaxonomy(
       { ...analysis, componentType: 'Kyl/frys' },

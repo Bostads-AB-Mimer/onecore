@@ -30,6 +30,11 @@ const resolveOverlay = (categoryName?: string): string | undefined => {
 export const hasDedicatedPrompt = (categoryName?: string): boolean =>
   resolveOverlay(categoryName) !== undefined
 
+// Category and type names are free text from the component library admin UI.
+// A line break inside a name would split a list item or the quoted category in
+// two, so names are put on one line before they go into the prompt.
+const onOneLine = (name: string) => name.replace(/\s+/g, ' ').trim()
+
 /**
  * Builds the optional taxonomy-constraint block. When the selected category is
  * known we pin componentCategory to it, and when its component types are known
@@ -44,13 +49,16 @@ const buildTaxonomyConstraint = (
     return ''
   }
 
-  const pin = `Komponenten tillhör kategorin "${categoryName}". Sätt componentCategory till "${categoryName}".`
+  // The name sits inside double quotes in the prompt, so a double quote in
+  // the name itself is written as a single one.
+  const quotedName = onOneLine(categoryName).replace(/"/g, "'")
+  const pin = `Komponenten tillhör kategorin "${quotedName}". Sätt componentCategory till "${quotedName}".`
 
   if (!availableTypes?.length) {
     return pin
   }
 
-  const list = availableTypes.map((type) => `- ${type}`).join('\n')
+  const list = availableTypes.map((type) => `- ${onOneLine(type)}`).join('\n')
   return `${pin}\nVälj componentType EXAKT från följande lista (kopiera stavningen) eller sätt componentType till null om ingen passar:\n${list}`
 }
 

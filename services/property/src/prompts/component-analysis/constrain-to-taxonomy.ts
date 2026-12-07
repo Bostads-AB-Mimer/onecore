@@ -6,8 +6,10 @@ export type AnalysisTaxonomy = {
 }
 
 // Type names are Swedish free text from the component library; the model may
-// change casing or padding even when told to copy the spelling.
-const normalise = (value: string) => value.trim().toLocaleLowerCase('sv')
+// change casing or padding even when told to copy the spelling. Whitespace is
+// collapsed because the prompt shows each name on one line.
+const normalise = (value: string) =>
+  value.replace(/\s+/g, ' ').trim().toLocaleLowerCase('sv')
 
 /**
  * Enforces the taxonomy the prompt asked the model to follow. The prompt only
