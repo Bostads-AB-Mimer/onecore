@@ -133,6 +133,31 @@ export const MarketAreaSchema = z.object({
   name: z.string().nullable(),
 })
 
+// City district (Xpand babyb, "stadsdel"). Named cityDistrict in the API
+// because "distrikt" in ONECore means the cost center, not this level.
+export const CityDistrictRefSchema = z.object({
+  id: z.string(), // a 15-char Xpand key, not a uuid
+  code: z.string(),
+  name: z.string().nullable(),
+})
+
+// Every area level a property belongs to, as returned by
+// GET /properties?includeAreas=true. Each level is null when the property
+// has no link to it.
+export const PropertyAreasSchema = z.object({
+  costCenter: CostCenterRefSchema.nullable(), // distrikt
+  kvvArea: KvvAreaRefSchema.nullable(),
+  marketArea: MarketAreaSchema.nullable(),
+  cityDistrict: CityDistrictRefSchema.nullable(),
+})
+
+// A boolean query parameter. Accepts only true/false, so a typo such as
+// ?includeAreas=yes is a 400 rather than silently read as true (which
+// z.coerce.boolean() would do for any non-empty string).
+export const BooleanQueryParamSchema = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((val) => val === true || val === 'true')
+
 // ---- Rental objects ----
 // Shared by the property service and core's proxy. Source of truth — do not
 // re-declare in consumers; core-only divergences are derived in core.

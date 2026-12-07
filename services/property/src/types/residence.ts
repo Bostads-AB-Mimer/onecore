@@ -1,11 +1,7 @@
 import { z } from 'zod'
+import { property } from '@onecore/types'
 import { createGenericResponseSchema } from './response'
 import { StaircaseBaseSchema } from './staircase'
-
-// Boolean schema for rental block active filtering
-const booleanStringSchema = z
-  .union([z.boolean(), z.enum(['true', 'false'])])
-  .transform((val) => val === true || val === 'true')
 
 export const residencesQueryParamsSchema = z.object({
   buildingCode: z
@@ -249,7 +245,7 @@ export const BlockReasonSchema = z.object({
 })
 
 export const getAllRentalBlocksQueryParamsSchema = z.object({
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(1000).optional().default(100),
 })
@@ -268,7 +264,7 @@ const rentalBlocksFilterSchema = z.object({
   fastighet: arrayQueryParam,
   fromDateGte: z.string().optional(),
   toDateLte: z.string().optional(),
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
 })
 
 // Search adds pagination
