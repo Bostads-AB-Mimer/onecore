@@ -148,9 +148,7 @@ describe('Debt Collection Service', () => {
       expect(result.ok).toBe(false)
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(CsvError)
-        expect(result.error.message).toBe(
-          'Expected 7 columns, found 2 in the header'
-        )
+        expect(result.error.message).toContain('Invalid number of columns')
       }
     })
 
@@ -693,6 +691,23 @@ describe('Debt Collection Service', () => {
         expect(() =>
           importInvoicesFromCsv(csv, ';', { readOcr: true })
         ).toThrow(new CsvError('Expected 7 columns, found 8 in the header'))
+      })
+
+      it('does not check the header column count of the rent file', () => {
+        // Arrange: we haven't seen a real rent file, so its format is only
+        // checked row by row against the header, as before
+        const csv = createRentInvoiceCsv([sampleRentInvoiceData])
+          .split('\n')
+          .map((line) => `${line};`)
+          .join('\n')
+
+        // Act
+        const result = importInvoicesFromCsv(csv, ';')
+
+        // Assert
+        expect(result[0].invoiceNumber).toBe(
+          sampleRentInvoiceData.invoiceNumber
+        )
       })
 
       describe('with an OCR column (EKO-105)', () => {

@@ -87,15 +87,18 @@ export const importInvoicesFromCsv = (
     (column) => column.trim() === OCR_COLUMN_HEADER
   )
 
-  // Without this check, an unknown extra column (e.g. an OCR header spelled
-  // differently) would shift the columns read by index without any error.
-  const dataColumnCount = numColumns - (ocrIndex === -1 ? 0 : 1)
-  if (dataColumnCount !== INVOICE_CSV_COLUMN_COUNT) {
-    throw new CsvError(
-      `Expected ${INVOICE_CSV_COLUMN_COUNT} columns${
-        ocrIndex === -1 ? '' : ' besides OCR'
-      }, found ${dataColumnCount} in the header`
-    )
+  // Only for the ströfaktura file: without this check, an OCR header spelled
+  // differently would shift the columns read by index without any error.
+  // The rent file is not checked, since we haven't seen a real one yet.
+  if (readOcr) {
+    const dataColumnCount = numColumns - (ocrIndex === -1 ? 0 : 1)
+    if (dataColumnCount !== INVOICE_CSV_COLUMN_COUNT) {
+      throw new CsvError(
+        `Expected ${INVOICE_CSV_COLUMN_COUNT} columns${
+          ocrIndex === -1 ? '' : ' besides OCR'
+        }, found ${dataColumnCount} in the header`
+      )
+    }
   }
 
   return lines.slice(1).map((row, index) => {
