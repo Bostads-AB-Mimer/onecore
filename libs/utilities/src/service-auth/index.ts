@@ -25,8 +25,6 @@ export type ServiceAuthOptions = {
   userClients: string[]
   /** `azp` values of tokens that carry only a service identity (core's own). */
   serviceClients: string[]
-  /** Paths that never need a token. Matched exactly, case-insensitively. */
-  exemptPaths?: string[]
   /** For tests: replaces the remote key set built from `jwksUrl`. */
   keySet?: JWTVerifyGetKey
 }
@@ -48,7 +46,9 @@ export type ServiceCaller =
 export const SERVICE_AUTH_HEADER = 'x-onecore-service-auth'
 export const SERVICE_AUTH_REJECTED = 'rejected'
 
-const DEFAULT_EXEMPT_PATHS = ['/health', '/swagger', '/swagger.json']
+// Paths that never need a token (core's health check calls /health).
+// Matched exactly, case-insensitively.
+const EXEMPT_PATHS = new Set(['/health', '/swagger', '/swagger.json'])
 
 type RejectionReason =
   | 'missing-token'
@@ -58,19 +58,29 @@ type RejectionReason =
   | 'unknown-client'
   | 'audience-not-exclusive'
 
-export const parseServiceAuthMode = (value: unknown): ServiceAuthMode =>
-  value === 'log' || value === 'enforce' ? value : 'off'
+const isServiceAuthMode = (value: unknown): value is ServiceAuthMode =>
+  value === 'off' || value === 'log' || value === 'enforce'
+
+/**
+ * Reads the mode from config: empty means `off`. Anything else unrecognised
+ * throws, so a typo fails at startup instead of silently turning auth off.
+ */
+export const parseServiceAuthMode = (value: string): ServiceAuthMode => {
+  const mode = value.trim() || 'off'
+  if (!isServiceAuthMode(mode)) {
+    throw new Error(
+      `Invalid service auth mode "${value}": expected off, log or enforce`
+    )
+  }
+  return mode
+}
 
 /** Splits a comma-separated config value into trimmed, non-empty entries. */
-export const parseClientList = (value: unknown): string[] =>
-  typeof value === 'string'
-    ? value
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : Array.isArray(value)
-      ? value.filter((v): v is string => typeof v === 'string')
-      : []
+export const parseClientList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 
 const realmRoles = (payload: JWTPayload): string[] => {
   const access = payload.realm_access
@@ -83,11 +93,13 @@ const realmRoles = (payload: JWTPayload): string[] => {
 }
 
 /**
- * Whether a verification error means the signing keys couldn't be fetched
- * (Keycloak down or unreachable) rather than a bad token. Same split as
- * core's own Keycloak verifier.
+ * Whether a jose verification error means the signing keys couldn't be
+ * fetched (Keycloak down or unreachable) rather than a bad token. jose throws
+ * its base JOSEError (ERR_JOSE_GENERIC) when the key set response isn't 200
+ * or isn't JSON. Every other JOSEError is about the token, which can't be
+ * trusted.
  */
-const isKeySetUnavailable = (error: unknown): boolean =>
+export const isKeySetUnavailable = (error: unknown): boolean =>
   !(error instanceof joseErrors.JOSEError) ||
   error.code === joseErrors.JOSEError.code ||
   error instanceof joseErrors.JWKSTimeout ||
@@ -168,9 +180,6 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
   }
 
   const keySet = options.keySet ?? remoteKeySet(options.jwksUrl)
-  const exempt = new Set(
-    (options.exemptPaths ?? DEFAULT_EXEMPT_PATHS).map((p) => p.toLowerCase())
-  )
   const userClients = new Set(options.userClients)
   const serviceClients = new Set(options.serviceClients)
 
@@ -189,7 +198,7 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
 
   return async (ctx: Context, next: Next) => {
     ctx.state.serviceAuthMode = mode
-    if (exempt.has(ctx.path.toLowerCase())) return next()
+    if (EXEMPT_PATHS.has(ctx.path.toLowerCase())) return next()
 
     const token = bearerToken(ctx)
     if (!token) return reject(ctx, 'missing-token', next)
@@ -264,7 +273,8 @@ export const requireCallerRole = (
   options: { allowService?: boolean } = {}
 ): Middleware => {
   return async (ctx: Context, next: Next) => {
-    if (ctx.state.serviceAuthMode === undefined) {
+    const mode: unknown = ctx.state.serviceAuthMode
+    if (!isServiceAuthMode(mode)) {
       // serviceAuth never ran for this request: the route sits on a router
       // mounted before it, or the service doesn't use it. Fail closed. Not a
       // 401 with the rejection header: core would take that as its token
@@ -277,7 +287,6 @@ export const requireCallerRole = (
       ctx.body = { error: 'internal-error', reason: 'service-auth-not-wired' }
       return
     }
-    const mode = parseServiceAuthMode(ctx.state.serviceAuthMode)
     if (mode === 'off') return next()
 
     // Only serviceAuth sets `caller`, always to a ServiceCaller.

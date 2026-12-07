@@ -5,6 +5,7 @@ jest.mock('@onecore/utilities', () => {
     errorMessage,
     redactedMessage,
     loggingStorage,
+    isKeySetUnavailable,
     SERVICE_AUTH_HEADER,
     SERVICE_AUTH_REJECTED,
   } = jest.requireActual('@onecore/utilities')
@@ -13,6 +14,7 @@ jest.mock('@onecore/utilities', () => {
     errorMessage,
     redactedMessage,
     loggingStorage,
+    isKeySetUnavailable,
     SERVICE_AUTH_HEADER,
     SERVICE_AUTH_REJECTED,
     logger: {

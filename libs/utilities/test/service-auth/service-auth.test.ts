@@ -253,17 +253,18 @@ describe('serviceAuth in off mode', () => {
 })
 
 describe('config parsing', () => {
-  it('defaults the mode to off for anything unrecognised', () => {
-    expect(parseServiceAuthMode('enforce')).toBe('enforce')
-    expect(parseServiceAuthMode('log')).toBe('log')
-    expect(parseServiceAuthMode('ENFORCE')).toBe('off')
-    expect(parseServiceAuthMode(undefined)).toBe('off')
+  it('reads an empty mode as off', () => {
+    expect(parseServiceAuthMode('')).toBe('off')
+    expect(parseServiceAuthMode(' enforce ')).toBe('enforce')
+  })
+
+  it('throws on an unrecognised mode instead of turning auth off', () => {
+    expect(() => parseServiceAuthMode('Enforce')).toThrow(/Invalid/)
   })
 
   it('splits client lists', () => {
     expect(parseClientList(' a, b ,,c ')).toEqual(['a', 'b', 'c'])
-    expect(parseClientList(['a', 1])).toEqual(['a'])
-    expect(parseClientList(undefined)).toEqual([])
+    expect(parseClientList('')).toEqual([])
   })
 })
 
