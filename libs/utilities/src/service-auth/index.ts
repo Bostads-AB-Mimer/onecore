@@ -56,6 +56,13 @@ const EXEMPT_PATHS = new Set([
   '/openapi.json',
 ])
 
+/**
+ * Whether `serviceAuth` lets a request to `path` (relative to the service's
+ * root) through without a token. Core uses it to send none there.
+ */
+export const isServiceAuthExemptPath = (path: string): boolean =>
+  EXEMPT_PATHS.has(path.toLowerCase())
+
 type RejectionReason =
   | 'missing-token'
   | 'expired'
@@ -204,7 +211,7 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
 
   return async (ctx: Context, next: Next) => {
     ctx.state.serviceAuthMode = mode
-    if (EXEMPT_PATHS.has(ctx.path.toLowerCase())) return next()
+    if (isServiceAuthExemptPath(ctx.path)) return next()
 
     const token = bearerToken(ctx)
     if (!token) return reject(ctx, 'missing-token', next)

@@ -10,6 +10,7 @@ import createClient, {
   type Middleware,
 } from 'openapi-fetch'
 import {
+  isServiceAuthExemptPath,
   loggedAxios,
   SERVICE_AUTH_HEADER,
   SERVICE_AUTH_REJECTED,
@@ -67,30 +68,40 @@ const parseUrl = (url: string): URL | undefined => {
   }
 }
 
-const isUnder = (url: URL, base: URL): boolean => {
-  if (url.origin !== base.origin) return false
+/** `url`'s path below `base`, or undefined when `url` is not under it. */
+const pathUnder = (url: URL, base: URL): string | undefined => {
+  if (url.origin !== base.origin) return undefined
   const basePath = base.pathname.replace(/\/+$/, '')
-  return (
-    basePath === '' ||
-    url.pathname === basePath ||
-    url.pathname.startsWith(`${basePath}/`)
-  )
+  if (basePath === '') return url.pathname
+  if (url.pathname === basePath) return '/'
+  if (url.pathname.startsWith(`${basePath}/`)) {
+    return url.pathname.slice(basePath.length)
+  }
+  return undefined
 }
 
 /**
- * The service `url` belongs to, or undefined for any other URL. Never throws:
- * it runs on every request of the shared axios instance.
+ * The service `url` belongs to and the path below its base URL, or
+ * undefined for any other URL. Never throws: it runs on every request of the
+ * shared axios instance.
  */
-export const serviceForUrl = (url: string): ServiceName | undefined => {
+const serviceCall = (
+  url: string
+): { service: ServiceName; path: string } | undefined => {
   const parsed = parseUrl(url)
   if (!parsed) return undefined
   for (const [name, baseUrl] of Object.entries(SERVICE_BASE_URLS)) {
     const base = parseUrl(baseUrl())
+    const path = base && pathUnder(parsed, base)
     // Object.entries loses the key type; the keys are ServiceName.
-    if (base && isUnder(parsed, base)) return name as ServiceName
+    if (path !== undefined) return { service: name as ServiceName, path }
   }
   return undefined
 }
+
+/** The service `url` belongs to, or undefined for any other URL. */
+export const serviceForUrl = (url: string): ServiceName | undefined =>
+  serviceCall(url)?.service
 
 const bearerToken = (authorization: unknown): string | undefined =>
   typeof authorization === 'string' && authorization.startsWith('Bearer ')
@@ -120,7 +131,11 @@ export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
   instance.interceptors.request.use(async (request) => {
     // Checked before asking for a token: core's own token request to
     // Keycloak runs on this instance too, and must not wait for itself.
-    if (!serviceForUrl(instance.getUri(request))) return request
+    const call = serviceCall(instance.getUri(request))
+    if (!call) return request
+    // The service lets these through without a token. Skipping it keeps
+    // core's health probes from waiting on Keycloak.
+    if (isServiceAuthExemptPath(call.path)) return request
     if (request.headers.has('Authorization')) return request
     const token = await getServiceToken()
     if (token) request.headers.set('Authorization', `Bearer ${token}`)

@@ -19,6 +19,8 @@ jest.mock('@onecore/utilities', () => {
       jest.requireActual('@onecore/utilities').SERVICE_AUTH_HEADER,
     SERVICE_AUTH_REJECTED:
       jest.requireActual('@onecore/utilities').SERVICE_AUTH_REJECTED,
+    isServiceAuthExemptPath:
+      jest.requireActual('@onecore/utilities').isServiceAuthExemptPath,
     errorMessage: (err: unknown) => String(err),
     generateRouteMetadata: jest.fn(() => ({})),
     makeSuccessResponseBody: jest.fn((content, metadata) => ({

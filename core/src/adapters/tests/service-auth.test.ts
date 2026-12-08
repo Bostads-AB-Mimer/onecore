@@ -122,6 +122,60 @@ describe('serviceAxios', () => {
     expect(getToken).not.toHaveBeenCalled()
   })
 
+  it.each(['/health', '/swagger.json', '/openapi.json', '/HEALTH'])(
+    'asks for no token for %s, which the service leaves open',
+    async (path) => {
+      // Arrange
+      const getToken = jest
+        .spyOn(serviceToken, 'getServiceToken')
+        .mockResolvedValue('svc-token')
+      const url = `${config.economyService.url}${path}`
+      const seen: (string | null)[] = []
+      mockServer.use(recordAuthorization(url, seen))
+
+      // Act
+      await serviceAxios.get(url)
+
+      // Assert
+      expect(seen).toEqual([null])
+      expect(getToken).not.toHaveBeenCalled()
+    }
+  )
+
+  it('matches the open paths below a base URL with a path', async () => {
+    // Arrange
+    const getToken = jest
+      .spyOn(serviceToken, 'getServiceToken')
+      .mockResolvedValue('svc-token')
+    config.contactsService.url = 'http://contacts.test/api'
+    const seen: (string | null)[] = []
+    mockServer.use(
+      recordAuthorization('http://contacts.test/api/health', seen),
+      recordAuthorization('http://contacts.test/health', seen)
+    )
+
+    // Act
+    await serviceAxios.get('http://contacts.test/api/health')
+
+    // Assert
+    expect(seen).toEqual([null])
+    expect(getToken).not.toHaveBeenCalled()
+  })
+
+  it('attaches the token to a path that only starts like an open one', async () => {
+    // Arrange
+    jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
+    const url = `${config.economyService.url}/health/details`
+    const seen: (string | null)[] = []
+    mockServer.use(recordAuthorization(url, seen))
+
+    // Act
+    await serviceAxios.get(url)
+
+    // Assert
+    expect(seen).toEqual(['Bearer svc-token'])
+  })
+
   it('keeps an Authorization header the caller set', async () => {
     // Arrange
     jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
