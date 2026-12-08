@@ -12,7 +12,6 @@ export const makeApp = (appContext: AppContext) => {
   const app = new Koa()
 
   app.use(cors())
-  app.use(koaBody({ multipart: true, patchKoa: true }))
 
   app.on('error', (err) => {
     logger.error(err, 'Uncaught error')
@@ -26,7 +25,10 @@ export const makeApp = (appContext: AppContext) => {
     app.use(mw)
   })
 
+  // Before the body parser: a call without a valid token is refused before
+  // its body is read.
   app.use(serviceAuthFromConfig(appContext.config.serviceAuth))
+  app.use(koaBody({ multipart: true, patchKoa: true }))
 
   const api = makeApi(appContext)
 

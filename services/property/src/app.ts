@@ -49,6 +49,18 @@ app.on('error', (err) => {
   logger.error(err)
 })
 
+app.use(loggerMiddlewares.pre)
+app.use(loggerMiddlewares.post)
+
+const publicRouter = new KoaRouter()
+
+swaggerRoutes(publicRouter)
+app.use(publicRouter.routes())
+
+// After the swagger routes, so they stay public, and before the body
+// parser: a call without a valid token is refused before its body is read.
+app.use(serviceAuthFromConfig(serviceAuthSettings))
+
 const koaBodyMiddleware = bodyParser({
   multipart: false,
   urlencoded: true,
@@ -63,15 +75,6 @@ app.use(async (ctx, next) => {
   return await koaBodyMiddleware(ctx, next)
 })
 
-app.use(loggerMiddlewares.pre)
-app.use(loggerMiddlewares.post)
-
-const publicRouter = new KoaRouter()
-
-swaggerRoutes(publicRouter)
-app.use(publicRouter.routes())
-
-app.use(serviceAuthFromConfig(serviceAuthSettings))
 app.use(api.routes())
 
 export default app

@@ -27,6 +27,18 @@ afterAll(() => {
 })
 
 describe('service auth in enforce', () => {
+  it('refuses a call without a token before parsing its body', async () => {
+    // Act
+    const res = await request(app.callback())
+      .post('/__service-auth-probe')
+      .set('Content-Type', 'application/json')
+      .send('{"not json')
+
+    // Assert
+    expect(res.status).toBe(401)
+    expect(res.headers['x-onecore-service-auth']).toBe('rejected')
+  })
+
   it('rejects a call without a token', async () => {
     // Act
     const res = await request(app.callback()).get('/__service-auth-probe')

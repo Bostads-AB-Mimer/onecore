@@ -73,6 +73,19 @@ describe('service auth in enforce', () => {
     expect(res.headers.get('x-onecore-service-auth')).toBe('rejected')
   })
 
+  it('refuses a call without a token before parsing its body', async () => {
+    // Act
+    const res = await fetch(`${baseUrl}/__service-auth-probe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"not json',
+    })
+
+    // Assert
+    expect(res.status).toBe(401)
+    expect(res.headers.get('x-onecore-service-auth')).toBe('rejected')
+  })
+
   it('keeps the API docs route open', async () => {
     // Act
     const res = await fetch(`${baseUrl}/openapi.json`)

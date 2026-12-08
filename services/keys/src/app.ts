@@ -30,6 +30,16 @@ app.on('error', (err) => {
   logger.error(err)
 })
 
+app.use(loggerMiddlewares.pre)
+app.use(loggerMiddlewares.post)
+
+const publicRouter = new KoaRouter()
+swagggerRoutes(publicRouter)
+app.use(publicRouter.routes())
+
+// After the swagger routes, so they stay public, and before the body
+// parser: a call without a valid token is refused before its body is read.
+app.use(serviceAuthFromConfig(config.serviceAuth))
 app.use(
   bodyParser({
     enableTypes: ['json', 'text'], // Skip multipart parsing
@@ -38,15 +48,6 @@ app.use(
     textLimit: '10mb',
   })
 )
-app.use(loggerMiddlewares.pre)
-app.use(loggerMiddlewares.post)
-
-const publicRouter = new KoaRouter()
-swagggerRoutes(publicRouter)
-app.use(publicRouter.routes())
-
-// After the swagger routes, so they stay public.
-app.use(serviceAuthFromConfig(config.serviceAuth))
 
 app.use(api.routes())
 app.use(api.allowedMethods())
