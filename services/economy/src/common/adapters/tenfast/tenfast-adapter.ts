@@ -860,9 +860,6 @@ export const setGracePeriod = async (params: {
   }
 }
 
-// Tenfast's error bodies are not documented: take its message when there is
-// one. The reason is logged and emailed, so never fall back to the raw body
-// (DEV-128) and cap its length in case Tenfast sends a whole page as text.
 const TenfastErrorBodySchema = z.union([
   z.object({ message: z.string().min(1) }).transform((body) => body.message),
   z.object({ error: z.string().min(1) }).transform((body) => body.error),
@@ -884,18 +881,11 @@ const tenfastErrorReason = (data: unknown, status: number): string => {
 export type RecordPaymentError =
   'not-found' | 'payment-rejected' | 'unknown' | 'schema-error'
 
-// Tenfast won't book a payment against a credited or voided invoice, however
-// often it is retried.
 const STATES_REFUSING_PAYMENT: ReadonlySet<TenfastInvoiceState> = new Set([
   'krediterad',
   'makulerad',
 ])
 
-/**
- * 'payment-rejected' means the invoice can never take this payment (it is
- * credited or voided); `detail` says why. Every other failure, including a
- * 400 or 403 from Tenfast, is 'unknown', since it may affect every payment.
- */
 export const recordPaymentForInvoice = async (params: {
   ocr: string
   amount: number
@@ -915,9 +905,6 @@ export const recordPaymentForInvoice = async (params: {
       'tenfast-adapter.recordPaymentForInvoice: invoice lookup'
     )
 
-    // Decided from the invoice, not from Tenfast's answer to the POST: a 400
-    // or 403 there may come from our request or the api-token and then hits
-    // every payment, which must stop the sync rather than skip them all.
     if (STATES_REFUSING_PAYMENT.has(invoice.state)) {
       const reason = `The invoice is ${invoice.state === 'krediterad' ? 'credited' : 'voided'} in Tenfast`
       logger.warn(
@@ -937,8 +924,6 @@ export const recordPaymentForInvoice = async (params: {
         method: params.method,
         hyra: invoice._id,
       },
-      // Handle every status here, so a refusal is logged with Tenfast's
-      // reason instead of as a thrown AxiosError.
       validateStatus: () => true,
     })
 

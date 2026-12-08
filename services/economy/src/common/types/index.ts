@@ -129,8 +129,6 @@ export type AdapterResult<T, E> =
       ok: false
       err: E
       statusCode?: number
-      // Human-readable context from the upstream system, e.g. Tenfast's
-      // message when it refuses a request. Advisory only: branch on `err`.
       detail?: string
     }
 

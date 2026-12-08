@@ -19,17 +19,12 @@ const getStateFile = () =>
   path.join(process.env.DATA_DIR ?? '/data', 'last-xledger-payment-sync.txt')
 
 export const fileCursorStore: CursorStore = {
-  // Only a missing file means no cursor has been saved. Anything else must
-  // stop the run: read as "no cursor" it would restart the sync from
-  // Xledger's latest payment and silently skip every payment in between.
   async read() {
     const stateFile = getStateFile()
     let content: string
     try {
       content = await fs.readFile(stateFile, 'utf-8')
     } catch (err: unknown) {
-      // fs rejects with a NodeJS.ErrnoException; same check as
-      // shared/last-timestamp.ts (instanceof Error fails across Jest realms).
       if ((err as { code?: string }).code === 'ENOENT') {
         return null
       }
@@ -39,7 +34,6 @@ export const fileCursorStore: CursorStore = {
     }
 
     const cursor = content.trim()
-    // save() writes atomically, so an empty file is corruption, not a first run.
     if (cursor.length === 0) {
       throw new Error(`Payment sync cursor file ${stateFile} is empty`)
     }
@@ -85,8 +79,6 @@ async function notifySyncFailure(err: unknown) {
   }
 }
 
-// A rejected payment is skipped and never tried again, so this message is the
-// only way someone learns to book it by hand. Returns whether it was sent.
 async function notifyRejectedPayment(
   event: PaymentSyncEvent,
   reason: string
@@ -105,7 +97,6 @@ async function notifyRejectedPayment(
     body: [
       'Tenfast tar inte emot betalningen nedan från Xledger. Den är inte registrerad i Tenfast och synken går vidare förbi den, så den behöver hanteras manuellt.',
       '',
-      // Xledger payments are negative AR credits; show what was paid.
       `Faktura ${event.invoiceId}: ${Math.abs(event.amount)} kr, betalningsdatum ${event.paymentDate.toISOString().slice(0, 10)}. Orsak: ${reason}`,
     ].join('\n'),
   })
@@ -124,10 +115,6 @@ async function notifyRejectedPayment(
   return true
 }
 
-// A missing cursor looks the same on the first run as on a new or emptied
-// state volume, where starting from the latest payment skips every payment
-// since the last good run. This message is how someone notices the latter.
-// Returns whether it was sent.
 async function notifyStartedFromLatest(cursor: string): Promise<boolean> {
   if (!config.emailAddresses.economy) {
     logger.error(
@@ -168,9 +155,6 @@ async function startFromLatestCursor(store: CursorStore) {
   if (!latest.data) {
     throw new Error('No cursor found in Xledger — ledger may be empty')
   }
-  // Report before saving: once the cursor is saved, no later run comes back
-  // here, so a failed email would leave the skipped payments unreported. If it
-  // fails, the next run starts over and reports it then.
   if (!(await notifyStartedFromLatest(latest.data))) {
     throw new Error(
       `Could not report by email that the sync would start from Xledger's latest payment (cursor ${latest.data}); no cursor saved`
@@ -202,8 +186,6 @@ async function fetchPaymentsAfter(cursor: string) {
 type RecordOutcome =
   { status: 'recorded' } | { status: 'not-in-tenfast' } | { status: 'rejected' }
 
-// Records one payment in Tenfast. Throws on errors that may be temporary, so
-// the run stops and the payment is tried again next time.
 async function recordPayment(event: PaymentSyncEvent): Promise<RecordOutcome> {
   const result = await recordInvoicePayment(event.invoiceId, {
     amount: event.amount,
@@ -228,10 +210,6 @@ async function recordPayment(event: PaymentSyncEvent): Promise<RecordOutcome> {
     return { status: 'not-in-tenfast' }
   }
 
-  // The invoice can never take this payment (it is credited or voided), so
-  // retrying would block every payment after it. Skip it, but only once it is
-  // reported: if the email fails, the run stops before the cursor moves past
-  // the payment, and the next run rejects and reports it again.
   if (result.err === 'payment-rejected') {
     const reason = result.detail || 'no reason given'
     logger.error(
@@ -264,8 +242,6 @@ async function syncPayments(store: CursorStore = fileCursorStore) {
 
   const { events, lastCursor } = await fetchPaymentsAfter(cursor)
 
-  // Invoices known to be missing from Tenfast: later payments to them are
-  // skipped without asking again.
   const notInTenfast = new Set<string>()
   const rejected: string[] = []
 

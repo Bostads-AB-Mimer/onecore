@@ -1622,7 +1622,6 @@ describe(recordPaymentForInvoice, () => {
       'Accounting period is locked',
     ],
     [400, 'Bad request', 'Bad request'],
-    // Never the raw body: it is logged (DEV-128).
     [403, { code: 42 }, 'Tenfast responded with HTTP 403'],
     [400, { message: '' }, 'Tenfast responded with HTTP 400'],
     [400, '', 'Tenfast responded with HTTP 400'],

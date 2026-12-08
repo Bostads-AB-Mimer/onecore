@@ -844,10 +844,6 @@ export async function getPaymentsSince(
 export type RecordInvoicePaymentError =
   'not-found' | 'payment-rejected' | 'unknown'
 
-/**
- * 'payment-rejected' means the invoice can never take the payment (it is
- * credited or voided); `detail` says why.
- */
 export async function recordInvoicePayment(
   invoiceId: string,
   payment: { amount: number; dateTime: Date; method: string }
@@ -860,8 +856,6 @@ export async function recordInvoicePayment(
         dateTime: payment.dateTime.toISOString(),
         method: payment.method,
       },
-      // Handle every status here instead of relying on the process-wide
-      // axios default set by leasing-adapter.
       { validateStatus: () => true }
     )
 

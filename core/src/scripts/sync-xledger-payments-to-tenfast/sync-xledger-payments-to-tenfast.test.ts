@@ -514,7 +514,6 @@ describe('syncPayments with payments Tenfast rejects', () => {
     expect(bodies[1]).toContain(
       'Faktura INV-2: 1000 kr, betalningsdatum 2026-04-01. Orsak: The invoice is credited in Tenfast'
     )
-    // Each email goes out before that payment's cursor is saved.
     expect(savesAtEmail).toEqual([0, 1])
   })
 
@@ -594,8 +593,6 @@ describe('fileCursorStore', () => {
   })
 
   it('throws when the cursor file exists but cannot be read', async () => {
-    // A directory in place of the file gives EISDIR, standing in for any
-    // read error other than a missing file.
     await fs.mkdir(path.join(dataDir, 'last-xledger-payment-sync.txt'))
 
     await expect(fileCursorStore.read()).rejects.toThrow(
