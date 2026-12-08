@@ -67,17 +67,83 @@ afterEach(nock.cleanAll)
 
 describe('syncPayments', () => {
   describe('bootstrap (no saved cursor)', () => {
+    const originalEconomy = config.emailAddresses.economy
+
+    beforeEach(() => {
+      config.emailAddresses.economy = 'economy@example.com'
+    })
+
+    afterEach(() => {
+      config.emailAddresses.economy = originalEconomy
+    })
+
     it('fetches the latest cursor from Xledger, saves it, and exits without processing payments', async () => {
       const store = makeStore()
 
       nock(ECONOMY_URL)
         .get('/payments/latest-cursor')
         .reply(200, { content: 'cursor-seed' })
+      nock(COMM_URL).post('/send-email').reply(200, {})
 
       await syncPayments(store)
 
       expect(store.cursor).toBe('cursor-seed')
       expect(nock.pendingMocks()).toHaveLength(0)
+    })
+
+    it('emails the economy address that the sync started from the latest payment', async () => {
+      nock(ECONOMY_URL)
+        .get('/payments/latest-cursor')
+        .reply(200, { content: 'cursor-seed' })
+
+      let capturedBody = ''
+      const emailScope = nock(COMM_URL)
+        .post('/send-email', (body) => {
+          capturedBody = JSON.stringify(body)
+          return true
+        })
+        .reply(200, {})
+
+      await syncPayments(makeStore())
+
+      expect(emailScope.isDone()).toBe(true)
+      expect(capturedBody).toContain('cursor-seed')
+    })
+
+    it('saves no cursor when the email cannot be sent, and reports and saves it on the next run', async () => {
+      const store = makeStore()
+      nock(ECONOMY_URL)
+        .get('/payments/latest-cursor')
+        .reply(200, { content: 'cursor-seed' })
+      nock(COMM_URL).post('/send-email').reply(500, {})
+
+      await expect(syncPayments(store)).rejects.toThrow(
+        'Could not report by email'
+      )
+      expect(store.saves).toEqual([])
+
+      nock(ECONOMY_URL)
+        .get('/payments/latest-cursor')
+        .reply(200, { content: 'cursor-later' })
+      const emailScope = nock(COMM_URL).post('/send-email').reply(200, {})
+
+      await syncPayments(store)
+
+      expect(emailScope.isDone()).toBe(true)
+      expect(store.cursor).toBe('cursor-later')
+    })
+
+    it('saves no cursor when no economy address is configured', async () => {
+      config.emailAddresses.economy = ''
+      const store = makeStore()
+      nock(ECONOMY_URL)
+        .get('/payments/latest-cursor')
+        .reply(200, { content: 'cursor-seed' })
+
+      await expect(syncPayments(store)).rejects.toThrow(
+        'Could not report by email'
+      )
+      expect(store.saves).toEqual([])
     })
 
     it('throws when the latest cursor fetch fails', async () => {
@@ -372,6 +438,142 @@ describe('syncPayments', () => {
   })
 })
 
+describe('syncPayments with payments Tenfast rejects', () => {
+  const originalEconomy = config.emailAddresses.economy
+
+  beforeEach(() => {
+    config.emailAddresses.economy = 'economy@example.com'
+  })
+
+  afterEach(() => {
+    config.emailAddresses.economy = originalEconomy
+  })
+
+  const rejectPayment = (invoiceId: string, reason: string) =>
+    nock(ECONOMY_URL)
+      .post(`/invoices/${invoiceId}/payments`)
+      .reply(409, { error: 'payment-rejected', reason })
+
+  const twoPayments = () =>
+    nock(ECONOMY_URL)
+      .get('/payments/since')
+      .query({ after: 'cursor-start' })
+      .reply(
+        200,
+        makePaymentsResponse({
+          events: [
+            makePaymentEvent({
+              invoiceId: 'INV-1',
+              amount: -1500,
+              paymentDate: '2026-10-28T00:00:00.000Z',
+              cursor: 'c1',
+            }),
+            makePaymentEvent({ invoiceId: 'INV-2', cursor: 'c2' }),
+          ],
+          lastCursor: 'c2',
+        })
+      )
+
+  it('skips a rejected payment, records the ones after it and advances the cursor', async () => {
+    const store = makeStore('cursor-start')
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    nock(ECONOMY_URL)
+      .post('/invoices/INV-2/payments')
+      .reply(200, { content: null })
+    nock(COMM_URL).post('/send-email').reply(200, {})
+
+    await syncPayments(store)
+
+    expect(nock.pendingMocks()).toHaveLength(0)
+    expect(store.saves).toEqual(['c1', 'c2', 'c2'])
+  })
+
+  it('emails each rejected payment with its reason before moving the cursor past it', async () => {
+    const store = makeStore('cursor-start')
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    rejectPayment('INV-2', 'The invoice is credited in Tenfast')
+
+    const bodies: string[] = []
+    const savesAtEmail: number[] = []
+    nock(COMM_URL)
+      .post('/send-email', (body) => {
+        bodies.push(JSON.stringify(body))
+        savesAtEmail.push(store.saves.length)
+        return true
+      })
+      .times(2)
+      .reply(200, {})
+
+    await syncPayments(store)
+
+    expect(bodies[0]).toContain(
+      'Faktura INV-1: 1500 kr, betalningsdatum 2026-10-28. Orsak: The invoice is voided in Tenfast'
+    )
+    expect(bodies[1]).toContain(
+      'Faktura INV-2: 1000 kr, betalningsdatum 2026-04-01. Orsak: The invoice is credited in Tenfast'
+    )
+    expect(savesAtEmail).toEqual([0, 1])
+  })
+
+  it('uses a fallback reason when the rejection has an empty reason', async () => {
+    twoPayments()
+    rejectPayment('INV-1', '')
+    nock(ECONOMY_URL)
+      .post('/invoices/INV-2/payments')
+      .reply(200, { content: null })
+
+    let capturedBody = ''
+    nock(COMM_URL)
+      .post('/send-email', (body) => {
+        capturedBody = JSON.stringify(body)
+        return true
+      })
+      .reply(200, {})
+
+    await syncPayments(makeStore('cursor-start'))
+
+    expect(capturedBody).toContain('Orsak: no reason given')
+  })
+
+  it('stops before the rejected payment when the email cannot be sent, and reports it on the next run', async () => {
+    const store = makeStore('cursor-start')
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    nock(COMM_URL).post('/send-email').reply(500, {})
+
+    await expect(syncPayments(store)).rejects.toThrow(
+      'Payment for invoice INV-1 was rejected by Tenfast (The invoice is voided in Tenfast) but could not be reported by email'
+    )
+    expect(store.cursor).toBe('cursor-start')
+
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+    nock(ECONOMY_URL)
+      .post('/invoices/INV-2/payments')
+      .reply(200, { content: null })
+    const emailScope = nock(COMM_URL).post('/send-email').reply(200, {})
+
+    await syncPayments(store)
+
+    expect(emailScope.isDone()).toBe(true)
+    expect(store.cursor).toBe('c2')
+  })
+
+  it('stops before the rejected payment when no economy address is configured', async () => {
+    config.emailAddresses.economy = ''
+    const store = makeStore('cursor-start')
+    twoPayments()
+    rejectPayment('INV-1', 'The invoice is voided in Tenfast')
+
+    await expect(syncPayments(store)).rejects.toThrow(
+      'could not be reported by email'
+    )
+    expect(store.cursor).toBe('cursor-start')
+  })
+})
+
 describe('fileCursorStore', () => {
   const originalDataDir = process.env.DATA_DIR
   let dataDir: string
@@ -388,6 +590,20 @@ describe('fileCursorStore', () => {
 
   it('returns null when no cursor has been saved', async () => {
     expect(await fileCursorStore.read()).toBeNull()
+  })
+
+  it('throws when the cursor file exists but cannot be read', async () => {
+    await fs.mkdir(path.join(dataDir, 'last-xledger-payment-sync.txt'))
+
+    await expect(fileCursorStore.read()).rejects.toThrow(
+      'Could not read payment sync cursor'
+    )
+  })
+
+  it('throws when the cursor file is empty', async () => {
+    await fs.writeFile(path.join(dataDir, 'last-xledger-payment-sync.txt'), '')
+
+    await expect(fileCursorStore.read()).rejects.toThrow('is empty')
   })
 
   it('reads back the latest saved cursor and leaves no temp file behind', async () => {
