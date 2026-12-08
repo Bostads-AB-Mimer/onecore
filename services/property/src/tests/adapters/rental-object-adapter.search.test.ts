@@ -91,8 +91,10 @@ describe('rental-object-adapter.searchRentalObjects', () => {
     })
 
     it('runs no query when there is no scope and allProperties is not set', async () => {
-      // Arrange: bypasses the schema's refine, which a route caller can't.
-      const params = SearchRentalObjectsQueryParamsSchema.innerType().parse({})
+      // Arrange: bypasses the schema's two refines, which a route caller can't.
+      const params = SearchRentalObjectsQueryParamsSchema.innerType()
+        .innerType()
+        .parse({})
 
       // Act
       const result = await searchRentalObjects(params, emptyScope)

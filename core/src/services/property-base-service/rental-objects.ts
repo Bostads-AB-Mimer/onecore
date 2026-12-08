@@ -86,6 +86,11 @@ export const SearchRentalObjectsQuerySchema = z
     (query) => query.allProperties === true || hasAnyScope(query),
     NO_SCOPE
   )
+  // Scopes are OR-ed, so another scope beside allProperties would be
+  // silently swallowed by the whole stock; reject it rather than surprise.
+  .refine((query) => !(query.allProperties === true && hasAnyScope(query)), {
+    message: 'allProperties cannot be combined with other scopes.',
+  })
 
 // The export takes neither flag: it looks the details up itself, and a
 // whole-stock Excel export was decided against. Zod drops unknown keys, so a
@@ -201,7 +206,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: staircaseCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
-   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies. Counts as a scope.' }
+   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies. Counts as a scope and cannot be combined with other scopes.' }
    *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } } }

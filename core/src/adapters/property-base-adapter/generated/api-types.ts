@@ -2768,7 +2768,7 @@ export interface paths {
           parkingAreaCodes?: string[]
           /** @description Individually picked objects, max 200 */
           rentalIds?: string[]
-          /** @description Every object of the operating companies (001 and 006). Counts as a scope. */
+          /** @description Every object of the operating companies (001 and 006). Counts as a scope and cannot be combined with other scopes. */
           allProperties?: boolean
           /** @description Add each row's details (area and base rent) under details */
           includeDetails?: boolean

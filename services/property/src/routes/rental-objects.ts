@@ -129,7 +129,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: staircaseCodes, schema: { type: array, items: { type: string } }, description: 'Composite buildingCode-staircaseCode' }
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
-   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies (001 and 006). Counts as a scope.' }
+   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies (001 and 006). Counts as a scope and cannot be combined with other scopes.' }
    *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } }, description: 'type:code pairs, e.g. residence:12' }

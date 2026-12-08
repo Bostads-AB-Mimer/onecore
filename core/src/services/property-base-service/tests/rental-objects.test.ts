@@ -154,6 +154,27 @@ describe('GET /rental-objects/search', () => {
     expect(adapter).not.toHaveBeenCalled()
   })
 
+  it('returns 400 without calling the adapter when allProperties is combined with another scope', async () => {
+    // Arrange
+    const adapter = jest.spyOn(propertyBaseAdapter, 'searchRentalObjects')
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/rental-objects/search?allProperties=true&propertyCodes=04101'
+    )
+
+    // Assert
+    expect(res.status).toBe(400)
+    expect(adapter).not.toHaveBeenCalled()
+    expect(res.body.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: 'allProperties cannot be combined with other scopes.',
+        }),
+      ])
+    )
+  })
+
   it.each(['allProperties', 'includeDetails'])(
     'returns 400 when %s is not true or false',
     async (flag) => {

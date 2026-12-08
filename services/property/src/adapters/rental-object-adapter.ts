@@ -552,9 +552,10 @@ export const getRentalObjectSearchDetails = async (
       )
       .then(trimStrings)
 
-    // An id with rows under several properties yields one row each; the
-    // values come from the object itself, so the first one is kept. fstcode
-    // in the ORDER BY makes "first" the same on every call.
+    // In the operating companies every rental id is one object under one
+    // property (checked against a recent copy of production, Dec 2026), so
+    // this yields one row per id. Should an id ever get several, the first is
+    // kept, and fstcode in the ORDER BY makes that the same on every call.
     for (const row of rows) {
       if (out.has(row.rentalId)) continue
       out.set(row.rentalId, {
