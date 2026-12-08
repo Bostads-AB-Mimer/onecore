@@ -554,7 +554,11 @@ export const searchRentalObjects = async (
   params: SearchRentalObjectsQueryParams,
   resolved: ResolvedScope
 ): Promise<{ rows: RentalObjectSummary[]; totalCount: number }> => {
-  const scopes = [...resolvedScopes(resolved), ...structureScopes(params)]
+  // allProperties matches every row on purpose: rentalObjectWhere below keeps
+  // it to the operating companies, so sold stock (company 999) stays out.
+  const scopes = params.allProperties
+    ? [Prisma.sql`1 = 1`]
+    : [...resolvedScopes(resolved), ...structureScopes(params)]
 
   if (scopes.length === 0) return { rows: [], totalCount: 0 }
 

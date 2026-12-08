@@ -128,15 +128,24 @@ export type GetRentalObjectDetailsQueryParams = z.infer<
  *
  * Subtypes are given as `type:code` pairs because a subtype code is only
  * unique within its object type.
+ *
+ * `allProperties=true` counts as a scope and means every object in the
+ * operating companies, for an integration that pages through the whole stock.
+ * Search only: the details lookup is cached per property, and the whole stock
+ * would fill that cache with every property at once.
  */
 export const SearchRentalObjectsQueryParamsSchema =
   RentalObjectScopeParamsSchema.extend({
+    allProperties: property.BooleanQueryParamSchema.optional(),
     types: repeatable(RentalObjectTypeSchema),
     subtypes: repeatable(z.string().min(1)),
     q: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().positive().optional().default(1),
     limit: z.coerce.number().int().positive().max(500).optional().default(50),
-  }).refine(hasAnyScope, NO_SCOPE)
+  }).refine(
+    (query) => query.allProperties === true || hasAnyScope(query),
+    NO_SCOPE
+  )
 
 export type SearchRentalObjectsQueryParams = z.infer<
   typeof SearchRentalObjectsQueryParamsSchema
