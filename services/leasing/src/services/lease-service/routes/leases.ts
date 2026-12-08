@@ -286,7 +286,7 @@ export const routes = (router: KoaRouter) => {
    * /leases/search:
    *   get:
    *     summary: Search and filter leases
-   *     description: Search leases with comprehensive filtering options including text search, object type, status, date ranges. When status includes ended or includeEnded is true, results also hold leases that ended in Xpand before the move to Tenfast; Tenfast wins when both hold the same lease.
+   *     description: Search leases with comprehensive filtering options including text search, object type, status, date ranges. When status includes ended or includeEnded is true, results also hold leases that ended in Xpand before the move to Tenfast; Tenfast wins when both hold the same lease. Voided leases are never listed.
    *     tags: [Leases]
    *     parameters:
    *       - in: query
