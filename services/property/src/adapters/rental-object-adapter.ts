@@ -7,6 +7,7 @@ import { openJsonList } from '@src/utils/sql'
 import type {
   RentalObjectDetails,
   RentalObjectScopeParams,
+  RentalObjectSearchResult,
   RentalObjectSummary,
   RentalObjectType,
   ResolvedScope,
@@ -511,6 +512,44 @@ export const buildRentalObjectDetails = async (
 }
 
 /**
+ * Details for exactly these rental ids, uncached: a search page asks for its
+ * own ids, and going through the per-property cache would load every property
+ * the page touches — the whole stock for an allProperties walk.
+ */
+export const getRentalObjectDetailsByRentalIds = async (
+  rentalIds: string[]
+): Promise<Map<string, RentalObjectDetails>> => {
+  const out = new Map<string, RentalObjectDetails>()
+  if (rentalIds.length === 0) return out
+  try {
+    const rows = await prisma
+      .$queryRaw<RentalObjectDetailsRow[]>(
+        Prisma.sql`
+          ${DETAILS_SELECT}
+          ${DETAILS_FROM}
+          WHERE ${rentalObjectWhere()}
+            AND b.hyresid IN ${openJsonList(rentalIds)}
+          ORDER BY b.hyresid
+        `
+      )
+      .then(trimStrings)
+
+    // An id with rows under several properties yields one row each; the
+    // values come from the object itself, so the first one is kept.
+    for (const row of rows) {
+      if (!out.has(row.rentalId)) out.set(row.rentalId, toDetails(row))
+    }
+    return out
+  } catch (err) {
+    logger.error(
+      { err, rentalIds: rentalIds.length },
+      'rental-object-adapter.getRentalObjectDetailsByRentalIds'
+    )
+    throw err
+  }
+}
+
+/**
  * Every rental object of many properties at once. Feeds the per-property cache
  * that clients read to filter and count locally, so it applies no filters of
  * its own — the caller keeps whatever it wants.
@@ -553,7 +592,7 @@ export const getRentalObjectsByPropertyCodes = async (
 export const searchRentalObjects = async (
   params: SearchRentalObjectsQueryParams,
   resolved: ResolvedScope
-): Promise<{ rows: RentalObjectSummary[]; totalCount: number }> => {
+): Promise<{ rows: RentalObjectSearchResult[]; totalCount: number }> => {
   // allProperties matches every row on purpose: rentalObjectWhere below keeps
   // it to the operating companies, so sold stock (company 999) stays out.
   const scopes = params.allProperties
@@ -641,10 +680,11 @@ export const searchRentalObjects = async (
     // Phase 2: hydrate the page's ids. rentalObjectWhere again on purpose —
     // rooms/components share their parent's hyresid. The scope too: an id
     // with rows under several properties must display its IN-scope placement.
-    const rows =
+    // Details are looked up by the same ids, so they run alongside it.
+    const [rows, detailsById] = await Promise.all([
       pageIds.length === 0
         ? []
-        : await prisma
+        : prisma
             .$queryRaw<RentalObjectRow[]>(
               Prisma.sql`
                 ${OBJECT_SELECT}
@@ -655,10 +695,18 @@ export const searchRentalObjects = async (
                 ORDER BY b.hyresid
               `
             )
-            .then(trimStrings)
+            .then(trimStrings),
+      params.includeDetails ? getRentalObjectDetailsByRentalIds(pageIds) : null,
+    ])
 
+    const summaries = dedupeByRentalId(rows)
     return {
-      rows: dedupeByRentalId(rows),
+      rows: detailsById
+        ? summaries.map((summary) => ({
+            ...summary,
+            details: detailsById.get(summary.rentalId),
+          }))
+        : summaries,
       totalCount: Number(countRows[0]?.total ?? 0),
     }
   } catch (err) {

@@ -33,8 +33,10 @@ export type GetRentalObjectsQueryParams = z.infer<
   typeof GetRentalObjectsQueryParamsSchema
 >
 
-export const { RentalObjectDetailsSchema } = property
+export const { RentalObjectDetailsSchema, RentalObjectSearchResultSchema } =
+  property
 export type RentalObjectDetails = property.RentalObjectDetails
+export type RentalObjectSearchResult = property.RentalObjectSearchResult
 
 const repeatable = <T extends z.ZodTypeAny>(schema: T) =>
   z
@@ -137,6 +139,8 @@ export type GetRentalObjectDetailsQueryParams = z.infer<
 export const SearchRentalObjectsQueryParamsSchema =
   RentalObjectScopeParamsSchema.extend({
     allProperties: property.BooleanQueryParamSchema.optional(),
+    // Adds each row's details (area, base rent, ...) to the same response.
+    includeDetails: property.BooleanQueryParamSchema.optional(),
     types: repeatable(RentalObjectTypeSchema),
     subtypes: repeatable(z.string().min(1)),
     q: z.string().trim().min(1).optional(),

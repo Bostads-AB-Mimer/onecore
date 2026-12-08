@@ -110,6 +110,8 @@ export const routes = (router: KoaRouter) => {
    *       required; a district-wide search is thousands of objects, so results
    *       are paginated. `allProperties=true` counts as a scope and covers
    *       every object of the operating companies, never sold stock.
+   *       `includeDetails=true` adds each row's details (area, base rent, ...)
+   *       under `details`, looked up for the page's ids only.
    *
    *       Cost centres and marknadsområden are resolved to property codes
    *       first, since the structure table carries neither. A split property
@@ -128,6 +130,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
    *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies (001 and 006). Counts as a scope.' }
+   *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area, base rent, ...) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } }, description: 'type:code pairs, e.g. residence:12' }
    *       - { in: query, name: q, schema: { type: string } }
@@ -144,7 +147,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/RentalObjectSummary'
+   *                     $ref: '#/components/schemas/RentalObjectSearchResult'
    *                 totalCount:
    *                   type: integer
    *       400:

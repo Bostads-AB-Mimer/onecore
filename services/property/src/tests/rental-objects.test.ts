@@ -6,6 +6,7 @@ import * as rentalObjectAdapter from '../adapters/rental-object-adapter'
 import * as subtypeAdapter from '../adapters/rental-object-subtype-adapter'
 import type {
   RentalObjectDetails,
+  RentalObjectSearchResult,
   RentalObjectSubtype,
   RentalObjectSummary,
 } from '../types/rental-object'
@@ -105,7 +106,10 @@ describe('GET /rental-objects/search', () => {
     partialProperties: [],
     buildingCodes: [],
   }
-  const mockSearch = (rows = [summary], totalCount = rows.length) =>
+  const mockSearch = (
+    rows: RentalObjectSearchResult[] = [summary],
+    totalCount = rows.length
+  ) =>
     jest
       .spyOn(rentalObjectAdapter, 'searchRentalObjects')
       .mockResolvedValueOnce({ rows, totalCount })
@@ -140,6 +144,37 @@ describe('GET /rental-objects/search', () => {
       expect.objectContaining({ allProperties: true, limit: 500 }),
       expect.anything()
     )
+  })
+
+  it('passes includeDetails on and returns the details with each row', async () => {
+    // Arrange
+    jest
+      .spyOn(groupingAdapter, 'resolveSearchScope')
+      .mockResolvedValueOnce(emptyScope)
+    const search = mockSearch([{ ...summary, details }])
+
+    // Act
+    const res = await request(app.callback())
+      .get('/rental-objects/search')
+      .query({ propertyCodes: '04101', includeDetails: 'true' })
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([{ ...summary, details }])
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ includeDetails: true }),
+      expect.anything()
+    )
+  })
+
+  it('returns 400 when includeDetails is not true or false', async () => {
+    // Act
+    const res = await request(app.callback())
+      .get('/rental-objects/search')
+      .query({ propertyCodes: '04101', includeDetails: 'yes' })
+
+    // Assert
+    expect(res.status).toBe(400)
   })
 
   it('returns 400 when allProperties is false and no other scope is given', async () => {
