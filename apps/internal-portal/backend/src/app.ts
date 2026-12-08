@@ -53,15 +53,11 @@ authRoutes(publicRouter)
 app.use(publicRouter.routes())
 
 // Session gate. Every route below requires an authenticated session. The check
-// is on the session alone, not the path: a path-based exception (e.g. "let
-// anything containing /auth/ through") can be defeated by putting that segment
-// in front of another route, so authenticated access is decided by where a
-// route is mounted relative to this gate, not by matching the request path.
+// is on the session alone, not the path: a path-based exception can be defeated
+// by putting the exempt segment in front of another route, so authenticated
+// access is decided by where a route is mounted relative to this gate, not by
+// matching the request path.
 app.use(async (ctx, next) => {
-  if (process.env.DISABLE_AUTHENTICATION) {
-    return next()
-  }
-
   if (!ctx.session?.isAuthenticated) {
     ctx.status = 401
     return

@@ -13,7 +13,6 @@ const mockedGetFromCore = getFromCore as jest.Mock
 
 describe('app session gate', () => {
   beforeEach(() => {
-    delete process.env.DISABLE_AUTHENTICATION
     mockedGetFromCore.mockReset()
     mockedGetFromCore.mockResolvedValue({
       data: { content: { contactCode: 'P123456' } },
@@ -42,20 +41,6 @@ describe('app session gate', () => {
       // Assert
       expect(res.status).toBe(401)
       expect(res.body).toMatchObject({ error: 'Unauthorized' })
-    })
-  })
-
-  describe('with DISABLE_AUTHENTICATION set', () => {
-    it('lets a business route through', async () => {
-      // Arrange
-      process.env.DISABLE_AUTHENTICATION = 'true'
-
-      // Act
-      const res = await request(app.callback()).get('/api/contacts/P123456')
-
-      // Assert
-      expect(res.status).toBe(200)
-      expect(mockedGetFromCore).toHaveBeenCalled()
     })
   })
 })
