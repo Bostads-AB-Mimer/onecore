@@ -375,27 +375,23 @@ export const TenfastBatchGetRentalObjectsResponseSchema = z.array(
   TenfastBatchGetRentalObjectSchema
 )
 
-// No schema for this in Tenfast docs currently, this is guesswork based on response
 export const TenfastAutogiroConsentSchema = z.object({
   _id: z.string(),
-  hyresgast: z.string(),
-  hyresvard: z.string(),
-  hyresvardBankgiro: z.string(),
-  payerNumber: z.number(),
-  fixedDueDay: z.coerce.date().nullable(), // TODO is this a date string?
-  isCompany: z.boolean(),
   payerSSN: z.string(),
-  status: z.enum(['ACTIVE', 'MANUAL']), // TODO are there more possible statuses?
-  statusChangedAt: z.coerce.date(),
-  extra: z.object({
-    nameAndAddress1: z.string(),
-    mismatch: z.string().nullable(), // TODO is this a string?
-  }),
-  payerBankAccountNumber: z.string(),
+  status: z.enum(['ACTIVE', 'MANUAL']),
 })
 
+// A search also returns pending, failed and cancelled consents, and those can lack
+// the payer fields, so records are read for their status first and only an ACTIVE
+// or MANUAL record is parsed as a consent with TenfastAutogiroConsentSchema.
 export const TenfastAutogiroConsentResponseSchema = z.object({
-  records: z.array(TenfastAutogiroConsentSchema),
+  records: z.array(
+    z
+      .object({
+        status: z.enum(['ACTIVE', 'MANUAL', 'PENDING', 'FAILED', 'CANCELLED']),
+      })
+      .passthrough()
+  ),
   prev: z.string().nullable(),
   next: z.string().nullable(),
   totalCount: z.number(),
@@ -528,6 +524,23 @@ const TenfastExportLeaseSchema = z
     canVoid: z.boolean().optional(),
   })
   .passthrough()
+
+export const TenfastInvoiceRecipientsPageSchema = z.object({
+  records: z.array(
+    z.object({
+      avtal: z
+        .array(
+          z.object({
+            hyresgaster: z
+              .array(z.object({ externalId: z.string() }))
+              .default([]),
+          })
+        )
+        .default([]),
+    })
+  ),
+  next: z.string().nullable().default(null),
+})
 
 export const TenfastInvoicesByExportedResponseSchema = z.object({
   records: z.array(

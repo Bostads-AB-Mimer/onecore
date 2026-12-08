@@ -143,7 +143,11 @@ export const TenantTabs = ({
       </TabsContent>
 
       <TabsContent value="keys">
-        <TenantKeyLoans contactCode={contactCode} leases={leases} />
+        <TenantKeyLoans
+          contactCode={contactCode}
+          leases={leases}
+          isLoadingLeases={isLoadingLeases}
+        />
       </TabsContent>
 
       <TabsContent value="related">

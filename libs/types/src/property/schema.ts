@@ -114,6 +114,12 @@ export const ResolveKvvAreaQuerySchema = z.union([
   z.object({ propertyCode: resolveKey }).strict(),
 ])
 
+// GET /kvv-areas/resolve-property: every KVV-area of a property, i.e. its
+// default plus the areas of its buildings' exceptions (split properties).
+export const ResolvePropertyKvvAreasQuerySchema = z
+  .object({ propertyCode: resolveKey })
+  .strict()
+
 // One KVV-area as listed by GET /kvv-areas, with its cost center (distrikt).
 export const KvvAreaWithCostCenterSchema = KvvAreaRefSchema.extend({
   costCenter: CostCenterRefSchema,
@@ -353,3 +359,62 @@ export const CostCenterSummarySchema = z.object({
 })
 
 export type CostCenterSummary = z.infer<typeof CostCenterSummarySchema>
+
+// ---- AI component image analysis ----
+// Request/response shapes for POST /components/analyze-image, shared between
+// the property service and the core proxy. Source of truth — do not
+// re-declare these in either consumer.
+
+// Base64 encoding adds ~33% overhead: a 10MB file is ≈ 13.3MB of base64,
+// hence the 14_000_000 character limit.
+export const AnalyzeComponentImageRequestSchema = z.object({
+  image: z
+    .string()
+    .min(1, 'Base64 image data is required')
+    .max(14_000_000, 'Image too large (max 10MB)'),
+  additionalImage: z
+    .string()
+    .max(14_000_000, 'Additional image too large (max 10MB)')
+    .optional(),
+  // Component category id from the component library. The property service
+  // looks up the category (selects the analysis prompt) and its component
+  // types (constrains the classification). Falls back to a general prompt
+  // when omitted.
+  categoryId: z.string().uuid().optional(),
+})
+
+// Why an analysis failed. The property service sends it as `reason` next to
+// its HTTP status, and core branches on it — never on the error text.
+export const AnalyzeComponentImageErrorCodeSchema = z.enum([
+  // The AI provider rejected the service's own credentials
+  'ai_provider_unauthorized',
+  'ai_provider_rate_limited',
+  'ai_provider_timeout',
+  // The provider answered, but not with a usable analysis
+  'invalid_ai_response',
+  'analysis_failed',
+])
+
+// All fields nullable except confidence (the AI might not detect everything)
+export const AIComponentAnalysisSchema = z.object({
+  componentCategory: z.string().nullable(),
+  componentType: z.string().nullable(),
+  // Id of the component library type that componentType matched, so the
+  // consumer can link to the type without matching on its name. Set by the
+  // property service, never by the model: null when no category was selected
+  // or the answer matched none of the category's types. Defaults to null so a
+  // response from a service version that predates the field still parses.
+  componentTypeId: z.string().uuid().nullable().default(null),
+  componentSubtype: z.string().nullable(),
+  manufacturer: z.string().nullable(),
+  model: z.string().nullable(),
+  serialNumber: z.string().nullable(),
+  estimatedAge: z.string().nullable(),
+  condition: z.string().nullable(),
+  specifications: z.string().nullable(),
+  dimensions: z.string().nullable(),
+  warrantyMonths: z.number().int().min(0).nullable(),
+  ncsCode: z.string().nullable(),
+  additionalInformation: z.string().nullable(),
+  confidence: z.number().min(0).max(1),
+})

@@ -34,7 +34,7 @@ export async function getInvoicePdf(
   >
 > {
   const response = await axios.get(
-    `${config.economyService.url}/invoices/${ocr}/pdf`,
+    `${config.economyService.url}/invoices/${encodeURIComponent(ocr)}/pdf`,
     { responseType: 'arraybuffer', validateStatus: () => true }
   )
 
@@ -53,6 +53,47 @@ export async function getInvoicePdf(
       data: Buffer.from(response.data),
       contentDisposition: response.headers['content-disposition'] ?? '',
     },
+  }
+}
+
+const InvoiceFileNotFoundBodySchema = z.object({
+  reason: z.enum(['invoice-not-found', 'file-not-found']),
+})
+
+// The PDF Xledger keeps for an invoice, e.g. a miscellaneous invoice.
+export async function getInvoiceFile(
+  invoiceNumber: string
+): Promise<
+  AdapterResult<Buffer, 'invoice-not-found' | 'file-not-found' | 'unknown'>
+> {
+  try {
+    const response = await axios.get(
+      `${config.economyService.url}/invoices/${encodeURIComponent(invoiceNumber)}/file`,
+      { responseType: 'arraybuffer', validateStatus: () => true }
+    )
+
+    if (response.status === 404) {
+      const body = InvoiceFileNotFoundBodySchema.parse(
+        JSON.parse(Buffer.from(response.data).toString('utf-8'))
+      )
+      return { ok: false, err: body.reason }
+    }
+
+    if (response.status !== 200) {
+      logger.error(
+        { invoiceNumber, status: response.status },
+        'economy-adapter.getInvoiceFile'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+
+    return { ok: true, data: Buffer.from(response.data) }
+  } catch (err: unknown) {
+    logger.error(
+      { invoiceNumber, error: errorMessage(err) },
+      'economy-adapter.getInvoiceFile'
+    )
+    return { ok: false, err: 'unknown' }
   }
 }
 
@@ -89,7 +130,7 @@ export async function getInvoiceByOcr(
 ): Promise<AdapterResult<Invoice, 'not-found' | 'unknown'>> {
   try {
     const response = await axios.get(
-      `${config.economyService.url}/invoices/by-ocr/${ocr}`,
+      `${config.economyService.url}/invoices/by-ocr/${encodeURIComponent(ocr)}`,
       { validateStatus: () => true }
     )
 
@@ -231,6 +272,65 @@ export async function importInvoices(
     }
   } catch (err: unknown) {
     logger.error({ error: errorMessage(err) }, 'economy-adapter.importInvoices')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+export type GetInvoiceRecipientsMissingAsCustomersError =
+  'unknown-company' | 'tenfast-failed' | 'xledger-failed' | 'unknown'
+
+/**
+ * Lists the external recipients of a company's unexported invoices that are
+ * missing as customers in the economy system. `detail` is the reason given
+ * by the economy service.
+ */
+export async function getInvoiceRecipientsMissingAsCustomers(
+  companyId: string
+): Promise<
+  AdapterResult<
+    economy.InvoiceRecipientsMissingAsCustomersResponse,
+    GetInvoiceRecipientsMissingAsCustomersError
+  >
+> {
+  try {
+    const response = await axios.get(
+      `${config.economyService.url}/accounting/invoice-recipients/${encodeURIComponent(companyId)}/missing-customers`,
+      { validateStatus: () => true }
+    )
+
+    if (response.status === 200) {
+      return {
+        ok: true,
+        data: economy.InvoiceRecipientsMissingAsCustomersResponseSchema.parse(
+          response.data
+        ),
+      }
+    }
+
+    const errorBody =
+      economy.InvoiceRecipientsMissingAsCustomersErrorResponseSchema.safeParse(
+        response.data
+      )
+    logger.error(
+      { status: response.status, error: errorBody.data?.error },
+      'economy-adapter.getInvoiceRecipientsMissingAsCustomers'
+    )
+
+    if (!errorBody.success) {
+      return { ok: false, err: 'unknown', statusCode: response.status }
+    }
+
+    return {
+      ok: false,
+      err: errorBody.data.error,
+      statusCode: response.status,
+      detail: errorBody.data.reason,
+    }
+  } catch (err: unknown) {
+    logger.error(
+      { error: errorMessage(err) },
+      'economy-adapter.getInvoiceRecipientsMissingAsCustomers'
+    )
     return { ok: false, err: 'unknown' }
   }
 }
@@ -547,7 +647,7 @@ export async function getPaymentEvents(
 
 type InvoiceDetails = {
   invoiceId: string
-  details: { leaseId: string; costCentre: string }[]
+  details: { leaseId: string; costCentre: string | null }[]
 }
 
 export async function getLeaseDetailsForInvoices(
@@ -741,10 +841,13 @@ export async function getPaymentsSince(
   }
 }
 
+export type RecordInvoicePaymentError =
+  'not-found' | 'payment-rejected' | 'unknown'
+
 export async function recordInvoicePayment(
   invoiceId: string,
   payment: { amount: number; dateTime: Date; method: string }
-): Promise<AdapterResult<null, 'not-found' | 'unknown'>> {
+): Promise<AdapterResult<null, RecordInvoicePaymentError>> {
   try {
     const response = await axios.post(
       `${config.economyService.url}/invoices/${encodeURIComponent(invoiceId)}/payments`,
@@ -752,7 +855,8 @@ export async function recordInvoicePayment(
         amount: payment.amount,
         dateTime: payment.dateTime.toISOString(),
         method: payment.method,
-      }
+      },
+      { validateStatus: () => true }
     )
 
     if (response.status === 200) {
@@ -761,17 +865,30 @@ export async function recordInvoicePayment(
     if (response.status === 404) {
       return { ok: false, err: 'not-found', statusCode: 404 }
     }
+    if (response.status === 409) {
+      const body = economy.RecordPaymentRejectedResponseSchema.safeParse(
+        response.data
+      )
+      if (body.success) {
+        return {
+          ok: false,
+          err: 'payment-rejected',
+          statusCode: 409,
+          detail: body.data.reason,
+        }
+      }
+    }
 
     logger.error(
       { status: response.status },
       'economy-adapter.recordInvoicePayment'
     )
     return { ok: false, err: 'unknown', statusCode: response.status }
-  } catch (err: any) {
-    if (axios.isAxiosError(err) && err.response?.status === 404) {
-      return { ok: false, err: 'not-found', statusCode: 404 }
-    }
-    logger.error(err, 'economy-adapter.recordInvoicePayment')
+  } catch (err: unknown) {
+    logger.error(
+      { error: errorMessage(err) },
+      'economy-adapter.recordInvoicePayment'
+    )
     return { ok: false, err: 'unknown', statusCode: 500 }
   }
 }

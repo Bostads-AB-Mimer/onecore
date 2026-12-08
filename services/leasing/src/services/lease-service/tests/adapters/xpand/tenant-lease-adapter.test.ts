@@ -3,6 +3,9 @@ import { sub } from 'date-fns'
 
 import { lease } from '../../factories'
 import * as tenantLeaseAdapter from '../../../adapters/xpand/tenant-lease-adapter'
+import { xpandDb } from '../../../adapters/xpand/xpandDb'
+
+const { placeholderPhoneNumber } = jest.requireActual('@onecore/utilities')
 
 jest.mock('knex', () => () => ({
   raw: jest.fn().mockReturnThis(),
@@ -11,9 +14,19 @@ jest.mock('knex', () => () => ({
   innerJoin: jest.fn().mockReturnThis(),
   leftJoin: jest.fn().mockReturnThis(),
   where: jest.fn().mockReturnThis(),
+  whereIn: jest.fn().mockReturnThis(),
+  whereRaw: jest.fn().mockReturnThis(),
   whereNotNull: jest.fn().mockReturnThis(),
   limit: jest.fn().mockReturnThis(),
   orderByRaw: jest.fn().mockReturnThis(),
+  // Like knex: runs the callback against the builder and keeps chaining.
+  modify: jest.fn(function (
+    this: unknown,
+    callback: (builder: unknown) => void
+  ) {
+    callback(this)
+    return this
+  }),
   then: jest
     .fn()
     .mockImplementationOnce((callback) =>
@@ -54,6 +67,18 @@ jest.mock('knex', () => () => ({
     }),
 }))
 
+let savedEnv: typeof process.env
+
+beforeEach(() => {
+  savedEnv = process.env
+  process.env = { ...savedEnv }
+  delete process.env.CONTACT_DETAILS__MODE
+})
+
+afterEach(() => {
+  process.env = savedEnv
+})
+
 describe(tenantLeaseAdapter.getContactByContactCode, () => {
   it('returns a contact with trimmed string fields', async () => {
     const contact = await tenantLeaseAdapter.getContactByContactCode(
@@ -81,7 +106,7 @@ describe(tenantLeaseAdapter.getContactByContactCode, () => {
         },
         phoneNumbers: [
           {
-            phoneNumber: '070123456',
+            phoneNumber: 'redacted',
             type: 'mobil',
             isMainNumber: true,
           },
@@ -400,5 +425,332 @@ describe('transformFromDbContact', () => {
       false
     )
     expect(contact.address?.street2).toBeUndefined()
+  })
+
+  describe('contact details mode', () => {
+    const phoneRow = {
+      phoneNumber: '070-000 00 00',
+      type: 'mobil',
+      isMainNumber: true,
+    }
+
+    it('placeholder mode gives a placeholder email and phone from the contact code', () => {
+      process.env.CONTACT_DETAILS__MODE = 'placeholder'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow()],
+        [phoneRow],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBe('redacted+P123456@example.invalid')
+      expect(contact.phoneNumbers).toStrictEqual([
+        {
+          phoneNumber: placeholderPhoneNumber('P123456'),
+          type: 'mobil',
+          isMainNumber: true,
+        },
+      ])
+    })
+
+    it('placeholder mode leaves email undefined and phones empty when Xpand has none', () => {
+      process.env.CONTACT_DETAILS__MODE = 'placeholder'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow({ emailAddress: null })],
+        [],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBeUndefined()
+      expect(contact.phoneNumbers).toStrictEqual([])
+    })
+
+    it('real mode gives the email and phones from Xpand', () => {
+      process.env.CONTACT_DETAILS__MODE = 'real'
+      process.env.NODE_ENV = 'test'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow()],
+        [phoneRow],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBe('noreply@mimer.nu')
+      expect(contact.phoneNumbers).toStrictEqual([phoneRow])
+    })
+
+    it('real mode hides the email of a protected identity and keeps phones', () => {
+      process.env.CONTACT_DETAILS__MODE = 'real'
+      process.env.NODE_ENV = 'test'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow({ protectedIdentity: 1 })],
+        [phoneRow],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBeUndefined()
+      expect(contact.phoneNumbers).toStrictEqual([phoneRow])
+    })
+
+    it('placeholder mode redacts email and phones of a protected identity', () => {
+      process.env.CONTACT_DETAILS__MODE = 'placeholder'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow({ protectedIdentity: 1 })],
+        [phoneRow],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBe('redacted')
+      expect(contact.phoneNumbers).toStrictEqual([
+        { phoneNumber: 'redacted', type: 'mobil', isMainNumber: true },
+      ])
+    })
+
+    it('unset mode in production gives the email and phones from Xpand', () => {
+      process.env.NODE_ENV = 'production'
+      const contact = tenantLeaseAdapter.transformFromDbContact(
+        [buildRow()],
+        [phoneRow],
+        [],
+        false
+      )
+      expect(contact.emailAddress).toBe('noreply@mimer.nu')
+      expect(contact.phoneNumbers).toStrictEqual([phoneRow])
+    })
+  })
+})
+
+describe(tenantLeaseAdapter.getContacts, () => {
+  it('placeholder mode gives a placeholder email and phone from the contact code', async () => {
+    process.env.CONTACT_DETAILS__MODE = 'placeholder'
+    ;(xpandDb as unknown as { then: jest.Mock }).then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          buildRow({ phoneNumber: '070-000 00 00', keycmobj: '12345' }),
+        ])
+      )
+
+    const contacts = await tenantLeaseAdapter.getContacts(['P123456'])
+
+    expect(contacts).toHaveLength(1)
+    expect(contacts[0].emailAddress).toBe('redacted+P123456@example.invalid')
+    expect(contacts[0].phoneNumbers).toStrictEqual([
+      {
+        phoneNumber: placeholderPhoneNumber('P123456'),
+        type: '',
+        isMainNumber: true,
+      },
+    ])
+  })
+})
+
+describe(tenantLeaseAdapter.getContactsDataBySearchQuery, () => {
+  const mockedDb = xpandDb as unknown as {
+    then: jest.Mock
+    raw: jest.Mock
+    where: jest.Mock
+    whereRaw: jest.Mock
+  }
+
+  it('returns each hit with its roles as booleans', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+          },
+          {
+            contactCode: 'P654321',
+            fullName: 'Anna Berg',
+            isTenant: 0,
+            isParkingSpaceApplicant: 1,
+            protectedIdentity: null,
+          },
+        ])
+      )
+
+    const result = await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: 'Anna Andersson',
+          protectedIdentity: false,
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+        },
+        {
+          contactCode: 'P654321',
+          fullName: 'Anna Berg',
+          protectedIdentity: false,
+          isTenant: false,
+          isParkingSpaceApplicant: true,
+        },
+      ],
+    })
+  })
+
+  it('returns the national registration number from a phone number search', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+            nationalRegistrationNumber: '199001011234',
+          },
+          {
+            contactCode: 'P654321',
+            fullName: null,
+            isTenant: 0,
+            isParkingSpaceApplicant: 0,
+            protectedIdentity: null,
+            nationalRegistrationNumber: null,
+          },
+        ])
+      )
+
+    const result =
+      await tenantLeaseAdapter.getContactsDataBySearchQuery('0701234567')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: 'Anna Andersson',
+          protectedIdentity: false,
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+          nationalRegistrationNumber: '199001011234',
+        },
+        // A NULL name or number in Xpand must not break the hit.
+        {
+          contactCode: 'P654321',
+          fullName: '',
+          protectedIdentity: false,
+          isTenant: false,
+          isParkingSpaceApplicant: false,
+        },
+      ],
+    })
+  })
+
+  it('hides the name and national registration number of a protected identity', async () => {
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([
+          {
+            contactCode: 'P123456',
+            fullName: 'Anna Andersson',
+            isTenant: 1,
+            isParkingSpaceApplicant: 0,
+            nationalRegistrationNumber: '199001011234',
+            // lagsokt is set (not NULL) for a protected identity.
+            protectedIdentity: '1',
+          },
+        ])
+      )
+
+    const result =
+      await tenantLeaseAdapter.getContactsDataBySearchQuery('0701234567')
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        {
+          contactCode: 'P123456',
+          fullName: '',
+          protectedIdentity: true,
+          isTenant: true,
+          isParkingSpaceApplicant: false,
+        },
+      ],
+    })
+  })
+
+  it('escapes LIKE wildcards and leaves out deleted contacts in an email search', async () => {
+    mockedDb.where.mockClear()
+    mockedDb.whereRaw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna_b%@x.se')
+
+    expect(mockedDb.whereRaw).toHaveBeenCalledWith(
+      "cmemlben LIKE ? ESCAPE '\\'",
+      ['anna\\_b\\%@x.se%']
+    )
+    expect(mockedDb.where).toHaveBeenCalledWith('cmctc.deletemark', '=', '0')
+  })
+
+  it('binds the lease holder type and parking space queue as parameters', async () => {
+    mockedDb.raw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(mockedDb.raw).toHaveBeenCalledWith(
+      expect.stringContaining('FROM hyavk'),
+      ['INNEHAVARE', 'Bostadskontrakt', 'Kooperativ hyresrätt', '1']
+    )
+    expect(mockedDb.raw).toHaveBeenCalledWith(
+      expect.stringContaining('FROM bkqte'),
+      ['Bilplats (intern)']
+    )
+  })
+
+  it('counts only current or upcoming housing leases as tenant', async () => {
+    // The customer page shows "Hyresgäst" only for those, so the search must
+    // not flag ended, annulled, template or parking-only leases.
+    mockedDb.raw.mockClear()
+    mockedDb.then
+      .mockReset()
+      .mockImplementationOnce((callback: (rows: unknown[]) => unknown) =>
+        callback([])
+      )
+
+    await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    const [tenantSql] = mockedDb.raw.mock.calls.find(([sql]: [string]) =>
+      sql.includes('as isTenant')
+    )
+    // Same housing lease types as parseLeasesForHousingContracts
+    expect(tenantSql).toContain('hyhav.hyhavben IN (?, ?)')
+    expect(tenantSql).toContain('hyobj.deletemark = 0')
+    expect(tenantSql).toContain('hyobj.keyhyobt <> ?')
+    expect(tenantSql).toContain('hyobj.makuldatum IS NULL')
+    // Like the customer page, a lease whose last debit day is today has ended
+    expect(tenantSql).toContain(
+      'CAST(hyobj.sistadeb AS date) > CAST(GETDATE() AS date)'
+    )
+  })
+
+  it('returns internal-error when the query fails', async () => {
+    mockedDb.then.mockReset().mockImplementationOnce(() => {
+      throw new Error('connection lost')
+    })
+
+    const result = await tenantLeaseAdapter.getContactsDataBySearchQuery('anna')
+
+    expect(result).toEqual({ ok: false, err: 'internal-error' })
   })
 })

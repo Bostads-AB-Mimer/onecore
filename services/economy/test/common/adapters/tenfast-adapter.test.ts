@@ -19,6 +19,7 @@ import {
   getLeasesByTenantId,
   markInvoicesAsExported,
   getInvoicesNotExported,
+  getRecipientCodesOfInvoicesNotExported,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
 import { MimerCompany } from '@src/common/types/typesv2'
 import { LeaseType, PaymentStatus } from '@onecore/types'
@@ -105,7 +106,8 @@ describe('Tenfast Adapter', () => {
         config: { headers: { 'api-token': 'secret-token' } },
       })
       mockAxios.request.mockRejectedValue(requestError)
-      mockAxios.isAxiosError.mockReturnValueOnce(true)
+      // Once for the timeout check in makeTenfastRequest, once in the catch.
+      mockAxios.isAxiosError.mockReturnValueOnce(true).mockReturnValueOnce(true)
 
       // Act
       const result = await getTenantByContactCode('P999999')
@@ -160,7 +162,7 @@ describe('Tenfast Adapter', () => {
 
       const result = await getRentalProperty(mockProperty.externalId)
 
-      assert(result.ok)
+      assert(result.ok && result.data)
       expect(result.data.rentalPropertyId).toBe(mockProperty.externalId)
       assert(result.data.address !== undefined)
       expect(result.data.address.street).toBe(mockProperty.postadress)
@@ -179,11 +181,11 @@ describe('Tenfast Adapter', () => {
 
       const result = await getRentalProperty(parkingSpace.externalId)
 
-      assert(result.ok)
+      assert(result.ok && result.data)
       expect(result.data.apartmentNumber).toBe(0)
     })
 
-    it('should return error when rental property is not found (404)', async () => {
+    it('should return null when rental property is not found (404)', async () => {
       mockAxios.request.mockResolvedValue({
         status: 404,
         data: { error: 'Not found' },
@@ -191,21 +193,42 @@ describe('Tenfast Adapter', () => {
 
       const result = await getRentalProperty('UNKNOWN-CODE')
 
-      expect(result).toEqual({
-        ok: false,
-        err: 'Rental property with rentalPropertyCode UNKNOWN-CODE not found',
-      })
+      expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('should return error when request fails with non-200 status', async () => {
-      mockAxios.request.mockResolvedValue({
-        status: 500,
-        statusText: 'Internal Server Error',
-      })
+    it('only accepts 200 and 404 as answers', async () => {
+      // Arrange
+      mockAxios.request.mockResolvedValue({ status: 404, data: {} })
 
+      // Act
+      await getRentalProperty('CODE')
+
+      // Assert
+      const { validateStatus } = mockAxios.request.mock.calls[0][0]
+      assert(validateStatus)
+      expect([200, 404, 500].map((status) => validateStatus(status))).toEqual([
+        true,
+        true,
+        false,
+      ])
+    })
+
+    it('should return error when request fails with another status', async () => {
+      // Arrange: axios rejects statuses validateStatus doesn't accept
+      mockAxios.request.mockRejectedValue(
+        Object.assign(new Error('Request failed with status code 500'), {
+          response: { status: 500 },
+        })
+      )
+
+      // Act
       const result = await getRentalProperty('CODE')
 
-      expect(result).toEqual({ ok: false, err: 'Internal Server Error' })
+      // Assert
+      expect(result).toEqual({
+        ok: false,
+        err: 'Request failed with status code 500',
+      })
     })
 
     it('should return schema-error when response format is invalid', async () => {
@@ -231,7 +254,7 @@ describe('Tenfast Adapter', () => {
 
       const result = await getLease(mockLease.externalId)
 
-      assert(result.ok)
+      assert(result.ok && result.data)
       expect(result.data.leaseId).toBe(mockLease.externalId)
       expect(mockAxios.request).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -263,7 +286,7 @@ describe('Tenfast Adapter', () => {
 
       const result = await getLease(mockLease.externalId)
 
-      assert(result.ok)
+      assert(result.ok && result.data)
       expect(result.data.type).toBe(expected)
     })
 
@@ -283,7 +306,7 @@ describe('Tenfast Adapter', () => {
       )
     })
 
-    it('should return error when lease is not found (404)', async () => {
+    it('should return null when lease is not found (404)', async () => {
       mockAxios.request.mockResolvedValue({
         status: 404,
         data: {},
@@ -291,21 +314,42 @@ describe('Tenfast Adapter', () => {
 
       const result = await getLease('UNKNOWN-LEASE-ID')
 
-      expect(result).toEqual({
-        ok: false,
-        err: 'Lease with leaseId UNKNOWN-LEASE-ID not found',
-      })
+      expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('should return error when request fails with non-200 status', async () => {
-      mockAxios.request.mockResolvedValue({
-        status: 500,
-        statusText: 'Internal Server Error',
-      })
+    it('only accepts 200 and 404 as answers', async () => {
+      // Arrange
+      mockAxios.request.mockResolvedValue({ status: 404, data: {} })
 
+      // Act
+      await getLease('LEASE-ID')
+
+      // Assert
+      const { validateStatus } = mockAxios.request.mock.calls[0][0]
+      assert(validateStatus)
+      expect([200, 404, 500].map((status) => validateStatus(status))).toEqual([
+        true,
+        true,
+        false,
+      ])
+    })
+
+    it('should return error when request fails with another status', async () => {
+      // Arrange: axios rejects statuses validateStatus doesn't accept
+      mockAxios.request.mockRejectedValue(
+        Object.assign(new Error('Request failed with status code 500'), {
+          response: { status: 500 },
+        })
+      )
+
+      // Act
       const result = await getLease('LEASE-ID')
 
-      expect(result).toEqual({ ok: false, err: 'Internal Server Error' })
+      // Assert
+      expect(result).toEqual({
+        ok: false,
+        err: 'Request failed with status code 500',
+      })
     })
 
     it('should return schema-error when response format is invalid', async () => {
@@ -950,7 +994,7 @@ describe('Tenfast Adapter', () => {
       })
     })
 
-    it('returns null for a rental object whose lease only partially covers the period', async () => {
+    it('enriches a rental object whose only lease starts during the period', async () => {
       makeBatchResponse([
         {
           _id: 'obj-1',
@@ -974,7 +1018,165 @@ describe('Tenfast Adapter', () => {
         periodEnd,
       })
 
-      expect(result.get('306-008-01-0201')).toBeNull()
+      expect(result.get('306-008-01-0201')).toMatchObject({
+        leaseId: '306-008-01-0201/01',
+      })
+    })
+
+    it('returns MultipleLeaseMatch when one lease ends and another starts during the period', async () => {
+      makeBatchResponse([
+        {
+          _id: 'obj-1',
+          externalId: '306-008-01-0201',
+          avtal: [
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/01',
+              startDate: new Date('2025-01-01'),
+              endDate: new Date('2026-01-15'),
+              stage: 'terminated',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/02',
+              startDate: new Date('2026-01-16'),
+              endDate: null,
+              stage: 'active',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+          ],
+        },
+      ])
+
+      const result = await getActiveLeasesByRentalObjectCodes({
+        rentalObjectCodes: ['306-008-01-0201'],
+        periodStart,
+        periodEnd,
+      })
+
+      expect(result.get('306-008-01-0201')).toEqual({
+        leaseIds: ['306-008-01-0201/01', '306-008-01-0201/02'],
+      })
+    })
+
+    it('ignores leases that end before or start after the period', async () => {
+      makeBatchResponse([
+        {
+          _id: 'obj-1',
+          externalId: '306-008-01-0201',
+          avtal: [
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/01',
+              startDate: new Date('2024-01-01'),
+              endDate: new Date('2025-12-31'),
+              stage: 'terminated',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/02',
+              startDate: new Date('2026-01-10'),
+              endDate: new Date('2026-02-28'),
+              stage: 'terminated',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/03',
+              startDate: new Date('2026-03-01'),
+              endDate: null,
+              stage: 'active',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+          ],
+        },
+      ])
+
+      const result = await getActiveLeasesByRentalObjectCodes({
+        rentalObjectCodes: ['306-008-01-0201'],
+        periodStart,
+        periodEnd,
+      })
+
+      expect(result.get('306-008-01-0201')).toMatchObject({
+        leaseId: '306-008-01-0201/02',
+      })
+    })
+
+    it('enriches the lease covering the full period over one that only partly overlaps it', async () => {
+      makeBatchResponse([
+        {
+          _id: 'obj-1',
+          externalId: '306-008-01-0201',
+          avtal: [
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/01',
+              startDate: new Date('2025-01-01'),
+              endDate: new Date('2026-01-10'),
+              stage: 'terminated',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/02',
+              startDate: new Date('2025-06-01'),
+              endDate: null,
+              stage: 'active',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+          ],
+        },
+      ])
+
+      const result = await getActiveLeasesByRentalObjectCodes({
+        rentalObjectCodes: ['306-008-01-0201'],
+        periodStart,
+        periodEnd,
+      })
+
+      expect(result.get('306-008-01-0201')).toMatchObject({
+        leaseId: '306-008-01-0201/02',
+      })
+    })
+
+    it('ignores a voided lease that starts during the period', async () => {
+      makeBatchResponse([
+        {
+          _id: 'obj-1',
+          externalId: '306-008-01-0201',
+          avtal: [
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/01',
+              startDate: new Date('2026-01-05'),
+              endDate: null,
+              stage: 'voided',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+            TenfastLeaseFactory.build({
+              externalId: '306-008-01-0201/02',
+              startDate: new Date('2026-01-15'),
+              endDate: null,
+              stage: 'active',
+              hyresgaster: [],
+              hyresobjekt: [],
+            }),
+          ],
+        },
+      ])
+
+      const result = await getActiveLeasesByRentalObjectCodes({
+        rentalObjectCodes: ['306-008-01-0201'],
+        periodStart,
+        periodEnd,
+      })
+
+      expect(result.get('306-008-01-0201')).toMatchObject({
+        leaseId: '306-008-01-0201/02',
+      })
     })
 
     it('returns null when lease ended before period end', async () => {
@@ -1390,6 +1592,76 @@ describe(recordPaymentForInvoice, () => {
     expect(result).toEqual({ ok: false, err: 'not-found' })
   })
 
+  it.each([
+    ['krediterad' as const, 'The invoice is credited in Tenfast'],
+    ['makulerad' as const, 'The invoice is voided in Tenfast'],
+  ])(
+    'returns payment-rejected without posting when the invoice is %s',
+    async (state, reason) => {
+      mockAxios.request.mockResolvedValueOnce({
+        status: 200,
+        data: TenfastInvoiceFactory.build({ state }),
+      })
+
+      const result = await recordPaymentForInvoice(payment)
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'payment-rejected',
+        detail: reason,
+      })
+      expect(mockAxios.request).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
+    [400, { message: 'Invoice is voided' }, 'Invoice is voided'],
+    [
+      403,
+      { error: 'Accounting period is locked' },
+      'Accounting period is locked',
+    ],
+    [400, 'Bad request', 'Bad request'],
+    [403, { code: 42 }, 'Tenfast responded with HTTP 403'],
+    [400, { message: '' }, 'Tenfast responded with HTTP 400'],
+    [400, '', 'Tenfast responded with HTTP 400'],
+    [400, 'x'.repeat(250), `${'x'.repeat(200)}…`],
+  ])(
+    'returns unknown and logs the reason when transaction POST returns %i',
+    async (status, data, reason) => {
+      const errorLog = jest.spyOn(logger, 'error')
+      mockAxios.request
+        .mockResolvedValueOnce({
+          status: 200,
+          data: TenfastInvoiceFactory.build(),
+        })
+        .mockResolvedValueOnce({ status, data })
+
+      const result = await recordPaymentForInvoice(payment)
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.objectContaining({ status, reason }),
+        'tenfast-adapter.recordPaymentForInvoice: unexpected status'
+      )
+      errorLog.mockRestore()
+    }
+  )
+
+  it('handles every transaction POST status itself instead of letting axios throw', async () => {
+    mockAxios.request
+      .mockResolvedValueOnce({
+        status: 200,
+        data: TenfastInvoiceFactory.build(),
+      })
+      .mockResolvedValueOnce({ status: 201, data: {} })
+
+    await recordPaymentForInvoice(payment)
+
+    const postConfig = mockAxios.request.mock.calls[1][0]
+    expect(postConfig.validateStatus?.(400)).toBe(true)
+  })
+
   it('returns unknown when transaction POST returns unexpected status', async () => {
     const invoice = TenfastInvoiceFactory.build()
 
@@ -1553,11 +1825,10 @@ describe(getAutogiroConsentByNationalRegistrationNumber, () => {
 
     await getAutogiroConsentByNationalRegistrationNumber('199001011234')
 
+    expect(mockAxios.request).toHaveBeenCalledTimes(1)
     expect(mockAxios.request).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({
-          'filter[payerSSN]': '19900101-1234',
-        }),
+        params: { 'filter[payerSSN]': '19900101-1234', limit: 10 },
       })
     )
   })
@@ -1570,13 +1841,47 @@ describe(getAutogiroConsentByNationalRegistrationNumber, () => {
 
     await getAutogiroConsentByNationalRegistrationNumber('19900101-1234')
 
+    expect(mockAxios.request).toHaveBeenCalledTimes(1)
     expect(mockAxios.request).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({
-          'filter[payerSSN]': '19900101-1234',
-        }),
+        params: { 'filter[payerSSN]': '19900101-1234', limit: 10 },
       })
     )
+  })
+
+  it('returns null when the only consent is cancelled, even without payer fields', async () => {
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [{ _id: 'cancelled-1', status: 'CANCELLED' }],
+        prev: null,
+        next: null,
+        totalCount: 1,
+      },
+    })
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it('returns the active consent when a cancelled one comes first', async () => {
+    const consent = TenfastAutogiroConsentFactory.build()
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [{ _id: 'cancelled-1', status: 'CANCELLED' }, consent],
+        prev: null,
+        next: null,
+        totalCount: 2,
+      },
+    })
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: true, data: consent })
   })
 
   it('returns error on non-200 response', async () => {
@@ -1606,6 +1911,201 @@ describe(getAutogiroConsentByNationalRegistrationNumber, () => {
 
     assert(!result.ok)
     expect(result.err).toBe('schema-error')
+  })
+
+  it('returns null when the only consent is pending', async () => {
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [{ _id: 'consent-1', status: 'PENDING' }],
+        prev: null,
+        next: null,
+        totalCount: 1,
+      },
+    })
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it('returns schema-error on an unknown consent status', async () => {
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [{ _id: 'c1', status: 'SUSPENDED' }],
+        prev: null,
+        next: null,
+        totalCount: 1,
+      },
+    })
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    assert(!result.ok)
+    expect(result.err).toBe('schema-error')
+  })
+
+  // The four `extra` shapes seen on consents in prod (AVTAL-704). Only _id,
+  // payerSSN and status are read; everything else is stripped.
+  const consentWithOldFields = (
+    status: string,
+    extra: Record<string, unknown>
+  ) => ({
+    _id: 'consent-1',
+    hyresgast: 'tenant-1',
+    hyresvard: 'hyresvard-123',
+    hyresvardBankgiro: '123-4567',
+    payerNumber: 1,
+    fixedDueDay: null,
+    isCompany: false,
+    payerSSN: '19900101-1234',
+    status,
+    statusChangedAt: '2024-01-01T00:00:00Z',
+    payerBankAccountNumber: '12345678',
+    extra,
+  })
+
+  const respondWithRecords = (records: unknown[]) =>
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: { records, prev: null, next: null, totalCount: records.length },
+    })
+
+  it('reads an active consent whose extra holds the migrated bank fields', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        active_flag: 'J',
+        agAvliden: false,
+        ag_betalare_type: 'P',
+        ag_type: 'AG',
+        clearing: '8327',
+        efakturaAdress: null,
+        hgAvliden: false,
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads a manual consent whose extra holds manual and payerAddress', async () => {
+    respondWithRecords([
+      consentWithOldFields('MANUAL', {
+        manual: true,
+        payerAddress: 'Gatan 1, 72212 Västerås',
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'MANUAL' },
+    })
+  })
+
+  it('reads an active consent whose extra holds name and address lines without mismatch', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        city: 'Västerås',
+        information: 'Medgivande via internetbank',
+        nameAndAddress1: 'Test Persson',
+        nameAndAddress2: 'Gatan 1',
+        nameAndAddress3: '',
+        nameAndAddress4: '',
+        zipCode: '72212',
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads an active consent whose extra holds code, entryName and properties', async () => {
+    respondWithRecords([
+      consentWithOldFields('ACTIVE', {
+        code: 'AG01',
+        entryName: 'Autogiro',
+        properties: { source: 'bankgirot' },
+      }),
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('reads an active consent with no extra and none of the old fields', async () => {
+    respondWithRecords([
+      { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('returns null when the only consent has failed', async () => {
+    respondWithRecords([{ _id: 'c1', status: 'FAILED' }])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: true, data: null })
+  })
+
+  it('returns the active consent when a pending one comes first', async () => {
+    respondWithRecords([
+      { _id: 'c1', status: 'PENDING' },
+      { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    ])
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'consent-1', payerSSN: '19900101-1234', status: 'ACTIVE' },
+    })
+  })
+
+  it('logs a failed request without the raw error', async () => {
+    const error = Object.assign(new Error('Network Error'), {
+      isAxiosError: true,
+      config: { headers: { 'api-token': 'secret-token' } },
+    })
+    mockAxios.request.mockRejectedValueOnce(error)
+    mockAxios.isAxiosError.mockReturnValueOnce(true)
+    const logSpy = jest.spyOn(logger, 'error').mockImplementation(() => {})
+
+    const result =
+      await getAutogiroConsentByNationalRegistrationNumber('199001011234')
+
+    expect(result).toEqual({ ok: false, err: 'Network Error' })
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain('secret-token')
+    logSpy.mockRestore()
   })
 })
 
@@ -2277,5 +2777,83 @@ describe(getInvoicesNotExported, () => {
         error: 'Kunde inte hämta hyresartikeln a-1 från Tenfast',
       },
     ])
+  })
+})
+
+describe(getRecipientCodesOfInvoicesNotExported, () => {
+  const company = {
+    tenfastId: 'test-hyresvard-id',
+    xpandId: '001',
+  } as MimerCompany // only the ids are read
+
+  const record = (externalIds: string[]) => ({
+    avtal: [{ hyresgaster: externalIds.map((externalId) => ({ externalId })) }],
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('walks every page with the export filters and returns trimmed, unique codes', async () => {
+    mockAxios.request
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          records: [record(['P1']), record(['P2 '])],
+          next: 'cursor-1',
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { records: [record(['P1'])], next: null },
+      })
+
+    const result = await getRecipientCodesOfInvoicesNotExported(company)
+
+    assert(result.ok)
+    expect(result.data).toEqual(['P1', 'P2'])
+    expect(mockAxios.request).toHaveBeenCalledTimes(2)
+    const [firstPage, secondPage] = mockAxios.request.mock.calls.map(
+      ([config]) => config.params
+    )
+    const filters = {
+      isManuallyExported: 'false',
+      isCancelled: 'false',
+      status: 'issued',
+      hyresvard: 'test-hyresvard-id',
+    }
+    expect(firstPage).toEqual(expect.objectContaining(filters))
+    expect(firstPage).not.toHaveProperty('paginate')
+    expect(secondPage).toEqual(
+      expect.objectContaining({ ...filters, paginate: 'cursor-1' })
+    )
+  })
+
+  it('skips records without avtal or hyresgaster, and empty codes', async () => {
+    mockAxios.request.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        records: [
+          { avtal: [] },
+          { avtal: [{ hyresgaster: [] }] },
+          record(['  ']),
+          record(['P7']),
+        ],
+        next: null,
+      },
+    })
+
+    const result = await getRecipientCodesOfInvoicesNotExported(company)
+
+    assert(result.ok)
+    expect(result.data).toEqual(['P7'])
+  })
+
+  it('fails when a page fails', async () => {
+    mockAxios.request.mockResolvedValueOnce({ status: 500, data: {} })
+
+    const result = await getRecipientCodesOfInvoicesNotExported(company)
+
+    expect(result).toEqual({ ok: false, err: 'request-failed' })
   })
 })

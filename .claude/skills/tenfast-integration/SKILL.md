@@ -16,18 +16,41 @@ Tenfast is the parking/lease management REST API integrated via
 several non-obvious behaviors that have caused real bugs — check this before
 writing a new query or debugging a weird result.
 
-## Pagination is capped and sequential
+## Testing against Tenfast
 
-Every paginated endpoint hard-caps at **100 records per page**, regardless of
-a `limit` param you pass (tested up to 1000 — ignored). Pagination is
-cursor-based via a `paginate` query param and a `next` cursor in the
-response, so pages of the _same_ query must be fetched sequentially — there's
-no way to parallelize within one query.
+Tenfast's test environment holds data other teams and Tenfast themselves use.
+Agents only read from it (GET, and batch-get POSTs that only read). Never call
+createLease, import-contact or any other write to try something out — test
+writes with mocks, or ask a person to do it in the Tenfast UI.
 
-- If a query can return thousands of records (e.g. all vacant/soon-vacant
-  parking spaces), expect multiple seconds just from round-trip count. No
-  workaround found on our side; this has been raised with Tenfast's developer
-  to ask for a higher page-size cap.
+## Pagination is capped (now 500) and sequential
+
+Every paginated endpoint defaults to **100 records per page**, but accepts
+`limit` up to **500** (AVTAL-255/550) — confirmed in both test and
+production for `avtal/search`, the `avtal` list endpoint, `hyresobjekt`, and
+`extras/avtal/articles/:id` (checked directly against Tenfast test with a
+real article: 100 records with no `limit`, 500 with `limit=500`, out of a
+totalCount in the thousands). Pagination is cursor-based via a `paginate`
+query param and a `next` cursor in the response, so pages of the _same_
+query must be fetched sequentially — there's no way to parallelize within
+one query.
+
+- All four paginated endpoints we use now accept `limit=500`, so this isn't
+  tested, but the expectation (per AVTAL-550, and ordinary REST practice) is
+  that an endpoint which doesn't support it would just ignore it and fall
+  back to 100 per page rather than error — so sending `limit=500`
+  everywhere should be safe even on an endpoint added later. If a new call
+  site ever answers 400 because of the `limit` param specifically, that
+  assumption was wrong — verify it the way the four above were verified,
+  don't just assume it holds.
+- **Always send `limit=500`** on a new paginated call site — the shared
+  `fetchAllPages` helper already does this for every call that goes through
+  it. If you add a call site that bypasses `fetchAllPages` (as
+  `fetchVacantOrSoonVacant` does, for its own reasons), add `limit=500`
+  there too, or you're back to 100 by default.
+- Even at 500/page, a query can still return thousands of records (e.g. all
+  vacant/soon-vacant parking spaces) and take multiple seconds from
+  round-trip count alone — just far fewer round trips than before.
 - **Independent queries** (different filters/endpoints) _can_ run
   concurrently via `Promise.all` — that's real savings. Don't try to broaden
   one query's filter to avoid a second query "to save a round trip"; a
@@ -77,7 +100,15 @@ group as "probably real, unconfirmed," not settled fact.
 `terminationScheduled`, `archived`, `terminated`, `preTermination`,
 `terminationSigningInProgress`, `signingInProgress`, `draft`. Unconfirmed (no switch case, mapping, or test
 references them — if Tenfast sends these, current code silently falls
-through to `default`/"Unknown Tenfast stage"): `voided`, `rejected`.
+through to `default`/"Unknown Tenfast stage"): `rejected`.
+
+**Voided (makulerade) leases** are not archived in Tenfast, so
+`filter[isArchived]` does not exclude them. The lease search cache
+(`adapters/tenfast/tenfast-lease-search-adapter.ts:isOutOfCache`) drops them
+client-side in both the full and the delta sync: stage `voided`, or a lease
+number with Xpand's void suffix (`/02M`, `/02M2`) whatever the stage.
+`voided` has no case in `calculateLeaseStatus`, so elsewhere it still falls
+through to `default`.
 
 **Rental object (hyresobjekt) `states`** — confirmed directly by Tenfast's
 own developer (2026-09), so treat this as authoritative rather than
@@ -226,6 +257,24 @@ sent along with each row.
 Both `createLease` and `importLease` set `aviseringsTyp: 'stralfors'`
 (`NEW_LEASE_NOTIFICATION_TYPE`). Leaving it out, as `importLease` used to, gives
 "Aviseras ej" in Tenfast.
+
+## Co-invoicing (samavisering) is Tenfast's, and hangs on the invoice settings
+
+Tenfast groups a new lease with the tenant's other leases when it is created,
+not when it is signed. We send nothing about it: no field to pick the group, and
+not `disableAutoSamAvisering`, which turns it off for a lease. Tenfast's API docs
+(test, 2026-11-17) have no field to pick the group. `parentAvtal` links an
+addendum to its main lease and has nothing to do with co-invoicing.
+
+Leases are grouped only when their tenants are equal or one set is a subset of
+the other, and `aviseringsFrekvens`, `forskottAvisering`, `betalasForskott`,
+`betalningsOffset` and internal/external all match. So the values that
+`createLease` and `importLease` send (`1m`, `2v`, `1d`, `true`) must match the
+existing leases in Tenfast. In November 2026 Tenfast set `forskottAvisering` to
+`12d` on all leases, so leases created after their import could not be
+co-invoiced properly until it was set back to `2v` on 2026-11-17.
+
+Rules and examples: `core/src/processes/invoicedistribution/DOCS_Co_Invoicing.md`.
 
 ## `cancellation.requested` vs `cancellation.cancelled` — easy to get backwards
 

@@ -1,5 +1,7 @@
 import { logger, loggedAxios as axios } from '@onecore/utilities'
 import createClient from 'openapi-fetch'
+import { property } from '@onecore/types'
+import { z } from 'zod'
 
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
@@ -1289,44 +1291,48 @@ async function createDocument(data: {
 
 // ==================== AI COMPONENT ANALYSIS ====================
 
+export type AnalyzeComponentImageError =
+  property.AnalyzeComponentImageErrorCode | 'invalid_request'
+
+const AnalyzeComponentImageErrorBodySchema = z.object({
+  reason: property.AnalyzeComponentImageErrorCodeSchema,
+})
+
 async function analyzeComponentImage(
   data: components['schemas']['AnalyzeComponentImageRequest']
 ): Promise<
-  AdapterResult<components['schemas']['AIComponentAnalysis'], string>
+  AdapterResult<property.AIComponentAnalysis, AnalyzeComponentImageError>
 > {
   try {
-    const response = await client().POST('/components/analyze-image', {
-      body: data,
-    })
+    const {
+      data: body,
+      error,
+      response,
+    } = await client().POST('/components/analyze-image', { body: data })
 
-    // Cast to access error properties - openapi-fetch types don't include error responses
-    const res = response as {
-      data?: { content?: components['schemas']['AIComponentAnalysis'] }
-      error?: { error?: string }
-      response: { status: number }
-    }
+    // openapi-fetch returns errors in `error`, not as exceptions
+    if (!response.ok) {
+      if (response.status === 400) {
+        return { ok: false, err: 'invalid_request' }
+      }
 
-    // openapi-fetch returns errors in response.error, not as exceptions
-    if (res.error) {
-      const errorMessage = res.error?.error ?? 'AI analysis failed'
+      // The service states why it failed in `reason`; a body without a known
+      // reason is treated as a general failure.
+      const parsed = AnalyzeComponentImageErrorBodySchema.safeParse(error)
       return {
         ok: false,
-        err: errorMessage,
-        statusCode: res.response.status,
+        err: parsed.success ? parsed.data.reason : 'analysis_failed',
       }
     }
 
-    if (res.data?.content) {
-      return {
-        ok: true,
-        data: res.data.content,
-      }
+    // Throws on a body that is not an analysis; caught and logged below.
+    return {
+      ok: true,
+      data: property.AIComponentAnalysisSchema.parse(body?.content),
     }
-
-    return { ok: false, err: 'AI analysis failed' }
-  } catch (err) {
+  } catch (err: unknown) {
     logger.error({ err }, 'property-base-adapter.analyzeComponentImage')
-    return { ok: false, err: 'AI analysis failed' }
+    return { ok: false, err: 'analysis_failed' }
   }
 }
 

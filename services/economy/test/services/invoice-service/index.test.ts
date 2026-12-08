@@ -248,6 +248,10 @@ describe('Invoice Service', () => {
           factory.invoice.build({ invoiceId: 'test-invoice-id' })
         ),
       })
+      jest.spyOn(tenfastAdapter, 'getInvoiceArticle').mockResolvedValueOnce({
+        ok: true,
+        data: factory.TenfastRentArticleFactory.build({ _id: '1234567890' }),
+      })
 
       const res = await request(app.callback()).get(`/invoices/12345`)
 
@@ -255,6 +259,7 @@ describe('Invoice Service', () => {
       expect(() =>
         schemas.v1.InvoiceSchema.parse(res.body.content)
       ).not.toThrow()
+      expect(res.body.content.invoiceRows[0].invoiceRowText).toBe('Hyra bostad')
     })
 
     it('accepts invoice numbers with a K suffix', async () => {
@@ -264,6 +269,10 @@ describe('Invoice Service', () => {
       jest.spyOn(tenfastAdapter, 'getInvoiceByOcr').mockResolvedValueOnce({
         ok: true,
         data: parsedTenfast(factory.invoice.build()),
+      })
+      jest.spyOn(tenfastAdapter, 'getInvoiceArticle').mockResolvedValueOnce({
+        ok: true,
+        data: factory.TenfastRentArticleFactory.build({ _id: '1234567890' }),
       })
 
       const res = await request(app.callback()).get(`/invoices/12345K`)
@@ -440,6 +449,45 @@ describe('Invoice Service', () => {
 
       expect(res.status).toBe(500)
       expect(res.body.code).toBe('xledger-failed')
+    })
+  })
+
+  describe('GET /invoices/:invoiceNumber/file', () => {
+    it('returns 200 with the pdf bytes', async () => {
+      const pdfBuffer = Buffer.from('%PDF-1.4 mock')
+      jest
+        .spyOn(xledgerAdapter, 'getInvoiceFile')
+        .mockResolvedValueOnce({ ok: true, data: pdfBuffer })
+
+      const res = await request(app.callback()).get('/invoices/1234567/file')
+
+      expect(res.status).toBe(200)
+      expect(res.headers['content-type']).toMatch('application/pdf')
+      expect(Buffer.from(res.body).equals(pdfBuffer)).toBe(true)
+    })
+
+    it.each(['invoice-not-found', 'file-not-found'] as const)(
+      'returns 404 with reason %s',
+      async (reason) => {
+        jest
+          .spyOn(xledgerAdapter, 'getInvoiceFile')
+          .mockResolvedValueOnce({ ok: false, err: reason })
+
+        const res = await request(app.callback()).get('/invoices/1234567/file')
+
+        expect(res.status).toBe(404)
+        expect(res.body.reason).toBe(reason)
+      }
+    )
+
+    it('returns 500 when the download fails', async () => {
+      jest
+        .spyOn(xledgerAdapter, 'getInvoiceFile')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback()).get('/invoices/1234567/file')
+
+      expect(res.status).toBe(500)
     })
   })
 

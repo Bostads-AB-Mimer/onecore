@@ -1,14 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { Download } from 'lucide-react'
 
 import { useLeaseExportsSheet } from '@/features/lease-exports'
-import { leaseColumns, LeaseMobileCard } from '@/features/leases'
+import {
+  leaseColumns,
+  LeaseMobileCard,
+  LeaseMobileSelectAll,
+} from '@/features/leases'
 import { usePropertySearch } from '@/features/properties'
 import { useCostCenters } from '@/features/property-areas'
 
 import {
+  LEASE_TYPE_FILTER_OPTIONS,
   leaseExportPhaseLabel,
   leaseStatusOptions,
+  PAGE_SIZE_OPTIONS,
   useLeaseExports,
   useLeaseFilters,
   useStartLeaseExport,
@@ -20,6 +26,7 @@ import { leaseSearchService } from '@/services/api/core/leaseSearchService'
 import { tenantService } from '@/services/api/core/tenantService'
 
 import { useBulkMessaging } from '@/shared/hooks/useBulkMessaging'
+import { useIsMobile } from '@/shared/hooks/useMobile'
 import { toast } from '@/shared/hooks/useToast'
 import { BulkActionBar } from '@/shared/ui/BulkActionBar'
 import { Button } from '@/shared/ui/Button'
@@ -45,18 +52,7 @@ const objectTypeOptions = [
   { label: 'Lokal', value: 'lokal' },
 ] as const
 
-// TODO: Enable when leaseType filtering is supported by the search API
-// const leaseTypeOptions = [
-//   { label: 'Bostadskontrakt', value: 'Bostadskontrakt' },
-//   { label: 'Campuskontrakt', value: 'Campuskontrakt' },
-//   { label: 'Garagekontrakt', value: 'Garagekontrakt' },
-//   { label: 'Kooperativ hyresrätt', value: 'Kooperativ hyresrätt' },
-//   { label: 'Korttidsuthyrning', value: 'Korttidsuthyrning' },
-//   { label: 'Lokalkontrakt', value: 'Lokalkontrakt' },
-//   { label: 'Omförhandlingskontrakt', value: 'Omförhandlingskontrakt' },
-//   { label: 'Övrigt', value: 'Övrigt' },
-//   { label: 'P-Platskontrakt', value: 'P-Platskontrakt' },
-// ] as const
+const RESULTS_KEY_IGNORED_PARAMS = new Set(['sortBy', 'sortOrder'])
 
 const LeasesPage = () => {
   const cardRef = useRef<HTMLDivElement>(null)
@@ -65,22 +61,17 @@ const LeasesPage = () => {
   const exportsSheet = useLeaseExportsSheet()
   const isExporting = startExport.isPending || runningExport !== undefined
   const filters = useLeaseFilters()
+  const isMobile = useIsMobile()
   const searchProperties = usePropertySearch()
   const { data: costCenters } = useCostCenters()
 
-  // TODO: Enable when leaseType filtering is supported by the search API
-  // const searchLeaseTypes = useCallback(
-  //   async (query: string): Promise<SearchFilterOption[]> => {
-  //     const q = query.toLowerCase()
-  //     return leaseTypeOptions
-  //       .filter((opt) => opt.label.toLowerCase().includes(q))
-  //       .map((opt) => ({ label: opt.label, value: opt.value }))
-  //   },
-  //   []
-  // )
-
   const handlePageChange = (newPage: number) => {
     filters.setPage(newPage)
+    cardRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  const handlePageSizeChange = (newPageSize: number) => {
+    filters.setPageSize(newPageSize)
     cardRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
 
@@ -103,8 +94,23 @@ const LeasesPage = () => {
     })
   }
 
+  // Identifies the search. Sorting only changes the order of the rows, so it
+  // is left out. searchParams is a new object on every URL change (page
+  // changes included), so its identity can't be used.
+  const resultsKey = useMemo(
+    () =>
+      JSON.stringify(
+        Object.entries(filters.searchParams).filter(
+          ([key]) => !RESULTS_KEY_IGNORED_PARAMS.has(key)
+        )
+      ),
+    [filters.searchParams]
+  )
+
   const {
     selectedIds: selectedLeaseIds,
+    selectedItems,
+    removeFromSelection,
     allResultsSelected,
     selectedCount,
     toggleSelection,
@@ -127,6 +133,9 @@ const LeasesPage = () => {
     items: filters.leases,
     totalCount: filters.meta?.totalRecords ?? 0,
     getItemId: (lease) => lease.leaseId,
+    getItemLabel: (lease) =>
+      lease.address ? `${lease.leaseId}, ${lease.address}` : lease.leaseId,
+    resultsKey,
     getContacts: (lease) =>
       (lease.contacts ?? []).map((c) => ({
         contactCode: c.contactCode,
@@ -140,15 +149,42 @@ const LeasesPage = () => {
     sendBulkEmail: tenantService.sendBulkEmail,
   })
 
-  useEffect(() => {
-    clearSelection()
-  }, [filters.searchParams, clearSelection])
+  // Rows for the selection list; not available in all-results mode, where
+  // only the rows of one page are known
+  const selectedRows = useMemo(
+    () =>
+      allResultsSelected
+        ? undefined
+        : selectedItems.map((item) => ({
+            id: item.id,
+            label: item.label,
+            detail:
+              item.contacts.length > 0
+                ? item.contacts
+                    .map((c) => `${c.name} (${c.contactCode})`)
+                    .join(', ')
+                : 'Ingen hyresgäst',
+          })),
+    [allResultsSelected, selectedItems]
+  )
+
+  const selectionIncludesOtherPages = useMemo(() => {
+    if (allResultsSelected) return false
+    const idsOnPage = new Set(filters.leases.map((lease) => lease.leaseId))
+    return selectedLeaseIds.some((id) => !idsOnPage.has(id))
+  }, [allResultsSelected, filters.leases, selectedLeaseIds])
 
   const selectColumn = {
     key: 'select',
     label: (
       <Checkbox
-        checked={allResultsSelected || selectedLeaseIds.length > 0}
+        checked={
+          allResultsSelected
+            ? true
+            : selectedLeaseIds.length > 0
+              ? 'indeterminate'
+              : false
+        }
         onCheckedChange={toggleSelectAll}
         aria-label="Välj alla"
       />
@@ -233,6 +269,15 @@ const LeasesPage = () => {
                 onObjectTypeChange={(vals) =>
                   filters.setFilterValues('objectType', vals)
                 }
+                parkingOptionValue="parkering"
+                loadParkingSpaceTypes={filters.loadParkingSpaceTypes}
+                selectedParkingSpaceTypes={filters.selectedParkingSpaceTypes}
+                onParkingSpaceTypeChange={(vals) =>
+                  filters.setFilterValues('parkingSpaceType', vals)
+                }
+                onObjectAndParkingSpaceTypeChange={
+                  filters.setObjectAndParkingSpaceType
+                }
                 placeholder="Objekttyp"
               />
 
@@ -263,18 +308,17 @@ const LeasesPage = () => {
                 searchPlaceholder="Sök hyresgästnamn"
               />
 
-              {/* TODO: Enable when leaseType filtering is supported by the search API
-              <MultiSelectSearchFilterDropdown
-                searchFn={searchLeaseTypes}
-                minSearchLength={0}
+              <MultiSelectFilterDropdown
+                options={LEASE_TYPE_FILTER_OPTIONS.map((o) => ({
+                  label: o.label,
+                  value: o.value,
+                }))}
                 selectedValues={filters.selectedLeaseTypes}
                 onSelectionChange={(vals) =>
                   filters.setFilterValues('leaseType', vals)
                 }
                 placeholder="Kontraktstyp"
-                searchPlaceholder="Sök kontraktstyp"
               />
-              */}
 
               <MultiSelectSearchFilterDropdown
                 searchFn={searchProperties}
@@ -300,6 +344,7 @@ const LeasesPage = () => {
 
               <MultiSelectSearchFilterDropdown
                 searchFn={filters.searchBuildingManagers}
+                resolveLabels={filters.resolveBuildingManagerLabels}
                 minSearchLength={0}
                 selectedValues={filters.selectedBuildingManagers}
                 onSelectionChange={(vals) =>
@@ -330,6 +375,20 @@ const LeasesPage = () => {
                   filters.setDateRange('endDateFrom', 'endDateTo', start, end)
                 }
                 placeholder="Slutdatum"
+              />
+
+              <DateRangeFilterDropdown
+                startDate={filters.createdDateFrom || null}
+                endDate={filters.createdDateTo || null}
+                onDateChange={(start, end) =>
+                  filters.setDateRange(
+                    'createdDateFrom',
+                    'createdDateTo',
+                    start,
+                    end
+                  )
+                }
+                placeholder="Skapad"
               />
             </FilterBar>
           </div>
@@ -372,11 +431,31 @@ const LeasesPage = () => {
                   </div>
                 </div>
               )}
+              {isMobile && (
+                <LeaseMobileSelectAll
+                  checked={
+                    allResultsSelected
+                      ? true
+                      : selectedLeaseIds.length > 0
+                        ? 'indeterminate'
+                        : false
+                  }
+                  onToggle={toggleSelectAll}
+                  totalCount={filters.meta?.totalRecords ?? 0}
+                  pageCount={filters.leases.length}
+                />
+              )}
               <ResponsiveTable
                 data={filters.leases}
                 columns={[selectColumn, ...leaseColumns]}
                 keyExtractor={(lease) => lease.leaseId}
-                mobileCardRenderer={LeaseMobileCard}
+                mobileCardRenderer={(lease: LeaseSearchResult) => (
+                  <LeaseMobileCard
+                    lease={lease}
+                    checked={isSelected(lease.leaseId)}
+                    onToggle={() => toggleSelection(lease.leaseId)}
+                  />
+                )}
                 sortBy={filters.sortBy}
                 sortOrder={filters.sortOrder}
                 onSort={filters.handleSort}
@@ -391,12 +470,17 @@ const LeasesPage = () => {
             pageSize={filters.pageSize}
             onPageChange={handlePageChange}
             isFetching={filters.isFetching}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
+            onPageSizeChange={handlePageSizeChange}
           />
         </CardContent>
       </Card>
 
       <BulkActionBar
         selectedCount={selectedCount}
+        includesItemsNotShown={selectionIncludesOtherPages}
+        selectedItems={selectedRows}
+        onRemove={removeFromSelection}
         onClear={clearSelection}
         onSendSms={handleOpenSmsModal}
         onSendEmail={handleOpenEmailModal}

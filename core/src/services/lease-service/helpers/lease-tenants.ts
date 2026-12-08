@@ -80,7 +80,9 @@ export const toLeaseTenant = (
       firstName: null,
       lastName: null,
       fullName: contact.organisation.name,
-      nationalRegistrationNumber: contact.organisation.organisationNumber,
+      // Required by the lease schema; an organisation with no number in Xpand
+      // arrives as null from the contacts service and gets ''.
+      nationalRegistrationNumber: contact.organisation.organisationNumber ?? '',
       birthDate: null,
     }
   }
@@ -119,7 +121,7 @@ const trimmedCodes = (codes: (string | undefined)[]): string[] =>
 
 // Xpand compares contact codes ignoring case and trailing blanks, so the
 // contacts service finds 'P123456' for 'p123456 '. Match the same way here.
-const codeKey = (code: string): string => code.trim().toUpperCase()
+export const codeKey = (code: string): string => code.trim().toUpperCase()
 
 /**
  * Maps leases to the lease routes' response shape with their tenants filled

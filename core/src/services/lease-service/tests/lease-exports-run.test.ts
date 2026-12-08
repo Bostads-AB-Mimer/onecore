@@ -53,6 +53,7 @@ const buildLeaseSearchResult = (
   endDate: null,
   lastDebitDate: null,
   signedAt: null,
+  createdAt: null,
   status: LeaseStatus.Current,
   rentalObjectCode: '705-001-01-0101',
   ...overrides,
@@ -223,6 +224,26 @@ describe('runLeaseExport', () => {
       'fran-contacts-service@example.com'
     )
     expect(args.data[0].contacts[0].phone).toBe('0709998877')
+  })
+
+  it('exports the created date in the Skapad column', async () => {
+    jest.spyOn(leasingAdapter, 'getLeasesForExport').mockResolvedValue({
+      ok: true,
+      data: [
+        buildLeaseSearchResult({
+          createdAt: new Date('2026-11-19T10:00:00Z'),
+          contacts: [],
+        }),
+      ],
+    })
+
+    await runLeaseExport(start(), registry)
+
+    const args = (utilities.createExcelExport as jest.Mock).mock.calls[0][0]
+    expect(args.columns).toContainEqual(
+      expect.objectContaining({ header: 'Skapad', key: 'createdAt' })
+    )
+    expect(args.rowMapper(args.data[0]).createdAt).toBe('2026-11-19')
   })
 
   it('writes an empty file without calling leasing when buildingManager has no KVV areas', async () => {

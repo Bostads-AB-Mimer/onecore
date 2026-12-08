@@ -53,11 +53,33 @@ export const routes = (router: KoaRouter) => {
    *             schema:
    *               type: object
    *               properties:
-   *                 data:
+   *                 content:
    *                   type: array
+   *                   description: At most 10 contacts matching the search query.
    *                   items:
    *                     type: object
-   *                   description: The array of contacts matching the search query.
+   *                     properties:
+   *                       contactCode:
+   *                         type: string
+   *                       fullName:
+   *                         type: string
+   *                         description: Empty for a protected identity, whose name is never shown.
+   *                       protectedIdentity:
+   *                         type: boolean
+   *                         description: The contact has a protected identity (skyddad identitet).
+   *                       isTenant:
+   *                         type: boolean
+   *                         description: |
+   *                           Holds a current or upcoming housing lease (Bostadskontrakt
+   *                           or Kooperativ hyresrätt) as lease holder, the same rule
+   *                           as the customer page. Ended, annulled and other lease
+   *                           types don't count.
+   *                       isParkingSpaceApplicant:
+   *                         type: boolean
+   *                         description: Stands in the internal parking space queue.
+   *                       nationalRegistrationNumber:
+   *                         type: string
+   *                         description: Only returned by a phone number search.
    *       400:
    *         description: Bad request. The query parameter 'q' must be a string.
    *       500:

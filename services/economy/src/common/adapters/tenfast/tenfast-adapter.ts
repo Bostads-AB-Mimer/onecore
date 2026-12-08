@@ -1,3 +1,4 @@
+import { roundCurrency } from '@src/utils/roundCurrency'
 import axios from 'axios'
 
 import config, { isRentalObjectRequirementException } from '../../config'
@@ -8,6 +9,7 @@ import {
   TenfastInvoicesByTenantIdResponseSchema,
   TenfastTenant,
   TenfastInvoicesByExportedResponseSchema,
+  TenfastInvoiceRecipientsPageSchema,
   TenfastTenantSchema,
   TenfastInvoiceSchema,
   TenfastRentalLoss,
@@ -25,12 +27,14 @@ import {
   TenfastOutboundExportListSchema,
   TenfastOutboundExport,
   TenfastAutogiroConsentResponseSchema,
+  TenfastAutogiroConsentSchema,
   TenfastAutogiroConsent,
   isVisibleTenfastInvoice,
   TenfastInvoice,
   TenfastInvoiceRow,
   TenfastRentArticleSchema,
   TenfastRentArticle,
+  TenfastInvoiceState,
 } from './schemas'
 
 import {
@@ -64,6 +68,32 @@ const baseUrl = config.tenfast.baseUrl
 const apiKey = config.tenfast.apiKey
 const companyId = config.tenfast.companyId
 
+// Without a timeout axios waits forever, so a Tenfast call that never answers
+// would hang a report or a route without any error.
+export const TENFAST_READ_TIMEOUT_MS = 30_000
+// File downloads (exports, reports) can be large and slow.
+export const TENFAST_DOWNLOAD_TIMEOUT_MS = 120_000
+
+export class TenfastTimeoutError extends Error {
+  constructor(method: string, url: string, timeoutMs: number) {
+    super(`Tenfast ${method} ${url} timed out after ${timeoutMs} ms`)
+    this.name = 'TenfastTimeoutError'
+  }
+}
+
+// axios reports a timeout as ECONNABORTED, or as ETIMEDOUT with
+// transitional.clarifyTimeoutError.
+const isTimeout = (err: unknown) =>
+  axios.isAxiosError(err) &&
+  (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')
+
+/**
+ * GET requests time out after TENFAST_READ_TIMEOUT_MS unless timeoutMs says
+ * otherwise. Other methods have no timeout unless one is passed: a write that
+ * times out may still have been applied in Tenfast, and callers such as the
+ * payment sync would send it again. Pass timeoutMs only for a POST that just
+ * reads, such as a batch lookup.
+ */
 export const makeTenfastRequest = async (
   url: string,
   config?: {
@@ -72,21 +102,37 @@ export const makeTenfastRequest = async (
     data?: any
     validateStatus?: (status: number) => boolean
     responseType?: 'json' | 'arraybuffer'
+    timeoutMs?: number
   }
 ) => {
-  return axios.request({
-    baseURL: baseUrl,
-    url,
-    method: config?.method ?? 'GET',
-    data: config?.data,
-    params: config?.params,
-    headers: {
-      'Content-type': 'application/json',
-      'api-token': apiKey,
-    },
-    ...(config?.validateStatus && { validateStatus: config.validateStatus }),
-    ...(config?.responseType && { responseType: config.responseType }),
-  })
+  const method = config?.method ?? 'GET'
+  const timeoutMs =
+    config?.timeoutMs ??
+    (method === 'GET' ? TENFAST_READ_TIMEOUT_MS : undefined)
+
+  try {
+    return await axios.request({
+      baseURL: baseUrl,
+      url,
+      method,
+      data: config?.data,
+      params: config?.params,
+      headers: {
+        'Content-type': 'application/json',
+        'api-token': apiKey,
+      },
+      ...(timeoutMs && { timeout: timeoutMs }),
+      ...(config?.validateStatus && { validateStatus: config.validateStatus }),
+      ...(config?.responseType && { responseType: config.responseType }),
+    })
+  } catch (err: unknown) {
+    // The url is the path without query params, so nothing from the query ends
+    // up in the error message.
+    if (timeoutMs && isTimeout(err)) {
+      throw new TenfastTimeoutError(method, url, timeoutMs)
+    }
+    throw err
+  }
 }
 
 export const getTenantByContactCode = async (
@@ -274,16 +320,13 @@ export const getInvoicesForTenant = async (
 
 export const getContactByContactCode = async (
   contactCode: string
-): Promise<AdapterResult<Contact, string>> => {
+): Promise<AdapterResult<Contact | null, string>> => {
   const tenfastTenantResult = await getTenantByContactCode(contactCode)
   if (!tenfastTenantResult.ok) {
     return { ok: false, err: tenfastTenantResult.err }
   }
   if (!tenfastTenantResult.data) {
-    return {
-      ok: false,
-      err: `Contact with contactCode ${contactCode} not found`,
-    }
+    return { ok: true, data: null }
   }
 
   const contact = transformTenfastTenantToContact(tenfastTenantResult.data)
@@ -354,6 +397,23 @@ export const getInvoicesByContactCode = async (
 }
 
 /**
+ * The article code (e.g. HYRAB) for each Tenfast article id, looked up once
+ * per id. An article that can't be fetched is left out; getInvoiceArticle
+ * logs the failure.
+ */
+export const getArticleCodesById = async (
+  articleIds: string[]
+): Promise<Map<string, string>> => {
+  const entries = await Promise.all(
+    [...new Set(articleIds)].map(async (articleId) => {
+      const result = await getInvoiceArticle(articleId)
+      return result.ok ? ([[articleId, result.data.code]] as const) : []
+    })
+  )
+  return new Map(entries.flat())
+}
+
+/**
  * Tenfast invoice rows reference their article by Tenfast's internal id.
  * Shown to users, replace it with the article code (e.g. HYRAB). Only on
  * this read path: the accounting export looks articles up by id. A row whose
@@ -363,19 +423,8 @@ const replaceRentArticleIdsWithCodes = async (
   invoices: ParsedTenfastInvoice[]
 ) => {
   const rows = invoices.flatMap((parsed) => parsed.invoice.invoiceRows)
-  const articleIds = [
-    ...new Set(
-      rows.flatMap((row) => (row.rentArticle ? [row.rentArticle] : []))
-    ),
-  ]
-
-  const codeById = new Map(
-    await Promise.all(
-      articleIds.map(async (articleId) => {
-        const result = await getInvoiceArticle(articleId)
-        return [articleId, result.ok ? result.data.code : undefined] as const
-      })
-    )
+  const codeById = await getArticleCodesById(
+    rows.flatMap((row) => (row.rentArticle ? [row.rentArticle] : []))
   )
 
   for (const row of rows) {
@@ -386,22 +435,18 @@ const replaceRentArticleIdsWithCodes = async (
 
 export const getRentalProperty = async (
   rentalPropertyCode: string
-): Promise<AdapterResult<RentalProperty, string>> => {
+): Promise<AdapterResult<RentalProperty | null, string>> => {
   try {
     const result = await makeTenfastRequest(
       `/v1/hyresvard/extras/hyresobjekt/${encodeURIComponent(rentalPropertyCode)}`,
-      { params: { hyresvard: companyId } }
+      {
+        params: { hyresvard: companyId },
+        validateStatus: (status) => status === 200 || status === 404,
+      }
     )
 
     if (result.status === 404) {
-      return {
-        ok: false,
-        err: `Rental property with rentalPropertyCode ${rentalPropertyCode} not found`,
-      }
-    }
-
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
+      return { ok: true, data: null }
     }
 
     const parsed = TenfastRentalPropertySchema.safeParse(result.data)
@@ -411,9 +456,13 @@ export const getRentalProperty = async (
     }
 
     return { ok: true, data: transformToRentalProperty(parsed.data) }
-  } catch (err: any) {
-    logger.error(err)
-    return { ok: false, err: err.message }
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { rentalPropertyCode, status, error: errorMessage(err) },
+      'tenfast-adapter.getRentalProperty'
+    )
+    return { ok: false, err: errorMessage(err) }
   }
 }
 
@@ -441,19 +490,18 @@ const transformToRentalProperty = (
 
 export const getLease = async (
   leaseId: string
-): Promise<AdapterResult<Lease, string>> => {
+): Promise<AdapterResult<Lease | null, string>> => {
   try {
     const result = await makeTenfastRequest(
       `/v1/hyresvard/extras/avtal/${encodeURIComponent(leaseId)}`,
-      { params: { hyresvard: companyId, populate: 'hyresobjekt,hyresgaster' } }
+      {
+        params: { hyresvard: companyId, populate: 'hyresobjekt,hyresgaster' },
+        validateStatus: (status) => status === 200 || status === 404,
+      }
     )
 
     if (result.status === 404) {
-      return { ok: false, err: `Lease with leaseId ${leaseId} not found` }
-    }
-
-    if (result.status !== 200) {
-      return { ok: false, err: result.statusText }
+      return { ok: true, data: null }
     }
 
     const parsed = TenfastLeaseSchema.safeParse(result.data)
@@ -463,9 +511,13 @@ export const getLease = async (
     }
 
     return { ok: true, data: transformToLease(parsed.data) }
-  } catch (err: any) {
-    logger.error(err)
-    return { ok: false, err: err.message }
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { leaseId, status, error: errorMessage(err) },
+      'tenfast-adapter.getLease'
+    )
+    return { ok: false, err: errorMessage(err) }
   }
 }
 
@@ -548,7 +600,11 @@ const transformToLease = (tenfastLease: TenfastLease): Lease => {
   }
 }
 
-const fetchTenfastInvoiceByOcr = async (
+/**
+ * The whole invoice with its leases (`avtal`, with their rental objects) and
+ * rows, as Tenfast returns it.
+ */
+export const fetchTenfastInvoiceByOcr = async (
   ocr: string
 ): Promise<
   AdapterResult<TenfastInvoice, 'not-found' | 'unknown' | 'schema-error'>
@@ -563,14 +619,17 @@ const fetchTenfastInvoiceByOcr = async (
     )
 
     if (result.status === 404) {
-      logger.info({ ocr }, 'deferral: Tenfast OCR lookup returned 404')
+      logger.info(
+        { ocr },
+        'tenfast-adapter.fetchTenfastInvoiceByOcr: invoice not found'
+      )
       return { ok: false, err: 'not-found' }
     }
 
     if (result.status !== 200) {
       logger.info(
         { ocr, status: result.status },
-        'deferral: Tenfast OCR lookup returned unexpected status'
+        'tenfast-adapter.fetchTenfastInvoiceByOcr: unexpected status'
       )
       return { ok: false, err: 'unknown' }
     }
@@ -585,8 +644,12 @@ const fetchTenfastInvoiceByOcr = async (
     }
 
     return { ok: true, data: parsed.data }
-  } catch (err: any) {
-    logger.error(err, 'tenfast-adapter.fetchTenfastInvoiceByOcr')
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { ocr, status, error: errorMessage(err) },
+      'tenfast-adapter.fetchTenfastInvoiceByOcr'
+    )
     return { ok: false, err: 'unknown' }
   }
 }
@@ -654,29 +717,6 @@ export const getInvoiceArticle = async (
     )
     return { ok: false, err: 'request-failed' }
   }
-}
-
-let rentArticles: TenfastRentArticle[]
-
-const retrieveRentArticles = async () => {
-  const result = await makeTenfastRequest(`/v1/hyresvard/articles`)
-
-  if (result.status !== 200) {
-    logger.error(result.status)
-    throw new Error('Could not retrieve rent articles from Tenfast')
-  }
-
-  const correctArticles = result.data.filter((article: any) => article.category)
-
-  const parsedResponse = z
-    .array(TenfastRentArticleSchema)
-    .safeParse(correctArticles)
-  if (!parsedResponse.success) {
-    logger.error(parsedResponse)
-    throw new Error('Could not retrieve rent articles from Tenfast')
-  }
-
-  rentArticles = parsedResponse.data
 }
 
 /*const transformToInvoice = (tenfastInvoice: TenfastInvoice): Invoice => {
@@ -820,13 +860,39 @@ export const setGracePeriod = async (params: {
   }
 }
 
+const TenfastErrorBodySchema = z.union([
+  z.object({ message: z.string().min(1) }).transform((body) => body.message),
+  z.object({ error: z.string().min(1) }).transform((body) => body.error),
+  z.string().min(1),
+])
+
+const MAX_TENFAST_REASON_LENGTH = 200
+
+const tenfastErrorReason = (data: unknown, status: number): string => {
+  const parsed = TenfastErrorBodySchema.safeParse(data)
+  if (!parsed.success) {
+    return `Tenfast responded with HTTP ${status}`
+  }
+  return parsed.data.length > MAX_TENFAST_REASON_LENGTH
+    ? `${parsed.data.slice(0, MAX_TENFAST_REASON_LENGTH)}…`
+    : parsed.data
+}
+
+export type RecordPaymentError =
+  'not-found' | 'payment-rejected' | 'unknown' | 'schema-error'
+
+const STATES_REFUSING_PAYMENT: ReadonlySet<TenfastInvoiceState> = new Set([
+  'krediterad',
+  'makulerad',
+])
+
 export const recordPaymentForInvoice = async (params: {
   ocr: string
   amount: number
   dateTime: Date
   // TODO: confirm valid method values with Tenfast (e.g. 'bank', 'bankgiro', 'autogiro')
   method: string
-}): Promise<AdapterResult<null, 'not-found' | 'unknown' | 'schema-error'>> => {
+}): Promise<AdapterResult<null, RecordPaymentError>> => {
   try {
     const result = await fetchTenfastInvoiceByOcr(params.ocr)
     if (!result.ok) {
@@ -839,6 +905,15 @@ export const recordPaymentForInvoice = async (params: {
       'tenfast-adapter.recordPaymentForInvoice: invoice lookup'
     )
 
+    if (STATES_REFUSING_PAYMENT.has(invoice.state)) {
+      const reason = `The invoice is ${invoice.state === 'krediterad' ? 'credited' : 'voided'} in Tenfast`
+      logger.warn(
+        { ocr: params.ocr, invoiceId: invoice._id, state: invoice.state },
+        'tenfast-adapter.recordPaymentForInvoice: invoice cannot take payments'
+      )
+      return { ok: false, err: 'payment-rejected', detail: reason }
+    }
+
     const res = await makeTenfastRequest('/v1/hyresvard/transactions', {
       method: 'POST',
       params: { hyresvard: companyId },
@@ -849,6 +924,7 @@ export const recordPaymentForInvoice = async (params: {
         method: params.method,
         hyra: invoice._id,
       },
+      validateStatus: () => true,
     })
 
     if (res.status === 200 || res.status === 201) {
@@ -859,12 +935,19 @@ export const recordPaymentForInvoice = async (params: {
     }
 
     logger.error(
-      { status: res.status },
+      {
+        ocr: params.ocr,
+        status: res.status,
+        reason: tenfastErrorReason(res.data, res.status),
+      },
       'tenfast-adapter.recordPaymentForInvoice: unexpected status'
     )
     return { ok: false, err: 'unknown' }
-  } catch (err: any) {
-    logger.error(err, 'tenfast-adapter.recordPaymentForInvoice')
+  } catch (err: unknown) {
+    logger.error(
+      { error: errorMessage(err) },
+      'tenfast-adapter.recordPaymentForInvoice'
+    )
     return { ok: false, err: 'unknown' }
   }
 }
@@ -901,6 +984,7 @@ export const updateLeaseInvoiceRows = async (params: {
 
 export type LeaseMatch = {
   leaseId: string
+  leaseStartDate: Date
   leaseEndDate: Date | null
   tenantIds: string[]
 }
@@ -914,19 +998,37 @@ const BATCH_SIZE = 500
 // Stages that represent leases that were never fully activated
 const EXCLUDED_STAGES = new Set(['draft', 'signingInProgress'])
 
+// Leases that cover the whole period decide the match. Only when there are
+// none can a single lease that starts during the period take the row, and the
+// caller decides from its start date whether it does. Several leases in the
+// period are all returned, so the row is left for manual handling. A single
+// lease that ends during the period matches nothing.
 function findMatchingLeases(
   leases: TenfastBatchGetLease[],
   periodStart: Date,
   periodEnd: Date
 ): TenfastBatchGetLease[] {
-  // Only consider leases that cover the entire period — started on or before
-  // periodStart and ends on or after periodEnd (or has no end date).
-  return leases.filter((lease) => {
-    if (EXCLUDED_STAGES.has(lease.stage)) return false
-    if (lease.startDate > periodStart) return false
-    if (lease.endDate !== null && lease.endDate < periodEnd) return false
-    return true
-  })
+  const candidates = leases.filter((lease) => !EXCLUDED_STAGES.has(lease.stage))
+
+  const coveringPeriod = candidates.filter(
+    (lease) =>
+      lease.startDate <= periodStart &&
+      (lease.endDate === null || lease.endDate >= periodEnd)
+  )
+  if (coveringPeriod.length > 0) return coveringPeriod
+
+  // A voided lease never took effect, so it neither takes the row nor counts
+  // as a second lease in the period.
+  const inPeriod = candidates.filter(
+    (lease) =>
+      lease.stage !== 'voided' &&
+      lease.startDate <= periodEnd &&
+      (lease.endDate === null || lease.endDate >= periodStart)
+  )
+  if (inPeriod.length !== 1) return inPeriod
+
+  const [lease] = inPeriod
+  return lease.endDate === null || lease.endDate >= periodEnd ? inPeriod : []
 }
 
 export const getActiveLeasesByRentalObjectCodes = async (params: {
@@ -952,6 +1054,8 @@ export const getActiveLeasesByRentalObjectCodes = async (params: {
         method: 'POST',
         params: { hyresvard: companyId, includeAvtal: 'all' },
         data: { externalIds: batch },
+        // A lookup sent as POST because of the id list; safe to time out.
+        timeoutMs: TENFAST_READ_TIMEOUT_MS,
       }
     )
 
@@ -985,6 +1089,7 @@ export const getActiveLeasesByRentalObjectCodes = async (params: {
       if (matches.length === 1) {
         batchMap.set(record.externalId, {
           leaseId: matches[0].externalId,
+          leaseStartDate: matches[0].startDate,
           leaseEndDate: matches[0].endDate ?? null,
           tenantIds: matches[0].hyresgaster.map((tenant) =>
             typeof tenant === 'string' ? tenant : tenant._id
@@ -1269,6 +1374,44 @@ const enrichInvoiceRowsWithAccounting = async (
   }
 }
 
+export const getRecipientCodesOfInvoicesNotExported = async (
+  company: MimerCompany
+): Promise<AdapterResult<string[], TenfastPagesError>> => {
+  try {
+    const pagesResult = await fetchAllTenfastPages(
+      '/v1/hyresvard/hyror',
+      {
+        isManuallyExported: 'false',
+        isCancelled: 'false',
+        status: 'issued',
+        hyresvard: company.tenfastId,
+        limit: TENFAST_INVOICES_PAGE_SIZE,
+      },
+      TenfastInvoiceRecipientsPageSchema,
+      { companyId: company.xpandId }
+    )
+    if (!pagesResult.ok) {
+      return pagesResult
+    }
+
+    const codes = new Set<string>()
+    for (const record of pagesResult.data) {
+      const code = record.avtal[0]?.hyresgaster[0]?.externalId.trim()
+      if (code) {
+        codes.add(code)
+      }
+    }
+    return { ok: true, data: [...codes] }
+  } catch (err: unknown) {
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { companyId: company.xpandId, status, error: errorMessage(err) },
+      'tenfast-adapter.getRecipientCodesOfInvoicesNotExported'
+    )
+    return { ok: false, err: 'request-failed' }
+  }
+}
+
 export const getInvoicesNotExported = async (
   maxCount: number,
   company: MimerCompany
@@ -1531,6 +1674,8 @@ export const downloadOutboundExport = async (
         method: 'POST',
         params: { hyresvard: companyId },
         responseType: 'arraybuffer',
+        // Only fetches the file; markOutboundExportSent is the call that changes it.
+        timeoutMs: TENFAST_DOWNLOAD_TIMEOUT_MS,
         validateStatus: () => true,
       }
     )
@@ -1632,6 +1777,8 @@ export const getInvoicePdf = async (
       headers: {
         'api-token': apiKey,
       },
+      // One invoice PDF, small enough for the read timeout.
+      timeout: TENFAST_READ_TIMEOUT_MS,
       validateStatus: () => true,
     })
 
@@ -1675,7 +1822,9 @@ export const getAutogiroConsentByNationalRegistrationNumber = async (
       {
         params: {
           'filter[payerSSN]': formattedNationalRegistrationNumber,
-          limit: 1,
+          // More than one, so an older cancelled consent cannot hide an
+          // active one.
+          limit: 10,
         },
       }
     )
@@ -1691,17 +1840,38 @@ export const getAutogiroConsentByNationalRegistrationNumber = async (
       autogiroConsentResponse.data
     )
     if (!parsedResponse.success) {
-      logger.warn(JSON.stringify(parsedResponse.error, null, 2))
+      logger.warn(
+        { issues: parsedResponse.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
-    return {
-      ok: true,
-      data: parsedResponse.data.records[0] ?? null,
+    // PENDING, FAILED and CANCELLED do not count as autogiro (AVTAL-704).
+    const activeConsent = parsedResponse.data.records.find(
+      (record) => record.status === 'ACTIVE' || record.status === 'MANUAL'
+    )
+    if (!activeConsent) return { ok: true, data: null }
+
+    const parsedConsent = TenfastAutogiroConsentSchema.safeParse(activeConsent)
+    if (!parsedConsent.success) {
+      logger.warn(
+        { issues: parsedConsent.error.issues },
+        'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber: schema-error'
+      )
+      return { ok: false, err: 'schema-error' }
     }
-  } catch (err: any) {
-    logger.error(err)
-    return { ok: false, err: err.message }
+
+    return { ok: true, data: parsedConsent.data }
+  } catch (err: unknown) {
+    // Never the raw error: an AxiosError carries the request headers,
+    // including the API token.
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    logger.error(
+      { status, error: errorMessage(err) },
+      'tenfast-adapter.getAutogiroConsentByNationalRegistrationNumber'
+    )
+    return { ok: false, err: errorMessage(err) }
   }
 }
 
@@ -1716,9 +1886,6 @@ const daysInclusive = (from: Date, to: Date): number => {
   if (ms < 0) return 0
   return Math.floor(ms / (24 * 60 * 60 * 1000)) + 1
 }
-
-const roundCurrency = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100
 
 // The part of a rent row that falls within an uncontracted interval, prorated
 // by the days the row is valid there. A rent row is only valid between its own
@@ -1967,6 +2134,7 @@ export const getRentalLosses = async (
   const result = await makeTenfastRequest(
     `/v1/hyresvard/reports/${encodeURIComponent(reportId)}/download`,
     {
+      timeoutMs: TENFAST_DOWNLOAD_TIMEOUT_MS,
       params: {
         hyresvard: company.tenfastId,
         /*paginate:

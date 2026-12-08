@@ -16,7 +16,7 @@ const channels = (
   ],
   channelErrors: failedChannels.map((channel) => ({
     channel,
-    error: 'timeout',
+    error: 'lookup failed',
   })),
 })
 
@@ -105,7 +105,7 @@ describe('getInvoiceDeliveryMethod', () => {
   it('returns null when a channel with higher priority than the available one failed', () => {
     expect(
       getInvoiceDeliveryMethod({
-        invoiceChannels: channels(['Kivra'], ['eInvoiceB2C']),
+        invoiceChannels: channels(['Kivra'], ['eInvoiceB2B']),
         hasAutogiroConsent: false,
       })
     ).toBeNull()
@@ -115,6 +115,30 @@ describe('getInvoiceDeliveryMethod', () => {
         hasAutogiroConsent: false,
       })
     ).toBeNull()
+  })
+
+  it('returns null when the B2C e-invoice lookup failed and no e-invoice is available', () => {
+    expect(
+      getInvoiceDeliveryMethod({
+        invoiceChannels: channels(['Kivra'], ['eInvoiceB2C']),
+        hasAutogiroConsent: false,
+      })
+    ).toBeNull()
+    expect(
+      getInvoiceDeliveryMethod({
+        invoiceChannels: channels([], ['eInvoiceB2C']),
+        hasAutogiroConsent: false,
+      })
+    ).toBeNull()
+  })
+
+  it('returns Autogiro for a consent even when the B2C e-invoice lookup failed', () => {
+    expect(
+      getInvoiceDeliveryMethod({
+        invoiceChannels: channels(['Kivra'], ['eInvoiceB2C']),
+        hasAutogiroConsent: true,
+      })
+    ).toBe('Autogiro')
   })
 
   it('ignores a failed channel with lower priority than the available one', () => {

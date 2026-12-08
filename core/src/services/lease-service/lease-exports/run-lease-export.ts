@@ -35,6 +35,7 @@ export const leaseExportColumns: ExcelColumn[] = [
   { header: 'Distrikt', key: 'district', width: 15 },
   { header: 'Startdatum', key: 'startDate', width: 12 },
   { header: 'Slutdatum', key: 'endDate', width: 12 },
+  { header: 'Skapad', key: 'createdAt', width: 12 },
   { header: 'Status', key: 'status', width: 15 },
 ]
 
@@ -58,6 +59,7 @@ export const leaseExportRowMapper = (lease: leasing.v1.LeaseSearchResult) => ({
   district: lease.districtName || '',
   startDate: formatDateForExcel(lease.startDate),
   endDate: formatDateForExcel(lease.lastDebitDate),
+  createdAt: formatDateForExcel(lease.createdAt),
   status: LeaseStatusLabel[lease.status] ?? String(lease.status),
 })
 

@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card'
 import { SearchDropdown } from '@/components/ui/search-dropdown'
 import type { Contact } from '@/services/types'
+import { formatContactSearchName } from '@/utils/formatContactSearchName'
 
 interface ContactAutocompleteProps {
   onSelect: (contactCode: string) => void
@@ -32,7 +33,7 @@ export function ContactAutocomplete({
       setSelectedContact(contact)
       // Format display text
       const displayText = [
-        contact.fullName,
+        formatContactSearchName(contact),
         contact.contactCode,
         contact.nationalRegistrationNumber,
       ]
@@ -64,7 +65,7 @@ export function ContactAutocomplete({
           formatItem={(contact) => {
             const isCompany = contact.contactCode?.toUpperCase().startsWith('F')
             return {
-              primaryText: contact.fullName || 'Okänt namn',
+              primaryText: formatContactSearchName(contact),
               secondaryText: `${contact.contactCode} · ${isCompany ? 'Org.nr' : 'Pers.nr'}: ${contact.nationalRegistrationNumber}`,
               searchableText: `${contact.fullName} ${contact.contactCode} ${contact.nationalRegistrationNumber}`,
             }

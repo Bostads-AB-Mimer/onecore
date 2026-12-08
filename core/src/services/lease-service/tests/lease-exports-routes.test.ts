@@ -148,6 +148,24 @@ describe('POST /lease-exports', () => {
     })
     expect(runLeaseExport).toHaveBeenCalledTimes(1)
   })
+
+  it('answers 400 and starts nothing when a filter is invalid', async () => {
+    const res = await request(app.callback())
+      .post('/lease-exports?createdDateFrom=not-a-date')
+      .set(asUserA)
+
+    expect(res.status).toBe(400)
+    expect(res.body).toMatchObject({
+      error: 'Invalid query parameters',
+      details: expect.any(Array),
+    })
+    expect(runLeaseExport).not.toHaveBeenCalled()
+
+    const retry = await request(app.callback())
+      .post('/lease-exports?status=ended')
+      .set(asUserA)
+    expect(retry.status).toBe(202)
+  })
 })
 
 describe('GET /lease-exports', () => {

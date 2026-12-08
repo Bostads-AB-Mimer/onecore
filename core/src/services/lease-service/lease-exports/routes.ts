@@ -5,6 +5,7 @@ import {
   logger,
   makeSuccessResponseBody,
 } from '@onecore/utilities'
+import { leasing } from '@onecore/types'
 import type { FileListItem } from '@onecore/types'
 
 import * as fileStorageAdapter from '../../../adapters/file-storage-adapter'
@@ -229,6 +230,18 @@ export const routes = (router: KoaRouter) => {
    *           format: date
    *         description: Maximum end date (YYYY-MM-DD)
    *       - in: query
+   *         name: createdDateFrom
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
+   *         name: createdDateTo
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD)
+   *       - in: query
    *         name: property
    *         schema:
    *           type: array
@@ -285,6 +298,8 @@ export const routes = (router: KoaRouter) => {
    *               properties:
    *                 content:
    *                   $ref: '#/components/schemas/LeaseExport'
+   *       400:
+   *         description: Invalid query parameters. details holds the validation issues.
    *       409:
    *         description: The caller already has an export running
    *         content:
@@ -304,6 +319,17 @@ export const routes = (router: KoaRouter) => {
   router.post('/lease-exports', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const userId = requireUserId(ctx.state)
+
+    const parsed = leasing.v1.LeaseSearchQueryParamsSchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'Invalid query parameters',
+        details: parsed.error.issues,
+        ...metadata,
+      }
+      return
+    }
 
     const claim = leaseExportRegistry.claim(userId, ctx.query)
     if (!claim.ok) {
