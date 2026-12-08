@@ -236,9 +236,9 @@ export async function getCompanyByOrganizationNumber(
   }
 }
 
-type GetPropertiesResponse = (components['schemas']['Property'] & {
-  areas?: components['schemas']['PropertyAreas']
-})[]
+type GetPropertiesResponse = NonNullable<
+  paths['/properties']['get']['responses'][200]['content']['application/json']['content']
+>
 
 export async function getProperties(
   companyCode: string,
