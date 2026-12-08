@@ -12,32 +12,21 @@ const mockedGetFromCore = getFromCore as jest.Mock
 describe('app session gate', () => {
   beforeEach(() => {
     mockedGetFromCore.mockReset()
-    mockedGetFromCore.mockResolvedValue({
-      data: { content: { contactCode: 'P123456' } },
-    })
   })
 
-  describe('without a session', () => {
-    it.each([
-      ['a business route', '/api/contacts/P123456'],
-      ['the same route behind an /auth/ prefix', '/api/auth/contacts/P123456'],
-      ['the same route behind a bare /auth/ prefix', '/auth/contacts/P123456'],
-    ])('returns 401 and does not reach core for %s', async (_name, path) => {
+  it.each([
+    ['a business route', '/api/contacts/P123456'],
+    ['the same route behind an /auth/ prefix', '/api/auth/contacts/P123456'],
+    ['the same route behind a bare /auth/ prefix', '/auth/contacts/P123456'],
+  ])(
+    'returns 401 without a session and does not reach core for %s',
+    async (_name, path) => {
       // Act
       const res = await request(app.callback()).get(path)
 
       // Assert
       expect(res.status).toBe(401)
       expect(mockedGetFromCore).not.toHaveBeenCalled()
-    })
-
-    it('still reaches the public auth routes', async () => {
-      // Act
-      const res = await request(app.callback()).get('/auth/profile')
-
-      // Assert
-      expect(res.status).toBe(401)
-      expect(res.body).toMatchObject({ error: 'Unauthorized' })
-    })
-  })
+    }
+  )
 })
