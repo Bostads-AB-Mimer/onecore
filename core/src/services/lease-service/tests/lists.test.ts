@@ -6,6 +6,7 @@ import bodyParser from 'koa-bodyparser'
 
 import { routes } from '../lists'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
+import * as communicationAdapter from '../../../adapters/communication-adapter'
 import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter/rental-objects'
 
 const app = new Koa()
@@ -280,5 +281,136 @@ describe('PUT /lists/securitas/settings', () => {
       .send({ recipient: 'securitas@exempel.se' })
 
     expect(res.status).toBe(500)
+  })
+})
+
+describe('POST /lists/securitas/send', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  const twoSpaces = () =>
+    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+      ok: true,
+      data: [
+        space({ rentalObjectCode: '211-901-00-0005' }),
+        space({ rentalObjectCode: '406-932-00-0003' }),
+      ],
+    })
+
+  it('answers 409 and sends nothing when no recipient is saved', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: null })
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('Ingen mottagare vald')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('mails the list as xlsx to the saved recipient', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    twoSpaces()
+    const send = jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: true, data: {} })
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual({
+      recipient: 'securitas@exempel.se',
+      rowCount: 2,
+      filename: `securitas-${today}.xlsx`,
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    const [email] = send.mock.calls[0]
+    expect(email.to).toBe('securitas@exempel.se')
+    expect(email.subject).toBe(`Securitas – lediga bilplatser ${today}`)
+    expect(email.body).toBe(
+      'Hej!\n\nHär är dagens lista över lediga bilplatser (2 st).\n\nHälsningar,\nBostads AB Mimer'
+    )
+    expect(email.attachments).toHaveLength(1)
+    expect(email.attachments![0].name).toBe(`securitas-${today}.xlsx`)
+    expect(Buffer.isBuffer(email.attachments![0].data)).toBe(true)
+  })
+
+  it('sends to the saved recipient even when the request names another', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    twoSpaces()
+    const send = jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: true, data: {} })
+
+    await request(app.callback())
+      .post('/lists/securitas/send')
+      .send({ to: 'nagon.annan@exempel.se' })
+
+    expect(send.mock.calls[0][0].to).toBe('securitas@exempel.se')
+  })
+
+  it('sends the list with (0 st) when nothing is vacant', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [] })
+    const send = jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: true, data: {} })
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content.rowCount).toBe(0)
+    expect(send.mock.calls[0][0].body).toContain('(0 st)')
+  })
+
+  it('answers 500 and sends nothing when the list cannot be built', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+      ok: false,
+      err: 'get-parking-space-list-failed',
+    })
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(500)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('answers 500 when the e-mail cannot be sent', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    twoSpaces()
+    jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: false, err: 'error', statusCode: 500 })
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(500)
+  })
+
+  it('answers 500 and sends nothing when the settings cannot be read', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+
+    const res = await request(app.callback()).post('/lists/securitas/send')
+
+    expect(res.status).toBe(500)
+    expect(send).not.toHaveBeenCalled()
   })
 })

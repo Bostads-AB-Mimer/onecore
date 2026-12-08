@@ -3,6 +3,7 @@ import ExcelJs from 'exceljs'
 import { generateRouteMetadata } from '@onecore/utilities'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
+import * as communicationAdapter from '../../adapters/communication-adapter'
 import type { ParkingSpaceListItem } from '../../adapters/leasing-adapter/rental-objects'
 
 // Types and code prefixes Securitas does not patrol: visitor parking, the
@@ -285,6 +286,87 @@ export const routes = (router: KoaRouter) => {
         recipient: result.data.recipient,
         updatedBy: result.data.updatedBy,
         updatedAt: result.data.updatedAt,
+      },
+      ...metadata,
+    }
+  })
+
+  /**
+   * @swagger
+   * /lists/securitas/send:
+   *   post:
+   *     summary: Send the Securitas list by e-mail
+   *     description: |
+   *       Mails today's Securitas list as an xlsx file to the saved recipient.
+   *       The recipient is always the saved one, never one from the request.
+   *     tags:
+   *       - Lease service
+   *     responses:
+   *       '200':
+   *         description: The list was sent.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     recipient:
+   *                       type: string
+   *                     rowCount:
+   *                       type: integer
+   *                     filename:
+   *                       type: string
+   *       '409':
+   *         description: No recipient is saved.
+   *       '500':
+   *         description: The list could not be built or sent.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/lists/securitas/send', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    const settings = await leasingAdapter.getListSettings('securitas')
+    if (!settings.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Could not read list settings', ...metadata }
+      return
+    }
+    if (!settings.data) {
+      ctx.status = 409
+      ctx.body = { error: 'Ingen mottagare vald', ...metadata }
+      return
+    }
+
+    const date = today()
+    const file = await buildSecuritasFile(date)
+    if (!file.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Could not read parking spaces', ...metadata }
+      return
+    }
+
+    const recipient = settings.data.recipient
+    const sent = await communicationAdapter.sendEmail({
+      to: recipient,
+      subject: `Securitas – lediga bilplatser ${date}`,
+      body: `Hej!\n\nHär är dagens lista över lediga bilplatser (${file.data.rowCount} st).\n\nHälsningar,\nBostads AB Mimer`,
+      attachments: [{ data: file.data.buffer, name: file.data.filename }],
+    })
+    if (!sent.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Could not send the list', ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = {
+      content: {
+        recipient,
+        rowCount: file.data.rowCount,
+        filename: file.data.filename,
       },
       ...metadata,
     }
