@@ -32,22 +32,6 @@ const CONFIG: Partial<session.opts<DefaultState, DefaultContext, unknown>> = {
 
 app.use(session(CONFIG, app))
 
-app.use(async (ctx, next) => {
-  if (process.env.DISABLE_AUTHENTICATION) {
-    return next()
-  }
-
-  if (ctx.request.path.match('(.*)/auth/')) {
-    return next()
-  } else {
-    if (!ctx.session?.isAuthenticated) {
-      ctx.status = 401
-    } else {
-      return next()
-    }
-  }
-})
-
 app.use(cors({ credentials: true }))
 
 app.on('error', (err) => {
@@ -62,8 +46,30 @@ const publicRouter = new KoaRouter()
 app.use(loggerMiddlewares.pre)
 app.use(loggerMiddlewares.post)
 
+// Public routes: login and the Keycloak/MSAL callback chain. They are mounted
+// before the session gate so they are reachable without a session; everything
+// after the gate requires one.
 authRoutes(publicRouter)
 app.use(publicRouter.routes())
+
+// Session gate. Every route below requires an authenticated session. The check
+// is on the session alone, not the path: a path-based exception (e.g. "let
+// anything containing /auth/ through") can be defeated by putting that segment
+// in front of another route, so authenticated access is decided by where a
+// route is mounted relative to this gate, not by matching the request path.
+app.use(async (ctx, next) => {
+  if (process.env.DISABLE_AUTHENTICATION) {
+    return next()
+  }
+
+  if (!ctx.session?.isAuthenticated) {
+    ctx.status = 401
+    return
+  }
+
+  return next()
+})
+
 app.use(api.routes())
 
 export default app
