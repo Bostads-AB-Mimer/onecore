@@ -18,9 +18,10 @@ const EMPTY: ReadonlyMap<string, RentalObjectDetails> = new Map()
  * applied selection — a district-wide scope shipped thousands of rows for a
  * 50-row page. A future sort on rent needs the whole scope back.
  *
- * Deferred plan: fold details into /rental-objects/search as an optional
- * includeDetails flag (route-level composition off the same details cache) —
- * page-scoped by construction, and this hook plus its endpoint disappear.
+ * /rental-objects/search now takes includeDetails=true, which returns the same
+ * values with each row. This page doesn't use it yet: the flag looks details
+ * up per call, uncached, while this endpoint reads a per-property cache.
+ * Switching means weighing that cost; then this hook and its endpoint go.
  */
 export function useRentalObjectDetails(
   rentalIds: string[]

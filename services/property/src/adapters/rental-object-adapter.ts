@@ -529,13 +529,14 @@ export const getRentalObjectDetailsByRentalIds = async (
           ${DETAILS_FROM}
           WHERE ${rentalObjectWhere()}
             AND b.hyresid IN ${openJsonList(rentalIds)}
-          ORDER BY b.hyresid
+          ORDER BY b.hyresid, b.fstcode
         `
       )
       .then(trimStrings)
 
     // An id with rows under several properties yields one row each; the
-    // values come from the object itself, so the first one is kept.
+    // values come from the object itself, so the first one is kept. fstcode
+    // in the ORDER BY makes "first" the same on every call.
     for (const row of rows) {
       if (!out.has(row.rentalId)) out.set(row.rentalId, toDetails(row))
     }

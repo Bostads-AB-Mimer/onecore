@@ -134,6 +134,54 @@ describe('rental-object-adapter.searchRentalObjects', () => {
       expect(detailsQuery.values).toContain(JSON.stringify([RENTAL_ID]))
     })
 
+    it('returns no rows and runs no details query for a page past the end', async () => {
+      // Arrange
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([{ total: 1 }])
+        .mockResolvedValueOnce([])
+      const params = SearchRentalObjectsQueryParamsSchema.parse({
+        allProperties: 'true',
+        includeDetails: 'true',
+        page: '46',
+        limit: '500',
+      })
+
+      // Act
+      const result = await searchRentalObjects(params, emptyScope)
+
+      // Assert
+      expect(result).toEqual({ rows: [], totalCount: 1 })
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the first details row when an id has rows under several properties', async () => {
+      // Arrange
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([{ total: 1 }])
+        .mockResolvedValueOnce([{ rentalId: `${RENTAL_ID}   ` }])
+        .mockResolvedValueOnce([objectRow])
+        .mockResolvedValueOnce([
+          detailsRow,
+          {
+            ...detailsRow,
+            propertyCode: '04102',
+            area: new Prisma.Decimal('1'),
+          },
+        ])
+      const params = SearchRentalObjectsQueryParamsSchema.parse({
+        allProperties: 'true',
+        includeDetails: 'true',
+      })
+
+      // Act
+      const result = await searchRentalObjects(params, emptyScope)
+
+      // Assert
+      expect(result.rows).toHaveLength(1)
+      expect(result.rows[0].details?.area).toBe(72.5)
+      expect(queries()[3].sql).toContain('ORDER BY b.hyresid, b.fstcode')
+    })
+
     it('leaves the rows without details and runs no details query when the flag is off', async () => {
       // Arrange
       mockOnePage(false)
