@@ -17,6 +17,7 @@ import {
   keepKeySetFresh,
   requireCallerRole,
   serviceAuth,
+  serviceAuthFromConfig,
   parseClientList,
   parseServiceAuthMode,
   SERVICE_AUTH_HEADER,
@@ -63,18 +64,19 @@ const serviceToken = (extra: JWTPayload = {}) =>
 
 type Result = { status: number; header: string | null; caller?: ServiceCaller }
 
-const start = async (mode: ServiceAuthMode) => {
+const start = async (mode: ServiceAuthMode, middleware?: Koa.Middleware) => {
   const app = new Koa()
   app.use(
-    serviceAuth({
-      mode,
-      issuer: ISSUER,
-      jwksUrl: 'http://unused.test/certs',
-      audience: AUDIENCE,
-      userClients: ['login'],
-      serviceClients: ['core'],
-      keySet,
-    })
+    middleware ??
+      serviceAuth({
+        mode,
+        issuer: ISSUER,
+        jwksUrl: 'http://unused.test/certs',
+        audience: AUDIENCE,
+        userClients: ['login'],
+        serviceClients: ['core'],
+        keySet,
+      })
   )
   const respond = (ctx: Koa.Context) => {
     ctx.body = { caller: ctx.state.caller }
@@ -90,7 +92,12 @@ const start = async (mode: ServiceAuthMode) => {
     // Exempt from serviceAuth by default, so no caller is ever set here.
     if (ctx.path === '/swagger')
       return requireCallerRole('admin')(ctx, async () => respond(ctx))
-    if (ctx.path === '/health' || ctx.path === '/open') return respond(ctx)
+    if (
+      ctx.path === '/health' ||
+      ctx.path === '/openapi.json' ||
+      ctx.path === '/open'
+    )
+      return respond(ctx)
     return next()
   })
   const server = http.createServer(app.callback())
@@ -330,5 +337,63 @@ describe('keepKeySetFresh', () => {
     await settle()
 
     await expect(verify(keySet)).resolves.toBeDefined()
+  })
+})
+
+describe('serviceAuthFromConfig', () => {
+  const settings = {
+    mode: 'enforce',
+    issuer: ISSUER,
+    jwksUrl: 'http://unused.test/certs',
+    audience: AUDIENCE,
+    userClients: 'login',
+    serviceClients: 'core',
+  }
+  let svc: Awaited<ReturnType<typeof start>> | undefined
+  afterEach(async () => {
+    await svc?.close()
+    svc = undefined
+  })
+
+  it("with mode 'off' lets a request without a token through", async () => {
+    svc = await start(
+      'off',
+      serviceAuthFromConfig({ ...settings, mode: 'off' }, keySet)
+    )
+    expect((await svc.call('/open')).status).toBe(200)
+  })
+
+  it('in enforce rejects a request without a token', async () => {
+    svc = await start('enforce', serviceAuthFromConfig(settings, keySet))
+    const res = await svc.call('/open')
+    expect(res.status).toBe(401)
+    expect(res.header).toBe('rejected')
+  })
+
+  it('splits the client lists', async () => {
+    svc = await start(
+      'enforce',
+      serviceAuthFromConfig(
+        { ...settings, serviceClients: 'a, onecore-core' },
+        keySet
+      )
+    )
+    const res = await svc.call(
+      '/open',
+      await serviceToken({ azp: 'onecore-core' })
+    )
+    expect(res.status).toBe(200)
+    expect(res.caller).toEqual({ kind: 'service', client: 'onecore-core' })
+  })
+
+  it('does not check /openapi.json', async () => {
+    svc = await start('enforce', serviceAuthFromConfig(settings, keySet))
+    expect((await svc.call('/openapi.json')).status).toBe(200)
+  })
+
+  it('throws on an unknown mode', () => {
+    expect(() =>
+      serviceAuthFromConfig({ ...settings, mode: 'Enforce' }, keySet)
+    ).toThrow('Invalid service auth mode')
   })
 })

@@ -46,9 +46,15 @@ export type ServiceCaller =
 export const SERVICE_AUTH_HEADER = 'x-onecore-service-auth'
 export const SERVICE_AUTH_REJECTED = 'rejected'
 
-// Paths that never need a token (core's health check calls /health).
-// Matched exactly, case-insensitively.
-const EXEMPT_PATHS = new Set(['/health', '/swagger', '/swagger.json'])
+// Paths that never need a token (core's health check calls /health; the
+// API docs are /swagger.json, or /openapi.json in the koa-okapi-router
+// services). Matched exactly, case-insensitively.
+const EXEMPT_PATHS = new Set([
+  '/health',
+  '/swagger',
+  '/swagger.json',
+  '/openapi.json',
+])
 
 type RejectionReason =
   | 'missing-token'
@@ -262,6 +268,41 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
     return next()
   }
 }
+
+/**
+ * The service-auth settings as a service reads them from its config: every
+ * value a string, as environment variables give them (`SERVICE_AUTH__*`).
+ */
+export type ServiceAuthSettings = {
+  /** `off`, `log` or `enforce`; empty means `off`. */
+  mode: string
+  issuer: string
+  jwksUrl: string
+  audience: string
+  /** Comma-separated `azp` values of exchanged staff tokens. */
+  userClients: string
+  /** Comma-separated `azp` values of core's own client-credentials tokens. */
+  serviceClients: string
+}
+
+/**
+ * `serviceAuth` built from a service's config. Mount it after the routes
+ * that must stay public and before the API routes.
+ */
+export const serviceAuthFromConfig = (
+  settings: ServiceAuthSettings,
+  /** For tests: replaces the remote key set built from `jwksUrl`. */
+  keySet?: JWTVerifyGetKey
+): Middleware =>
+  serviceAuth({
+    mode: parseServiceAuthMode(settings.mode),
+    issuer: settings.issuer,
+    jwksUrl: settings.jwksUrl,
+    audience: settings.audience,
+    userClients: parseClientList(settings.userClients),
+    serviceClients: parseClientList(settings.serviceClients),
+    keySet,
+  })
 
 /**
  * Route guard on the caller `serviceAuth` set. A staff caller needs `role`.

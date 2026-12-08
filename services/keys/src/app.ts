@@ -5,9 +5,7 @@ import cors from '@koa/cors'
 import {
   logger,
   loggerMiddlewares,
-  parseClientList,
-  parseServiceAuthMode,
-  serviceAuth,
+  serviceAuthFromConfig,
 } from '@onecore/utilities'
 import api from './api'
 import config from './common/config'
@@ -48,16 +46,7 @@ swagggerRoutes(publicRouter)
 app.use(publicRouter.routes())
 
 // After the swagger routes, so they stay public.
-app.use(
-  serviceAuth({
-    mode: parseServiceAuthMode(config.serviceAuth.mode),
-    issuer: config.serviceAuth.issuer,
-    jwksUrl: config.serviceAuth.jwksUrl,
-    audience: config.serviceAuth.audience,
-    userClients: parseClientList(config.serviceAuth.userClients),
-    serviceClients: parseClientList(config.serviceAuth.serviceClients),
-  })
-)
+app.use(serviceAuthFromConfig(config.serviceAuth))
 
 app.use(api.routes())
 app.use(api.allowedMethods())
