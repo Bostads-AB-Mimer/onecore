@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { type Control, useForm } from 'react-hook-form'
 import {
   Button,
   Calendar,
@@ -26,7 +26,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@onecore/ui'
-import { format } from 'date-fns'
+import { format, startOfToday } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
 
@@ -37,7 +37,6 @@ type RentalRule = 'SCORED' | 'NON_SCORED'
 
 interface ListingFormValues {
   rentalRule: RentalRule
-  publishNow: boolean
   publishedFrom: Date | undefined
   publishedTo: Date | undefined
   publishUntilFurtherNotice: boolean
@@ -48,6 +47,14 @@ interface EditListingDialogProps {
   apartment: VacantApartment | null
   onClose: () => void
 }
+
+// Lovable sizing: default 40px Button height, 10px radius. Disabled fields
+// still show a real value (e.g. Tillgänglig från), so they keep full opacity
+// on a muted background instead of the Button default of 50%.
+const DATE_FIELD_CLASS =
+  'w-full justify-start rounded-[10px] text-left font-normal disabled:bg-muted/50 disabled:text-foreground disabled:opacity-100'
+
+const FOOTER_BUTTON_CLASS = 'rounded-[10px]'
 
 const formatAddress = (address: VacantApartment['address']) =>
   address?.street ?? '–'
@@ -74,20 +81,20 @@ const lastRentalMethodLabel = (apartment: VacantApartment): string =>
 const recommendedRentalRule = (apartment: VacantApartment): RentalRule =>
   apartment.closedListingsSinceLastLease === 0 ? 'SCORED' : 'NON_SCORED'
 
-const recommendationReason = (apartment: VacantApartment): string =>
-  apartment.closedListingsSinceLastLease === 0
-    ? 'Inte publicerad sedan den senast hyrdes ut, därför föreslås Köpoäng.'
-    : 'Redan publicerad utan att hyras ut sedan senaste kontraktet, därför föreslås Poängfri.'
-
 const defaultValues = (apartment: VacantApartment): ListingFormValues => {
-  const publishedFrom = apartment.listing?.publishedFrom
+  // A stored start date that has already passed means "published from now":
+  // only a future date is an explicit scheduling choice worth keeping.
+  const storedPublishedFrom = apartment.listing?.publishedFrom
     ? new Date(apartment.listing.publishedFrom)
     : undefined
+  const publishedFrom =
+    storedPublishedFrom && isFutureDate(storedPublishedFrom)
+      ? storedPublishedFrom
+      : undefined
   const rentalRule =
     apartment.listing?.rentalRule ?? recommendedRentalRule(apartment)
   return {
     rentalRule,
-    publishNow: !publishedFrom || !isFutureDate(publishedFrom),
     publishedFrom,
     publishedTo: apartment.listing?.publishedTo
       ? new Date(apartment.listing.publishedTo)
@@ -103,6 +110,94 @@ const defaultValues = (apartment: VacantApartment): ListingFormValues => {
       ? new Date(apartment.listing.tentativeAvailableFrom)
       : undefined,
   }
+}
+
+interface DateFieldProps {
+  control: Control<ListingFormValues>
+  name: 'publishedFrom' | 'publishedTo' | 'tentativeAvailableFrom'
+  label: string
+  placeholder?: string
+  // Shown instead of the picked date, as a value rather than a placeholder
+  // (e.g. "Tillsvidare", "Idag (omgående)").
+  displayText?: string
+  disabled?: boolean
+  // Earliest day that can be picked; earlier days are disabled.
+  minDate?: Date
+  // Called with the picked day, for fields that constrain another one.
+  onPick?: (date: Date | undefined) => void
+  // Offers a way back to the empty state once a date has been picked.
+  clearLabel?: string
+}
+
+function DateField({
+  control,
+  name,
+  label,
+  placeholder,
+  displayText,
+  disabled,
+  minDate,
+  onPick,
+  clearLabel,
+}: DateFieldProps) {
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) => {
+        const text =
+          displayText ??
+          (field.value
+            ? format(field.value, 'd MMMM yyyy', { locale: sv })
+            : placeholder)
+        const isPlaceholder = !displayText && !field.value
+        return (
+          <FormItem className="flex flex-col">
+            <FormLabel>{label}</FormLabel>
+            <Popover>
+              <PopoverTrigger asChild>
+                <FormControl>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={disabled}
+                    className={`${DATE_FIELD_CLASS} ${isPlaceholder ? 'text-muted-foreground' : ''}`}
+                  >
+                    <CalendarIcon className="h-4 w-4 text-muted-foreground" />
+                    {text}
+                  </Button>
+                </FormControl>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={field.value}
+                  onSelect={(date) => {
+                    field.onChange(date)
+                    onPick?.(date)
+                  }}
+                  disabled={minDate ? { before: minDate } : undefined}
+                />
+                {clearLabel && field.value && (
+                  <div className="border-t p-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => field.onChange(undefined)}
+                    >
+                      {clearLabel}
+                    </Button>
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
+          </FormItem>
+        )
+      }}
+    />
+  )
 }
 
 /**
@@ -129,7 +224,6 @@ export function EditListingDialog({
   if (!apartment) return null
 
   const publishUntilFurtherNotice = form.watch('publishUntilFurtherNotice')
-  const publishNow = form.watch('publishNow')
   const publishedFromValue = form.watch('publishedFrom')
 
   const handleOpenChange = (open: boolean) => {
@@ -171,25 +265,20 @@ export function EditListingDialog({
       {
         listingId: apartment.listing.id,
         ...buildPayload(values),
-        publishedFrom: toDateOnlyString(
-          values.publishNow || !values.publishedFrom
-            ? new Date()
-            : values.publishedFrom
-        ),
+        publishedFrom: toDateOnlyString(values.publishedFrom ?? new Date()),
         status: LISTING_STATUS_ACTIVE,
       },
       { onSuccess: onClose }
     )
   }
 
-  const publishLabel =
-    publishNow || !publishedFromValue
-      ? 'Publicera'
-      : `Schemalägg ${toDateOnlyString(publishedFromValue)}`
+  const publishLabel = publishedFromValue
+    ? `Schemalägg ${toDateOnlyString(publishedFromValue)}`
+    : 'Publicera'
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="flex h-[90vh] max-w-[896px] flex-col">
         <DialogHeader>
           <DialogTitle>Redigera Annons</DialogTitle>
           <p className="text-sm text-muted-foreground">
@@ -200,8 +289,16 @@ export function EditListingDialog({
         <Form {...form}>
           {/* Two separate actions (Spara utkast / Publicera), not one
               submit — native form submit stays a no-op. */}
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-6">
-            <Tabs defaultValue="grundlaggande">
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            className="flex min-h-0 flex-1 flex-col gap-6"
+          >
+            {/* Only the tab panels scroll; the header and the action footer stay
+                put, so the modal keeps the same size on every tab. */}
+            <Tabs
+              defaultValue="grundlaggande"
+              className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-1"
+            >
               <TabsList className="grid w-full grid-cols-4">
                 <TabsTrigger value="grundlaggande">Grundläggande</TabsTrigger>
                 <TabsTrigger value="beskrivning">
@@ -211,10 +308,7 @@ export function EditListingDialog({
                 <TabsTrigger value="planritning">Planritning</TabsTrigger>
               </TabsList>
 
-              <TabsContent
-                value="grundlaggande"
-                className="min-h-[520px] space-y-6"
-              >
+              <TabsContent value="grundlaggande" className="space-y-6">
                 <Card>
                   <CardHeader>
                     <CardTitle>Grundläggande information</CardTitle>
@@ -266,7 +360,7 @@ export function EditListingDialog({
 
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                   <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-1 text-base font-semibold">
+                    <legend className="mb-1 text-sm font-medium">
                       Uthyrningsmetod{' '}
                       <span className="text-destructive">*</span>
                     </legend>
@@ -278,7 +372,7 @@ export function EditListingDialog({
                     ).map((option) => (
                       <label
                         key={option.value}
-                        className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-4 ${
+                        className={`flex min-h-[42px] cursor-pointer items-center gap-3 rounded-[10px] border px-4 ${
                           form.watch('rentalRule') === option.value
                             ? 'border-2 border-foreground'
                             : 'border-border'
@@ -299,13 +393,13 @@ export function EditListingDialog({
                             if (option.value === 'NON_SCORED')
                               form.setValue('publishedTo', undefined)
                           }}
-                          className="h-5 w-5"
+                          className="h-4 w-4 accent-foreground"
                         />
-                        <span className="flex-1">{option.label}</span>
+                        <span className="flex-1 text-sm">{option.label}</span>
                       </label>
                     ))}
                   </fieldset>
-                  <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4">
+                  <div className="flex flex-col gap-3 rounded-[10px] bg-muted/50 p-4">
                     <Field
                       label="Senaste uthyrningsmetod"
                       value={lastRentalMethodLabel(apartment)}
@@ -314,131 +408,46 @@ export function EditListingDialog({
                       label="Publiceringar sedan senaste uthyrning"
                       value={apartment.closedListingsSinceLastLease}
                     />
-                    <p className="text-sm text-muted-foreground">
-                      {recommendationReason(apartment)}
-                    </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <p className="text-base font-semibold">Publicera från</p>
-                    {publishNow ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled
-                        className="w-full justify-start text-left font-normal"
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        Omgående (när du publicerar)
-                      </Button>
-                    ) : (
-                      <FormField
-                        control={form.control}
-                        name="publishedFrom"
-                        render={({ field }) => (
-                          <FormItem className="flex flex-col">
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <FormControl>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="w-full justify-start text-left font-normal"
-                                  >
-                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                    {field.value
-                                      ? format(field.value, 'd MMMM yyyy', {
-                                          locale: sv,
-                                        })
-                                      : 'Välj publiceringsdatum'}
-                                  </Button>
-                                </FormControl>
-                              </PopoverTrigger>
-                              <PopoverContent
-                                className="w-auto p-0"
-                                align="start"
-                              >
-                                <Calendar
-                                  mode="single"
-                                  selected={field.value}
-                                  onSelect={field.onChange}
-                                />
-                              </PopoverContent>
-                            </Popover>
-                          </FormItem>
-                        )}
-                      />
-                    )}
-                    <FormField
-                      control={form.control}
-                      name="publishNow"
-                      render={({ field }) => (
-                        <FormItem className="flex items-center gap-2 space-y-0">
-                          <FormControl>
-                            <Checkbox
-                              checked={!field.value}
-                              onCheckedChange={(checked) => {
-                                field.onChange(!checked)
-                                if (!checked)
-                                  form.setValue('publishedFrom', undefined)
-                              }}
-                            />
-                          </FormControl>
-                          <FormLabel className="!mt-0">
-                            Välj ett senare datum
-                          </FormLabel>
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <FormField
+                <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+                  {/* Empty means "publish right away"; only a future date
+                      schedules the listing. */}
+                  <DateField
+                    control={form.control}
+                    name="publishedFrom"
+                    label="Publicera från"
+                    displayText={
+                      publishedFromValue ? undefined : 'Idag (omgående)'
+                    }
+                    // A listing can't start in the past.
+                    minDate={startOfToday()}
+                    // An end date before the new start would be rejected by
+                    // the backend, so drop it instead of leaving it invalid.
+                    onPick={(date) => {
+                      const end = form.getValues('publishedTo')
+                      if (
+                        date &&
+                        end &&
+                        toDateOnlyString(end) < toDateOnlyString(date)
+                      )
+                        form.setValue('publishedTo', undefined)
+                    }}
+                    clearLabel="Publicera omgående"
+                  />
+                  <div className="flex flex-col gap-5">
+                    <DateField
                       control={form.control}
                       name="publishedTo"
-                      render={({ field }) => (
-                        <FormItem className="flex flex-col">
-                          {/* Matching the plain-<p> headers used elsewhere in
-                              this section (e.g. "Publicera från") — FormLabel's
-                              own default (text-sm font-medium) is smaller and
-                              misaligns the two columns' input boxes. */}
-                          <FormLabel className="text-base font-semibold">
-                            Publicera till
-                          </FormLabel>
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <FormControl>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  disabled={publishUntilFurtherNotice}
-                                  className="w-full justify-start text-left font-normal"
-                                >
-                                  <CalendarIcon className="mr-2 h-4 w-4" />
-                                  {publishUntilFurtherNotice
-                                    ? 'Tillsvidare'
-                                    : field.value
-                                      ? format(field.value, 'd MMMM yyyy', {
-                                          locale: sv,
-                                        })
-                                      : 'Välj slutdatum'}
-                                </Button>
-                              </FormControl>
-                            </PopoverTrigger>
-                            <PopoverContent
-                              className="w-auto p-0"
-                              align="start"
-                            >
-                              <Calendar
-                                mode="single"
-                                selected={field.value}
-                                onSelect={field.onChange}
-                              />
-                            </PopoverContent>
-                          </Popover>
-                        </FormItem>
-                      )}
+                      label="Publicera till"
+                      placeholder="Välj slutdatum"
+                      displayText={
+                        publishUntilFurtherNotice ? 'Tillsvidare' : undefined
+                      }
+                      disabled={publishUntilFurtherNotice}
+                      // Never before the start of the publication.
+                      minDate={publishedFromValue ?? startOfToday()}
                     />
                     <FormField
                       control={form.control}
@@ -455,7 +464,7 @@ export function EditListingDialog({
                               }}
                             />
                           </FormControl>
-                          <FormLabel className="!mt-0">
+                          <FormLabel className="!mt-0 font-normal">
                             Publicera tillsvidare (inget slutdatum)
                           </FormLabel>
                         </FormItem>
@@ -464,78 +473,50 @@ export function EditListingDialog({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <p className="text-base font-semibold">Tillgänglig från</p>
-                    {/* Computed (block end date + end date of the last
-                        active lease, see determineVacantFrom) — not
-                        editable. A vacancy date earlier than this is
-                        enforced by a block instead, which the letting
-                        process already honors (AVTAL-215), so there is no
-                        separate override here. Same bordered/calendar look
-                        as the editable date fields around it, just disabled. */}
+                <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+                  {/* Computed (block end date + end date of the last
+                      active lease, see determineVacantFrom) — not
+                      editable. A vacancy date earlier than this is
+                      enforced by a block instead, which the letting
+                      process already honors (AVTAL-215), so there is no
+                      separate override here. Same bordered/calendar look
+                      as the editable date fields around it, just disabled. */}
+                  <div className="flex flex-col space-y-2">
+                    <p className="text-sm font-medium leading-none">
+                      Tillgänglig från
+                    </p>
                     <Button
                       type="button"
                       variant="outline"
                       disabled
-                      className="w-full justify-start text-left font-normal"
+                      className={DATE_FIELD_CLASS}
                     >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      <CalendarIcon className="h-4 w-4 text-muted-foreground" />
                       {formatDate(apartment.vacantFrom)}
                     </Button>
                   </div>
                   {/* No computed fallback — an unconfirmed earlier move-out
                       date. */}
-                  <FormField
+                  <DateField
                     control={form.control}
                     name="tentativeAvailableFrom"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-col">
-                        <FormLabel className="text-base font-semibold">
-                          Eventuellt tillgänglig från
-                        </FormLabel>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <FormControl>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="w-full justify-start text-left font-normal"
-                              >
-                                <CalendarIcon className="mr-2 h-4 w-4" />
-                                {field.value
-                                  ? format(field.value, 'd MMMM yyyy', {
-                                      locale: sv,
-                                    })
-                                  : 'Välj datum'}
-                              </Button>
-                            </FormControl>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0" align="start">
-                            <Calendar
-                              mode="single"
-                              selected={field.value}
-                              onSelect={field.onChange}
-                            />
-                          </PopoverContent>
-                        </Popover>
-                      </FormItem>
-                    )}
+                    label="Eventuellt tillgänglig från"
+                    placeholder="Välj datum"
                   />
                 </div>
               </TabsContent>
 
-              <TabsContent value="beskrivning" className="min-h-[520px]">
+              <TabsContent value="beskrivning">
                 <p className="py-8 text-center text-muted-foreground">
                   Innehåll kommer
                 </p>
               </TabsContent>
-              <TabsContent value="media" className="min-h-[520px]">
+              <TabsContent value="media">
                 <p className="py-8 text-center text-muted-foreground">
                   Innehåll kommer
                 </p>
               </TabsContent>
-              <TabsContent value="planritning" className="min-h-[520px]">
+              <TabsContent value="planritning">
                 <p className="py-8 text-center text-muted-foreground">
                   Innehåll kommer
                 </p>
@@ -546,9 +527,14 @@ export function EditListingDialog({
                 regardless of which tab is active, matching the design. No
                 "Granskad" step any more — Spara utkast and Publicera replace
                 it (UTH-356). */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between shrink-0 gap-3 border-t pt-4">
               {/* Not built yet — needs refinement on what it links to. */}
-              <Button type="button" variant="outline" disabled>
+              <Button
+                type="button"
+                variant="outline"
+                disabled
+                className={FOOTER_BUTTON_CLASS}
+              >
                 Förhandsgranska annons
               </Button>
               <div className="flex gap-3">
@@ -556,6 +542,7 @@ export function EditListingDialog({
                   type="button"
                   variant="outline"
                   disabled={updateListing.isPending}
+                  className={FOOTER_BUTTON_CLASS}
                   onClick={form.handleSubmit(onSaveDraft)}
                 >
                   Spara utkast
@@ -563,6 +550,7 @@ export function EditListingDialog({
                 <Button
                   type="button"
                   disabled={updateListing.isPending}
+                  className={`${FOOTER_BUTTON_CLASS} px-8`}
                   onClick={form.handleSubmit(onPublish)}
                 >
                   {updateListing.isPending ? 'Sparar...' : publishLabel}
