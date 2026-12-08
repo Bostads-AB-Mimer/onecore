@@ -415,6 +415,36 @@ describe('serviceAuthFromConfig', () => {
     expect(build).toThrow(`service auth ${field} is not set`)
   })
 
+  it.each(['log', 'enforce'])(
+    'in %s throws at startup when both client lists are empty',
+    (mode) => {
+      // Arrange
+      const noClients = {
+        ...settings,
+        mode,
+        userClients: ' , ',
+        serviceClients: '',
+      }
+
+      // Act
+      const build = () => serviceAuthFromConfig(noClients)
+
+      // Assert
+      expect(build).toThrow('service auth has no user or service clients')
+    }
+  )
+
+  it('starts with only one of the client lists set', () => {
+    // Arrange
+    const onlyService = { ...settings, mode: 'enforce', userClients: '' }
+
+    // Act
+    const build = () => serviceAuthFromConfig(onlyService)
+
+    // Assert
+    expect(build).not.toThrow()
+  })
+
   it("with mode 'off' needs no issuer, audience or key set URL", async () => {
     // Arrange
     const empty = {

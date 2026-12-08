@@ -305,13 +305,21 @@ export const serviceAuthFromConfig = (
       }
     }
   }
+  const userClients = parseClientList(settings.userClients)
+  const serviceClients = parseClientList(settings.serviceClients)
+  // With no client listed, every token is refused as unknown-client.
+  if (mode !== 'off' && userClients.length + serviceClients.length === 0) {
+    throw new Error(
+      `service auth has no user or service clients (mode ${mode})`
+    )
+  }
   return serviceAuth({
     mode,
     issuer: settings.issuer,
     jwksUrl: settings.jwksUrl,
     audience: settings.audience,
-    userClients: parseClientList(settings.userClients),
-    serviceClients: parseClientList(settings.serviceClients),
+    userClients,
+    serviceClients,
     keySet,
   })
 }
