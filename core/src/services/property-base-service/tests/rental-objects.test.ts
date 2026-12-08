@@ -169,7 +169,8 @@ describe('GET /rental-objects/search', () => {
 
   it('forwards includeDetails and keeps the details on each row', async () => {
     // Arrange
-    const spy = okOnce([{ ...summary, details }])
+    const searchDetails = { baseRent: 7250, area: 72.5 }
+    const spy = okOnce([{ ...summary, details: searchDetails }])
 
     // Act
     const res = await request(app.callback()).get(
@@ -178,10 +179,25 @@ describe('GET /rental-objects/search', () => {
 
     // Assert
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([{ ...summary, details }])
+    expect(res.body.content).toEqual([{ ...summary, details: searchDetails }])
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({ includeDetails: true })
     )
+  })
+
+  it('drops free text and the facility id from the details even if upstream sends them', async () => {
+    // Arrange: the full details shape, which the search schema must narrow.
+    // Cast because the generated type no longer allows these fields.
+    okOnce([{ ...summary, details } as unknown as RentalObjectSearchResult])
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/rental-objects/search?propertyCodes=04101&includeDetails=true'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.content[0].details).toEqual({ baseRent: 7250, area: 72.5 })
   })
 
   it('returns the rows and the total count', async () => {

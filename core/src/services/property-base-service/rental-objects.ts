@@ -79,7 +79,7 @@ export const SearchRentalObjectsQuerySchema = z
     // Every object of the operating companies, for an integration that pages
     // through the whole stock. Counts as a scope.
     allProperties: property.BooleanQueryParamSchema.optional(),
-    // Adds each row's details (area, base rent, ...) under `details`.
+    // Adds each row's details (area and base rent) under `details`.
     includeDetails: property.BooleanQueryParamSchema.optional(),
   })
   .refine(
@@ -188,7 +188,7 @@ export const routes = (router: KoaRouter) => {
    *       paginated since a district is thousands of objects.
    *       `allProperties=true` counts as a scope and covers every object of
    *       the operating companies. `includeDetails=true` adds each row's
-   *       details (area, base rent, ...) under `details`.
+   *       details (area and base rent) under `details`.
    *     tags:
    *       - Rental objects
    *     parameters:
@@ -202,7 +202,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
    *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies. Counts as a scope.' }
-   *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area, base rent, ...) under details' }
+   *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: q, schema: { type: string } }

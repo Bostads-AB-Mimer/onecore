@@ -151,7 +151,8 @@ describe('GET /rental-objects/search', () => {
     jest
       .spyOn(groupingAdapter, 'resolveSearchScope')
       .mockResolvedValueOnce(emptyScope)
-    const search = mockSearch([{ ...summary, details }])
+    const searchDetails = { baseRent: 7250, area: 72.5 }
+    const search = mockSearch([{ ...summary, details: searchDetails }])
 
     // Act
     const res = await request(app.callback())
@@ -160,7 +161,7 @@ describe('GET /rental-objects/search', () => {
 
     // Assert
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([{ ...summary, details }])
+    expect(res.body.content).toEqual([{ ...summary, details: searchDetails }])
     expect(search).toHaveBeenCalledWith(
       expect.objectContaining({ includeDetails: true }),
       expect.anything()

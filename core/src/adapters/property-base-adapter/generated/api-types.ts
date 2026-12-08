@@ -2745,7 +2745,7 @@ export interface paths {
      * required; a district-wide search is thousands of objects, so results
      * are paginated. `allProperties=true` counts as a scope and covers
      * every object of the operating companies, never sold stock.
-     * `includeDetails=true` adds each row's details (area, base rent, ...)
+     * `includeDetails=true` adds each row's details (area and base rent)
      * under `details`, looked up for the page's ids only.
      *
      * Cost centres and marknadsområden are resolved to property codes
@@ -2770,7 +2770,7 @@ export interface paths {
           rentalIds?: string[]
           /** @description Every object of the operating companies (001 and 006). Counts as a scope. */
           allProperties?: boolean
-          /** @description Add each row's details (area, base rent, ...) under details */
+          /** @description Add each row's details (area and base rent) under details */
           includeDetails?: boolean
           types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
           /** @description type:code pairs, e.g. residence:12 */
@@ -4968,11 +4968,8 @@ export interface components {
       propertyCode: string | null
       propertyName: string | null
       details?: {
-        rentalId: string
         baseRent: number | null
         area: number | null
-        additionalInfo: string | null
-        malarEnergiFacilityId: string | null
       }
     }
     ApartmentTemperaturePoint: {

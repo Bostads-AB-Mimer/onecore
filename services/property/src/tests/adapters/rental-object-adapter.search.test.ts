@@ -48,8 +48,6 @@ const detailsRow = {
   propertyCode: '04101',
   baseRent: new Prisma.Decimal('7250.00'),
   area: new Prisma.Decimal('72.5'),
-  additionalInfo: null,
-  malarEnergiFacilityId: null,
 }
 
 const queries = () =>
@@ -106,7 +104,7 @@ describe('rental-object-adapter.searchRentalObjects', () => {
   })
 
   describe('includeDetails', () => {
-    it('adds each row its details, looked up by the page ids', async () => {
+    it('adds each row its base rent and area, looked up by the page ids', async () => {
       // Arrange
       mockOnePage(true)
       const params = SearchRentalObjectsQueryParamsSchema.parse({
@@ -119,19 +117,28 @@ describe('rental-object-adapter.searchRentalObjects', () => {
 
       // Assert
       expect(result.rows).toHaveLength(1)
-      expect(result.rows[0]).toMatchObject({
-        rentalId: RENTAL_ID,
-        details: {
-          rentalId: RENTAL_ID,
-          baseRent: 7250,
-          area: 72.5,
-          additionalInfo: null,
-          malarEnergiFacilityId: null,
-        },
-      })
+      expect(result.rows[0].rentalId).toBe(RENTAL_ID)
+      expect(result.rows[0].details).toEqual({ baseRent: 7250, area: 72.5 })
       const detailsQuery = queries()[3]
       expect(detailsQuery.sql).toContain('b.hyresid IN')
       expect(detailsQuery.values).toContain(JSON.stringify([RENTAL_ID]))
+    })
+
+    it('reads no free text or facility id for the search', async () => {
+      // Arrange
+      mockOnePage(true)
+      const params = SearchRentalObjectsQueryParamsSchema.parse({
+        allProperties: 'true',
+        includeDetails: 'true',
+      })
+
+      // Act
+      await searchRentalObjects(params, emptyScope)
+
+      // Assert: hyinf.otherinfo is the free text, cmtex the facility id.
+      const detailsQuery = queries()[3]
+      expect(detailsQuery.sql).not.toContain('otherinfo')
+      expect(detailsQuery.sql).not.toContain('cmtex')
     })
 
     it('returns no rows and runs no details query for a page past the end', async () => {

@@ -7,6 +7,7 @@ import { openJsonList } from '@src/utils/sql'
 import type {
   RentalObjectDetails,
   RentalObjectScopeParams,
+  RentalObjectSearchDetails,
   RentalObjectSearchResult,
   RentalObjectSummary,
   RentalObjectType,
@@ -420,9 +421,7 @@ const DETAILS_SELECT = Prisma.sql`
 // Every join is one row per object: hyinf is 1:1 on keycmobj; BRA and the
 // anläggnings-ID comment are collapsed with TOP 1 (duplicates would otherwise
 // multiply rows, and first-row-wins would flap between cache refreshes).
-const DETAILS_FROM = Prisma.sql`
-  FROM dbo.babuf b
-  LEFT JOIN dbo.balgh lg ON lg.keycmobj = b.keycmobj
+const RENT_AND_AREA_JOINS = Prisma.sql`
   LEFT JOIN dbo.hyinf hi ON hi.keycmobj = b.keycmobj
   OUTER APPLY (
     SELECT TOP 1 val.value
@@ -430,6 +429,12 @@ const DETAILS_FROM = Prisma.sql`
     WHERE val.keycode = b.keycmobj
       AND val.keycmvat = 'BRA'
   ) bra
+`
+
+const DETAILS_FROM = Prisma.sql`
+  FROM dbo.babuf b
+  LEFT JOIN dbo.balgh lg ON lg.keycmobj = b.keycmobj
+  ${RENT_AND_AREA_JOINS}
   OUTER APPLY (
     SELECT TOP 1 tx.text
     FROM dbo.cmtex tx
@@ -511,22 +516,35 @@ export const buildRentalObjectDetails = async (
   return perProperty.flat()
 }
 
+// propertyCode is selected because SELECT DISTINCT may only ORDER BY selected
+// columns; it orders the rows, it isn't returned.
+type RentalObjectSearchDetailsRow = Pick<
+  RentalObjectDetailsRow,
+  'rentalId' | 'propertyCode' | 'baseRent' | 'area'
+>
+
 /**
- * Details for exactly these rental ids, uncached: a search page asks for its
- * own ids, and going through the per-property cache would load every property
- * the page touches — the whole stock for an allProperties walk.
+ * Base rent and area for exactly these rental ids, for a search page. Reads
+ * no free text: the search is open to integration roles (see
+ * RentalObjectSearchDetailsSchema). Uncached; the per-property details cache
+ * is an option if a whole-stock walk turns out slow.
  */
-export const getRentalObjectDetailsByRentalIds = async (
+export const getRentalObjectSearchDetails = async (
   rentalIds: string[]
-): Promise<Map<string, RentalObjectDetails>> => {
-  const out = new Map<string, RentalObjectDetails>()
+): Promise<Map<string, RentalObjectSearchDetails>> => {
+  const out = new Map<string, RentalObjectSearchDetails>()
   if (rentalIds.length === 0) return out
   try {
     const rows = await prisma
-      .$queryRaw<RentalObjectDetailsRow[]>(
+      .$queryRaw<RentalObjectSearchDetailsRow[]>(
         Prisma.sql`
-          ${DETAILS_SELECT}
-          ${DETAILS_FROM}
+          SELECT DISTINCT
+            b.hyresid     AS rentalId,
+            b.fstcode     AS propertyCode,
+            hi.akthyratot AS baseRent,
+            bra.value     AS area
+          FROM dbo.babuf b
+          ${RENT_AND_AREA_JOINS}
           WHERE ${rentalObjectWhere()}
             AND b.hyresid IN ${openJsonList(rentalIds)}
           ORDER BY b.hyresid, b.fstcode
@@ -538,13 +556,17 @@ export const getRentalObjectDetailsByRentalIds = async (
     // values come from the object itself, so the first one is kept. fstcode
     // in the ORDER BY makes "first" the same on every call.
     for (const row of rows) {
-      if (!out.has(row.rentalId)) out.set(row.rentalId, toDetails(row))
+      if (out.has(row.rentalId)) continue
+      out.set(row.rentalId, {
+        baseRent: row.baseRent == null ? null : Number(row.baseRent),
+        area: row.area == null ? null : Number(row.area),
+      })
     }
     return out
   } catch (err) {
     logger.error(
       { err, rentalIds: rentalIds.length },
-      'rental-object-adapter.getRentalObjectDetailsByRentalIds'
+      'rental-object-adapter.getRentalObjectSearchDetails'
     )
     throw err
   }
@@ -697,7 +719,7 @@ export const searchRentalObjects = async (
               `
             )
             .then(trimStrings),
-      params.includeDetails ? getRentalObjectDetailsByRentalIds(pageIds) : null,
+      params.includeDetails ? getRentalObjectSearchDetails(pageIds) : null,
     ])
 
     const summaries = dedupeByRentalId(rows)
