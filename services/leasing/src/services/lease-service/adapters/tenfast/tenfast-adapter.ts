@@ -294,7 +294,6 @@ const tenfastRejectionText = (data: unknown): string => {
 // with another start date is an older lease, which can be renamed. In any other
 // stage it may be the same lease with its start date moved.
 const ENDED_OR_ENDING_STAGES = new Set([
-  'voided',
   'terminated',
   'archived',
   'terminationScheduled',
@@ -341,6 +340,15 @@ export const importLease = async (
   // same check already used by terminateLease/voidLease.
   const existing = await getLeaseByExternalId(leaseId)
   if (existing.ok) {
+    // A voided lease is never this one, even on the same start day: Xpand
+    // reuses the number of a voided contract.
+    if (existing.data.stage === 'voided') {
+      return {
+        ok: false,
+        err: 'lease-number-taken',
+        detail: `${leaseId} is held by a voided lease in Tenfast`,
+      }
+    }
     // Another start date means the lease cannot be taken as already imported.
     const tenfastStart = toSwedishDay(existing.data.startDate)
     const xpandStart = toSwedishDay(fromDate)
@@ -1043,8 +1051,9 @@ export const getAvailabilityForVacantRentalObjects = async (
 
 /**
  * Every lease on a rental object, whatever its stage, read only for what
- * decides whether the object is vacant (see getVacantFrom). Searched rather
- * than included on the rental object, which only carries its 10 latest leases.
+ * decides whether the object is vacant (see getVacantFrom) and, in
+ * importLease, which lease holds a lease number. Searched rather than included
+ * on the rental object, which only carries its 10 latest leases.
  */
 export const getLeaseStagesForRentalObject = async (
   rentalObjectCode: string

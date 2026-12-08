@@ -465,13 +465,13 @@ describe('parseLeaseChanges', () => {
 
   describe('changed last debit date', () => {
     const row = (header: string, from: string, to: string) => ({
-      logmemo: `Hyreskontrakt 510-702-00-0035/04, VIKHUSGATAN 5-7, P082085, Bostadskontrakt (${header})\nVärdet i fältet 'Sista debiteringsdatum' ändrat från '${from}' till '${to}'.`,
+      logmemo: `Hyreskontrakt 999-999-99-9999/01, TESTGATAN 1, P000001, Bostadskontrakt (${header})\nVärdet i fältet 'Sista debiteringsdatum' ändrat från '${from}' till '${to}'.`,
       logtime: new Date('2026-04-14T10:00:00Z'),
     })
     const terminate = {
-      leaseId: '510-702-00-0035/04',
-      contactCode: 'P082085',
-      rentalObjectId: '510-702-00-0035',
+      leaseId: '999-999-99-9999/01',
+      contactCode: 'P000001',
+      rentalObjectId: '999-999-99-9999',
       action: 'terminate',
       timestamp: new Date('2026-04-14T10:00:00Z'),
     }

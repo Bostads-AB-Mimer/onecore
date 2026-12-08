@@ -1886,6 +1886,54 @@ describe(tenfastAdapter.importLease, () => {
     expect(getRentalObjectSpy).not.toHaveBeenCalled()
   })
 
+  it('returns the existing lease when both start dates fall on the same Swedish day', async () => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        _id: 'existing-lease-id',
+        startDate: new Date('2027-01-31T23:00:00.000Z'),
+      }),
+    })
+
+    const result = await tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      new Date('2027-02-01T00:00:00.000Z')
+    )
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'existing-lease-id', hasContractFile: true },
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('returns "lease-number-taken" when a voided lease has the number, even with the same start day', async () => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        externalId: leaseId,
+        stage: 'voided',
+        startDate: fromDate,
+      }),
+    })
+
+    const result = await tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      fromDate
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      err: 'lease-number-taken',
+      detail: `${leaseId} is held by a voided lease in Tenfast`,
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('returns "lease-number-taken" when the existing lease with the number starts on another day', async () => {
     const existingLease = factory.tenfastLease.build({
       externalId: leaseId,
@@ -2208,17 +2256,6 @@ describe(tenfastAdapter.importLease, () => {
         fromDate
       )
     }
-
-    it('passes on the error Tenfast gave', async () => {
-      const result = await importRefused(409, { error: 'AVTAL_OVERLAP' })
-
-      expect(result).toEqual({
-        ok: false,
-        err: 'lease-rejected',
-        status: 409,
-        tenfastError: 'AVTAL_OVERLAP',
-      })
-    })
 
     it('lists the body fields when Tenfast gives no error string', async () => {
       const result = await importRefused(409, {

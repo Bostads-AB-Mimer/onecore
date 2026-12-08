@@ -465,10 +465,10 @@ describe('syncLeases', () => {
       return { lease, contact, getByContactCode, sendEmailSpy }
     }
 
-    const numberTaken =
-      'lease-number-taken: 211-082-02-0102/11 is held by a voided lease in Tenfast'
+    const numberTaken = (leaseId: string) =>
+      `lease-number-taken: ${leaseId} is held by a voided lease in Tenfast`
 
-    const mockNumberTaken = () => {
+    const mockNumberTaken = (leaseId: string) => {
       // undo: null leaves nothing to undo, so no undo mail is sent.
       jest
         .spyOn(economyAdapter, 'syncContactToEconomy')
@@ -477,24 +477,24 @@ describe('syncLeases', () => {
         ok: false,
         err: 'sync-failed',
         statusCode: 409,
-        detail: numberTaken,
+        detail: numberTaken(leaseId),
       })
     }
 
     it('the first failure mail for a taken lease number says to have Tenfast rename the other lease', async () => {
-      const { sendEmailSpy } = setupCreateWithoutRecipient()
-      mockNumberTaken()
+      const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
+      mockNumberTaken(lease.leaseId)
 
       await syncLeases({ stateFile, queueFile })
 
       const [entry] = await readQueue(queueFile)
-      expect(entry.lastError).toContain(`(409) [${numberTaken}]`)
+      expect(entry.lastError).toContain(`(409) [${numberTaken(lease.leaseId)}]`)
       expect(sendEmailSpy.mock.calls[0][0].body).toContain('Be Tenfast döpa om')
     })
 
     it('the give-up mail for a taken lease number says to create the lease after the rename', async () => {
       const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
-      mockNumberTaken()
+      mockNumberTaken(lease.leaseId)
       jest
         .spyOn(leasingAdapter, 'getUpdatedLeases')
         .mockResolvedValue({ ok: true, data: [] })
@@ -504,7 +504,7 @@ describe('syncLeases', () => {
       await appendEntry(queueFile, {
         ...makeLeaseEntry(
           lease,
-          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${numberTaken}]`
+          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${numberTaken(lease.leaseId)}]`
         ),
         addedAt: monthAgo,
         lastAttemptAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
@@ -518,8 +518,8 @@ describe('syncLeases', () => {
       expect(body).not.toContain('Ändringen har inte nått Tenfast')
     })
 
-    const startDateMismatch =
-      'lease-start-date-mismatch: 211-082-02-0102/11 in Tenfast is active from 2025-03-01, Xpand starts 2025-01-01'
+    const startDateMismatch = (leaseId: string) =>
+      `lease-start-date-mismatch: ${leaseId} in Tenfast is active from 2025-03-01, Xpand starts 2025-01-01`
 
     const mockCreateRefused = (detail: string) => {
       // undo: null leaves nothing to undo, so no undo mail is sent.
@@ -535,8 +535,8 @@ describe('syncLeases', () => {
     }
 
     it('the first failure mail for a moved start date says not to rename the lease', async () => {
-      const { sendEmailSpy } = setupCreateWithoutRecipient()
-      mockCreateRefused(startDateMismatch)
+      const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
+      mockCreateRefused(startDateMismatch(lease.leaseId))
 
       await syncLeases({ stateFile, queueFile })
 
@@ -549,7 +549,7 @@ describe('syncLeases', () => {
 
     it('the give-up mail for a moved start date says to correct it by hand, not to rename', async () => {
       const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
-      mockCreateRefused(startDateMismatch)
+      mockCreateRefused(startDateMismatch(lease.leaseId))
       jest
         .spyOn(leasingAdapter, 'getUpdatedLeases')
         .mockResolvedValue({ ok: true, data: [] })
@@ -559,7 +559,7 @@ describe('syncLeases', () => {
       await appendEntry(queueFile, {
         ...makeLeaseEntry(
           lease,
-          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${startDateMismatch}]`
+          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${startDateMismatch(lease.leaseId)}]`
         ),
         addedAt: monthAgo,
         lastAttemptAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
