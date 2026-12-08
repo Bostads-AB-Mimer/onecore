@@ -637,7 +637,10 @@ export const routes = (router: KoaRouter) => {
         return
       }
     } catch (error) {
-      console.error('Error:', error)
+      logger.error(
+        { err: error },
+        'Failed to get maintenance units by contact code'
+      )
       ctx.status = 500
       ctx.body = { error: 'Internal server error', ...metadata }
       return
