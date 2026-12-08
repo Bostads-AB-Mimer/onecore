@@ -10,6 +10,7 @@ import { routes as listingTextContentRoutes } from './routes/listing-text-conten
 import { routes as leaseSyncRoutes } from './routes/lease-sync'
 import { routes as rentalObjectTypeSyncRoutes } from './routes/rental-object-type-sync'
 import { routes as listingAreaTextContentRoutes } from './routes/listing-area-text-content'
+import { routes as listSettingsRoutes } from './routes/list-settings'
 
 export const routes = (router: KoaRouter) => {
   applicantsRoutes(router)
@@ -23,4 +24,5 @@ export const routes = (router: KoaRouter) => {
   rentalObjectsRoutes(router)
   listingTextContentRoutes(router)
   listingAreaTextContentRoutes(router)
+  listSettingsRoutes(router)
 }
