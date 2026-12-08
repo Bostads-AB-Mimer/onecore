@@ -55,6 +55,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('Company', schemas.CompanySchema)
   registerSchema('CompanyDetails', schemas.CompanyDetailsSchema)
   registerSchema('Property', schemas.PropertySchema)
+  registerSchema('PropertyListItem', schemas.PropertyListItemSchema)
   registerSchema('Residence', schemas.ResidenceSchema)
   registerSchema('ResidenceDetails', schemas.ResidenceDetailsSchema)
   registerSchema('ResidenceMedia', property.ResidenceMediaSchema)
@@ -770,6 +771,16 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *         description: Optional filter to get properties in a specific tract.
+   *       - in: query
+   *         name: includeAreas
+   *         required: false
+   *         schema:
+   *           type: boolean
+   *         description: |
+   *           When true, each property includes an areas object with its cost
+   *           center (distrikt), KVV-area, market area and city district
+   *           (stadsdel); a level without a link is null. Match areas on code:
+   *           ids differ between environments. Only true or false is accepted.
    *     responses:
    *       200:
    *         description: Successfully retrieved properties
@@ -781,7 +792,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Property'
+   *                     $ref: '#/components/schemas/PropertyListItem'
    *       400:
    *         description: Missing company code or invalid query parameters
    *         content:
@@ -812,10 +823,14 @@ export const routes = (router: KoaRouter) => {
       ctx.body = { error: params.error.errors }
       return
     }
-    const { companyCode, tract } = params.data
+    const { companyCode, tract, includeAreas } = params.data
 
     try {
-      const result = await propertyBaseAdapter.getProperties(companyCode, tract)
+      const result = await propertyBaseAdapter.getProperties(
+        companyCode,
+        tract,
+        includeAreas
+      )
 
       if (!result.ok) {
         logger.error(
@@ -831,7 +846,7 @@ export const routes = (router: KoaRouter) => {
       }
 
       ctx.body = {
-        content: result.data satisfies schemas.Property[],
+        content: result.data satisfies schemas.PropertyListItem[],
         ...metadata,
       }
     } catch (error) {

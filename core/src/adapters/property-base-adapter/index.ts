@@ -236,15 +236,18 @@ export async function getCompanyByOrganizationNumber(
   }
 }
 
-type GetPropertiesResponse = components['schemas']['Property'][]
+type GetPropertiesResponse = (components['schemas']['Property'] & {
+  areas?: components['schemas']['PropertyAreas']
+})[]
 
 export async function getProperties(
   companyCode: string,
-  tract?: string
+  tract?: string,
+  includeAreas?: boolean
 ): Promise<AdapterResult<GetPropertiesResponse, 'unknown'>> {
   try {
     const fetchResponse = await client().GET('/properties', {
-      params: { query: { companyCode, tract } },
+      params: { query: { companyCode, tract, includeAreas } },
     })
 
     if (fetchResponse.data?.content) {

@@ -115,39 +115,82 @@ export type Property = Prisma.PropertyStructureGetPayload<{
   }
 }>
 
-//todo: use actual type and mapper
+export type PropertyRow = Prisma.PropertyGetPayload<undefined>
+
+// Market area (babya) and city district (babyb), the two area levels that
+// Xpand links straight from the property row.
+const areaRefsInclude = {
+  marketArea: { select: { id: true, code: true, name: true } },
+  district: { select: { id: true, code: true, caption: true } },
+} satisfies Prisma.PropertyInclude
+
+export type PropertyRowWithAreaRefs = Prisma.PropertyGetPayload<{
+  include: typeof areaRefsInclude
+}>
+
+// The property-level structure rows of a company (all other levels null),
+// optionally narrowed to designations containing the tract.
+const getCompanyPropertyObjectIds = async (
+  companyCode: string,
+  tract: string | undefined
+): Promise<string[]> => {
+  const propertyStructures = await prisma.propertyStructure.findMany({
+    where: {
+      companyCode,
+      propertyId: { not: null },
+      buildingId: null,
+      managementUnitId: null,
+      landAreaId: null,
+      roomId: null,
+      maintenanceUnitId: null,
+      systemId: null,
+      ...(tract ? { name: { contains: tract } } : {}),
+    },
+    select: { propertyObjectId: true },
+  })
+
+  return map(propertyStructures, 'propertyObjectId')
+}
+
 const getProperties = async (
   companyCode: string,
   tract: string | undefined
-): Promise<any[]> => {
-  const whereClause: Record<string, any> = {
-    companyCode,
-    propertyId: { not: null },
-    buildingId: null,
-    managementUnitId: null,
-    landAreaId: null,
-    roomId: null,
-    maintenanceUnitId: null,
-    systemId: null,
+): Promise<PropertyRow[]> => {
+  try {
+    const propertyObjectIds = await getCompanyPropertyObjectIds(
+      companyCode,
+      tract
+    )
+
+    return await prisma.property
+      .findMany({ where: { propertyObjectId: { in: propertyObjectIds } } })
+      .then(trimStrings)
+  } catch (err) {
+    logger.error({ err }, 'property-adapter.getProperties')
+    throw err
   }
+}
 
-  if (tract) {
-    whereClause.name = { contains: tract }
+const getPropertiesWithAreaRefs = async (
+  companyCode: string,
+  tract: string | undefined
+): Promise<PropertyRowWithAreaRefs[]> => {
+  try {
+    const propertyObjectIds = await getCompanyPropertyObjectIds(
+      companyCode,
+      tract
+    )
+
+    return await prisma.property
+      .findMany({
+        where: { propertyObjectId: { in: propertyObjectIds } },
+        include: areaRefsInclude,
+      })
+      .then(trimStrings)
+  } catch (err) {
+    logger.error({ err }, 'property-adapter.getPropertiesWithAreaRefs')
+    throw err
   }
-
-  const propertyStructures = await prisma.propertyStructure.findMany({
-    where: whereClause,
-  })
-
-  return prisma.property
-    .findMany({
-      where: {
-        propertyObjectId: {
-          in: map(propertyStructures, 'propertyObjectId'),
-        },
-      },
-    })
-    .then(trimStrings)
 }
 
 const searchProperties = (
@@ -179,6 +222,7 @@ const searchProperties = (
 export {
   getPropertyByCode,
   getProperties,
+  getPropertiesWithAreaRefs,
   getPropertyValuesByPropertyObjectId,
   searchProperties,
 }

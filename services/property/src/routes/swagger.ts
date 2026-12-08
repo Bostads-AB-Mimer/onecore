@@ -33,6 +33,10 @@ const schemas = {
     name: 'Property',
     target: 'openApi3',
   }).definitions,
+  ...zodToJsonSchema(property.PropertyAreasSchema, {
+    name: 'PropertyAreas',
+    target: 'openApi3',
+  }).definitions,
   ...zodToJsonSchema(types.PropertyDetailsSchema, {
     name: 'PropertyDetails',
     target: 'openApi3',
