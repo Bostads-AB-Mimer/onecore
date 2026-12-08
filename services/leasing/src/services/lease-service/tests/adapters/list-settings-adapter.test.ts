@@ -1,0 +1,59 @@
+import listSettingsAdapter from '../../adapters/list-settings-adapter'
+import { withContext } from '../testUtils'
+
+describe('list-settings-adapter', () => {
+  describe(listSettingsAdapter.get, () => {
+    it('returns undefined when the list has no settings', () =>
+      withContext(async (ctx) => {
+        const result = await listSettingsAdapter.get('securitas', ctx.db)
+
+        expect(result).toBeUndefined()
+      }))
+  })
+
+  describe(listSettingsAdapter.upsert, () => {
+    it('creates the settings for a list', () =>
+      withContext(async (ctx) => {
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Adam Z' },
+          ctx.db
+        )
+
+        const result = await listSettingsAdapter.get('securitas', ctx.db)
+
+        expect(result).toMatchObject({
+          listId: 'securitas',
+          recipient: 'a@mimer.nu',
+          updatedBy: 'Adam Z',
+        })
+        expect(result?.updatedAt).toBeInstanceOf(Date)
+      }))
+
+    it('replaces the settings of a list that already has them', () =>
+      withContext(async (ctx) => {
+        const first = await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Adam Z' },
+          ctx.db
+        )
+        await new Promise((resolve) => setTimeout(resolve, 20))
+
+        const second = await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'b@mimer.nu', updatedBy: null },
+          ctx.db
+        )
+
+        const rows = await ctx
+          .db('list_settings')
+          .where({ ListId: 'securitas' })
+        expect(rows).toHaveLength(1)
+        expect(second).toMatchObject({
+          listId: 'securitas',
+          recipient: 'b@mimer.nu',
+          updatedBy: null,
+        })
+        expect(second.updatedAt.getTime()).toBeGreaterThan(
+          first.updatedAt.getTime()
+        )
+      }))
+  })
+})
