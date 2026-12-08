@@ -1,4 +1,7 @@
-import { GET, POST, PUT } from './baseApi'
+import { coreApiBaseUrl, GET, POST, PUT } from './baseApi'
+import { ListsApiError } from './listsApiError'
+
+export { ListsApiError }
 
 export type ListRecipientSettings = {
   recipient: string | null
@@ -12,16 +15,15 @@ export type SentList = {
   filename: string
 }
 
-// Core answers with an error text (e.g. "Ingen mottagare vald") worth showing.
-const errorMessage = (error: unknown, fallback: string) =>
-  (error as { error?: string } | undefined)?.error ?? fallback
+const toError = (response: Response, error: unknown) => {
+  const body = error as { reason?: string; error?: string } | undefined
+  return new ListsApiError(response.status, body?.reason, body?.error)
+}
 
 export const listsService = {
   async getSecuritasSettings(): Promise<ListRecipientSettings> {
-    const { data, error } = await GET('/lists/securitas/settings')
-    if (error)
-      throw new Error(errorMessage(error, 'Kunde inte hämta mottagaren'))
-    if (!data?.content) throw new Error('No data returned from API')
+    const { data, error, response } = await GET('/lists/securitas/settings')
+    if (error || !data?.content) throw toError(response, error)
 
     return {
       recipient: data.content.recipient ?? null,
@@ -31,22 +33,37 @@ export const listsService = {
   },
 
   async updateSecuritasRecipient(recipient: string): Promise<void> {
-    const { error } = await PUT('/lists/securitas/settings', {
+    const { error, response } = await PUT('/lists/securitas/settings', {
       body: { recipient },
     })
-    if (error)
-      throw new Error(errorMessage(error, 'Kunde inte spara mottagaren'))
+    if (error) throw toError(response, error)
   },
 
-  async sendSecuritas(): Promise<SentList> {
-    const { data, error } = await POST('/lists/securitas/send')
-    if (error) throw new Error(errorMessage(error, 'Kunde inte skicka listan'))
-    if (!data?.content) throw new Error('No data returned from API')
+  /** Sends the list; core refuses (409) if the saved recipient is no longer `recipient`. */
+  async sendSecuritas(recipient: string): Promise<SentList> {
+    const { data, error, response } = await POST('/lists/securitas/send', {
+      body: { recipient },
+    })
+    if (error || !data?.content) throw toError(response, error)
 
     return {
-      recipient: data.content.recipient ?? '',
+      recipient: data.content.recipient ?? recipient,
       rowCount: data.content.rowCount ?? 0,
       filename: data.content.filename ?? '',
+    }
+  },
+
+  /** Fetches the xlsx file (the session cookie authenticates it). */
+  async downloadSecuritas(): Promise<{ blob: Blob; rowCount: number | null }> {
+    const response = await fetch(`${coreApiBaseUrl}/lists/securitas`, {
+      credentials: 'include',
+    })
+    if (!response.ok) throw new ListsApiError(response.status, undefined)
+
+    const header = response.headers.get('X-Row-Count')
+    return {
+      blob: await response.blob(),
+      rowCount: header === null ? null : Number(header),
     }
   },
 }

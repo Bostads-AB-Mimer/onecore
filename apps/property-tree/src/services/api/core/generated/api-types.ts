@@ -1605,7 +1605,11 @@ export interface paths {
             }
           }
         }
-        /** @description The settings could not be read. */
+        /** @description Leasing rejected the request (reason invalid-request). */
+        400: {
+          content: never
+        }
+        /** @description The settings could not be read (reason unknown). */
         500: {
           content: never
         }
@@ -1638,7 +1642,10 @@ export interface paths {
             }
           }
         }
-        /** @description Not a valid e-mail address. */
+        /**
+         * @description Not a valid e-mail address (reason invalid-email), or leasing
+         * rejected the request (reason invalid-request).
+         */
         400: {
           content: never
         }
@@ -1653,9 +1660,18 @@ export interface paths {
     /**
      * Send the Securitas list by e-mail
      * @description Mails today's Securitas list as an xlsx file to the saved recipient.
-     * The recipient is always the saved one, never one from the request.
+     * The request names the recipient the user confirmed; if a colleague
+     * has saved another one since, nothing is sent (409 recipient-changed).
+     * The list only ever goes to the saved recipient.
      */
     post: {
+      requestBody: {
+        content: {
+          'application/json': {
+            recipient: string
+          }
+        }
+      }
       responses: {
         /** @description The list was sent. */
         200: {
@@ -1669,11 +1685,22 @@ export interface paths {
             }
           }
         }
-        /** @description No recipient is saved. */
+        /** @description The confirmed recipient is missing (reason invalid-request). */
+        400: {
+          content: never
+        }
+        /**
+         * @description No recipient is saved (reason no-recipient), or the saved one is
+         * not the confirmed one (reason recipient-changed).
+         */
         409: {
           content: never
         }
-        /** @description The list could not be built or sent. */
+        /**
+         * @description The settings or parking spaces could not be read, or the e-mail
+         * could not be sent (reason unknown, parking-spaces-unavailable or
+         * send-failed).
+         */
         500: {
           content: never
         }

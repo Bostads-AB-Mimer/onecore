@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
   FileSpreadsheet,
@@ -9,8 +8,13 @@ import {
   Send,
 } from 'lucide-react'
 
-import { coreApiBaseUrl } from '@/services/api/core/baseApi'
-import { listsService } from '@/services/api/core/listsService'
+import {
+  listErrorMessage,
+  useDownloadSecuritas,
+  useSaveSecuritasRecipient,
+  useSecuritasSettings,
+  useSendSecuritas,
+} from '@/features/lists'
 
 import { useToast } from '@/shared/hooks/useToast'
 import { formatChangedBy } from '@/shared/lib/formatChangedBy'
@@ -29,90 +33,27 @@ import { Input } from '@/shared/ui/Input'
 import { Label } from '@/shared/ui/Label'
 import { ViewLayout } from '@/shared/ui/layout'
 
-// Fetches the xlsx file from core (the session cookie authenticates it) and
-// saves it. Core gives the number of rows in X-Row-Count.
-const downloadFile = async (path: string, filename: string) => {
-  const response = await fetch(`${coreApiBaseUrl}${path}`, {
-    credentials: 'include',
-  })
-  if (!response.ok) throw new Error(`Hämtning misslyckades: ${response.status}`)
-
-  const header = response.headers.get('X-Row-Count')
-  const rowCount = header === null ? null : Number(header)
-  const blob = await response.blob()
-
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(url)
-    a.remove()
-  }, 1000)
-
-  return { filename, rowCount }
-}
-
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
-
-const settingsKey = ['lists', 'securitas', 'settings']
 
 const description =
   'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).'
 
 function SecuritasCard() {
   const { toast } = useToast()
-  const queryClient = useQueryClient()
   const [draft, setDraft] = useState('')
   const [isEditing, setIsEditing] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
 
-  const settings = useQuery({
-    queryKey: settingsKey,
-    queryFn: listsService.getSecuritasSettings,
-  })
+  const settings = useSecuritasSettings()
+  const saveRecipient = useSaveSecuritasRecipient()
+  const send = useSendSecuritas()
+  const download = useDownloadSecuritas()
+
   const recipient = settings.data?.recipient ?? null
   const changedBy = settings.data
     ? formatChangedBy(settings.data.updatedBy, settings.data.updatedAt)
     : null
-
-  const saveRecipient = useMutation({
-    mutationFn: listsService.updateSecuritasRecipient,
-    onSuccess: () => {
-      setIsEditing(false)
-      queryClient.invalidateQueries({ queryKey: settingsKey })
-    },
-    onError: (error) =>
-      toast({
-        title: 'Kunde inte spara mottagaren',
-        description: error.message,
-        variant: 'destructive',
-      }),
-  })
-
-  const send = useMutation({
-    mutationFn: listsService.sendSecuritas,
-    onSuccess: (sent) => {
-      setIsConfirmOpen(false)
-      toast({
-        title: `Securitas skickad till ${sent.recipient}`,
-        description: `${sent.rowCount} rader`,
-      })
-    },
-    onError: (error) => {
-      setIsConfirmOpen(false)
-      toast({
-        title: 'Kunde inte skicka Securitas',
-        description: error.message,
-        variant: 'destructive',
-      })
-    },
-  })
-
   const draftIsValid = isValidEmail(draft)
 
   const startEditing = () => {
@@ -120,28 +61,53 @@ function SecuritasCard() {
     setIsEditing(true)
   }
 
-  const handleDownload = async () => {
-    setIsDownloading(true)
-    try {
-      const { filename, rowCount } = await downloadFile(
-        '/lists/securitas',
-        `securitas-${new Date().toISOString().split('T')[0]}.xlsx`
-      )
-      toast({
-        title: 'Securitas hämtad',
-        description:
-          rowCount === null ? filename : `${rowCount} rader i ${filename}`,
-      })
-    } catch {
-      toast({
-        title: 'Kunde inte hämta Securitas',
-        description: 'Försök igen om en stund.',
-        variant: 'destructive',
-      })
-    } finally {
-      setIsDownloading(false)
-    }
-  }
+  const handleSave = () =>
+    saveRecipient.mutate(draft.trim(), {
+      onSuccess: () => setIsEditing(false),
+      onError: (error) =>
+        toast({
+          title: 'Kunde inte spara mottagaren',
+          description: listErrorMessage(error),
+          variant: 'destructive',
+        }),
+    })
+
+  // The address shown in the confirmation goes along, so core never mails
+  // one that a colleague saved after the dialog opened.
+  const handleSend = (confirmedRecipient: string) =>
+    send.mutate(confirmedRecipient, {
+      onSuccess: (sent) => {
+        setIsConfirmOpen(false)
+        toast({
+          title: `Securitas skickad till ${sent.recipient}`,
+          description: `${sent.rowCount} rader`,
+        })
+      },
+      onError: (error) => {
+        setIsConfirmOpen(false)
+        toast({
+          title: 'Kunde inte skicka Securitas',
+          description: listErrorMessage(error),
+          variant: 'destructive',
+        })
+      },
+    })
+
+  const handleDownload = () =>
+    download.mutate(undefined, {
+      onSuccess: ({ filename, rowCount }) =>
+        toast({
+          title: 'Securitas hämtad',
+          description:
+            rowCount === null ? filename : `${rowCount} rader i ${filename}`,
+        }),
+      onError: (error) =>
+        toast({
+          title: 'Kunde inte hämta Securitas',
+          description: listErrorMessage(error),
+          variant: 'destructive',
+        }),
+    })
 
   return (
     <Card>
@@ -156,10 +122,10 @@ function SecuritasCard() {
             <Button
               variant="outline"
               onClick={handleDownload}
-              disabled={isDownloading}
+              disabled={download.isPending}
               className="gap-2"
             >
-              {isDownloading ? (
+              {download.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Download className="h-4 w-4" />
@@ -183,7 +149,7 @@ function SecuritasCard() {
               className="flex flex-col gap-2 sm:flex-row sm:items-end"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (draftIsValid) saveRecipient.mutate(draft.trim())
+                if (draftIsValid) handleSave()
               }}
             >
               <div className="flex-1 space-y-1">
@@ -280,7 +246,7 @@ function SecuritasCard() {
               Avbryt
             </AlertDialogCancel>
             <Button
-              onClick={() => send.mutate()}
+              onClick={() => recipient && handleSend(recipient)}
               disabled={send.isPending}
               className="gap-2"
             >
