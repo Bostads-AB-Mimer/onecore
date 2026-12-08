@@ -5,7 +5,13 @@ import cors from '@koa/cors'
 import { koaSwagger } from 'koa2-swagger-ui'
 
 import api from './api'
-import { errorHandler, logger, loggerMiddlewares } from '@onecore/utilities'
+import {
+  errorHandler,
+  logger,
+  loggerMiddlewares,
+  serviceAuthFromConfig,
+} from '@onecore/utilities'
+import config from './common/config'
 
 const app = new Koa()
 
@@ -26,6 +32,10 @@ app.use(
     jsonLimit: '50mb',
   })
 )
+// Checks the token core attaches. Health and API docs paths stay open
+// (serviceAuth's exempt list).
+app.use(serviceAuthFromConfig(config.serviceAuth))
+
 app.use(api.legacy.routes())
 app.use(api.okapi.routes())
 
