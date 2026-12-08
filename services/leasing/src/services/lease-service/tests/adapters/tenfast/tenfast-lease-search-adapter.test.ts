@@ -1757,6 +1757,66 @@ describe('tenfast-lease-search-adapter', () => {
     })
   })
 
+  describe('fetchAllLeasesForCache', () => {
+    it('excludes voided and archived leases from the full sync', async () => {
+      // Arrange
+      const active = factory.tenfastLease.build({
+        externalId: 'lease-active',
+        stage: 'active',
+      })
+      const voided = factory.tenfastLease.build({
+        externalId: 'lease-voided',
+        stage: 'voided',
+      })
+      const archived = factory.tenfastLease.build({
+        externalId: 'lease-archived',
+        stage: 'archived',
+      })
+
+      jest.spyOn(tenfastAdapter, 'getAllLeases').mockResolvedValue({
+        ok: true,
+        data: [active, voided, archived],
+      })
+
+      // Act
+      const result = await tenfastLeaseSearchAdapter.fetchAllLeasesForCache()
+
+      // Assert
+      expect(result.map((l) => l.leaseId)).toEqual(['lease-active'])
+    })
+
+    it.each([
+      '209-910-00-0004/02M',
+      '209-910-00-0004/02M2',
+      '209-910-00-0004/02m',
+      '209-910-00-0004/02M ',
+    ])(
+      'excludes the lease with void-suffixed number "%s" whatever its stage',
+      async (externalId) => {
+        // Arrange
+        const voidNumbered = factory.tenfastLease.build({
+          externalId,
+          stage: 'active',
+        })
+        const plain = factory.tenfastLease.build({
+          externalId: '209-910-00-0004/03',
+          stage: 'active',
+        })
+
+        jest.spyOn(tenfastAdapter, 'getAllLeases').mockResolvedValue({
+          ok: true,
+          data: [voidNumbered, plain],
+        })
+
+        // Act
+        const result = await tenfastLeaseSearchAdapter.fetchAllLeasesForCache()
+
+        // Assert
+        expect(result.map((l) => l.leaseId)).toEqual(['209-910-00-0004/03'])
+      }
+    )
+  })
+
   describe('fetchLeasesUpdatedSinceForCache', () => {
     it('puts archived leases in removedLeaseIds instead of changed', async () => {
       const active = factory.tenfastLease.build({
@@ -1780,6 +1840,62 @@ describe('tenfast-lease-search-adapter', () => {
 
       expect(result.changed.map((l) => l.leaseId)).toEqual(['lease-active'])
       expect(result.removedLeaseIds).toEqual(['lease-archived'])
+    })
+
+    it('puts voided leases in removedLeaseIds instead of changed', async () => {
+      // Arrange
+      const upcoming = factory.tenfastLease.build({
+        externalId: 'lease-upcoming',
+        stage: 'upcoming',
+      })
+      const voided = factory.tenfastLease.build({
+        externalId: 'lease-voided',
+        stage: 'voided',
+      })
+
+      jest.spyOn(tenfastAdapter, 'getLeasesUpdatedSince').mockResolvedValue({
+        ok: true,
+        data: [upcoming, voided],
+      })
+
+      // Act
+      const result =
+        await tenfastLeaseSearchAdapter.fetchLeasesUpdatedSinceForCache(
+          new Date('2024-01-01')
+        )
+
+      // Assert
+      expect(result.changed.map((l) => l.leaseId)).toEqual(['lease-upcoming'])
+      expect(result.removedLeaseIds).toEqual(['lease-voided'])
+    })
+
+    it('puts a lease with a void-suffixed number in removedLeaseIds whatever its stage', async () => {
+      // Arrange
+      const upcoming = factory.tenfastLease.build({
+        externalId: '209-910-00-0004/03',
+        stage: 'upcoming',
+      })
+      const voidNumbered = factory.tenfastLease.build({
+        externalId: '209-910-00-0004/02M',
+        stage: 'upcoming',
+      })
+
+      jest.spyOn(tenfastAdapter, 'getLeasesUpdatedSince').mockResolvedValue({
+        ok: true,
+        data: [upcoming, voidNumbered],
+      })
+
+      // Act
+      const result =
+        await tenfastLeaseSearchAdapter.fetchLeasesUpdatedSinceForCache(
+          new Date('2024-01-01')
+        )
+
+      // Assert
+      expect(result.changed.map((l) => l.leaseId)).toEqual([
+        '209-910-00-0004/03',
+      ])
+      expect(result.removedLeaseIds).toEqual(['209-910-00-0004/02M'])
     })
 
     it('uses the preliminary end date while a notice awaits signing', async () => {
