@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
   FileSpreadsheet,
@@ -9,34 +10,36 @@ import {
 } from 'lucide-react'
 
 import { coreApiBaseUrl } from '@/services/api/core/baseApi'
+import { listsService } from '@/services/api/core/listsService'
 
 import { useToast } from '@/shared/hooks/useToast'
-import { Badge } from '@/shared/ui/Badge'
+import { formatChangedBy } from '@/shared/lib/formatChangedBy'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/shared/ui/AlertDialog'
 import { Button } from '@/shared/ui/Button'
 import { Card, CardContent } from '@/shared/ui/Card'
 import { Input } from '@/shared/ui/Input'
 import { Label } from '@/shared/ui/Label'
 import { ViewLayout } from '@/shared/ui/layout'
 
-type CompanyList = {
-  id: string
-  name: string
-  description: string
-  defaultRecipient: string
-  // Core path that returns the list as a CSV file.
-  csvPath: string
-}
-
-// Fetches the CSV from core (the session cookie authenticates it) and saves it.
-const downloadCsv = async (path: string, filename: string) => {
+// Fetches the xlsx file from core (the session cookie authenticates it) and
+// saves it. Core gives the number of rows in X-Row-Count.
+const downloadFile = async (path: string, filename: string) => {
   const response = await fetch(`${coreApiBaseUrl}${path}`, {
     credentials: 'include',
   })
   if (!response.ok) throw new Error(`Hämtning misslyckades: ${response.status}`)
 
+  const header = response.headers.get('X-Row-Count')
+  const rowCount = header === null ? null : Number(header)
   const blob = await response.blob()
-  // Rows minus the header line.
-  const rowCount = Math.max(0, (await blob.text()).split('\n').length - 1)
 
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -52,77 +55,86 @@ const downloadCsv = async (path: string, filename: string) => {
   return { filename, rowCount }
 }
 
-// The company's fixed lists. Sending is not wired to a backend yet.
-const companyLists: CompanyList[] = [
-  {
-    id: 'securitas',
-    name: 'Securitas',
-    description:
-      'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).',
-    defaultRecipient: 'adalid.zegarra@mimer.nu',
-    csvPath: '/lists/securitas',
-  },
-]
-
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
-// Until recipients are stored in the backend, a changed recipient is kept in
-// this browser only. Storage may be unavailable, so every access is guarded.
-const storageKey = (listId: string) => `lists.recipient.${listId}`
+const settingsKey = ['lists', 'securitas', 'settings']
 
-const loadRecipient = (list: CompanyList) => {
-  try {
-    return localStorage.getItem(storageKey(list.id)) ?? list.defaultRecipient
-  } catch {
-    return list.defaultRecipient
-  }
-}
+const description =
+  'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).'
 
-const saveRecipient = (listId: string, email: string) => {
-  try {
-    localStorage.setItem(storageKey(listId), email)
-  } catch {
-    // Not persisted; the recipient still applies for this visit.
-  }
-}
-
-function ListCard({ list }: { list: CompanyList }) {
+function SecuritasCard() {
   const { toast } = useToast()
-  const [recipient, setRecipient] = useState(() => loadRecipient(list))
-  const [draft, setDraft] = useState(recipient)
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
+
+  const settings = useQuery({
+    queryKey: settingsKey,
+    queryFn: listsService.getSecuritasSettings,
+  })
+  const recipient = settings.data?.recipient ?? null
+  const changedBy = settings.data
+    ? formatChangedBy(settings.data.updatedBy, settings.data.updatedAt)
+    : null
+
+  const saveRecipient = useMutation({
+    mutationFn: listsService.updateSecuritasRecipient,
+    onSuccess: () => {
+      setIsEditing(false)
+      queryClient.invalidateQueries({ queryKey: settingsKey })
+    },
+    onError: (error) =>
+      toast({
+        title: 'Kunde inte spara mottagaren',
+        description: error.message,
+        variant: 'destructive',
+      }),
+  })
+
+  const send = useMutation({
+    mutationFn: listsService.sendSecuritas,
+    onSuccess: (sent) => {
+      setIsConfirmOpen(false)
+      toast({
+        title: `Securitas skickad till ${sent.recipient}`,
+        description: `${sent.rowCount} rader`,
+      })
+    },
+    onError: (error) => {
+      setIsConfirmOpen(false)
+      toast({
+        title: 'Kunde inte skicka Securitas',
+        description: error.message,
+        variant: 'destructive',
+      })
+    },
+  })
 
   const draftIsValid = isValidEmail(draft)
 
-  const handleSave = () => {
-    if (!draftIsValid) return
-    const email = draft.trim()
-    setRecipient(email)
-    saveRecipient(list.id, email)
-    setIsEditing(false)
-  }
-
-  const handleCancel = () => {
-    setDraft(recipient)
-    setIsEditing(false)
+  const startEditing = () => {
+    setDraft(recipient ?? '')
+    setIsEditing(true)
   }
 
   const handleDownload = async () => {
     setIsDownloading(true)
     try {
-      const { filename, rowCount } = await downloadCsv(
-        list.csvPath,
-        `${list.id}-${new Date().toISOString().split('T')[0]}.csv`
+      const { filename, rowCount } = await downloadFile(
+        '/lists/securitas',
+        `securitas-${new Date().toISOString().split('T')[0]}.xlsx`
       )
       toast({
-        title: `${list.name} hämtad`,
-        description: `${rowCount} rader i ${filename}`,
+        title: 'Securitas hämtad',
+        description:
+          rowCount === null ? filename : `${rowCount} rader i ${filename}`,
       })
     } catch {
       toast({
-        title: `Kunde inte hämta ${list.name}`,
+        title: 'Kunde inte hämta Securitas',
         description: 'Försök igen om en stund.',
         variant: 'destructive',
       })
@@ -131,24 +143,14 @@ function ListCard({ list }: { list: CompanyList }) {
     }
   }
 
-  const handleSend = () => {
-    toast({
-      title: `${list.name} skickades inte till ${recipient}`,
-      description: 'Utskick är inte kopplat än.',
-    })
-  }
-
   return (
     <Card>
       <CardContent className="space-y-4 p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <FileSpreadsheet className="h-8 w-8 shrink-0 text-primary" />
           <div className="flex-1 space-y-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold">{list.name}</h2>
-              <Badge variant="secondary">Ej kopplad</Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">{list.description}</p>
+            <h2 className="text-lg font-semibold">Securitas</h2>
+            <p className="text-sm text-muted-foreground">{description}</p>
           </div>
           <div className="flex gap-2">
             <Button
@@ -164,7 +166,11 @@ function ListCard({ list }: { list: CompanyList }) {
               )}
               Ladda ner
             </Button>
-            <Button onClick={handleSend} disabled={isEditing} className="gap-2">
+            <Button
+              onClick={() => setIsConfirmOpen(true)}
+              disabled={isEditing || !recipient}
+              className="gap-2"
+            >
               <Send className="h-4 w-4" />
               Skicka
             </Button>
@@ -177,13 +183,13 @@ function ListCard({ list }: { list: CompanyList }) {
               className="flex flex-col gap-2 sm:flex-row sm:items-end"
               onSubmit={(event) => {
                 event.preventDefault()
-                handleSave()
+                if (draftIsValid) saveRecipient.mutate(draft.trim())
               }}
             >
               <div className="flex-1 space-y-1">
-                <Label htmlFor={`recipient-${list.id}`}>E-post</Label>
+                <Label htmlFor="recipient-securitas">E-post</Label>
                 <Input
-                  id={`recipient-${list.id}`}
+                  id="recipient-securitas"
                   type="email"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
@@ -197,35 +203,97 @@ function ListCard({ list }: { list: CompanyList }) {
                 )}
               </div>
               <div className="flex gap-2">
-                <Button type="submit" disabled={!draftIsValid}>
+                <Button
+                  type="submit"
+                  disabled={!draftIsValid || saveRecipient.isPending}
+                >
                   Spara
                 </Button>
-                <Button type="button" variant="outline" onClick={handleCancel}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditing(false)}
+                >
                   Avbryt
                 </Button>
               </div>
             </form>
           ) : (
-            <div className="flex items-center gap-2 text-sm">
-              <Mail className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">Skickas till</span>
-              <span className="font-medium">{recipient}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto gap-1"
-                onClick={() => {
-                  setDraft(recipient)
-                  setIsEditing(true)
-                }}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Ändra e-post
-              </Button>
+            <div className="flex items-start gap-2 text-sm">
+              <Mail className="mt-0.5 h-4 w-4 text-muted-foreground" />
+              <div className="space-y-0.5">
+                {settings.isLoading ? (
+                  <span className="text-muted-foreground">
+                    Hämtar mottagare…
+                  </span>
+                ) : settings.isError ? (
+                  <span className="text-destructive">
+                    Kunde inte hämta mottagaren. Försök igen om en stund.
+                  </span>
+                ) : recipient ? (
+                  <>
+                    <div>
+                      <span className="text-muted-foreground">
+                        Skickas till{' '}
+                      </span>
+                      <span className="font-medium">{recipient}</span>
+                    </div>
+                    {changedBy && (
+                      <div className="text-muted-foreground">{changedBy}</div>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">
+                    Ingen mottagare vald – lägg till e-post
+                  </span>
+                )}
+              </div>
+              {!settings.isLoading && !settings.isError && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto gap-1"
+                  onClick={startEditing}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  {recipient ? 'Ändra e-post' : 'Lägg till e-post'}
+                </Button>
+              )}
             </div>
           )}
         </div>
       </CardContent>
+
+      <AlertDialog
+        open={isConfirmOpen}
+        onOpenChange={(open) => !send.isPending && setIsConfirmOpen(open)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Skicka Securitas-listan</AlertDialogTitle>
+            <AlertDialogDescription>
+              Skicka Securitas-listan till {recipient}?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={send.isPending}>
+              Avbryt
+            </AlertDialogCancel>
+            <Button
+              onClick={() => send.mutate()}
+              disabled={send.isPending}
+              className="gap-2"
+            >
+              {send.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+              Skicka
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   )
 }
@@ -241,9 +309,7 @@ export function ListsPage() {
       </div>
 
       <div className="space-y-3">
-        {companyLists.map((list) => (
-          <ListCard key={list.id} list={list} />
-        ))}
+        <SecuritasCard />
       </div>
     </ViewLayout>
   )

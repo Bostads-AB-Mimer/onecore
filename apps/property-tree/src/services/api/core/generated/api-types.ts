@@ -1562,18 +1562,118 @@ export interface paths {
      * @description Parking spaces vacant up to and including today, read straight from
      * Tenfast, without Besöksparkering, Parkering Centrumanläggning,
      * Parkeringsplats för rörelsehindrade and test objects (rental ids
-     * starting with 000-). A semicolon-separated CSV with the columns
-     * Hyres-ID, Adress, Typ, Stadsdel and Ledig Fr.o.m (yyyy-mm-dd).
+     * starting with 000-). An xlsx file (sheet Securitas) with the columns
+     * Hyres-ID, Adress, Typ and Stadsdel. X-Row-Count gives the number of
+     * rows below the header.
      */
     get: {
       responses: {
-        /** @description The list as a CSV file. */
+        /** @description The list as an xlsx file. */
         200: {
+          headers: {
+            'X-Row-Count'?: number
+          }
           content: {
-            'text/csv': string
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
           }
         }
         /** @description The parking spaces could not be read from Tenfast. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/lists/securitas/settings': {
+    /**
+     * Who the Securitas list is sent to
+     * @description The saved recipient, and who changed it last and when. All three
+     * are null when no recipient has been saved yet.
+     */
+    get: {
+      responses: {
+        /** @description The settings. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                recipient?: string | null
+                updatedBy?: string | null
+                /** Format: date-time */
+                updatedAt?: string | null
+              }
+            }
+          }
+        }
+        /** @description The settings could not be read. */
+        500: {
+          content: never
+        }
+      }
+    }
+    /**
+     * Change who the Securitas list is sent to
+     * @description Saves the recipient (trimmed, lower case) with the logged-in user
+     * as the one who changed it.
+     */
+    put: {
+      requestBody: {
+        content: {
+          'application/json': {
+            recipient: string
+          }
+        }
+      }
+      responses: {
+        /** @description The saved settings. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                recipient?: string | null
+                updatedBy?: string | null
+                /** Format: date-time */
+                updatedAt?: string | null
+              }
+            }
+          }
+        }
+        /** @description Not a valid e-mail address. */
+        400: {
+          content: never
+        }
+        /** @description The settings could not be saved. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
+  '/lists/securitas/send': {
+    /**
+     * Send the Securitas list by e-mail
+     * @description Mails today's Securitas list as an xlsx file to the saved recipient.
+     * The recipient is always the saved one, never one from the request.
+     */
+    post: {
+      responses: {
+        /** @description The list was sent. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                recipient?: string
+                rowCount?: number
+                filename?: string
+              }
+            }
+          }
+        }
+        /** @description No recipient is saved. */
+        409: {
+          content: never
+        }
+        /** @description The list could not be built or sent. */
         500: {
           content: never
         }
