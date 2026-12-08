@@ -55,6 +55,14 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['properties:read', 'api-access']
   }
 
+  // Lets an integration (Homepal) page through every rental object without
+  // the broad api-access role. Exact match: the route is declared as
+  // '(.*)/rental-objects/search', so a prefix rule would also open the Excel
+  // export at /rental-objects/search/export.
+  if (/^\/rental-objects\/search\/?$/.test(path) && method === 'GET') {
+    return ['rental-objects:read', 'api-access']
+  }
+
   // Infobip email delivery-report webhook — authenticated via a Keycloak
   // service account (client_credentials) holding the infobip-webhook role.
   if (path.startsWith('/webhooks/infobip')) return ['infobip-webhook']
