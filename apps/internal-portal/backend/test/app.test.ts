@@ -1,7 +1,5 @@
 import request from 'supertest'
 
-// Core is reached only through this one function; mock it so a handler that
-// runs is observable and nothing hits the network.
 jest.mock('@/services/common/adapters/core-adapter', () => ({
   getFromCore: jest.fn(),
 }))
@@ -34,8 +32,7 @@ describe('app session gate', () => {
     })
 
     it('still reaches the public auth routes', async () => {
-      // Act: /auth/profile is mounted before the gate, so it runs its own
-      // handler (which answers 401 with a body) rather than being blocked.
+      // Act
       const res = await request(app.callback()).get('/auth/profile')
 
       // Assert

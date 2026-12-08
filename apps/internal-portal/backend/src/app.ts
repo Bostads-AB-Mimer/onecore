@@ -46,17 +46,10 @@ const publicRouter = new KoaRouter()
 app.use(loggerMiddlewares.pre)
 app.use(loggerMiddlewares.post)
 
-// Public routes: login and the Keycloak/MSAL callback chain. They are mounted
-// before the session gate so they are reachable without a session; everything
-// after the gate requires one.
+// Public routes (login, auth callbacks), mounted before the session gate.
 authRoutes(publicRouter)
 app.use(publicRouter.routes())
 
-// Session gate. Every route below requires an authenticated session. The check
-// is on the session alone, not the path: a path-based exception can be defeated
-// by putting the exempt segment in front of another route, so authenticated
-// access is decided by where a route is mounted relative to this gate, not by
-// matching the request path.
 app.use(async (ctx, next) => {
   if (!ctx.session?.isAuthenticated) {
     ctx.status = 401
