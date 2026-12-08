@@ -17,6 +17,7 @@ jest.mock('@onecore/utilities', () => {
     SERVICE_AUTH_REJECTED:
       jest.requireActual('@onecore/utilities').SERVICE_AUTH_REJECTED,
     generateRouteMetadata: jest.fn(() => ({})),
+    errorMessage: jest.requireActual('@onecore/utilities').errorMessage,
   }
 })
 
@@ -181,10 +182,21 @@ describe('rental-property-service index', () => {
     it('returns 500 without printing the request headers', async () => {
       // Arrange
       const token = 'secret-service-token'
+      const requestConfig = {
+        headers: new AxiosHeaders({ Authorization: `Bearer ${token}` }),
+      }
       const leasingError = new AxiosError(
         'Request failed with status code 503',
         'ERR_BAD_RESPONSE',
-        { headers: new AxiosHeaders({ Authorization: `Bearer ${token}` }) }
+        requestConfig,
+        undefined,
+        {
+          status: 503,
+          statusText: 'Service Unavailable',
+          data: {},
+          headers: {},
+          config: requestConfig,
+        }
       )
       jest
         .spyOn(leasingAdapter, 'getLeasesByContactCode')
@@ -206,9 +218,13 @@ describe('rental-property-service index', () => {
         .join('\n')
       expect(printed).not.toContain(token)
       expect(loggerErrorSpy).toHaveBeenCalledWith(
-        { err: leasingError },
+        { status: 503, error: 'Request failed with status code 503' },
         expect.any(String)
       )
+      const logged = loggerErrorSpy.mock.calls
+        .map((args) => inspect(args, { depth: 10 }))
+        .join('\n')
+      expect(logged).not.toContain(token)
       consoleErrorSpy.mockRestore()
     })
   })

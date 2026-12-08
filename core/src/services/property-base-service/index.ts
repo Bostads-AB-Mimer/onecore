@@ -1,5 +1,7 @@
 import KoaRouter from '@koa/router'
+import { isAxiosError } from 'axios'
 import {
+  errorMessage,
   logger,
   generateRouteMetadata,
   makeSuccessResponseBody,
@@ -2627,8 +2629,13 @@ export const routes = (router: KoaRouter) => {
           return
         }
       } catch (error) {
+        // Not the raw error: an AxiosError carries the request headers,
+        // including the service token.
         logger.error(
-          { err: error },
+          {
+            status: isAxiosError(error) ? error.response?.status : undefined,
+            error: errorMessage(error),
+          },
           'Failed to get maintenance units by contact code'
         )
         ctx.status = 500
