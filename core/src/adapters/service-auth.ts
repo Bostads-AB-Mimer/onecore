@@ -29,7 +29,8 @@ import {
  * - `withServiceAuth(instance)`: an axios instance an adapter creates itself.
  * - `serviceClient(service, options)`: an `openapi-fetch` client.
  *
- * Only the services' configured base URLs get a token. The same axios
+ * Only the services' configured base URLs get a token, and on those not the
+ * paths every service leaves open (/health and the API docs). The same axios
  * instance also calls Keycloak (core's own token request), Microsoft Graph and
  * the APIM documents API, which must never see it.
  */

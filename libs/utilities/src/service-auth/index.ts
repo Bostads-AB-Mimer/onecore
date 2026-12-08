@@ -294,7 +294,10 @@ export type ServiceAuthSettings = {
 
 /**
  * `serviceAuth` built from a service's config. Mount it after the routes
- * that must stay public and before the API routes.
+ * that must stay public and the logger middlewares (its log lines carry
+ * their correlation id), ahead of the body parser and the API routes.
+ * Throws at startup in `log` or `enforce` when the issuer, audience or key
+ * set URL is empty, or when neither client list names a client.
  */
 export const serviceAuthFromConfig = (
   settings: ServiceAuthSettings,
