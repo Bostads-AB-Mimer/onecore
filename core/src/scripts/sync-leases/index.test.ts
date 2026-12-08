@@ -465,6 +465,59 @@ describe('syncLeases', () => {
       return { lease, contact, getByContactCode, sendEmailSpy }
     }
 
+    const numberTaken =
+      'lease-number-taken: 211-082-02-0102/11 is held by a voided lease in Tenfast'
+
+    const mockNumberTaken = () => {
+      // undo: null leaves nothing to undo, so no undo mail is sent.
+      jest
+        .spyOn(economyAdapter, 'syncContactToEconomy')
+        .mockResolvedValue({ ok: true, data: { skipped: false, undo: null } })
+      jest.spyOn(leasingAdapter, 'syncLease').mockResolvedValue({
+        ok: false,
+        err: 'sync-failed',
+        statusCode: 409,
+        detail: numberTaken,
+      })
+    }
+
+    it('the first failure mail for a taken lease number says to have Tenfast rename the other lease', async () => {
+      const { sendEmailSpy } = setupCreateWithoutRecipient()
+      mockNumberTaken()
+
+      await syncLeases({ stateFile, queueFile })
+
+      const [entry] = await readQueue(queueFile)
+      expect(entry.lastError).toContain(`(409) [${numberTaken}]`)
+      expect(sendEmailSpy.mock.calls[0][0].body).toContain('Be Tenfast döpa om')
+    })
+
+    it('the give-up mail for a taken lease number says to create the lease after the rename', async () => {
+      const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
+      mockNumberTaken()
+      jest
+        .spyOn(leasingAdapter, 'getUpdatedLeases')
+        .mockResolvedValue({ ok: true, data: [] })
+      const monthAgo = new Date(
+        Date.now() - 31 * 24 * 60 * 60 * 1000
+      ).toISOString()
+      await appendEntry(queueFile, {
+        ...makeLeaseEntry(
+          lease,
+          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${numberTaken}]`
+        ),
+        addedAt: monthAgo,
+        lastAttemptAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+        stillFailingNotifiedAt: monthAgo,
+      })
+
+      await syncLeases({ stateFile, queueFile })
+
+      const body = sendEmailSpy.mock.calls[0][0].body as string
+      expect(body).toContain('POST /leases/sync')
+      expect(body).not.toContain('Ändringen har inte nått Tenfast')
+    })
+
     it('case 7: the tenant is synced to economy as the invoice receiver before the lease', async () => {
       const { lease, contact } = setupCreateWithoutRecipient()
       const syncContactToEconomySpy = jest

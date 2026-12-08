@@ -167,12 +167,19 @@ export const routes = (router: KoaRouter) => {
           )
 
           if (!createResult.ok) {
+            // Only a refusal from Tenfast has a detail, and it answers 409.
+            const detail =
+              createResult.err === 'lease-rejected'
+                ? `Tenfast ${createResult.status} ${createResult.tenfastError}`
+                : createResult.err === 'lease-number-taken'
+                  ? createResult.detail
+                  : undefined
             logger.error(
-              { error: createResult.err, leaseId },
+              { error: createResult.err, detail, leaseId },
               'Failed to create lease in Tenfast'
             )
-            ctx.status = 500
-            ctx.body = { error: createResult.err, ...metadata }
+            ctx.status = detail === undefined ? 500 : 409
+            ctx.body = { error: createResult.err, detail, ...metadata }
             return
           }
 
