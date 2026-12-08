@@ -1255,6 +1255,8 @@ export const RentalObjectTypeSchema = property.RentalObjectTypeSchema
 export const RentalObjectSummarySchema = property.RentalObjectSummarySchema
 export type RentalObjectSummary = property.RentalObjectSummary
 export const RentalObjectDetailsSchema = property.RentalObjectDetailsSchema
+export const RentalObjectSearchResultSchema =
+  property.RentalObjectSearchResultSchema
 export const RentalObjectSubtypeSchema = property.RentalObjectSubtypeSchema
 
 // ---- Property tree (any grouping) ----

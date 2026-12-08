@@ -8,6 +8,8 @@ import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
 import type { components } from '../../../adapters/property-base-adapter/generated/api-types'
 
 type RentalObjectSummary = components['schemas']['RentalObjectSummary']
+type RentalObjectSearchResult =
+  components['schemas']['RentalObjectSearchResult']
 type RentalObjectDetails = components['schemas']['RentalObjectDetails']
 type RentalObjectSubtype = components['schemas']['RentalObjectSubtype']
 
@@ -113,10 +115,74 @@ describe('GET /rental-objects', () => {
 })
 
 describe('GET /rental-objects/search', () => {
-  const okOnce = (rows = [summary], totalCount = 1) =>
+  const okOnce = (
+    rows: RentalObjectSearchResult[] = [summary],
+    totalCount = 1
+  ) =>
     jest
       .spyOn(propertyBaseAdapter, 'searchRentalObjects')
       .mockResolvedValueOnce({ ok: true, data: { content: rows, totalCount } })
+
+  it('forwards allProperties as the only scope', async () => {
+    // Arrange
+    const spy = okOnce([summary], 22477)
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/rental-objects/search?allProperties=true&limit=500'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.totalCount).toBe(22477)
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ allProperties: true, limit: 500 })
+    )
+  })
+
+  it('returns 400 without calling the adapter when allProperties is false and no scope is given', async () => {
+    // Arrange
+    const adapter = jest.spyOn(propertyBaseAdapter, 'searchRentalObjects')
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/rental-objects/search?allProperties=false'
+    )
+
+    // Assert
+    expect(res.status).toBe(400)
+    expect(adapter).not.toHaveBeenCalled()
+  })
+
+  it.each(['allProperties', 'includeDetails'])(
+    'returns 400 when %s is not true or false',
+    async (flag) => {
+      // Act
+      const res = await request(app.callback()).get(
+        `/rental-objects/search?propertyCodes=04101&${flag}=yes`
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+    }
+  )
+
+  it('forwards includeDetails and keeps the details on each row', async () => {
+    // Arrange
+    const spy = okOnce([{ ...summary, details }])
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/rental-objects/search?propertyCodes=04101&includeDetails=true'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([{ ...summary, details }])
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ includeDetails: true })
+    )
+  })
 
   it('returns the rows and the total count', async () => {
     okOnce([summary], 137)

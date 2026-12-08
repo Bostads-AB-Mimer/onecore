@@ -9,7 +9,7 @@ import type { property } from '@onecore/types'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import { parseQuery } from '../../utils/route-helpers'
-import { SearchRentalObjectsQuerySchema } from './rental-objects'
+import { ExportRentalObjectsQuerySchema } from './rental-objects'
 
 const PAGE_SIZE = 500
 // The details endpoint caps rentalIds at 200, so a page is looked up in chunks.
@@ -96,8 +96,8 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/rental-objects/search/export', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    // Same schema as the search; the export walks every page itself.
-    const query = parseQuery(ctx, SearchRentalObjectsQuerySchema, metadata)
+    // The search's scopes and filters; the export walks every page itself.
+    const query = parseQuery(ctx, ExportRentalObjectsQuerySchema, metadata)
     if (!query) return
 
     try {

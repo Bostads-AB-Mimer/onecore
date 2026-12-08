@@ -178,6 +178,10 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PatchedKvvArea', schemas.PatchedKvvAreaSchema)
   registerSchema('RentalObjectSummary', schemas.RentalObjectSummarySchema)
   registerSchema('RentalObjectDetails', schemas.RentalObjectDetailsSchema)
+  registerSchema(
+    'RentalObjectSearchResult',
+    schemas.RentalObjectSearchResultSchema
+  )
   registerSchema('RentalObjectSubtype', schemas.RentalObjectSubtypeSchema)
   registerSchema('PropertyTreeGroup', schemas.PropertyTreeGroupSchema)
   registerSchema('PropertyTree', schemas.PropertyTreeSchema)

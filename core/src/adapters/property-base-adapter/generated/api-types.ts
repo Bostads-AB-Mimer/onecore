@@ -2743,7 +2743,10 @@ export interface paths {
      * parkeringsområden — narrowed by object type, subtype and a free-text
      * match on rental id, address or property name. At least one scope is
      * required; a district-wide search is thousands of objects, so results
-     * are paginated.
+     * are paginated. `allProperties=true` counts as a scope and covers
+     * every object of the operating companies, never sold stock.
+     * `includeDetails=true` adds each row's details (area, base rent, ...)
+     * under `details`, looked up for the page's ids only.
      *
      * Cost centres and marknadsområden are resolved to property codes
      * first, since the structure table carries neither. A split property
@@ -2765,6 +2768,10 @@ export interface paths {
           parkingAreaCodes?: string[]
           /** @description Individually picked objects, max 200 */
           rentalIds?: string[]
+          /** @description Every object of the operating companies (001 and 006). Counts as a scope. */
+          allProperties?: boolean
+          /** @description Add each row's details (area, base rent, ...) under details */
+          includeDetails?: boolean
           types?: ('residence' | 'parkingSpace' | 'facility' | 'other')[]
           /** @description type:code pairs, e.g. residence:12 */
           subtypes?: string[]
@@ -2778,7 +2785,7 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['RentalObjectSummary'][]
+              content?: components['schemas']['RentalObjectSearchResult'][]
               totalCount?: number
             }
           }
@@ -4944,6 +4951,29 @@ export interface components {
       area: number | null
       additionalInfo: string | null
       malarEnergiFacilityId: string | null
+    }
+    RentalObjectSearchResult: {
+      rentalId: string
+      /** @enum {string} */
+      type: 'residence' | 'parkingSpace' | 'facility' | 'other'
+      code: string | null
+      name: string | null
+      subtypeCode: string | null
+      subtypeName: string | null
+      address: string | null
+      buildingCode: string | null
+      staircaseCode: string | null
+      staircaseName: string | null
+      parkingAreaCode: string | null
+      propertyCode: string | null
+      propertyName: string | null
+      details?: {
+        rentalId: string
+        baseRent: number | null
+        area: number | null
+        additionalInfo: string | null
+        malarEnergiFacilityId: string | null
+      }
     }
     ApartmentTemperaturePoint: {
       /** @description Unix timestamp (seconds) at the start of the aggregation bucket. */
