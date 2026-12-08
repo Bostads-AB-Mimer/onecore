@@ -125,7 +125,12 @@ export type CounterPartCustomers = {
 
 export type AdapterResult<T, E> =
   | { ok: true; data: T; statusCode?: number }
-  | { ok: false; err: E; statusCode?: number }
+  | {
+      ok: false
+      err: E
+      statusCode?: number
+      detail?: string
+    }
 
 export const xledgerDateString = (date: Date | null | undefined) => {
   if (date) {

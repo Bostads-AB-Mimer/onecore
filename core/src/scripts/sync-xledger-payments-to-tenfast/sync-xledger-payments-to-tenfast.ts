@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { logger } from '@onecore/utilities'
+import { errorMessage, logger } from '@onecore/utilities'
 import { PaymentSyncEvent } from '@onecore/types'
 import {
   getLatestPaymentCursor,
@@ -20,13 +20,24 @@ const getStateFile = () =>
 
 export const fileCursorStore: CursorStore = {
   async read() {
+    const stateFile = getStateFile()
+    let content: string
     try {
-      const content = await fs.readFile(getStateFile(), 'utf-8')
-      const cursor = content.trim()
-      return cursor.length > 0 ? cursor : null
-    } catch {
-      return null
+      content = await fs.readFile(stateFile, 'utf-8')
+    } catch (err: unknown) {
+      if ((err as { code?: string }).code === 'ENOENT') {
+        return null
+      }
+      throw new Error(
+        `Could not read payment sync cursor from ${stateFile}: ${errorMessage(err)}`
+      )
     }
+
+    const cursor = content.trim()
+    if (cursor.length === 0) {
+      throw new Error(`Payment sync cursor file ${stateFile} is empty`)
+    }
+    return cursor
   },
   // Saved after every payment, so write to a temp file and rename it over the
   // state file: a crash mid-write must never leave an empty cursor, which
@@ -68,10 +79,75 @@ async function notifySyncFailure(err: unknown) {
   }
 }
 
+async function notifyRejectedPayment(
+  event: PaymentSyncEvent,
+  reason: string
+): Promise<boolean> {
+  if (!config.emailAddresses.economy) {
+    logger.error(
+      { invoiceId: event.invoiceId },
+      'config.emailAddresses.economy is not set — cannot report a payment rejected by Tenfast'
+    )
+    return false
+  }
+
+  const result = await sendEmail({
+    to: config.emailAddresses.economy,
+    subject: 'Betalning avvisad av Tenfast: sync-xledger-payments-to-tenfast',
+    body: [
+      'Tenfast tar inte emot betalningen nedan från Xledger. Den är inte registrerad i Tenfast och synken går vidare förbi den, så den behöver hanteras manuellt.',
+      '',
+      `Faktura ${event.invoiceId}: ${Math.abs(event.amount)} kr, betalningsdatum ${event.paymentDate.toISOString().slice(0, 10)}. Orsak: ${reason}`,
+    ].join('\n'),
+  })
+
+  if (!result.ok) {
+    logger.error(
+      {
+        err: result.err,
+        statusCode: result.statusCode,
+        invoiceId: event.invoiceId,
+      },
+      'failed to send rejected payment notification'
+    )
+    return false
+  }
+  return true
+}
+
+async function notifyStartedFromLatest(cursor: string): Promise<boolean> {
+  if (!config.emailAddresses.economy) {
+    logger.error(
+      { cursor },
+      'config.emailAddresses.economy is not set — cannot report that the sync started from the latest payment'
+    )
+    return false
+  }
+
+  const result = await sendEmail({
+    to: config.emailAddresses.economy,
+    subject: 'Betalningssynken startade om: sync-xledger-payments-to-tenfast',
+    body: [
+      `Synkronisering av betalningar från Xledger till Tenfast saknade sparad markör och startade från Xledgers senaste betalning (markör ${cursor}).`,
+      '',
+      'Betalningar före den har inte registrerats i Tenfast. Om det inte var den första körningen behöver betalningarna sedan förra lyckade körningen hanteras manuellt.',
+    ].join('\n'),
+  })
+
+  if (!result.ok) {
+    logger.error(
+      { err: result.err, statusCode: result.statusCode, cursor },
+      'failed to send start-from-latest notification'
+    )
+    return false
+  }
+  return true
+}
+
 // First run: start from Xledger's latest payment. Earlier payments are not
 // synced.
 async function startFromLatestCursor(store: CursorStore) {
-  logger.info('no saved cursor, fetching latest cursor from Xledger')
+  logger.warn('no saved cursor, fetching latest cursor from Xledger')
   const latest = await getLatestPaymentCursor()
   if (!latest.ok) {
     throw new Error('Failed to fetch latest cursor from Xledger')
@@ -79,8 +155,13 @@ async function startFromLatestCursor(store: CursorStore) {
   if (!latest.data) {
     throw new Error('No cursor found in Xledger — ledger may be empty')
   }
+  if (!(await notifyStartedFromLatest(latest.data))) {
+    throw new Error(
+      `Could not report by email that the sync would start from Xledger's latest payment (cursor ${latest.data}); no cursor saved`
+    )
+  }
   await store.save(latest.data)
-  logger.info(
+  logger.warn(
     { lastCursor: latest.data },
     'latest cursor saved, starting from here on next run'
   )
@@ -102,17 +183,10 @@ async function fetchPaymentsAfter(cursor: string) {
   return { events, lastCursor }
 }
 
-// Records one payment in Tenfast. Takes and returns the invoices known to be
-// missing from Tenfast, so later payments to them are skipped without asking
-// again.
-async function recordPayment(
-  notInTenfast: ReadonlySet<string>,
-  event: PaymentSyncEvent
-): Promise<ReadonlySet<string>> {
-  if (notInTenfast.has(event.invoiceId)) {
-    return notInTenfast
-  }
+type RecordOutcome =
+  { status: 'recorded' } | { status: 'not-in-tenfast' } | { status: 'rejected' }
 
+async function recordPayment(event: PaymentSyncEvent): Promise<RecordOutcome> {
   const result = await recordInvoicePayment(event.invoiceId, {
     amount: event.amount,
     dateTime: event.paymentDate,
@@ -124,7 +198,7 @@ async function recordPayment(
       { invoiceId: event.invoiceId, amount: event.amount },
       'payment recorded in Tenfast'
     )
-    return notInTenfast
+    return { status: 'recorded' }
   }
 
   // Expected — ströfakturor and procurement invoices won't exist in Tenfast
@@ -133,7 +207,26 @@ async function recordPayment(
       { invoiceId: event.invoiceId },
       'invoice not found in Tenfast, skipping'
     )
-    return new Set(notInTenfast).add(event.invoiceId)
+    return { status: 'not-in-tenfast' }
+  }
+
+  if (result.err === 'payment-rejected') {
+    const reason = result.detail || 'no reason given'
+    logger.error(
+      {
+        invoiceId: event.invoiceId,
+        amount: event.amount,
+        paymentDate: event.paymentDate,
+        reason,
+      },
+      'payment rejected by Tenfast, skipping'
+    )
+    if (!(await notifyRejectedPayment(event, reason))) {
+      throw new Error(
+        `Payment for invoice ${event.invoiceId} was rejected by Tenfast (${reason}) but could not be reported by email`
+      )
+    }
+    return { status: 'rejected' }
   }
 
   throw new Error(
@@ -149,12 +242,21 @@ async function syncPayments(store: CursorStore = fileCursorStore) {
 
   const { events, lastCursor } = await fetchPaymentsAfter(cursor)
 
+  const notInTenfast = new Set<string>()
+  const rejected: string[] = []
+
   // Payments are recorded in Xledger order and the cursor is saved after each
   // one, so a run that fails part-way resumes after the last recorded payment
   // instead of posting the earlier ones to Tenfast again.
-  let notInTenfast: ReadonlySet<string> = new Set()
   for (const event of events) {
-    notInTenfast = await recordPayment(notInTenfast, event)
+    if (!notInTenfast.has(event.invoiceId)) {
+      const outcome = await recordPayment(event)
+      if (outcome.status === 'not-in-tenfast') {
+        notInTenfast.add(event.invoiceId)
+      } else if (outcome.status === 'rejected') {
+        rejected.push(event.invoiceId)
+      }
+    }
     await store.save(event.cursor)
   }
 
@@ -168,6 +270,7 @@ async function syncPayments(store: CursorStore = fileCursorStore) {
     {
       payments: events.length,
       notInTenfast: [...notInTenfast],
+      rejected,
       cursor: lastCursor ?? cursor,
     },
     'payment sync done'
