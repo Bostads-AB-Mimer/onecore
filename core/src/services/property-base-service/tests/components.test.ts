@@ -1501,6 +1501,32 @@ describe('Component Renewals API', () => {
       expect(res.body.error).toBe(message)
     })
 
+    it("returns 409 JSON with property's message when a replacement is already recorded", async () => {
+      const message =
+        'conflicting-event: a replacement is already recorded on the component for this work order'
+      jest
+        .spyOn(propertyBaseAdapter, 'renewComponent')
+        .mockResolvedValueOnce({ ok: false, err: 'conflict', message })
+
+      const res = await post(validBody)
+
+      expect(res.status).toBe(409)
+      expect(res.type).toBe('application/json')
+      expect(res.body.error).toBe(message)
+    })
+
+    it('returns 409 JSON naming conflicting-event when property gives no message', async () => {
+      jest
+        .spyOn(propertyBaseAdapter, 'renewComponent')
+        .mockResolvedValueOnce({ ok: false, err: 'conflict' })
+
+      const res = await post(validBody)
+
+      expect(res.status).toBe(409)
+      expect(res.type).toBe('application/json')
+      expect(res.body.error).toMatch(/^conflicting-event/)
+    })
+
     it('returns 404 JSON when the component does not exist', async () => {
       jest
         .spyOn(propertyBaseAdapter, 'renewComponent')
