@@ -5,9 +5,14 @@ import cors from '@koa/cors'
 
 import api from './api'
 
-import { logger, loggerMiddlewares } from '@onecore/utilities'
+import {
+  logger,
+  loggerMiddlewares,
+  serviceAuthFromConfig,
+} from '@onecore/utilities'
 import { koaSwagger } from 'koa2-swagger-ui'
 import { routes as swaggerRoutes } from './routes/swagger'
+import serviceAuthSettings from './config/service-auth'
 
 const app = new Koa()
 
@@ -66,6 +71,7 @@ const publicRouter = new KoaRouter()
 swaggerRoutes(publicRouter)
 app.use(publicRouter.routes())
 
+app.use(serviceAuthFromConfig(serviceAuthSettings))
 app.use(api.routes())
 
 export default app

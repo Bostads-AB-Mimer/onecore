@@ -5,7 +5,7 @@ import cors from '@koa/cors'
 import { koaSwagger } from 'koa2-swagger-ui'
 
 import makeApi from './api'
-import { errorHandler, logger } from '@onecore/utilities'
+import { errorHandler, logger, serviceAuthFromConfig } from '@onecore/utilities'
 import { AppContext } from './context'
 
 export const makeApp = (appContext: AppContext) => {
@@ -25,6 +25,8 @@ export const makeApp = (appContext: AppContext) => {
   appContext.infrastructure.middlewares.forEach((mw) => {
     app.use(mw)
   })
+
+  app.use(serviceAuthFromConfig(appContext.config.serviceAuth))
 
   const api = makeApi(appContext)
 
