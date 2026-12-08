@@ -144,7 +144,7 @@ const bearerToken = (ctx: Context): string | undefined => {
 export const keepKeySetFresh = (
   keySet: { reload: () => Promise<void> },
   intervalMs: number = KEY_REFRESH_INTERVAL_MS
-): NodeJS.Timeout => {
+): ReturnType<typeof setInterval> => {
   const timer = setInterval(() => {
     keySet.reload().catch((error: unknown) => {
       logger.warn(
