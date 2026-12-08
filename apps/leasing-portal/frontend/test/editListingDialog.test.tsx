@@ -125,7 +125,7 @@ describe('EditListingDialog', () => {
     expect(body.rentalRule).toBe('SCORED')
   })
 
-  it('publishes immediately by default', async () => {
+  it('publishes immediately by default once confirmed', async () => {
     const calls = stubFetch(json({ content: { ...baseApartment.listing } }))
 
     render(
@@ -136,6 +136,9 @@ describe('EditListingDialog', () => {
 
     expect(screen.getByText('Publicera')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Publicera' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ja, publicera' })
+    )
 
     await waitFor(() => expect(calls).toHaveLength(1))
     const body = await bodyOf(calls[0])
@@ -143,6 +146,62 @@ describe('EditListingDialog', () => {
     // Same formatting the component itself uses (local day), not a UTC slice
     // of toISOString — those disagree near midnight depending on timezone.
     expect(body.publishedFrom).toBe(format(new Date(), 'yyyy-MM-dd'))
+  })
+
+  it('asks for confirmation before publishing, and does not publish until confirmed', async () => {
+    const calls = stubFetch(json({ content: {} }))
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+      </TestHost>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publicera' }))
+    expect(await screen.findByText('Publicera annons?')).toBeTruthy()
+    expect(calls).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+    await waitFor(() =>
+      expect(screen.queryByText('Publicera annons?')).toBeNull()
+    )
+    expect(calls).toHaveLength(0)
+  })
+
+  it('closes the dialog immediately when there are no unsaved changes', () => {
+    stubFetch(json({ content: {} }))
+    const onClose = vi.fn()
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={onClose} />
+      </TestHost>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms before discarding unsaved changes on close', async () => {
+    stubFetch(json({ content: {} }))
+    const onClose = vi.fn()
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={onClose} />
+      </TestHost>
+    )
+
+    fireEvent.click(screen.getByLabelText('Poängfri'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(await screen.findByText('Stäng utan att spara?')).toBeTruthy()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Stäng utan att spara' })
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('only defaults "Publicera tillsvidare" for Poängfri, not Köpoäng', () => {

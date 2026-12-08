@@ -1,6 +1,14 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { type Control, useForm } from 'react-hook-form'
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Calendar,
   Card,
@@ -25,6 +33,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  toast,
 } from '@onecore/ui'
 import { format, startOfToday } from 'date-fns'
 import { sv } from 'date-fns/locale'
@@ -217,8 +226,20 @@ export function EditListingDialog({
     defaultValues: apartment ? defaultValues(apartment) : undefined,
   })
 
+  // Holds the values a Publicera click validated, while the user confirms —
+  // publishing has a real, outward-facing effect, so it isn't fire-and-forget.
+  const [pendingPublish, setPendingPublish] =
+    useState<ListingFormValues | null>(null)
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
+  // Uthyrningsmetod is a plain radio pair, not a registered/Controller field
+  // like the rest of the form, so form.formState.isDirty never sees it change.
+  const [rentalRuleChanged, setRentalRuleChanged] = useState(false)
+
   useEffect(() => {
-    if (apartment) form.reset(defaultValues(apartment))
+    if (apartment) {
+      form.reset(defaultValues(apartment))
+      setRentalRuleChanged(false)
+    }
   }, [apartment, form])
 
   if (!apartment) return null
@@ -227,7 +248,13 @@ export function EditListingDialog({
   const publishedFromValue = form.watch('publishedFrom')
 
   const handleOpenChange = (open: boolean) => {
-    if (!open) onClose()
+    if (open) return
+    // Esc and the ✕ both land here; an unsaved edit shouldn't vanish silently.
+    if (form.formState.isDirty || rentalRuleChanged) {
+      setConfirmDiscardOpen(true)
+      return
+    }
+    onClose()
   }
 
   // Shared by both actions below: everything except whether this save also
@@ -252,7 +279,12 @@ export function EditListingDialog({
     if (!apartment.listing) return
     updateListing.mutate(
       { listingId: apartment.listing.id, ...buildPayload(values) },
-      { onSuccess: onClose }
+      {
+        onSuccess: () => {
+          toast({ title: 'Utkast sparat' })
+          onClose()
+        },
+      }
     )
   }
 
@@ -261,20 +293,42 @@ export function EditListingDialog({
   // being today/past vs. a future date (UTH-356).
   const onPublish = (values: ListingFormValues) => {
     if (!apartment.listing) return
+    const publishedFrom = values.publishedFrom
     updateListing.mutate(
       {
         listingId: apartment.listing.id,
         ...buildPayload(values),
-        publishedFrom: toDateOnlyString(values.publishedFrom ?? new Date()),
+        publishedFrom: toDateOnlyString(publishedFrom ?? new Date()),
         status: LISTING_STATUS_ACTIVE,
       },
-      { onSuccess: onClose }
+      {
+        onSuccess: () => {
+          toast({
+            title: publishedFrom
+              ? `Annons schemalagd till ${toDateOnlyString(publishedFrom)}`
+              : 'Annons publicerad',
+          })
+          onClose()
+        },
+      }
     )
+  }
+
+  const confirmPublish = () => {
+    if (pendingPublish) onPublish(pendingPublish)
+    setPendingPublish(null)
   }
 
   const publishLabel = publishedFromValue
     ? `Schemalägg ${toDateOnlyString(publishedFromValue)}`
     : 'Publicera'
+
+  // One shared mutation backs both actions — tell them apart by what was
+  // actually sent, so a draft save doesn't flip the Publicera button's label.
+  const publishing =
+    updateListing.isPending &&
+    updateListing.variables?.status === LISTING_STATUS_ACTIVE
+  const savingDraft = updateListing.isPending && !publishing
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
@@ -392,6 +446,10 @@ export function EditListingDialog({
                             )
                             if (option.value === 'NON_SCORED')
                               form.setValue('publishedTo', undefined)
+                            // This radio pair isn't a registered/Controller
+                            // field (see the file's other fields), so
+                            // form.formState.isDirty never picks it up.
+                            setRentalRuleChanged(true)
                           }}
                           className="h-4 w-4 accent-foreground"
                         />
@@ -432,7 +490,9 @@ export function EditListingDialog({
                         end &&
                         toDateOnlyString(end) < toDateOnlyString(date)
                       )
-                        form.setValue('publishedTo', undefined)
+                        form.setValue('publishedTo', undefined, {
+                          shouldDirty: true,
+                        })
                     }}
                     clearLabel="Publicera omgående"
                   />
@@ -460,7 +520,9 @@ export function EditListingDialog({
                               onCheckedChange={(checked) => {
                                 field.onChange(checked)
                                 if (checked)
-                                  form.setValue('publishedTo', undefined)
+                                  form.setValue('publishedTo', undefined, {
+                                    shouldDirty: true,
+                                  })
                               }}
                             />
                           </FormControl>
@@ -545,21 +607,73 @@ export function EditListingDialog({
                   className={FOOTER_BUTTON_CLASS}
                   onClick={form.handleSubmit(onSaveDraft)}
                 >
-                  Spara utkast
+                  {savingDraft ? 'Sparar...' : 'Spara utkast'}
                 </Button>
                 <Button
                   type="button"
                   disabled={updateListing.isPending}
                   className={`${FOOTER_BUTTON_CLASS} px-8`}
-                  onClick={form.handleSubmit(onPublish)}
+                  onClick={form.handleSubmit((values) =>
+                    setPendingPublish(values)
+                  )}
                 >
-                  {updateListing.isPending ? 'Sparar...' : publishLabel}
+                  {publishing ? 'Publicerar...' : publishLabel}
                 </Button>
               </div>
             </div>
           </form>
         </Form>
       </DialogContent>
+
+      <AlertDialog
+        open={pendingPublish !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingPublish(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingPublish?.publishedFrom
+                ? 'Schemalägg annons?'
+                : 'Publicera annons?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingPublish?.publishedFrom
+                ? `Annonsen blir synlig för sökande från och med ${toDateOnlyString(pendingPublish.publishedFrom)}.`
+                : 'Annonsen blir synlig för sökande omgående.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Avbryt</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmPublish}>
+              {pendingPublish?.publishedFrom
+                ? 'Ja, schemalägg'
+                : 'Ja, publicera'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirmDiscardOpen}
+        onOpenChange={setConfirmDiscardOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stäng utan att spara?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dina ändringar sparas inte om du stänger nu.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Avbryt</AlertDialogCancel>
+            <AlertDialogAction onClick={onClose}>
+              Stäng utan att spara
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   )
 }
