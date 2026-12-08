@@ -12,6 +12,7 @@ const ENV = {
   SERVICE_AUTH__ISSUER: 'http://keycloak.test/realms/onecore',
   SERVICE_AUTH__JWKS_URL: 'http://127.0.0.1:9/unused',
   SERVICE_AUTH__AUDIENCE: 'onecore-services',
+  SERVICE_AUTH__SERVICE_CLIENTS: 'onecore-core',
 }
 
 let app: Koa
