@@ -1,13 +1,12 @@
-import createClient from 'openapi-fetch'
-
 import Config from '../../common/config'
 import { AdapterResult } from '../types'
 import { paths } from './generated/api-types'
+import { serviceClient } from '../service-auth'
 
 // Typed client for the communication service's OpenAPI routes (the okapi
 // router). Legacy routes in index.ts still use axios. Created once: the client
 // holds no per-request state, so there is no reason to rebuild it per call.
-export const client = createClient<paths>({
+export const client = serviceClient<paths>('communication', {
   baseUrl: Config.communicationService.url,
   headers: { 'Content-Type': 'application/json' },
 })

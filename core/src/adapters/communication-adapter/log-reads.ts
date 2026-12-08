@@ -1,4 +1,5 @@
-import { loggedAxios as axios, PaginatedResponse } from '@onecore/utilities'
+import { PaginatedResponse } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import { communication } from '@onecore/types'
 
 import config from '../../common/config'
