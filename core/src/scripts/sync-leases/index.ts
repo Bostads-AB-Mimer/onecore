@@ -223,11 +223,19 @@ export const syncLeases = (
           ? 'Avtalet är uppsagt i Tenfast, men uppsägningsdokumentet från Xpand kunde inte bifogas. Bifoga det i Tenfast för hand.'
           : entry.lastError.includes('end-date-mismatch')
             ? 'Avtalet slutar på ett annat datum i Tenfast än sista debiteringsdag i Xpand, och Tenfast kan inte säga upp det på nytt. Rätta slutdatumet i Tenfast för hand.'
-            : 'Ändringen har inte nått Tenfast. Gör den i Tenfast för hand.',
+            : entry.lastError.includes('lease-number-taken')
+              ? 'Avtalsnumret används av ett annat avtal i Tenfast. Be Tenfast döpa om det avtalet till samma …M-nummer som i Xpand, och skapa sedan avtalet via Leasing (POST /leases/sync).'
+              : entry.lastError.includes('lease-start-date-mismatch')
+                ? 'Avtalet med det här numret i Tenfast har ett annat startdatum än i Xpand. Döp inte om det. Kontrollera om det är samma avtal och rätta startdatumet i Tenfast för hand.'
+                : 'Ändringen har inte nått Tenfast. Gör den i Tenfast för hand.',
       failureAdvice: (_lease, entry) =>
         entry.lastError.includes('end-date-mismatch')
           ? 'Rätta slutdatumet i Tenfast till sista debiteringsdag i Xpand. Nästa återförsök bekräftar ändringen.'
-          : undefined,
+          : entry.lastError.includes('lease-number-taken')
+            ? 'Avtalsnumret används redan av ett annat avtal i Tenfast. Be Tenfast döpa om det avtalet till samma …M-nummer som det har i Xpand. Nästa återförsök skapar då avtalet.'
+            : entry.lastError.includes('lease-start-date-mismatch')
+              ? 'Avtalet med det här numret i Tenfast har ett annat startdatum än i Xpand. Döp inte om det. Kontrollera om det är samma avtal, och rätta i så fall startdatumet i Tenfast. Nästa återförsök bekräftar ändringen.'
+              : undefined,
     },
     {
       stateFile: opts.stateFile ?? DEFAULT_STATE_FILE,

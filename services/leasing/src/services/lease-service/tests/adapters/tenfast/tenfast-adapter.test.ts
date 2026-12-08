@@ -1862,6 +1862,7 @@ describe(tenfastAdapter.importLease, () => {
   it('skips creating a lease and returns the existing one when externalId already exists', async () => {
     const existingLease = factory.tenfastLease.build({
       _id: 'existing-lease-id',
+      startDate: fromDate,
     })
     jest
       .spyOn(tenfastAdapter, 'getLeaseByExternalId')
@@ -1883,6 +1884,136 @@ describe(tenfastAdapter.importLease, () => {
     expect(request).not.toHaveBeenCalled()
     expect(getTenantSpy).not.toHaveBeenCalled()
     expect(getRentalObjectSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns the existing lease when both start dates fall on the same Swedish day', async () => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        _id: 'existing-lease-id',
+        startDate: new Date('2027-01-31T23:00:00.000Z'),
+      }),
+    })
+
+    const result = await tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      new Date('2027-02-01T00:00:00.000Z')
+    )
+
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'existing-lease-id', hasContractFile: true },
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('returns "lease-number-taken" when a voided lease has the number, even with the same start day', async () => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        externalId: leaseId,
+        stage: 'voided',
+        startDate: fromDate,
+      }),
+    })
+
+    const result = await tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      fromDate
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      err: 'lease-number-taken',
+      detail: `${leaseId} is held by a voided lease in Tenfast`,
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('returns "lease-number-taken" when the existing lease with the number starts on another day', async () => {
+    const existingLease = factory.tenfastLease.build({
+      externalId: leaseId,
+      stage: 'terminated',
+      startDate: new Date('2025-03-01T00:00:00.000Z'),
+    })
+    jest
+      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
+      .mockResolvedValue({ ok: true, data: existingLease })
+    const getTenantSpy = jest.spyOn(tenfastAdapter, 'getTenantByContactCode')
+    const getRentalObjectSpy = jest.spyOn(tenfastAdapter, 'getRentalObject')
+
+    const result = await tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      new Date('2027-02-01T00:00:00.000Z')
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      err: 'lease-number-taken',
+      detail: `${leaseId} in Tenfast is terminated from 2025-03-01, Xpand starts 2027-02-01`,
+    })
+    expect(request).not.toHaveBeenCalled()
+    expect(getTenantSpy).not.toHaveBeenCalled()
+    expect(getRentalObjectSpy).not.toHaveBeenCalled()
+  })
+
+  const importOverLeaseStartingAnotherDay = (stage: string) => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        externalId: leaseId,
+        stage,
+        startDate: new Date('2025-03-01T00:00:00.000Z'),
+      }),
+    })
+    return tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      fromDate
+    )
+  }
+
+  it.each(['active', 'upcoming', 'preTermination'])(
+    'returns "lease-start-date-mismatch" when the %s lease with the number starts on another day',
+    async (stage) => {
+      const result = await importOverLeaseStartingAnotherDay(stage)
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-start-date-mismatch',
+        detail: `${leaseId} in Tenfast is ${stage} from 2025-03-01, Xpand starts 2025-01-01`,
+      })
+      expect(request).not.toHaveBeenCalled()
+    }
+  )
+
+  it('calls the number taken only when the lease starting on another day has ended or is ending', async () => {
+    const errors: Record<string, string> = {}
+    for (const stage of [
+      'voided',
+      'terminated',
+      'archived',
+      'terminationScheduled',
+      'active',
+    ]) {
+      const result = await importOverLeaseStartingAnotherDay(stage)
+      errors[stage] = result.ok ? 'ok' : result.err
+    }
+
+    expect(errors).toEqual({
+      voided: 'lease-number-taken',
+      terminated: 'lease-number-taken',
+      archived: 'lease-number-taken',
+      terminationScheduled: 'lease-number-taken',
+      active: 'lease-start-date-mismatch',
+    })
   })
 
   it('returns "unknown" when checking for an existing lease fails', async () => {
@@ -2063,7 +2194,7 @@ describe(tenfastAdapter.importLease, () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('returns "lease-could-not-be-created" when Tenfast returns non-2xx', async () => {
+  it('returns "lease-rejected" when Tenfast returns non-2xx', async () => {
     const mockTenant = factory.tenfastTenant.build()
     jest.spyOn(tenfastAdapter, 'getTenantByContactCode').mockResolvedValue({
       ok: true,
@@ -2075,8 +2206,11 @@ describe(tenfastAdapter.importLease, () => {
       ok: true,
       data: mockRentalObject,
     })
+    const leaseStagesSpy = jest
+      .spyOn(tenfastAdapter, 'getLeaseStagesForRentalObject')
+      .mockResolvedValue({ ok: true, data: [] })
     ;(request as jest.Mock).mockResolvedValue({
-      status: 500,
+      status: 409,
       data: { error: 'boom' },
     })
 
@@ -2087,7 +2221,162 @@ describe(tenfastAdapter.importLease, () => {
       fromDate
     )
 
-    expect(result).toEqual({ ok: false, err: 'lease-could-not-be-created' })
+    expect(result).toEqual({
+      ok: false,
+      err: 'lease-rejected',
+      status: 409,
+      tenfastError: 'boom',
+    })
+    expect(leaseStagesSpy).toHaveBeenCalledWith(rentalObjectCode)
+  })
+
+  describe('when Tenfast refuses the import', () => {
+    let leaseStagesSpy: jest.SpyInstance
+
+    beforeEach(() => {
+      jest.spyOn(tenfastAdapter, 'getTenantByContactCode').mockResolvedValue({
+        ok: true,
+        data: factory.tenfastTenant.build(),
+      })
+      jest.spyOn(tenfastAdapter, 'getRentalObject').mockResolvedValue({
+        ok: true,
+        data: factory.tenfastRentalObject.build(),
+      })
+      leaseStagesSpy = jest
+        .spyOn(tenfastAdapter, 'getLeaseStagesForRentalObject')
+        .mockResolvedValue({ ok: true, data: [] })
+    })
+
+    const importRefused = (status: number, data: unknown) => {
+      ;(request as jest.Mock).mockResolvedValue({ status, data })
+      return tenfastAdapter.importLease(
+        leaseId,
+        'P12345',
+        rentalObjectCode,
+        fromDate
+      )
+    }
+
+    it('lists the body fields when Tenfast gives no error string', async () => {
+      const result = await importRefused(409, {
+        code: 'AVTAL_OVERLAP',
+        message: 'Överlappar',
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 409,
+        tenfastError: 'code=AVTAL_OVERLAP, message=Överlappar',
+      })
+    })
+
+    it('says there was no error body when Tenfast sends none', async () => {
+      const result = await importRefused(400, '')
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 400,
+        tenfastError: 'no error body',
+      })
+    })
+
+    it('keeps a reason that Tenfast nests in an object', async () => {
+      const result = await importRefused(409, {
+        error: { message: 'Överlappar' },
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 409,
+        tenfastError: 'error={"message":"Överlappar"}',
+      })
+    })
+
+    it('cuts a long error string to 300 characters and passes a short plain body on whole', async () => {
+      const longError = await importRefused(400, {
+        error: 'a'.repeat(300) + 'b'.repeat(100),
+      })
+      const plainBody = await importRefused(400, 'Bad Request')
+
+      expect(longError).toMatchObject({ tenfastError: 'a'.repeat(300) })
+      expect(plainBody).toMatchObject({ tenfastError: 'Bad Request' })
+    })
+
+    it.each(['voided', 'terminated'] as const)(
+      'returns "lease-number-taken" when a %s lease on the object holds the number',
+      async (stage) => {
+        leaseStagesSpy.mockResolvedValue({
+          ok: true,
+          data: [{ externalId: leaseId, stage, endDate: null }],
+        })
+
+        const result = await importRefused(400, { error: 'refused' })
+
+        expect(result).toEqual({
+          ok: false,
+          err: 'lease-number-taken',
+          detail: `${leaseId} is held by a ${stage} lease in Tenfast`,
+        })
+        expect(leaseStagesSpy).toHaveBeenCalledWith(rentalObjectCode)
+      }
+    )
+
+    it('returns "lease-rejected" when the object only holds the number with an M suffix', async () => {
+      leaseStagesSpy.mockResolvedValue({
+        ok: true,
+        data: [{ externalId: `${leaseId}M`, stage: 'voided', endDate: null }],
+      })
+
+      const result = await importRefused(400, { error: 'refused' })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 400,
+        tenfastError: 'refused',
+      })
+    })
+
+    it('returns "lease-rejected" when the lease search fails', async () => {
+      leaseStagesSpy.mockResolvedValue({
+        ok: false,
+        err: 'could-not-find-leases',
+      })
+
+      const result = await importRefused(400, { error: 'refused' })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 400,
+        tenfastError: 'refused',
+      })
+    })
+
+    it('returns "lease-rejected" with the 409 when no lease on the object has the number', async () => {
+      leaseStagesSpy.mockResolvedValue({
+        ok: true,
+        data: [
+          {
+            externalId: `${rentalObjectCode}/01`,
+            stage: 'terminated',
+            endDate: null,
+          },
+        ],
+      })
+
+      const result = await importRefused(409, { error: 'refused' })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 409,
+        tenfastError: 'refused',
+      })
+    })
   })
 
   it('returns "unknown" when the request throws', async () => {

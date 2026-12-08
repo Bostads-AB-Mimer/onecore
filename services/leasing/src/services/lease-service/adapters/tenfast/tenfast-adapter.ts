@@ -267,6 +267,38 @@ export const createLease = async (
   }
 }
 
+const TENFAST_REJECTION_TEXT_MAX_LENGTH = 300
+
+/** Why Tenfast refused a request, as text, whatever shape its error body has. */
+const tenfastRejectionText = (data: unknown): string => {
+  const withError = z.object({ error: z.string() }).safeParse(data)
+  const body = z.record(z.string(), z.unknown()).safeParse(data)
+
+  let text = typeof data === 'string' ? data : ''
+  if (withError.success) {
+    text = withError.data.error
+  } else if (body.success) {
+    text = Object.entries(body.data)
+      .map(([key, value]) => {
+        const shown =
+          typeof value === 'object' ? JSON.stringify(value) : String(value)
+        return `${key}=${shown}`
+      })
+      .join(', ')
+  }
+
+  return text.slice(0, TENFAST_REJECTION_TEXT_MAX_LENGTH) || 'no error body'
+}
+
+// Stages of a lease that has ended or is ending. One of these holding the number
+// with another start date is an older lease, which can be renamed. In any other
+// stage it may be the same lease with its start date moved.
+const ENDED_OR_ENDING_STAGES = new Set([
+  'terminated',
+  'archived',
+  'terminationScheduled',
+])
+
 /**
  * Creates a Tenfast lease as an externally-signed import — no template, no
  * generated PDF, no rent rows. The lease is linked to a Tenfast rental
@@ -274,6 +306,11 @@ export const createLease = async (
  * configuration. Used by the xpand → Tenfast sync flow on `Undertecknat`
  * cmlog events. The signed PDF from xpand should be attached separately via
  * `POST /v1/hyresvard/avtal/{id}/upload-file`.
+ *
+ * Fails with `lease-number-taken` when another Tenfast lease holds the lease
+ * number, with `lease-start-date-mismatch` when a lease that has neither ended
+ * nor is ending has the number but another start date, and with
+ * `lease-rejected` when Tenfast refuses the import for any other reason.
  */
 export const importLease = async (
   leaseId: string,
@@ -281,14 +318,19 @@ export const importLease = async (
   rentalObjectCode: string,
   fromDate: Date
 ): Promise<
-  AdapterResult<
-    { _id: string; hasContractFile: boolean },
-    | 'could-not-retrieve-tenant'
-    | 'could-not-create-tenant'
-    | 'could-not-find-rental-object'
-    | 'lease-could-not-be-created'
-    | 'unknown'
-  >
+  | AdapterResult<
+      { _id: string; hasContractFile: boolean },
+      | 'could-not-retrieve-tenant'
+      | 'could-not-create-tenant'
+      | 'could-not-find-rental-object'
+      | 'unknown'
+    >
+  | { ok: false; err: 'lease-rejected'; status: number; tenfastError: string }
+  | {
+      ok: false
+      err: 'lease-number-taken' | 'lease-start-date-mismatch'
+      detail: string
+    }
 > => {
   // Idempotency guard: a retry (e.g. after a network error on a previous
   // attempt that Tenfast actually committed) must not import the same lease
@@ -298,6 +340,27 @@ export const importLease = async (
   // same check already used by terminateLease/voidLease.
   const existing = await getLeaseByExternalId(leaseId)
   if (existing.ok) {
+    // A voided lease is never this one, even on the same start day: Xpand
+    // reuses the number of a voided contract.
+    if (existing.data.stage === 'voided') {
+      return {
+        ok: false,
+        err: 'lease-number-taken',
+        detail: `${leaseId} is held by a voided lease in Tenfast`,
+      }
+    }
+    // Another start date means the lease cannot be taken as already imported.
+    const tenfastStart = toSwedishDay(existing.data.startDate)
+    const xpandStart = toSwedishDay(fromDate)
+    if (tenfastStart !== xpandStart) {
+      return {
+        ok: false,
+        err: ENDED_OR_ENDING_STAGES.has(existing.data.stage)
+          ? 'lease-number-taken'
+          : 'lease-start-date-mismatch',
+        detail: `${leaseId} in Tenfast is ${existing.data.stage} from ${tenfastStart}, Xpand starts ${xpandStart}`,
+      }
+    }
     logger.info(
       { leaseId },
       'tenfast-adapter.importLease: lease already exists, skipping import'
@@ -368,11 +431,32 @@ export const importLease = async (
       }
     }
 
-    logger.error(
-      { status: response.status, error: response.data },
-      'tenfast-adapter.importLease'
+    // The caller logs the failure as an error; this keeps Tenfast's raw body.
+    logger.warn(
+      { leaseId, status: response.status, error: response.data },
+      'tenfast-adapter.importLease: Tenfast refused the import'
     )
-    return { ok: false, err: 'lease-could-not-be-created' }
+
+    // The lookup by external id above found nothing, but the number can still
+    // be held, so search all the object's leases for it.
+    const leases = await getLeaseStagesForRentalObject(rentalObjectCode)
+    const holder = leases.ok
+      ? leases.data.find((lease) => lease.externalId?.trim() === leaseId.trim())
+      : undefined
+    if (holder) {
+      return {
+        ok: false,
+        err: 'lease-number-taken',
+        detail: `${leaseId} is held by a ${holder.stage ?? 'stage-less'} lease in Tenfast`,
+      }
+    }
+
+    return {
+      ok: false,
+      err: 'lease-rejected',
+      status: response.status,
+      tenfastError: tenfastRejectionText(response.data),
+    }
   } catch (err) {
     const responseData = isAxiosError(err) ? err.response?.data : undefined
     const requestUrl = isAxiosError(err) ? err.config?.url : undefined
@@ -967,8 +1051,9 @@ export const getAvailabilityForVacantRentalObjects = async (
 
 /**
  * Every lease on a rental object, whatever its stage, read only for what
- * decides whether the object is vacant (see getVacantFrom). Searched rather
- * than included on the rental object, which only carries its 10 latest leases.
+ * decides whether the object is vacant (see getVacantFrom) and, in
+ * importLease, which lease holds a lease number. Searched rather than included
+ * on the rental object, which only carries its 10 latest leases.
  */
 export const getLeaseStagesForRentalObject = async (
   rentalObjectCode: string

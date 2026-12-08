@@ -158,7 +158,7 @@ describe('parseLeaseChanges', () => {
       expect(parseLeaseChanges(rows)).toEqual([])
     })
 
-    it('ignores Önskad avflyttning date change on already-terminated contract', () => {
+    it('emits terminate when Sista debiteringsdatum changes on an already-terminated contract', () => {
       const rows = [
         {
           logmemo:
@@ -167,7 +167,15 @@ describe('parseLeaseChanges', () => {
         },
       ]
 
-      expect(parseLeaseChanges(rows)).toEqual([])
+      expect(parseLeaseChanges(rows)).toEqual([
+        {
+          leaseId: '510-702-00-0035/04',
+          contactCode: 'P082085',
+          rentalObjectId: '510-702-00-0035',
+          action: 'terminate',
+          timestamp: new Date('2026-04-14T10:00:00Z'),
+        },
+      ])
     })
 
     it('ignores Uppsagt datum reversed from date back to empty', () => {
@@ -452,6 +460,41 @@ describe('parseLeaseChanges', () => {
       expect(result[0].timestamp).toEqual(new Date('2026-04-28T10:00:00Z'))
       expect(result[1].action).toBe('terminate')
       expect(result[1].timestamp).toEqual(new Date('2026-04-29T10:00:00Z'))
+    })
+  })
+
+  describe('changed last debit date', () => {
+    const row = (header: string, from: string, to: string) => ({
+      logmemo: `Hyreskontrakt 999-999-99-9999/01, TESTGATAN 1, P000001, Bostadskontrakt (${header})\nVärdet i fältet 'Sista debiteringsdatum' ändrat från '${from}' till '${to}'.`,
+      logtime: new Date('2026-04-14T10:00:00Z'),
+    })
+    const terminate = {
+      leaseId: '999-999-99-9999/01',
+      contactCode: 'P000001',
+      rentalObjectId: '999-999-99-9999',
+      action: 'terminate',
+      timestamp: new Date('2026-04-14T10:00:00Z'),
+    }
+
+    it('emits terminate when the date is moved later', () => {
+      const rows = [row('Uppsagt', '2026-05-31', '2026-06-30')]
+
+      expect(parseLeaseChanges(rows)).toEqual([terminate])
+    })
+
+    it('emits terminate on an Upphört contract', () => {
+      const rows = [row('Upphört', '2026-06-30', '2026-05-31')]
+
+      expect(parseLeaseChanges(rows)).toEqual([terminate])
+    })
+
+    it('emits nothing for a Gällande contract, only for the ended one', () => {
+      const rows = [
+        row('Gällande', '2026-06-30', '2026-05-31'),
+        row('Uppsagt', '2026-06-30', '2026-05-31'),
+      ]
+
+      expect(parseLeaseChanges(rows)).toEqual([terminate])
     })
   })
 

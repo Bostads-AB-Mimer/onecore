@@ -22,6 +22,11 @@ const UPPSAGT_PATCH_PATTERN =
 const MAKULERAT_PATCH_PATTERN =
   /Värdet i fältet 'Makulerat datum' ändrat från '' till '\d{4}-\d{2}-\d{2}'/
 
+const LAST_DEBIT_DATE_CHANGED_PATTERN =
+  /Värdet i fältet 'Sista debiteringsdatum' ändrat från '\d{4}-\d{2}-\d{2}' till '\d{4}-\d{2}-\d{2}'/
+
+const ENDED_HEADER_PATTERN = /\((Uppsagt|Upphört)\)\s*$/
+
 // Extracts the pre-M original leaseId from the rename line present in Makulerat logmemos.
 const KONTRAKTSNUMMER_RENAME_PATTERN =
   /Värdet i fältet 'Kontraktsnummer' ändrat från '(\S+)' till '\S+'/
@@ -52,7 +57,9 @@ export const cmlogLeaseChanges = (db: Knex, since: Date | null) =>
  * - 'create'    — Undertecknat field set from empty to a date, unless the
  *                 header status is "(Makulerat)"; such a row gives no create
  *                 and falls through to the terminate and void checks.
- * - 'terminate' — Uppsagt datum field set from empty to a date
+ * - 'terminate' — Uppsagt datum field set from empty to a date, or Sista
+ *                 debiteringsdatum changed from one date to another while the
+ *                 header status is "(Uppsagt)" or "(Upphört)"
  * - 'void'      — Makulerat datum field set from empty to a date; the emitted
  *                 leaseId is overridden with the pre-M original parsed from the
  *                 Kontraktsnummer rename line in the same memo. Rows missing
@@ -98,6 +105,11 @@ export const parseLeaseChanges = (
     if (isUndertecknat && !isVoidedHeader) action = 'create'
     else if (UPPSAGT_PATCH_PATTERN.test(row.logmemo)) action = 'terminate'
     else if (MAKULERAT_PATCH_PATTERN.test(row.logmemo)) action = 'void'
+    else if (
+      LAST_DEBIT_DATE_CHANGED_PATTERN.test(row.logmemo) &&
+      ENDED_HEADER_PATTERN.test(firstLine)
+    )
+      action = 'terminate'
     else continue
 
     let effectiveLeaseId = leaseId
