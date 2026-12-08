@@ -1,4 +1,9 @@
-import { isAxiosError, type AxiosInstance, type AxiosResponse } from 'axios'
+import {
+  AxiosError,
+  isAxiosError,
+  type AxiosInstance,
+  type AxiosResponse,
+} from 'axios'
 import createClient, {
   type Client,
   type ClientOptions,
@@ -102,8 +107,11 @@ const withAuthInstalled = new WeakSet<AxiosInstance>()
 
 /**
  * Adds the service-token interceptors to `instance`, once, and returns it.
- * A refused token is logged and evicted (handleServiceAuthRejection); the
- * response or error itself passes through unchanged.
+ * A refused token is logged and evicted (handleServiceAuthRejection), and the
+ * response becomes a 502, as from `serviceClient`: a fault between core and
+ * the service, never a 401, which a frontend would take as "logged out". The
+ * request's own `validateStatus` then decides, as for any other 502, whether
+ * the call resolves or rejects.
  */
 export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
   if (withAuthInstalled.has(instance)) return instance
@@ -119,7 +127,8 @@ export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
     return request
   })
 
-  const noteRejection = (response: AxiosResponse) => {
+  /** True when `response` is the service refusing the token; logs it. */
+  const noteRejection = (response: AxiosResponse): boolean => {
     const header: unknown = response.headers[SERVICE_AUTH_HEADER]
     if (
       !isServiceAuthRejection(
@@ -127,11 +136,11 @@ export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
         typeof header === 'string' ? header : undefined
       )
     ) {
-      return
+      return false
     }
     const url = instance.getUri(response.config)
     const service = serviceForUrl(url)
-    if (!service) return
+    if (!service) return false
     handleServiceAuthRejection(
       bearerToken(response.config.headers.get('Authorization')),
       {
@@ -141,16 +150,38 @@ export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
         status: response.status,
       }
     )
+    return true
+  }
+
+  // Settles the refusal as axios settles a 502 from the service.
+  const asBadGateway = (response: AxiosResponse) => {
+    const badGateway: AxiosResponse = {
+      ...response,
+      status: 502,
+      statusText: 'Bad Gateway',
+    }
+    const validateStatus = response.config.validateStatus
+    if (!validateStatus || validateStatus(502)) return badGateway
+    return Promise.reject(
+      new AxiosError(
+        'Request failed with status code 502',
+        AxiosError.ERR_BAD_RESPONSE,
+        response.config,
+        response.request,
+        badGateway
+      )
+    )
   }
 
   instance.interceptors.response.use(
-    (response) => {
-      noteRejection(response)
-      return response
-    },
+    (response) => (noteRejection(response) ? asBadGateway(response) : response),
     (error: unknown) => {
-      if (isAxiosError(error) && error.response) {
+      if (
+        isAxiosError(error) &&
+        error.response &&
         noteRejection(error.response)
+      ) {
+        return asBadGateway(error.response)
       }
       return Promise.reject(error)
     }

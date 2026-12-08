@@ -151,13 +151,35 @@ describe('serviceAxios', () => {
 
     // Assert
     expect(error).toBeInstanceOf(AxiosError)
-    expect((error as AxiosError).response?.status).toBe(401)
+    expect((error as AxiosError).response?.status).toBe(502)
     expect(handleRejection).toHaveBeenCalledWith('svc-token', {
       service: 'contacts',
       method: 'GET',
       path: '/contacts',
       status: 401,
     })
+  })
+
+  it("rejects a refusal as 502 under leasing's process-wide validateStatus", async () => {
+    // Arrange
+    // leasing-adapter sets this on the shared instance: anything below 500
+    // resolves, so a refusal left as 401 would resolve with no data.
+    const originalValidateStatus = axios.defaults.validateStatus
+    axios.defaults.validateStatus = (status) => status >= 200 && status < 500
+    jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
+    const url = `${config.tenantsLeasesService.url}/leases`
+    mockServer.use(http.get(url, rejected))
+
+    try {
+      // Act
+      const error = await serviceAxios.get(url).catch((e: unknown) => e)
+
+      // Assert
+      expect(error).toBeInstanceOf(AxiosError)
+      expect((error as AxiosError).response?.status).toBe(502)
+    } finally {
+      axios.defaults.validateStatus = originalValidateStatus
+    }
   })
 
   it("does not treat a route's own 401 as a rejection", async () => {
@@ -216,7 +238,7 @@ describe('withServiceAuth', () => {
     const response = await instance.get('/contacts')
 
     // Assert
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(502)
     expect(handleRejection).toHaveBeenCalledWith('svc-token', {
       service: 'contacts',
       method: 'GET',
