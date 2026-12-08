@@ -1342,6 +1342,19 @@ describe('@onecore/property-adapter', () => {
       const result = await propertyBaseAdapter.renewComponent(componentId, body)
       expect(result).toEqual({ ok: false, err: 'upstream_error' })
     })
+
+    it("returns conflict with property's message when a replacement is already recorded", async () => {
+      const reason =
+        'conflicting-event: a replacement is already recorded on the component for this work order'
+      mockServer.use(
+        http.post(renewalsUrl, () =>
+          HttpResponse.json({ error: reason }, { status: 409 })
+        )
+      )
+
+      const result = await propertyBaseAdapter.renewComponent(componentId, body)
+      expect(result).toEqual({ ok: false, err: 'conflict', message: reason })
+    })
   })
 
   describe('replaceComponent', () => {

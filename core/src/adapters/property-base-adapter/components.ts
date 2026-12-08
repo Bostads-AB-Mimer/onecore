@@ -921,7 +921,7 @@ async function renewComponent(
 ): Promise<
   AdapterResult<
     RenewComponentResponse,
-    'upstream_error' | 'not_found' | 'bad_request'
+    'upstream_error' | 'not_found' | 'bad_request' | 'conflict'
   >
 > {
   try {
@@ -946,6 +946,14 @@ async function renewComponent(
       return {
         ok: false,
         err: 'bad_request',
+        message: upstreamErrorMessage(response.error),
+      }
+    }
+
+    if (response.response.status === 409) {
+      return {
+        ok: false,
+        err: 'conflict',
         message: upstreamErrorMessage(response.error),
       }
     }

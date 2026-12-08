@@ -66,6 +66,10 @@ const componentActionsErrorResponse = {
 
 const componentRenewalErrorResponse = {
   bad_request: [400, 'Invalid component renewal'],
+  conflict: [
+    409,
+    'conflicting-event: a replacement is already recorded on the component for this work order',
+  ],
   not_found: [404, 'Component not found'],
   upstream_error: [500, 'Internal server error'],
 } as const
@@ -2353,6 +2357,8 @@ export const routes = (router: KoaRouter) => {
    *       empty, both keep the current value.
    *       Idempotent on (sourceType, sourceId, componentId) when sourceId is set:
    *       a repeated request returns the stored event and the active installation with 200.
+   *       A replacement already recorded on the component for the same work order
+   *       refuses the renewal with 409 conflicting-event and writes nothing.
    *       sourceId is required unless sourceType is MANUAL.
    *     tags:
    *       - Property-base/Components
@@ -2438,6 +2444,17 @@ export const routes = (router: KoaRouter) => {
    *                 error: {}
    *       404:
    *         description: Component not found
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *       409:
+   *         description: |
+   *           A replacement is already recorded on the component for this work order.
+   *           error starts with conflicting-event.
    *         content:
    *           application/json:
    *             schema:

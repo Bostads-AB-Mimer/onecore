@@ -165,6 +165,15 @@ export const routes = (router: KoaRouter) => {
       'date-before-installation: occurredAt is before the active installation date',
     'subtype-other-type':
       'subtype-other-type: subtypeId belongs to another component type',
+    [ReplaceComponentErrorCodes.ConflictingEvent]:
+      'conflicting-event: a replacement is already recorded on the component for this work order',
+  }
+
+  const renewalErrorStatus: Record<RenewComponentError, 400 | 409> = {
+    'no-active-installation': 400,
+    'date-before-installation': 400,
+    'subtype-other-type': 400,
+    [ReplaceComponentErrorCodes.ConflictingEvent]: 409,
   }
 
   /**
@@ -180,6 +189,8 @@ export const routes = (router: KoaRouter) => {
    *       empty, both keep the current value.
    *       Idempotent on (sourceType, sourceId, componentId) when sourceId is set:
    *       a repeated request returns the stored event and the active installation with 200.
+   *       A replacement already recorded on the component for the same work order
+   *       refuses the renewal with 409 conflicting-event and writes nothing.
    *       sourceId is required unless sourceType is MANUAL.
    *     tags: [Component Events]
    *     parameters:
@@ -275,6 +286,17 @@ export const routes = (router: KoaRouter) => {
    *               properties:
    *                 error:
    *                   type: string
+   *       409:
+   *         description: |
+   *           A replacement is already recorded on the component for this work order.
+   *           error starts with conflicting-event.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
    *       500:
    *         description: Internal server error
    */
@@ -303,7 +325,7 @@ export const routes = (router: KoaRouter) => {
 
         const result = await renewComponent(id, body)
         if ('error' in result) {
-          ctx.status = 400
+          ctx.status = renewalErrorStatus[result.error]
           ctx.body = { error: renewalErrors[result.error], ...metadata }
           return
         }

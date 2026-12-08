@@ -512,6 +512,31 @@ const renewal = {
   note: 'Målat om väggen',
 }
 
+const replacementComponentId = '00000000-0000-0000-0004-000000000002'
+
+// The REPLACED row a replacement (Utbytt) leaves on the old component: same
+// idempotency key as a renewal, but relatedComponentId points at the new one.
+const storedReplacement = (sourceId: string) => ({
+  id: '00000000-0000-0000-0006-000000000020',
+  componentId,
+  eventType: 'REPLACED',
+  occurredAt: new Date('2026-11-01'),
+  sourceType: 'WORK_ORDER',
+  sourceId,
+  relatedComponentId: replacementComponentId,
+  actor: 'jdoe',
+  note: null,
+  createdAt: now,
+})
+
+// A replacement closes the old component's active installation.
+const seedStoredReplacement = (sourceId: string) => {
+  installationById(activeInstallationId)!.deinstallationDate = new Date(
+    '2026-11-01'
+  )
+  tables.componentEvents.push(storedReplacement(sourceId))
+}
+
 const component = () => tables.components[0]
 const installationById = (id: string) =>
   tables.componentInstallations.find((i) => i.id === id)
@@ -708,6 +733,31 @@ describe('renewComponent', () => {
     expect(tables.componentEvents).toHaveLength(1)
     expect(tables.componentInstallations).toHaveLength(3)
   })
+
+  it('refuses a renewal after a replacement on the same work order and writes nothing', async () => {
+    seedStoredReplacement('OD-42')
+    const before = clone(tables)
+
+    const result = await renewComponent(componentId, renewal)
+
+    expect(result).toEqual({ error: 'conflicting-event' })
+    expect(tables).toEqual(before)
+  })
+
+  it('refuses when a concurrent replacement for the same work order wins the unique index', async () => {
+    onEventCreate = () => {
+      commitConcurrently('componentEvents', storedReplacement('OD-42'))
+    }
+
+    const result = await renewComponent(componentId, renewal)
+
+    expect(result).toEqual({ error: 'conflicting-event' })
+    expect(installationById(activeInstallationId)!.deinstallationDate).toBe(
+      null
+    )
+    expect(tables.componentEvents).toHaveLength(1)
+    expect(newInstallations()).toHaveLength(0)
+  })
 })
 
 describe('POST /components/:id/renewals', () => {
@@ -781,6 +831,18 @@ describe('POST /components/:id/renewals', () => {
 
     expect(res.status).toBe(400)
     expect(res.body.error).toMatch(/install/i)
+  })
+
+  it('returns 409 JSON conflicting-event after a replacement on the same work order and writes nothing', async () => {
+    seedStoredReplacement('OD-42')
+    const before = clone(tables)
+
+    const res = await post(renewal)
+
+    expect(res.status).toBe(409)
+    expect(res.type).toBe('application/json')
+    expect(res.body.error).toMatch(/^conflicting-event/)
+    expect(tables).toEqual(before)
   })
 
   it('returns 400 for a 16 character colour code and writes nothing', async () => {

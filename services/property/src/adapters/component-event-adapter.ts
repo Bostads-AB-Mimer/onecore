@@ -94,7 +94,10 @@ export const createComponentEvent = async (
 // ==================== COMPONENT RENEWALS ====================
 
 export type RenewComponentError =
-  'no-active-installation' | 'subtype-other-type' | 'date-before-installation'
+  | 'no-active-installation'
+  | 'subtype-other-type'
+  | 'date-before-installation'
+  | ReplaceComponentErrorCodes.ConflictingEvent
 
 export type RenewComponentResult =
   | { created: boolean; event: ComponentEvents; installationId: string }
@@ -114,11 +117,14 @@ const findActiveInstallation = (tx: Tx, componentId: string) =>
     orderBy: { installationDate: 'desc' },
   })
 
+// A REPLACED event for this work order either belongs to an earlier run of the
+// same renewal (relatedComponentId null) or to a replacement (set), which
+// takes the same idempotency key and so cannot coexist with a renewal.
 const findStoredRenewal = async (
   tx: Tx,
   componentId: string,
   data: property.RenewComponentRequest
-) => {
+): Promise<RenewComponentResult | null> => {
   if (!data.sourceId) return null
 
   const event = await tx.componentEvents.findFirst({
@@ -130,6 +136,9 @@ const findStoredRenewal = async (
     },
   })
   if (!event) return null
+  if (event.relatedComponentId) {
+    return { error: ReplaceComponentErrorCodes.ConflictingEvent }
+  }
 
   const installation = await findActiveInstallation(tx, componentId)
   if (!installation) {
