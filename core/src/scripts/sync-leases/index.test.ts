@@ -518,6 +518,72 @@ describe('syncLeases', () => {
       expect(body).not.toContain('Ändringen har inte nått Tenfast')
     })
 
+    const startDateMismatch =
+      'lease-start-date-mismatch: 211-082-02-0102/11 in Tenfast is active from 2025-03-01, Xpand starts 2025-01-01'
+
+    const mockCreateRefused = (detail: string) => {
+      // undo: null leaves nothing to undo, so no undo mail is sent.
+      jest
+        .spyOn(economyAdapter, 'syncContactToEconomy')
+        .mockResolvedValue({ ok: true, data: { skipped: false, undo: null } })
+      jest.spyOn(leasingAdapter, 'syncLease').mockResolvedValue({
+        ok: false,
+        err: 'sync-failed',
+        statusCode: 409,
+        detail,
+      })
+    }
+
+    it('the first failure mail for a moved start date says not to rename the lease', async () => {
+      const { sendEmailSpy } = setupCreateWithoutRecipient()
+      mockCreateRefused(startDateMismatch)
+
+      await syncLeases({ stateFile, queueFile })
+
+      const body = sendEmailSpy.mock.calls[0][0].body as string
+      expect(body).toContain(
+        'Avtalet med det här numret i Tenfast har ett annat startdatum än i Xpand. Döp inte om det. Kontrollera om det är samma avtal, och rätta i så fall startdatumet i Tenfast. Nästa återförsök bekräftar ändringen.'
+      )
+      expect(body).not.toContain('Be Tenfast döpa om')
+    })
+
+    it('the give-up mail for a moved start date says to correct it by hand, not to rename', async () => {
+      const { lease, sendEmailSpy } = setupCreateWithoutRecipient()
+      mockCreateRefused(startDateMismatch)
+      jest
+        .spyOn(leasingAdapter, 'getUpdatedLeases')
+        .mockResolvedValue({ ok: true, data: [] })
+      const monthAgo = new Date(
+        Date.now() - 31 * 24 * 60 * 60 * 1000
+      ).toISOString()
+      await appendEntry(queueFile, {
+        ...makeLeaseEntry(
+          lease,
+          `lease ${lease.leaseId} failed to sync: tenfast=sync-failed (409) [${startDateMismatch}]`
+        ),
+        addedAt: monthAgo,
+        lastAttemptAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+        stillFailingNotifiedAt: monthAgo,
+      })
+
+      await syncLeases({ stateFile, queueFile })
+
+      const body = sendEmailSpy.mock.calls[0][0].body as string
+      expect(body).toContain(
+        'Avtalet med det här numret i Tenfast har ett annat startdatum än i Xpand. Döp inte om det. Kontrollera om det är samma avtal och rätta startdatumet i Tenfast för hand.'
+      )
+      expect(body).not.toContain('POST /leases/sync')
+    })
+
+    it("the first failure mail shows Tenfast's reason on the error line", async () => {
+      const { sendEmailSpy } = setupCreateWithoutRecipient()
+      mockCreateRefused('lease-rejected: Tenfast 409 AVTAL_OVERLAP')
+
+      await syncLeases({ stateFile, queueFile })
+
+      expect(sendEmailSpy.mock.calls[0][0].body).toMatch(/Fel: .*AVTAL_OVERLAP/)
+    })
+
     it('case 7: the tenant is synced to economy as the invoice receiver before the lease', async () => {
       const { lease, contact } = setupCreateWithoutRecipient()
       const syncContactToEconomySpy = jest

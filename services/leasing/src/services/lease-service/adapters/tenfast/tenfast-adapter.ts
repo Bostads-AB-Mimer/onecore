@@ -272,24 +272,33 @@ const TENFAST_REJECTION_TEXT_MAX_LENGTH = 300
 /** Why Tenfast refused a request, as text, whatever shape its error body has. */
 const tenfastRejectionText = (data: unknown): string => {
   const withError = z.object({ error: z.string() }).safeParse(data)
-  if (withError.success) return withError.data.error
-
   const body = z.record(z.string(), z.unknown()).safeParse(data)
-  if (body.success) {
-    const fields = Object.entries(body.data)
-      .filter(
-        ([, value]) => typeof value === 'string' || typeof value === 'number'
-      )
-      .map(([key, value]) => `${key}=${value}`)
+
+  let text = typeof data === 'string' ? data : ''
+  if (withError.success) {
+    text = withError.data.error
+  } else if (body.success) {
+    text = Object.entries(body.data)
+      .map(([key, value]) => {
+        const shown =
+          typeof value === 'object' ? JSON.stringify(value) : String(value)
+        return `${key}=${shown}`
+      })
       .join(', ')
-      .slice(0, TENFAST_REJECTION_TEXT_MAX_LENGTH)
-    return fields || 'no error body'
   }
 
-  return typeof data === 'string' && data
-    ? data.slice(0, TENFAST_REJECTION_TEXT_MAX_LENGTH)
-    : 'no error body'
+  return text.slice(0, TENFAST_REJECTION_TEXT_MAX_LENGTH) || 'no error body'
 }
+
+// Stages of a lease that has ended or is ending. One of these holding the number
+// with another start date is an older lease, which can be renamed. In any other
+// stage it may be the same lease with its start date moved.
+const ENDED_OR_ENDING_STAGES = new Set([
+  'voided',
+  'terminated',
+  'archived',
+  'terminationScheduled',
+])
 
 /**
  * Creates a Tenfast lease as an externally-signed import — no template, no
@@ -300,8 +309,9 @@ const tenfastRejectionText = (data: unknown): string => {
  * `POST /v1/hyresvard/avtal/{id}/upload-file`.
  *
  * Fails with `lease-number-taken` when another Tenfast lease holds the lease
- * number, and with `lease-rejected` when Tenfast refuses the import for any
- * other reason.
+ * number, with `lease-start-date-mismatch` when a lease that has neither ended
+ * nor is ending has the number but another start date, and with
+ * `lease-rejected` when Tenfast refuses the import for any other reason.
  */
 export const importLease = async (
   leaseId: string,
@@ -317,7 +327,11 @@ export const importLease = async (
       | 'unknown'
     >
   | { ok: false; err: 'lease-rejected'; status: number; tenfastError: string }
-  | { ok: false; err: 'lease-number-taken'; detail: string }
+  | {
+      ok: false
+      err: 'lease-number-taken' | 'lease-start-date-mismatch'
+      detail: string
+    }
 > => {
   // Idempotency guard: a retry (e.g. after a network error on a previous
   // attempt that Tenfast actually committed) must not import the same lease
@@ -327,13 +341,15 @@ export const importLease = async (
   // same check already used by terminateLease/voidLease.
   const existing = await getLeaseByExternalId(leaseId)
   if (existing.ok) {
-    // Another start date means it is not this lease but one holding its number.
+    // Another start date means the lease cannot be taken as already imported.
     const tenfastStart = toSwedishDay(existing.data.startDate)
     const xpandStart = toSwedishDay(fromDate)
     if (tenfastStart !== xpandStart) {
       return {
         ok: false,
-        err: 'lease-number-taken',
+        err: ENDED_OR_ENDING_STAGES.has(existing.data.stage)
+          ? 'lease-number-taken'
+          : 'lease-start-date-mismatch',
         detail: `${leaseId} in Tenfast is ${existing.data.stage} from ${tenfastStart}, Xpand starts ${xpandStart}`,
       }
     }

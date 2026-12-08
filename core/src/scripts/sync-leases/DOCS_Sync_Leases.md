@@ -10,12 +10,12 @@ Till skillnad från [kontaktsynken](../sync-contacts/DOCS_Sync_Contacts.md), som
 
 Leasing-tjänsten (`GET /leases/sync`) läser `cmlog`-rader som börjar med `Hyreskontrakt ` och klassificerar varje rad utifrån vilket fält som ändrats:
 
-| Ändring i Xpand                                                                               | Action      | Vad som händer i Tenfast                                                              |
-| --------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
-| `Undertecknat` satt från tomt till ett datum                                                  | `create`    | Avtalet skapas, med hyresgäst, hyresrader och PDF                                     |
-| `Uppsagt datum` satt från tomt till ett datum                                                 | `terminate` | Avtalet sägs upp och uppsägnings-PDF:en bifogas                                       |
-| `Makulerat datum` satt från tomt till ett datum                                               | `void`      | Avtalet makuleras                                                                     |
-| `Sista debiteringsdatum` ändrat från ett datum till ett annat, på uppsagt eller upphört avtal | `terminate` | Slutdatumet i Tenfast jämförs med Xpand, se [terminate](#terminate--avtalet-sägs-upp) |
+| Ändring i Xpand                                                                               | Action      | Vad som händer i Tenfast                                                                                                          |
+| --------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Undertecknat` satt från tomt till ett datum                                                  | `create`    | Avtalet skapas, med hyresgäst, hyresrader och PDF                                                                                 |
+| `Uppsagt datum` satt från tomt till ett datum                                                 | `terminate` | Avtalet sägs upp och uppsägnings-PDF:en bifogas                                                                                   |
+| `Makulerat datum` satt från tomt till ett datum                                               | `void`      | Avtalet makuleras                                                                                                                 |
+| `Sista debiteringsdatum` ändrat från ett datum till ett annat, på uppsagt eller upphört avtal | `terminate` | Avtalet sägs upp om det saknar hanterad uppsägning, annars jämförs bara slutdatumet, se [terminate](#terminate--avtalet-sägs-upp) |
 
 - Bara `Bostadskontrakt`, `Lokalkontrakt` och `Garagekontrakt` tas med. Andra rader, och rader som saknar kontraktsnummer, kontaktkod eller någon av ändringarna ovan, hoppas över utan loggning.
 - Kontraktsnummer och kontaktkod läses ur radens första rad. Hyresobjektets kod är kontraktsnumret utan sista `/`-delen.
@@ -50,7 +50,9 @@ God man och förvaltare läses men används inte av scriptet. De når Tenfast n�
 ### create — avtalet skapas
 
 1. Avtalet läses i Xpand. Saknas det, eller saknar det startdatum, blir det fel (404 respektive 400) och raden köas.
-2. Finns ett avtal med samma kontraktsnummer redan i Tenfast, med samma startdatum (som svenska kalenderdagar), skapas inget nytt — steg 3–5 hoppas över. Har det ett annat startdatum är numret upptaget av ett annat avtal: Leasing svarar 409 `lease-number-taken` utan att skriva något, och raden köas (se nedan).
+2. Finns ett avtal med samma kontraktsnummer redan i Tenfast, med samma startdatum (som svenska kalenderdagar), skapas inget nytt — steg 3–5 hoppas över. Har det ett annat startdatum skriver Leasing ingenting och raden köas. Svaret beror på avtalets status i Tenfast:
+   - **`voided`, `terminated`, `archived` eller `terminationScheduled`:** numret är upptaget av ett äldre avtal. Leasing svarar 409 `lease-number-taken` (se nedan).
+   - **Annan status, t.ex. `active` eller `upcoming`:** det kan vara samma avtal med flyttat startdatum. Leasing svarar 409 `lease-start-date-mismatch` med status och båda datumen. Felmejlet säger att avtalet inte ska döpas om, utan att man kontrollerar om det är samma avtal och i så fall rättar startdatumet i Tenfast. Nästa återförsök bekräftar ändringen. Ger kön upp efter 30 dagar säger mejlet att startdatumet rättas för hand.
 3. Hyresgästen slås upp i Tenfast på kontaktkod. Saknas hen importeras hen från ONECore (`import-contact`).
 4. Hyresobjektet slås upp i Tenfast. Saknas det blir det fel och raden köas.
 5. Avtalet skapas som importerat och signerat (`method: "import"`, `signed: true`), med:
@@ -105,7 +107,7 @@ En händelse kan köras om — från felkön, eller efter att PVC:n tömts. (En 
 
 | Action                                                                 | Vid omkörning                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`                                                               | Inget dubbelavtal skapas, och den signerade PDF:en laddas inte upp igen om avtalet redan har en fil. Har avtalet med numret i Tenfast ett annat startdatum än Xpand, för att numret återanvänts eller startdatumet ändrats, misslyckas raden med `lease-number-taken`.                                                                                                                                                       |
+| `create`                                                               | Inget dubbelavtal skapas, och den signerade PDF:en laddas inte upp igen om avtalet redan har en fil. Har avtalet med numret i Tenfast ett annat startdatum än Xpand, för att numret återanvänts eller startdatumet ändrats, misslyckas raden med `lease-number-taken` eller `lease-start-date-mismatch`, beroende på avtalets status.                                                                                        |
 | `terminate`                                                            | Ofarligt. Har avtalet redan en hanterad uppsägning med samma slutdatum hoppas själva uppsägningen över, och uppsägnings-PDF:en laddas inte upp igen om den redan finns. Saknades PDF:en försöks den nu igen.                                                                                                                                                                                                                 |
 | `void`                                                                 | **Kan misslyckas.** Det finns inget skydd mot en andra makulering: varje svar från Tenfast utom OK är ett fel. Avvisar Tenfast den köas raden och försöks igen i 30 dagar innan den ges upp. Hur Tenfast faktiskt svarar på en andra makulering är inte verifierat.                                                                                                                                                          |
 | `create` eller `terminate` för ett avtal som **makulerats sedan dess** | **Misslyckas i 30 dagar.** Avtalet heter nu `…/10M` i Xpand, men tecknande och uppsägning slår upp `…/10`, så Leasing svarar 404. Ger-upp-mejlet råder att göra ändringen i Tenfast för hand — **gör inte det**, avtalet är makulerat. Har Xpand återanvänt numret (`…/09M2`) kan uppslaget träffa ett nyare avtal. Händer vid första körningen, efter en tömd PVC, eller när ett köat tecknande försöks efter makuleringen. |
@@ -201,8 +203,10 @@ sequenceDiagram
             alt create
                 Leasing ->> Xpand: Lease (start date)
                 Leasing ->> Tenfast: Lease by externalId
-                alt Number held by a lease with another start date
+                alt Number held by an ended or ending lease with another start date
                     Leasing -->> Core: 409 lease-number-taken
+                else Number held by another lease with another start date
+                    Leasing -->> Core: 409 lease-start-date-mismatch
                 else Lease not in Tenfast
                     Leasing ->> Tenfast: Tenant by contact code
                     opt Tenant missing
@@ -262,4 +266,4 @@ sequenceDiagram
 
 ## Att känna till
 
-- **Senare ändringar av avtalet följer inte med.** Synken reagerar bara på ändringarna ovan. Ändras t.ex. hyra eller hyresgäst i Xpand efter att avtalet skapats når det inte Tenfast. Ett ändrat sista debiteringsdatum på ett uppsagt eller upphört avtal plockas upp, men Tenfasts API kan inte flytta ett hanterat slutdatum, så teamet får ett mejl om att rätta det för hand.
+- **Senare ändringar av avtalet följer inte med.** Synken reagerar bara på ändringarna ovan. Ändras t.ex. hyra eller hyresgäst i Xpand efter att avtalet skapats når det inte Tenfast. Ett ändrat sista debiteringsdatum på ett uppsagt eller upphört avtal plockas upp. Saknar avtalet en hanterad uppsägning i Tenfast sägs det upp med det nya datumet och uppsägnings-PDF:en bifogas. Annars jämförs bara slutdatumet: Tenfasts API kan inte flytta ett hanterat slutdatum, så skiljer det sig får teamet ett mejl om att rätta det för hand.

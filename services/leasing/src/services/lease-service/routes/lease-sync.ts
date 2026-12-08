@@ -167,11 +167,12 @@ export const routes = (router: KoaRouter) => {
           )
 
           if (!createResult.ok) {
-            // Only a refusal from Tenfast has a detail, and it answers 409.
+            // Only a conflict with Tenfast has a detail, and it answers 409.
             const detail =
               createResult.err === 'lease-rejected'
                 ? `Tenfast ${createResult.status} ${createResult.tenfastError}`
-                : createResult.err === 'lease-number-taken'
+                : createResult.err === 'lease-number-taken' ||
+                    createResult.err === 'lease-start-date-mismatch'
                   ? createResult.detail
                   : undefined
             logger.error(

@@ -379,6 +379,33 @@ describe('POST /leases/sync', () => {
         '123-456/01 is held by a voided lease in Tenfast'
       )
     })
+
+    it('returns 409 with the detail when the start date differs in Tenfast', async () => {
+      getLeases.mockResolvedValueOnce([
+        factory.lease.build({
+          leaseId: '123-456/01',
+          leaseStartDate: new Date('2026-01-01'),
+        }),
+      ])
+      importLease.mockResolvedValueOnce({
+        ok: false,
+        err: 'lease-start-date-mismatch',
+        detail:
+          '123-456/01 in Tenfast is active from 2025-03-01, Xpand starts 2026-01-01',
+      })
+
+      const res = await request(app.callback()).post('/leases/sync').send({
+        leaseId: '123-456/01',
+        contactCode: 'P12345',
+        action: 'create',
+      })
+
+      expect(res.status).toBe(409)
+      expect(res.body.error).toBe('lease-start-date-mismatch')
+      expect(res.body.detail).toBe(
+        '123-456/01 in Tenfast is active from 2025-03-01, Xpand starts 2026-01-01'
+      )
+    })
   })
 
   describe('action: terminate', () => {

@@ -1915,6 +1915,59 @@ describe(tenfastAdapter.importLease, () => {
     expect(getRentalObjectSpy).not.toHaveBeenCalled()
   })
 
+  const importOverLeaseStartingAnotherDay = (stage: string) => {
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastLease.build({
+        externalId: leaseId,
+        stage,
+        startDate: new Date('2025-03-01T00:00:00.000Z'),
+      }),
+    })
+    return tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      fromDate
+    )
+  }
+
+  it.each(['active', 'upcoming', 'preTermination'])(
+    'returns "lease-start-date-mismatch" when the %s lease with the number starts on another day',
+    async (stage) => {
+      const result = await importOverLeaseStartingAnotherDay(stage)
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-start-date-mismatch',
+        detail: `${leaseId} in Tenfast is ${stage} from 2025-03-01, Xpand starts 2025-01-01`,
+      })
+      expect(request).not.toHaveBeenCalled()
+    }
+  )
+
+  it('calls the number taken only when the lease starting on another day has ended or is ending', async () => {
+    const errors: Record<string, string> = {}
+    for (const stage of [
+      'voided',
+      'terminated',
+      'archived',
+      'terminationScheduled',
+      'active',
+    ]) {
+      const result = await importOverLeaseStartingAnotherDay(stage)
+      errors[stage] = result.ok ? 'ok' : result.err
+    }
+
+    expect(errors).toEqual({
+      voided: 'lease-number-taken',
+      terminated: 'lease-number-taken',
+      archived: 'lease-number-taken',
+      terminationScheduled: 'lease-number-taken',
+      active: 'lease-start-date-mismatch',
+    })
+  })
+
   it('returns "unknown" when checking for an existing lease fails', async () => {
     jest
       .spyOn(tenfastAdapter, 'getLeaseByExternalId')
@@ -2105,6 +2158,9 @@ describe(tenfastAdapter.importLease, () => {
       ok: true,
       data: mockRentalObject,
     })
+    const leaseStagesSpy = jest
+      .spyOn(tenfastAdapter, 'getLeaseStagesForRentalObject')
+      .mockResolvedValue({ ok: true, data: [] })
     ;(request as jest.Mock).mockResolvedValue({
       status: 409,
       data: { error: 'boom' },
@@ -2123,6 +2179,7 @@ describe(tenfastAdapter.importLease, () => {
       status: 409,
       tenfastError: 'boom',
     })
+    expect(leaseStagesSpy).toHaveBeenCalledWith(rentalObjectCode)
   })
 
   describe('when Tenfast refuses the import', () => {
@@ -2186,6 +2243,29 @@ describe(tenfastAdapter.importLease, () => {
         status: 400,
         tenfastError: 'no error body',
       })
+    })
+
+    it('keeps a reason that Tenfast nests in an object', async () => {
+      const result = await importRefused(409, {
+        error: { message: 'Överlappar' },
+      })
+
+      expect(result).toEqual({
+        ok: false,
+        err: 'lease-rejected',
+        status: 409,
+        tenfastError: 'error={"message":"Överlappar"}',
+      })
+    })
+
+    it('cuts a long error string to 300 characters and passes a short plain body on whole', async () => {
+      const longError = await importRefused(400, {
+        error: 'a'.repeat(300) + 'b'.repeat(100),
+      })
+      const plainBody = await importRefused(400, 'Bad Request')
+
+      expect(longError).toMatchObject({ tenfastError: 'a'.repeat(300) })
+      expect(plainBody).toMatchObject({ tenfastError: 'Bad Request' })
     })
 
     it.each(['voided', 'terminated'] as const)(
