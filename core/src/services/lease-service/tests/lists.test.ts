@@ -1,6 +1,7 @@
 import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
+import ExcelJS from 'exceljs'
 
 import { routes } from '../lists'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
@@ -11,7 +12,31 @@ const router = new KoaRouter()
 routes(router)
 app.use(router.routes())
 
-const BOM = String.fromCharCode(0xfeff)
+const XLSX_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+// supertest leaves a binary body unparsed unless told how to collect it.
+const binaryParser = (
+  res: request.Response,
+  callback: (err: Error | null, body: Buffer) => void
+) => {
+  const chunks: Buffer[] = []
+  const stream = res as unknown as NodeJS.ReadableStream
+  stream.on('data', (chunk: Buffer) => chunks.push(chunk))
+  stream.on('end', () => callback(null, Buffer.concat(chunks)))
+}
+
+const readSheet = async (body: Buffer) => {
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(body as unknown as ExcelJS.Buffer)
+  return workbook.getWorksheet('Securitas')
+}
+
+const getXlsx = () =>
+  request(app.callback())
+    .get('/lists/securitas')
+    .buffer(true)
+    .parse(binaryParser)
 const today = new Date().toISOString().split('T')[0]
 
 const space = (
@@ -53,30 +78,57 @@ describe('GET /lists/securitas', () => {
       ],
     })
 
-    const res = await request(app.callback()).get('/lists/securitas')
+    const res = await getXlsx()
 
     expect(res.status).toBe(200)
-    expect(res.headers['content-type']).toContain('text/csv')
+    expect(res.headers['content-type']).toContain(XLSX_TYPE)
     expect(res.headers['content-disposition']).toContain(
-      `securitas-${today}.csv`
+      `securitas-${today}.xlsx`
     )
-    expect(res.text.startsWith(BOM)).toBe(true)
-    expect(res.text.slice(1).split('\r\n')).toEqual([
-      'Hyres-ID;Adress;Typ;Stadsdel',
-      `211-901-00-0005;Stångjärnsgatan 76;Kallgarage med el;Bäckby`,
-      `406-932-00-0003;Stångjärnsgatan 76;Kallgarage med el;Gryta`,
+    expect(res.headers['x-row-count']).toBe('2')
+
+    const sheet = await readSheet(res.body)
+    expect(sheet).toBeDefined()
+    const values = sheet!
+      .getSheetValues()
+      .slice(1)
+      .map((row) => (row as unknown[]).slice(1))
+    expect(values).toEqual([
+      ['Hyres-ID', 'Adress', 'Typ', 'Stadsdel'],
+      ['211-901-00-0005', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Bäckby'],
+      ['406-932-00-0003', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Gryta'],
     ])
+    expect(sheet!.getRow(1).font?.bold).toBe(true)
+    expect(sheet!.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
   })
 
-  it('quotes a cell holding a semicolon', async () => {
+  it('keeps every cell as text so Excel does not turn ids into numbers or dates', async () => {
     jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
       ok: true,
-      data: [space({ address: 'Gatan 1; uppgång B' })],
+      data: [space({ rentalObjectCode: '102-003-99-0001' })],
     })
 
-    const res = await request(app.callback()).get('/lists/securitas')
+    const res = await getXlsx()
 
-    expect(res.text).toContain('"Gatan 1; uppgång B"')
+    const sheet = await readSheet(res.body)
+    sheet!.getRow(2).eachCell((cell) => {
+      expect(cell.type).toBe(ExcelJS.ValueType.String)
+      expect(cell.numFmt).toBe('@')
+    })
+  })
+
+  it('gives a file with only the header when nothing is vacant', async () => {
+    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+      ok: true,
+      data: [],
+    })
+
+    const res = await getXlsx()
+
+    expect(res.status).toBe(200)
+    expect(res.headers['x-row-count']).toBe('0')
+    const sheet = await readSheet(res.body)
+    expect(sheet!.rowCount).toBe(1)
   })
 
   it('answers 500 when leasing fails', async () => {

@@ -28,6 +28,8 @@ app.proxy = true
 app.use(
   cors({
     credentials: true,
+    // Lets the browser read how many rows a downloaded list has, and its name.
+    exposeHeaders: ['X-Row-Count', 'Content-Disposition'],
   })
 )
 
