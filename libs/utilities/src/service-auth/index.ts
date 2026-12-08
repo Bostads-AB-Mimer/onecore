@@ -293,9 +293,20 @@ export const serviceAuthFromConfig = (
   settings: ServiceAuthSettings,
   /** For tests: replaces the remote key set built from `jwksUrl`. */
   keySet?: JWTVerifyGetKey
-): Middleware =>
-  serviceAuth({
-    mode: parseServiceAuthMode(settings.mode),
+): Middleware => {
+  const mode = parseServiceAuthMode(settings.mode)
+  if (mode !== 'off') {
+    // jose skips the issuer and audience checks when given an empty string,
+    // so a missing setting would quietly weaken the check instead of failing.
+    const required = ['issuer', 'audience', 'jwksUrl'] as const
+    for (const field of required) {
+      if (!settings[field].trim()) {
+        throw new Error(`service auth ${field} is not set (mode ${mode})`)
+      }
+    }
+  }
+  return serviceAuth({
+    mode,
     issuer: settings.issuer,
     jwksUrl: settings.jwksUrl,
     audience: settings.audience,
@@ -303,6 +314,7 @@ export const serviceAuthFromConfig = (
     serviceClients: parseClientList(settings.serviceClients),
     keySet,
   })
+}
 
 /**
  * Route guard on the caller `serviceAuth` set. A staff caller needs `role`.

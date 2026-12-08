@@ -396,4 +396,39 @@ describe('serviceAuthFromConfig', () => {
       serviceAuthFromConfig({ ...settings, mode: 'Enforce' }, keySet)
     ).toThrow('Invalid service auth mode')
   })
+
+  it.each([
+    ['log', 'issuer'],
+    ['log', 'audience'],
+    ['log', 'jwksUrl'],
+    ['enforce', 'issuer'],
+    ['enforce', 'audience'],
+    ['enforce', 'jwksUrl'],
+  ])('in %s throws at startup when %s is empty', (mode, field) => {
+    // Arrange
+    const incomplete = { ...settings, mode, [field]: ' ' }
+
+    // Act
+    const build = () => serviceAuthFromConfig(incomplete)
+
+    // Assert
+    expect(build).toThrow(`service auth ${field} is not set`)
+  })
+
+  it("with mode 'off' needs no issuer, audience or key set URL", async () => {
+    // Arrange
+    const empty = {
+      ...settings,
+      mode: 'off',
+      issuer: '',
+      audience: '',
+      jwksUrl: '',
+    }
+
+    // Act
+    svc = await start('off', serviceAuthFromConfig(empty))
+
+    // Assert
+    expect((await svc.call('/open')).status).toBe(200)
+  })
 })
