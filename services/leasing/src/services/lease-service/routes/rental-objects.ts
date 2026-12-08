@@ -246,6 +246,67 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
+   * /parking-spaces/tenfast-list:
+   *   get:
+   *     summary: Get every parking space from Tenfast
+   *     description: |
+   *       All parking spaces read straight from Tenfast, vacant or not, with
+   *       street address, type (Tenfast subType), stadsdel, Tenfast states
+   *       and vacantFrom: the first day free for a new lease (yyyy-mm-dd),
+   *       null if not vacant. Nothing is read from Xpand and nothing is left
+   *       out for blocks.
+   *     tags:
+   *       - Listings
+   *     responses:
+   *       '200':
+   *         description: The parking spaces.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       rentalObjectCode:
+   *                         type: string
+   *                       address:
+   *                         type: string
+   *                       type:
+   *                         type: string
+   *                       district:
+   *                         type: string
+   *                       states:
+   *                         type: array
+   *                         items:
+   *                           type: string
+   *                       vacantFrom:
+   *                         type: string
+   *                         nullable: true
+   *       '500':
+   *         description: Tenfast could not be read.
+   */
+  router.get('/parking-spaces/tenfast-list', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await tenfastAdapter.getParkingSpaceList()
+
+    if (!result.ok) {
+      ctx.status = 500
+      ctx.body = {
+        error: 'An error occurred while fetching parking spaces from tenfast.',
+        ...metadata,
+      }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { content: result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
    * /vacant-parkingspaces:
    *   get:
    *     summary: Get all vacant parking spaces

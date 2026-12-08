@@ -1556,6 +1556,30 @@ export interface paths {
       }
     }
   }
+  '/lists/securitas': {
+    /**
+     * Download the Securitas list
+     * @description Parking spaces vacant up to and including today, read straight from
+     * Tenfast, without Besöksparkering, Parkering Centrumanläggning,
+     * Parkeringsplats för rörelsehindrade and test objects (rental ids
+     * starting with 000-). A semicolon-separated CSV with the columns
+     * Hyres-ID, Adress, Typ, Stadsdel and Ledig Fr.o.m (yyyy-mm-dd).
+     */
+    get: {
+      responses: {
+        /** @description The list as a CSV file. */
+        200: {
+          content: {
+            'text/csv': string
+          }
+        }
+        /** @description The parking spaces could not be read from Tenfast. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/listings': {
     /**
      * Get listings

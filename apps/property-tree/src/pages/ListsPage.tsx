@@ -8,7 +8,7 @@ import {
   Send,
 } from 'lucide-react'
 
-import { parkingSpaceService } from '@/services/api/core/parkingSpaceService'
+import { coreApiBaseUrl } from '@/services/api/core/baseApi'
 
 import { useToast } from '@/shared/hooks/useToast'
 import { Badge } from '@/shared/ui/Badge'
@@ -23,27 +23,21 @@ type CompanyList = {
   name: string
   description: string
   defaultRecipient: string
-  buildCsv: () => Promise<{ filename: string; csv: string; rowCount: number }>
+  // Core path that returns the list as a CSV file.
+  csvPath: string
 }
 
-const today = () => new Date().toISOString().split('T')[0]
+// Fetches the CSV from core (the session cookie authenticates it) and saves it.
+const downloadCsv = async (path: string, filename: string) => {
+  const response = await fetch(`${coreApiBaseUrl}${path}`, {
+    credentials: 'include',
+  })
+  if (!response.ok) throw new Error(`Hämtning misslyckades: ${response.status}`)
 
-// Semicolon-separated so Swedish Excel opens it in columns.
-const toCsv = (header: string[], rows: (string | number)[][]) =>
-  [header, ...rows]
-    .map((row) =>
-      row
-        .map((cell) => {
-          const text = String(cell)
-          return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-        })
-        .join(';')
-    )
-    .join('\r\n')
+  const blob = await response.blob()
+  // Rows minus the header line.
+  const rowCount = Math.max(0, (await blob.text()).split('\n').length - 1)
 
-const downloadFile = (filename: string, csv: string) => {
-  // The BOM makes Excel read å, ä and ö correctly.
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -54,41 +48,8 @@ const downloadFile = (filename: string, csv: string) => {
     URL.revokeObjectURL(url)
     a.remove()
   }, 1000)
-}
 
-const SECURITAS_EXCLUDED_TYPES = [
-  'Besöksparkering',
-  'Parkering Centrumanläggning',
-  'Parkeringsplats för rörelsehindrade',
-]
-
-const buildSecuritasCsv = async () => {
-  const date = today()
-  const spaces = await parkingSpaceService.getVacant()
-  const rows = spaces
-    .filter(
-      (space) =>
-        !(space.rentalObjectCode ?? '').startsWith('000-') &&
-        !SECURITAS_EXCLUDED_TYPES.includes(space.objectTypeCaption ?? '') &&
-        (!space.vacantFrom || space.vacantFrom.slice(0, 10) <= date)
-    )
-    .sort((a, b) =>
-      (a.rentalObjectCode ?? '').localeCompare(b.rentalObjectCode ?? '')
-    )
-    .map((space) => [
-      space.rentalObjectCode ?? '',
-      space.address ?? '',
-      space.objectTypeCaption ?? '',
-      space.residentialAreaCaption ?? '',
-      // Every remaining space is vacant from today or earlier.
-      'Ledig',
-    ])
-
-  return {
-    filename: `securitas-${date}.csv`,
-    csv: toCsv(['Hyres-ID', 'Adress', 'Typ', 'Stadsdel', 'Status'], rows),
-    rowCount: rows.length,
-  }
+  return { filename, rowCount }
 }
 
 // The company's fixed lists. Sending is not wired to a backend yet.
@@ -99,7 +60,7 @@ const companyLists: CompanyList[] = [
     description:
       'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).',
     defaultRecipient: 'adalid.zegarra@mimer.nu',
-    buildCsv: buildSecuritasCsv,
+    csvPath: '/lists/securitas',
   },
 ]
 
@@ -151,8 +112,10 @@ function ListCard({ list }: { list: CompanyList }) {
   const handleDownload = async () => {
     setIsDownloading(true)
     try {
-      const { filename, csv, rowCount } = await list.buildCsv()
-      downloadFile(filename, csv)
+      const { filename, rowCount } = await downloadCsv(
+        list.csvPath,
+        `${list.id}-${new Date().toISOString().split('T')[0]}.csv`
+      )
       toast({
         title: `${list.name} hämtad`,
         description: `${rowCount} rader i ${filename}`,

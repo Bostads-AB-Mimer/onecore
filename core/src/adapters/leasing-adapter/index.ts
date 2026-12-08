@@ -1009,6 +1009,7 @@ export {
 export {
   getAllVacantParkingSpaces,
   getParkingSpaceByCode,
+  getParkingSpaceList,
   getParkingSpaces,
   getRentalObjectAvailabilities,
   getRentalObjectAvailabilityByCode,

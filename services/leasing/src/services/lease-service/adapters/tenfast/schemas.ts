@@ -346,6 +346,30 @@ const TenfastLeaseStageSchema = z.object({
     .catch(undefined),
 })
 
+// Every parking space with what a list of them shows: code, street address,
+// type (subType, e.g. Besöksparkering), stadsdel and Tenfast's states, plus
+// the leases that decide when it is vacant. Lenient: one odd record must not
+// fail the whole list.
+export const TenfastParkingSpaceListResponseSchema = z.object({
+  records: z.array(
+    z.object({
+      externalId: z.string(),
+      postadress: z.string().nullish(),
+      subType: z.string().nullish(),
+      stadsdel: z.string().nullish(),
+      states: z.array(z.string()).nullish().catch(null),
+      // An object when populate=fastighet resolves it, otherwise an id.
+      fastighet: z
+        .object({ stadsdel: z.string().nullish() })
+        .nullish()
+        .catch(null),
+      avtal: z.array(TenfastLeaseStageSchema).nullish(),
+    })
+  ),
+  next: z.string().nullable(),
+  totalCount: z.number(),
+})
+
 // Leases with their stage and end, and which rental objects each is on.
 // Lenient on purpose: draft leases can lack fields TenfastLeaseSchema
 // requires, and one unparseable lease must not fail the whole list.

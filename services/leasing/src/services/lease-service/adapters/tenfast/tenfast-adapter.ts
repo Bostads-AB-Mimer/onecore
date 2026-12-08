@@ -17,6 +17,7 @@ import {
   TenfastPaginatedLeaseResponseSchema,
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
+  TenfastParkingSpaceListResponseSchema,
   TenfastTagSchema,
   TenfastTag,
   TenfastArticleSchema,
@@ -718,6 +719,54 @@ function applyVatToRentRows(
 
     return { ...hyra, article: vatArticle._id, vat: vatArticle.vat }
   })
+}
+
+export type ParkingSpaceListItem = {
+  rentalObjectCode: string
+  address: string
+  type: string
+  district: string
+  states: string[]
+  // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
+  vacantFrom: string | null
+}
+
+/**
+ * Every parking space straight from Tenfast, with when each is vacant
+ * (getVacantFrom, the same rule the vacant list uses). Unlike
+ * getAvailabilityForVacantRentalObjects it reads all of them, not only those
+ * Tenfast marks vacant, and leaves out nothing for blocks: a list takes what
+ * it needs. Only an object's 10 latest leases come with includeAvtal.
+ */
+export const getParkingSpaceList = async (): Promise<
+  AdapterResult<ParkingSpaceListItem[], 'could-not-get-parking-space-list'>
+> => {
+  try {
+    const records = await fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&paginate=${paginate}`,
+      TenfastParkingSpaceListResponseSchema
+    )
+
+    return {
+      ok: true,
+      data: records.map((record) => {
+        const vacantFrom = getVacantFrom(record.avtal ?? [])
+        return {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          type: record.subType ?? '',
+          district: record.stadsdel || record.fastighet?.stadsdel || '',
+          states: record.states ?? [],
+          vacantFrom: vacantFrom
+            ? vacantFrom.toISOString().split('T')[0]
+            : null,
+        }
+      }),
+    }
+  } catch (err) {
+    return handleTenfastError(err, 'could-not-get-parking-space-list')
+  }
 }
 
 export const getAvailabilityForVacantRentalObjects = async (
