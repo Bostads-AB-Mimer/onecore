@@ -1,5 +1,5 @@
-import { logger, loggedAxios as axios } from '@onecore/utilities'
-import createClient from 'openapi-fetch'
+import { logger } from '@onecore/utilities'
+import { serviceAxios as axios, serviceClient } from '../service-auth'
 
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
@@ -7,7 +7,7 @@ import * as fileStorageAdapter from '../file-storage-adapter'
 import config from '../../common/config'
 
 const client = () =>
-  createClient<paths>({
+  serviceClient<paths>('property-base', {
     baseUrl: config.propertyBaseService.url,
     headers: {
       'Content-Type': 'application/json',

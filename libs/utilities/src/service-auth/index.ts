@@ -46,9 +46,22 @@ export type ServiceCaller =
 export const SERVICE_AUTH_HEADER = 'x-onecore-service-auth'
 export const SERVICE_AUTH_REJECTED = 'rejected'
 
-// Paths that never need a token (core's health check calls /health).
-// Matched exactly, case-insensitively.
-const EXEMPT_PATHS = new Set(['/health', '/swagger', '/swagger.json'])
+// Paths that never need a token (core's health check calls /health; the
+// API docs are /swagger.json, or /openapi.json in the koa-okapi-router
+// services). Matched exactly, case-insensitively.
+const EXEMPT_PATHS = new Set([
+  '/health',
+  '/swagger',
+  '/swagger.json',
+  '/openapi.json',
+])
+
+/**
+ * Whether `serviceAuth` lets a request to `path` (relative to the service's
+ * root) through without a token. Core uses it to send none there.
+ */
+export const isServiceAuthExemptPath = (path: string): boolean =>
+  EXEMPT_PATHS.has(path.toLowerCase())
 
 type RejectionReason =
   | 'missing-token'
@@ -138,7 +151,7 @@ const bearerToken = (ctx: Context): string | undefined => {
 export const keepKeySetFresh = (
   keySet: { reload: () => Promise<void> },
   intervalMs: number = KEY_REFRESH_INTERVAL_MS
-): NodeJS.Timeout => {
+): ReturnType<typeof setInterval> => {
   const timer = setInterval(() => {
     keySet.reload().catch((error: unknown) => {
       logger.warn(
@@ -198,7 +211,7 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
 
   return async (ctx: Context, next: Next) => {
     ctx.state.serviceAuthMode = mode
-    if (EXEMPT_PATHS.has(ctx.path.toLowerCase())) return next()
+    if (isServiceAuthExemptPath(ctx.path)) return next()
 
     const token = bearerToken(ctx)
     if (!token) return reject(ctx, 'missing-token', next)
@@ -261,6 +274,64 @@ export const serviceAuth = (options: ServiceAuthOptions): Middleware => {
     )
     return next()
   }
+}
+
+/**
+ * The service-auth settings as a service reads them from its config: every
+ * value a string, as environment variables give them (`SERVICE_AUTH__*`).
+ */
+export type ServiceAuthSettings = {
+  /** `off`, `log` or `enforce`; empty means `off`. */
+  mode: string
+  issuer: string
+  jwksUrl: string
+  audience: string
+  /** Comma-separated `azp` values of exchanged staff tokens. */
+  userClients: string
+  /** Comma-separated `azp` values of core's own client-credentials tokens. */
+  serviceClients: string
+}
+
+/**
+ * `serviceAuth` built from a service's config. Mount it after the routes
+ * that must stay public and the logger middlewares (its log lines carry
+ * their correlation id), ahead of the body parser and the API routes.
+ * Throws at startup in `log` or `enforce` when the issuer, audience or key
+ * set URL is empty, or when neither client list names a client.
+ */
+export const serviceAuthFromConfig = (
+  settings: ServiceAuthSettings,
+  /** For tests: replaces the remote key set built from `jwksUrl`. */
+  keySet?: JWTVerifyGetKey
+): Middleware => {
+  const mode = parseServiceAuthMode(settings.mode)
+  if (mode !== 'off') {
+    // jose skips the issuer and audience checks when given an empty string,
+    // so a missing setting would quietly weaken the check instead of failing.
+    const required = ['issuer', 'audience', 'jwksUrl'] as const
+    for (const field of required) {
+      if (!settings[field].trim()) {
+        throw new Error(`service auth ${field} is not set (mode ${mode})`)
+      }
+    }
+  }
+  const userClients = parseClientList(settings.userClients)
+  const serviceClients = parseClientList(settings.serviceClients)
+  // With no client listed, every token is refused as unknown-client.
+  if (mode !== 'off' && userClients.length + serviceClients.length === 0) {
+    throw new Error(
+      `service auth has no user or service clients (mode ${mode})`
+    )
+  }
+  return serviceAuth({
+    mode,
+    issuer: settings.issuer,
+    jwksUrl: settings.jwksUrl,
+    audience: settings.audience,
+    userClients,
+    serviceClients,
+    keySet,
+  })
 }
 
 /**

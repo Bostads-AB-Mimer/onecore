@@ -8,6 +8,7 @@ jest.mock('@onecore/utilities', () => {
     isKeySetUnavailable,
     SERVICE_AUTH_HEADER,
     SERVICE_AUTH_REJECTED,
+    isServiceAuthExemptPath,
   } = jest.requireActual('@onecore/utilities')
   return {
     errorName,
@@ -17,6 +18,7 @@ jest.mock('@onecore/utilities', () => {
     isKeySetUnavailable,
     SERVICE_AUTH_HEADER,
     SERVICE_AUTH_REJECTED,
+    isServiceAuthExemptPath,
     logger: {
       info: () => {
         return

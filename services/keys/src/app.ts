@@ -5,9 +5,7 @@ import cors from '@koa/cors'
 import {
   logger,
   loggerMiddlewares,
-  parseClientList,
-  parseServiceAuthMode,
-  serviceAuth,
+  serviceAuthFromConfig,
 } from '@onecore/utilities'
 import api from './api'
 import config from './common/config'
@@ -32,14 +30,6 @@ app.on('error', (err) => {
   logger.error(err)
 })
 
-app.use(
-  bodyParser({
-    enableTypes: ['json', 'text'], // Skip multipart parsing
-    formLimit: '10mb',
-    jsonLimit: '10mb',
-    textLimit: '10mb',
-  })
-)
 app.use(loggerMiddlewares.pre)
 app.use(loggerMiddlewares.post)
 
@@ -47,15 +37,15 @@ const publicRouter = new KoaRouter()
 swagggerRoutes(publicRouter)
 app.use(publicRouter.routes())
 
-// After the swagger routes, so they stay public.
+// After the swagger routes, so they stay public, and before the body
+// parser: a call without a valid token is refused before its body is read.
+app.use(serviceAuthFromConfig(config.serviceAuth))
 app.use(
-  serviceAuth({
-    mode: parseServiceAuthMode(config.serviceAuth.mode),
-    issuer: config.serviceAuth.issuer,
-    jwksUrl: config.serviceAuth.jwksUrl,
-    audience: config.serviceAuth.audience,
-    userClients: parseClientList(config.serviceAuth.userClients),
-    serviceClients: parseClientList(config.serviceAuth.serviceClients),
+  bodyParser({
+    enableTypes: ['json', 'text'], // Skip multipart parsing
+    formLimit: '10mb',
+    jsonLimit: '10mb',
+    textLimit: '10mb',
   })
 )
 

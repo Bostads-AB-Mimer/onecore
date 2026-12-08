@@ -1,12 +1,12 @@
 import { logger } from '@onecore/utilities'
-import createClient from 'openapi-fetch'
 
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
 import config from '../../common/config'
+import { serviceClient } from '../service-auth'
 
 const client = () =>
-  createClient<paths>({
+  serviceClient<paths>('property-base', {
     baseUrl: config.propertyBaseService.url,
     headers: {
       'Content-Type': 'application/json',

@@ -1,5 +1,6 @@
 import { HttpStatusCode } from 'axios'
-import { logger, loggedAxios as axios } from '@onecore/utilities'
+import { logger } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import {
   Applicant,
   Listing,

@@ -1,19 +1,10 @@
 import KoaRouter from '@koa/router'
-import {
-  generateRouteMetadata,
-  logger,
-  loggedAxios as axios,
-  SERVICE_AUTH_HEADER,
-  SERVICE_AUTH_REJECTED,
-} from '@onecore/utilities'
+import { generateRouteMetadata, logger } from '@onecore/utilities'
+import { serviceAxios as axios } from '../../adapters/service-auth'
 import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as fileStorageAdapter from '../../adapters/file-storage-adapter'
 import { ReceiptsApi, KeyLoansApi } from '../../adapters/keys-adapter'
 import config from '../../common/config'
-import {
-  getServiceToken,
-  handleServiceAuthRejection,
-} from '../auth-service/service-token'
 
 const WEBDAV_MULTISTATUS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <D:multistatus xmlns:D="DAV:">
@@ -115,34 +106,19 @@ export const routes = (router: KoaRouter) => {
       unprocessedPdf?: string
     }
 
-    // Not through the keys adapter, so the service token is attached here.
-    const serviceToken = await getServiceToken()
+    // Not through the keys adapter: serviceAxios attaches the service token
+    // and logs a refused one; the refusal ends as a 502 below.
     try {
       const response = await axios.post(
         `${config.keysService.url}/scan-receipt`,
         { imageData: imageBuffer.toString('base64') },
         {
-          headers: {
-            'Content-Type': 'application/json',
-            ...(serviceToken && { Authorization: `Bearer ${serviceToken}` }),
-          },
+          headers: { 'Content-Type': 'application/json' },
           validateStatus: (s: number) => (s >= 200 && s < 300) || s === 422,
         }
       )
       batch = response.data.content
     } catch (err: unknown) {
-      if (
-        axios.isAxiosError(err) &&
-        err.response?.headers[SERVICE_AUTH_HEADER] === SERVICE_AUTH_REJECTED
-      ) {
-        // Ends as a 502 below, like the keys adapter's mapping.
-        handleServiceAuthRejection(serviceToken, {
-          service: 'keys',
-          method: 'POST',
-          path: '/scan-receipt',
-          status: err.response.status,
-        })
-      }
       const axiosErr = err as {
         response?: {
           status?: number

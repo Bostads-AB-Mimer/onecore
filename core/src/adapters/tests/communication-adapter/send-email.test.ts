@@ -3,6 +3,13 @@ jest.mock('@onecore/utilities', () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
   loggedAxios: axios,
   axiosTypes: axios,
+  // service-auth.ts compares response headers against these.
+  SERVICE_AUTH_HEADER:
+    jest.requireActual('@onecore/utilities').SERVICE_AUTH_HEADER,
+  SERVICE_AUTH_REJECTED:
+    jest.requireActual('@onecore/utilities').SERVICE_AUTH_REJECTED,
+  isServiceAuthExemptPath:
+    jest.requireActual('@onecore/utilities').isServiceAuthExemptPath,
 }))
 
 import nock from 'nock'

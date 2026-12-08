@@ -4,7 +4,12 @@ import cors from '@koa/cors'
 
 import api from './api'
 import errorHandler from './middlewares/error-handler'
-import { logger, loggerMiddlewares } from '@onecore/utilities'
+import {
+  logger,
+  loggerMiddlewares,
+  serviceAuthFromConfig,
+} from '@onecore/utilities'
+import config from './common/config'
 
 const app = new Koa()
 
@@ -28,8 +33,6 @@ app.on('error', (err) => {
 
 app.use(errorHandler())
 
-app.use(bodyParser())
-
 app.use(
   swaggerMiddleware({
     serviceName: '@onecore/inspection',
@@ -43,6 +46,12 @@ app.use(
 // Log the start and completion of all incoming requests
 app.use(loggerMiddlewares.pre)
 app.use(loggerMiddlewares.post)
+
+// Checks the token core attaches. Health and API docs paths stay open
+// (serviceAuth's exempt list). Before the body parser: a call without a
+// valid token is refused before its body is read.
+app.use(serviceAuthFromConfig(config.serviceAuth))
+app.use(bodyParser())
 
 app.use(api.routes())
 

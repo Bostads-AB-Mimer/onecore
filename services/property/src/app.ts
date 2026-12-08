@@ -5,9 +5,14 @@ import cors from '@koa/cors'
 
 import api from './api'
 
-import { logger, loggerMiddlewares } from '@onecore/utilities'
+import {
+  logger,
+  loggerMiddlewares,
+  serviceAuthFromConfig,
+} from '@onecore/utilities'
 import { koaSwagger } from 'koa2-swagger-ui'
 import { routes as swaggerRoutes } from './routes/swagger'
+import serviceAuthSettings from './config/service-auth'
 
 const app = new Koa()
 
@@ -44,6 +49,18 @@ app.on('error', (err) => {
   logger.error(err)
 })
 
+app.use(loggerMiddlewares.pre)
+app.use(loggerMiddlewares.post)
+
+const publicRouter = new KoaRouter()
+
+swaggerRoutes(publicRouter)
+app.use(publicRouter.routes())
+
+// After the swagger routes, so they stay public, and before the body
+// parser: a call without a valid token is refused before its body is read.
+app.use(serviceAuthFromConfig(serviceAuthSettings))
+
 const koaBodyMiddleware = bodyParser({
   multipart: false,
   urlencoded: true,
@@ -57,14 +74,6 @@ app.use(async (ctx, next) => {
 
   return await koaBodyMiddleware(ctx, next)
 })
-
-app.use(loggerMiddlewares.pre)
-app.use(loggerMiddlewares.post)
-
-const publicRouter = new KoaRouter()
-
-swaggerRoutes(publicRouter)
-app.use(publicRouter.routes())
 
 app.use(api.routes())
 

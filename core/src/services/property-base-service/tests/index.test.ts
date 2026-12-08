@@ -1,3 +1,6 @@
+import { inspect } from 'node:util'
+import { AxiosError, AxiosHeaders } from 'axios'
+import { logger } from '@onecore/utilities'
 import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
@@ -953,6 +956,56 @@ describe('@onecore/property-service', () => {
       )
 
       expect(res.status).toBe(500)
+    })
+  })
+  describe('GET /maintenance-units/by-contact-code/:contactCode when leasing fails', () => {
+    it('returns 500 without printing the request headers', async () => {
+      // Arrange
+      const token = 'secret-service-token'
+      const requestConfig = {
+        headers: new AxiosHeaders({ Authorization: `Bearer ${token}` }),
+      }
+      const leasingError = new AxiosError(
+        'Request failed with status code 503',
+        'ERR_BAD_RESPONSE',
+        requestConfig,
+        undefined,
+        {
+          status: 503,
+          statusText: 'Service Unavailable',
+          data: {},
+          headers: {},
+          config: requestConfig,
+        }
+      )
+      jest
+        .spyOn(leasingAdapter, 'getLeasesByContactCode')
+        .mockRejectedValue(leasingError)
+      const consoleErrorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined)
+      const loggerErrorSpy = jest.spyOn(logger, 'error')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/maintenance-units/by-contact-code/P965339'
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
+      const printed = consoleErrorSpy.mock.calls
+        .map((args) => inspect(args, { depth: 10 }))
+        .join('\n')
+      expect(printed).not.toContain(token)
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        { status: 503, error: 'Request failed with status code 503' },
+        expect.any(String)
+      )
+      const logged = loggerErrorSpy.mock.calls
+        .map((args) => inspect(args, { depth: 10 }))
+        .join('\n')
+      expect(logged).not.toContain(token)
+      consoleErrorSpy.mockRestore()
     })
   })
 })
