@@ -1,6 +1,11 @@
-import nock from 'nock'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+
 import config from '../../../common/config'
 import * as leasingAdapter from '../../leasing-adapter'
+
+const mockServer = setupServer()
+const url = `${config.tenantsLeasesService.url}/lists/securitas/settings`
 
 const saved = {
   listId: 'securitas',
@@ -10,13 +15,13 @@ const saved = {
 }
 
 describe('list-settings adapter', () => {
-  afterEach(() => nock.cleanAll())
+  beforeAll(() => mockServer.listen())
+  afterEach(() => mockServer.resetHandlers())
+  afterAll(() => mockServer.close())
 
   describe(leasingAdapter.getListSettings, () => {
     it('returns the saved settings', async () => {
-      nock(config.tenantsLeasesService.url)
-        .get('/lists/securitas/settings')
-        .reply(200, { content: saved })
+      mockServer.use(http.get(url, () => HttpResponse.json({ content: saved })))
 
       const result = await leasingAdapter.getListSettings('securitas')
 
@@ -24,64 +29,85 @@ describe('list-settings adapter', () => {
     })
 
     it('returns null when the list has no settings', async () => {
-      nock(config.tenantsLeasesService.url)
-        .get('/lists/securitas/settings')
-        .reply(404, { error: 'List has no settings' })
+      mockServer.use(
+        http.get(url, () =>
+          HttpResponse.json({ error: 'List has no settings' }, { status: 404 })
+        )
+      )
 
       const result = await leasingAdapter.getListSettings('securitas')
 
       expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('fails, rather than giving null, when leasing answers 400', async () => {
-      nock(config.tenantsLeasesService.url)
-        .get('/lists/securitas/settings')
-        .reply(400, { error: 'Unknown list' })
+    it('gives invalid-request, not null, when leasing answers 400', async () => {
+      mockServer.use(
+        http.get(url, () =>
+          HttpResponse.json({ error: 'Unknown list' }, { status: 400 })
+        )
+      )
 
       const result = await leasingAdapter.getListSettings('securitas')
 
-      expect(result.ok).toBe(false)
+      expect(result).toEqual({ ok: false, err: 'invalid-request' })
     })
 
-    it('fails, rather than giving null, when leasing answers 500', async () => {
-      nock(config.tenantsLeasesService.url)
-        .get('/lists/securitas/settings')
-        .reply(500)
+    it('gives unknown, not null, when leasing answers 500', async () => {
+      mockServer.use(
+        http.get(url, () => new HttpResponse(null, { status: 500 }))
+      )
 
       const result = await leasingAdapter.getListSettings('securitas')
 
-      expect(result.ok).toBe(false)
+      expect(result).toEqual({ ok: false, err: 'unknown' })
     })
   })
 
   describe(leasingAdapter.updateListSettings, () => {
     it('sends the recipient and who changed it, and returns the saved settings', async () => {
-      nock(config.tenantsLeasesService.url)
-        .put('/lists/securitas/settings', {
-          recipient: 'a@mimer.nu',
-          updatedBy: 'Adam Z',
+      let body: unknown
+      mockServer.use(
+        http.put(url, async ({ request }) => {
+          body = await request.json()
+          return HttpResponse.json({ content: saved })
         })
-        .reply(200, { content: saved })
+      )
 
       const result = await leasingAdapter.updateListSettings('securitas', {
         recipient: 'a@mimer.nu',
         updatedBy: 'Adam Z',
       })
 
+      expect(body).toEqual({ recipient: 'a@mimer.nu', updatedBy: 'Adam Z' })
       expect(result).toEqual({ ok: true, data: saved })
     })
 
-    it('fails when leasing answers 400', async () => {
-      nock(config.tenantsLeasesService.url)
-        .put('/lists/securitas/settings')
-        .reply(400, { error: 'Unknown list' })
+    it('gives invalid-request when leasing answers 400', async () => {
+      mockServer.use(
+        http.put(url, () =>
+          HttpResponse.json({ error: 'Unknown list' }, { status: 400 })
+        )
+      )
 
       const result = await leasingAdapter.updateListSettings('securitas', {
         recipient: 'a@mimer.nu',
         updatedBy: null,
       })
 
-      expect(result.ok).toBe(false)
+      expect(result).toEqual({ ok: false, err: 'invalid-request' })
+    })
+
+    it('gives unknown when leasing answers 500', async () => {
+      mockServer.use(
+        http.put(url, () => new HttpResponse(null, { status: 500 }))
+      )
+
+      const result = await leasingAdapter.updateListSettings('securitas', {
+        recipient: 'a@mimer.nu',
+        updatedBy: null,
+      })
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
     })
   })
 })

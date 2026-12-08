@@ -15,7 +15,19 @@ const SECURITAS_EXCLUDED_TYPES = [
 ]
 const SECURITAS_EXCLUDED_PREFIXES = ['000-']
 
-const today = () => new Date().toISOString().split('T')[0]
+// sv-SE formats a date as yyyy-mm-dd.
+const swedishDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Stockholm',
+})
+
+/** Today's date in Sweden (yyyy-mm-dd), so a list sent just after midnight is dated today. */
+export const swedishToday = (now: Date = new Date()) => swedishDay.format(now)
+
+const normalizeEmail = (value: string) => value.trim().toLowerCase()
+
+// A request leasing rejects is the caller's fault (400); anything else is ours.
+const statusFor = (err: 'invalid-request' | 'unknown') =>
+  err === 'invalid-request' ? 400 : 500
 
 /** Parking spaces vacant up to and including today, minus the exclusions. */
 export const securitasRows = (spaces: ParkingSpaceListItem[], date: string) =>
@@ -132,11 +144,15 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('/lists/securitas', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const file = await buildSecuritasFile(today())
+    const file = await buildSecuritasFile(swedishToday())
 
     if (!file.ok) {
       ctx.status = 500
-      ctx.body = { error: 'Could not read parking spaces', ...metadata }
+      ctx.body = {
+        error: 'Could not read parking spaces',
+        reason: 'parking-spaces-unavailable',
+        ...metadata,
+      }
       return
     }
 
@@ -181,8 +197,10 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *                       format: date-time
    *                       nullable: true
+   *       '400':
+   *         description: Leasing rejected the request (reason invalid-request).
    *       '500':
-   *         description: The settings could not be read.
+   *         description: The settings could not be read (reason unknown).
    *     security:
    *       - bearerAuth: []
    */
@@ -191,8 +209,12 @@ export const routes = (router: KoaRouter) => {
     const result = await leasingAdapter.getListSettings('securitas')
 
     if (!result.ok) {
-      ctx.status = 500
-      ctx.body = { error: 'Could not read list settings', ...metadata }
+      ctx.status = statusFor(result.err)
+      ctx.body = {
+        error: 'Could not read list settings',
+        reason: result.err,
+        ...metadata,
+      }
       return
     }
 
@@ -249,7 +271,9 @@ export const routes = (router: KoaRouter) => {
    *                       format: date-time
    *                       nullable: true
    *       '400':
-   *         description: Not a valid e-mail address.
+   *         description: |
+   *           Not a valid e-mail address (reason invalid-email), or leasing
+   *           rejected the request (reason invalid-request).
    *       '500':
    *         description: The settings could not be saved.
    *     security:
@@ -259,13 +283,15 @@ export const routes = (router: KoaRouter) => {
     const metadata = generateRouteMetadata(ctx)
     const body = ctx.request.body as { recipient?: unknown } | undefined
     const recipient =
-      typeof body?.recipient === 'string'
-        ? body.recipient.trim().toLowerCase()
-        : ''
+      typeof body?.recipient === 'string' ? normalizeEmail(body.recipient) : ''
 
     if (!isValidEmail(recipient)) {
       ctx.status = 400
-      ctx.body = { error: 'Ogiltig e-postadress', ...metadata }
+      ctx.body = {
+        error: 'Not a valid e-mail address',
+        reason: 'invalid-email',
+        ...metadata,
+      }
       return
     }
 
@@ -275,8 +301,12 @@ export const routes = (router: KoaRouter) => {
     })
 
     if (!result.ok) {
-      ctx.status = 500
-      ctx.body = { error: 'Could not save list settings', ...metadata }
+      ctx.status = statusFor(result.err)
+      ctx.body = {
+        error: 'Could not save list settings',
+        reason: result.err,
+        ...metadata,
+      }
       return
     }
 
@@ -298,9 +328,21 @@ export const routes = (router: KoaRouter) => {
    *     summary: Send the Securitas list by e-mail
    *     description: |
    *       Mails today's Securitas list as an xlsx file to the saved recipient.
-   *       The recipient is always the saved one, never one from the request.
+   *       The request names the recipient the user confirmed; if a colleague
+   *       has saved another one since, nothing is sent (409 recipient-changed).
+   *       The list only ever goes to the saved recipient.
    *     tags:
    *       - Lease service
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [recipient]
+   *             properties:
+   *               recipient:
+   *                 type: string
    *     responses:
    *       '200':
    *         description: The list was sent.
@@ -318,33 +360,74 @@ export const routes = (router: KoaRouter) => {
    *                       type: integer
    *                     filename:
    *                       type: string
+   *       '400':
+   *         description: The confirmed recipient is missing (reason invalid-request).
    *       '409':
-   *         description: No recipient is saved.
+   *         description: |
+   *           No recipient is saved (reason no-recipient), or the saved one is
+   *           not the confirmed one (reason recipient-changed).
    *       '500':
-   *         description: The list could not be built or sent.
+   *         description: |
+   *           The settings or parking spaces could not be read, or the e-mail
+   *           could not be sent (reason unknown, parking-spaces-unavailable or
+   *           send-failed).
    *     security:
    *       - bearerAuth: []
    */
   router.post('/lists/securitas/send', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
+    const body = ctx.request.body as { recipient?: unknown } | undefined
+    if (typeof body?.recipient !== 'string') {
+      ctx.status = 400
+      ctx.body = {
+        error: 'The confirmed recipient is missing',
+        reason: 'invalid-request',
+        ...metadata,
+      }
+      return
+    }
+
     const settings = await leasingAdapter.getListSettings('securitas')
     if (!settings.ok) {
-      ctx.status = 500
-      ctx.body = { error: 'Could not read list settings', ...metadata }
+      ctx.status = statusFor(settings.err)
+      ctx.body = {
+        error: 'Could not read list settings',
+        reason: settings.err,
+        ...metadata,
+      }
       return
     }
     if (!settings.data) {
       ctx.status = 409
-      ctx.body = { error: 'Ingen mottagare vald', ...metadata }
+      ctx.body = {
+        error: 'No recipient is saved',
+        reason: 'no-recipient',
+        ...metadata,
+      }
+      return
+    }
+    // The user confirmed one address; never mail another one that a
+    // colleague saved in the meantime.
+    if (normalizeEmail(body.recipient) !== settings.data.recipient) {
+      ctx.status = 409
+      ctx.body = {
+        error: 'The recipient has changed since it was confirmed',
+        reason: 'recipient-changed',
+        ...metadata,
+      }
       return
     }
 
-    const date = today()
+    const date = swedishToday()
     const file = await buildSecuritasFile(date)
     if (!file.ok) {
       ctx.status = 500
-      ctx.body = { error: 'Could not read parking spaces', ...metadata }
+      ctx.body = {
+        error: 'Could not read parking spaces',
+        reason: 'parking-spaces-unavailable',
+        ...metadata,
+      }
       return
     }
 
@@ -357,7 +440,11 @@ export const routes = (router: KoaRouter) => {
     })
     if (!sent.ok) {
       ctx.status = 500
-      ctx.body = { error: 'Could not send the list', ...metadata }
+      ctx.body = {
+        error: 'Could not send the list',
+        reason: 'send-failed',
+        ...metadata,
+      }
       return
     }
 
