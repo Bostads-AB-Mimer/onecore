@@ -4,7 +4,9 @@ export const DIRECTION = ['outbound', 'inbound'] as const
 // 'my-pages' is a publication to the tenant portal rather than a provider send:
 // there is no address and no delivery webhook, so recipients land as 'sent'
 // with toAddress 'Mina sidor' (MIM-1957).
-export const CHANNEL = ['sms', 'email', 'my-pages'] as const
+// 'call' is a phone call logged after the fact by the system it was made from
+// (MIM-1958): nothing is sent, toAddress is the number that was dialled.
+export const CHANNEL = ['sms', 'email', 'my-pages', 'call'] as const
 export const RECIPIENT_STATUS = [
   'pending',
   'sent',
@@ -110,7 +112,8 @@ export const LogOutboundRecipientSchema = z.object({
   toAddress: z.string(),
   externalMessageId: z.string().optional(),
   // Subset of RecipientStatusSchema: only states a new outbound row may start
-  // in. delivered only for my-pages (no delivery reports), bounced via reports,
+  // in. delivered only for my-pages and call (no delivery reports), bounced via
+  // reports,
   // received is inbound, cancelled only via the cancel flow.
   status: RecipientStatusSchema.extract([
     'pending',

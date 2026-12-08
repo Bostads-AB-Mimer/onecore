@@ -23,6 +23,7 @@ const channelOptions = [
   { label: 'SMS', value: 'sms' },
   { label: 'E-post', value: 'email' },
   { label: 'Mina sidor', value: 'my-pages' },
+  { label: 'Samtal', value: 'call' },
 ]
 
 const statusOptions = [

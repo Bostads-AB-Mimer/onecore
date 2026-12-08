@@ -110,3 +110,14 @@ export type {
   MaintenanceTeam,
   CreateInspectionWorkOrdersResponse,
 } from '@onecore/types'
+
+export const LogCallRequestSchema = z.object({
+  // od-<odoo id> of the errand the call was about, e.g. od-12345.
+  workOrderCode: z.string().min(1),
+  contactCode: z.string().min(1),
+  phoneNumber: z.string().min(1),
+  // Taken from the body: source systems authenticate with a service account.
+  triggeredByUser: z.string().optional(),
+  // The system the call was made from, stored as the dispatch provider.
+  source: z.string().min(1).optional(),
+})
