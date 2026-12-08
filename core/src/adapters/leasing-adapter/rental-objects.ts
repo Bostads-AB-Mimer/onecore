@@ -87,8 +87,11 @@ const getParkingSpaceList = async (): Promise<
   AdapterResult<ParkingSpaceListItem[], 'get-parking-space-list-failed'>
 > => {
   try {
+    // Explicit validateStatus: the process-wide default (<500) would let a
+    // 4xx through as success with no data.
     const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/parking-spaces/tenfast-list`
+      `${tenantsLeasesServiceUrl}/parking-spaces/tenfast-list`,
+      { validateStatus: (status) => status === 200 }
     )
     return { ok: true, data: response.data.content }
   } catch (error) {
