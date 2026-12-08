@@ -38,8 +38,8 @@ jest.mock('../middlewares/keycloak-auth', () => {
 import app from '../app'
 
 describe('route paths', () => {
-  it('are all absolute', () => {
-    // router.routes() exposes its router on the middleware it returns.
+  it('all start with a literal segment', () => {
+    // Arrange: router.routes() exposes its router on the middleware it returns.
     const paths = app.middleware.flatMap(
       (mw) =>
         (mw as { router?: KoaRouter }).router?.stack.map((layer) =>
@@ -47,8 +47,15 @@ describe('route paths', () => {
         ) ?? []
     )
 
+    // Act: a path that starts with a wildcard or a parameter ('(.*)/x',
+    // '/:id/x', '/(.*)/x') would also match under another role's prefix.
+    const matchingUnderAnyPrefix = paths.filter(
+      (path) => !/^\/[^/:(*]+/.test(path)
+    )
+
+    // Assert
     expect(paths.length).toBeGreaterThan(100)
-    expect(paths.filter((path) => !path.startsWith('/'))).toEqual([])
+    expect(matchingUnderAnyPrefix).toEqual([])
   })
 
   // Each path is another route's path behind the prefix that a narrow role is
@@ -82,9 +89,10 @@ describe('route paths', () => {
   )
 
   it('serves health only at /health', async () => {
-    // Not the public health route, so it needs api-access like everything else.
+    // Act: no roles, as for the public health route.
     const res = await request(app.callback()).get('/x/health')
 
+    // Assert: not the public route, so it needs api-access like everything else.
     expect(res.status).toBe(403)
   })
 })

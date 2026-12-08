@@ -333,6 +333,8 @@ export const routes = (router: KoaRouter) => {
    *                       type: boolean
    *       '400':
    *         description: Invalid request body
+   *       '403':
+   *         description: The user lacks the invoice-deferral role
    *       '422':
    *         description: Invoice not eligible for deferral
    *         content:

@@ -216,6 +216,22 @@ describe('economy-service routes', () => {
       expect(res.status).toBe(403)
     })
 
+    it('returns 403 rather than 400 for an invalid body without the invoice-deferral role', async () => {
+      // Arrange
+      mockUser = {
+        ...TEST_USER,
+        realm_access: { roles: ['api-access'] },
+      }
+
+      // Act
+      const res = await request(app.callback())
+        .put('/invoices/55123456/deferral')
+        .send({})
+
+      // Assert
+      expect(res.status).toBe(403)
+    })
+
     it('returns 403 without the invoice-deferral role when the path has a trailing slash', async () => {
       // Arrange
       mockUser = {

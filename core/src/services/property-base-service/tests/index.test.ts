@@ -33,7 +33,7 @@ app.use(router.routes())
 
 beforeEach(jest.resetAllMocks)
 describe('@onecore/property-service', () => {
-  describe('GET /property/buildings', () => {
+  describe('GET /buildings', () => {
     it('returns 200 and a list of buildings', async () => {
       const buildingsMock = factory.building.buildList(3)
       const getBuildingsSpy = jest
@@ -74,7 +74,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/buildings/:id', () => {
+  describe('GET /buildings/:id', () => {
     it('returns 200 and a building by id', async () => {
       const buildingMock = factory.building.build()
       const getBuildingSpy = jest
@@ -120,7 +120,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/buildings/by-building-code/:buildingCode', () => {
+  describe('GET /buildings/by-building-code/:buildingCode', () => {
     it('returns 200 and a building by code', async () => {
       const buildingMock = factory.building.build()
       const getBuildingSpy = jest
@@ -216,7 +216,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/properties', () => {
+  describe('GET /properties', () => {
     it('returns 200 and a list of properties', async () => {
       const propertiesMock = factory.property.buildList(3)
       const getPropertiesSpy = jest
@@ -244,7 +244,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/properties/:propertyId', () => {
+  describe('GET /properties/:propertyId', () => {
     it('returns 200 and a property', async () => {
       const propertyDetails = factory.propertyDetails.build()
       const getPropertyDetailsSpy = jest
@@ -275,7 +275,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/properties/search', () => {
+  describe('GET /properties/search', () => {
     it('returns 200 and a list of properties', async () => {
       const propertiesMock = factory.property.buildList(3)
       const getPropertiesSpy = jest
@@ -316,7 +316,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/residences', () => {
+  describe('GET /residences', () => {
     it('returns 200 and a list of residences', async () => {
       const residences = factory.residence.buildList(3)
       const getResidencesSpy = jest
@@ -343,7 +343,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/residences/by-rental-id/:rentalId', () => {
+  describe('GET /residences/by-rental-id/:rentalId', () => {
     it('returns 200 and a residence', async () => {
       const residenceDetails = factory.residenceByRentalIdDetails.build()
       const getResidenceDetailsSpy = jest
@@ -404,7 +404,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/residences/by-rental-id/:rentalId/media', () => {
+  describe('GET /residences/by-rental-id/:rentalId/media', () => {
     const path = '/residences/by-rental-id/705-025-01-0103/media'
 
     it('returns 200 and the media', async () => {
@@ -451,7 +451,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/staircases', () => {
+  describe('GET /staircases', () => {
     it('returns 200 and a list of staircases', async () => {
       const staircasesMock = factory.staircase.buildList(3)
       const getStaircasesSpy = jest
@@ -479,7 +479,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/rooms', () => {
+  describe('GET /rooms', () => {
     it('returns 400 if residenceId query parameter is missing', async () => {
       const res = await request(app.callback()).get('/rooms')
 
@@ -500,7 +500,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/maintenance-units/by-rental-id/:id', () => {
+  describe('GET /maintenance-units/by-rental-id/:id', () => {
     it('returns 200 and a list of maintenance units for a rental property', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -537,7 +537,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/maintenance-units/by-building-code/:buildingCode', () => {
+  describe('GET /maintenance-units/by-building-code/:buildingCode', () => {
     it('returns 200 and a list of maintenance units for a building', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -587,7 +587,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/facilities/by-rental-id/:rentalId', () => {
+  describe('GET /facilities/by-rental-id/:rentalId', () => {
     it('returns 200 and a facility', async () => {
       const facilityMock = factory.facilityDetails.build()
       const getFacilitySpy = jest
@@ -633,7 +633,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/maintenance-units/by-property-code/:code', () => {
+  describe('GET /maintenance-units/by-property-code/:code', () => {
     it('returns 200 and a list of maintenance units for a property', async () => {
       const maintenanceUnitsMock =
         factory.propertyBaseMaintenanceUnit.buildList(3)
@@ -749,7 +749,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/residences/summary/by-building-code/:buildingCode', () => {
+  describe('GET /residences/summary/by-building-code/:buildingCode', () => {
     it('returns 200 and a list of residence summaries', async () => {
       const residenceSummariesMock = factory.residenceSummary.buildList(3)
       const getResidenceSummariesSpy = jest
@@ -810,7 +810,7 @@ describe('@onecore/property-service', () => {
     })
   })
 
-  describe('GET /property/residences/rental-blocks/by-rental-id/:rentalId', () => {
+  describe('GET /residences/rental-blocks/by-rental-id/:rentalId', () => {
     it('returns 200 and a list of rental blocks', async () => {
       const rentalBlocksMock = factory.rentalBlock.buildList(3)
       const getRentalBlocksSpy = jest

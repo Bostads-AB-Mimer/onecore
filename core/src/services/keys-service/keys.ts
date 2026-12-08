@@ -729,6 +729,7 @@ export const routes = (router: KoaRouter) => {
    * /keys/{id}:
    *   delete:
    *     summary: Delete a key
+   *     description: Requires the keys-admin role.
    *     tags: [Keys Service]
    *     parameters:
    *       - in: path
@@ -740,6 +741,8 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       200:
    *         description: Deleted
+   *       403:
+   *         description: The user lacks the keys-admin role
    *       404:
    *         description: Not found
    *         content:
@@ -878,7 +881,7 @@ export const routes = (router: KoaRouter) => {
    * /keys/bulk-delete:
    *   post:
    *     summary: Bulk delete keys
-   *     description: Delete multiple keys by their IDs. Maximum 100 keys per request.
+   *     description: Delete multiple keys by their IDs. Maximum 100 keys per request. Requires the keys-admin role.
    *     tags: [Keys Service]
    *     requestBody:
    *       required: true
@@ -913,6 +916,8 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               $ref: '#/components/schemas/ErrorResponse'
+   *       403:
+   *         description: The user lacks the keys-admin role
    *       500:
    *         description: Internal server error
    *         content:
