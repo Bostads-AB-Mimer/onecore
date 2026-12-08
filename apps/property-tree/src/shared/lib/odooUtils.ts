@@ -80,6 +80,7 @@ const maintenanceUnitTypeToSpaceCaption: Record<string, string> = {
   Miljöbod: 'Miljöbod',
   Sopskåp: 'Miljöbod',
   Lekplats: 'Lekplats',
+  Skyddsrum: 'Skyddsrum',
 }
 
 export const linkToOdooCreateMaintenanceRequestForContext = (
