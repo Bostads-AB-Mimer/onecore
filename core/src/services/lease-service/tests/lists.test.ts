@@ -2,6 +2,7 @@ import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import ExcelJS from 'exceljs'
+import bodyParser from 'koa-bodyparser'
 
 import { routes } from '../lists'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
@@ -10,6 +11,13 @@ import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter/ren
 const app = new Koa()
 const router = new KoaRouter()
 routes(router)
+// Stands in for the auth middleware: who is logged in, per test.
+let user: { name?: string; preferred_username?: string } | undefined
+app.use(async (ctx, next) => {
+  ctx.state.user = user
+  await next()
+})
+app.use(bodyParser())
 app.use(router.routes())
 
 const XLSX_TYPE =
@@ -138,6 +146,138 @@ describe('GET /lists/securitas', () => {
     })
 
     const res = await request(app.callback()).get('/lists/securitas')
+
+    expect(res.status).toBe(500)
+  })
+})
+
+const savedSettings = {
+  listId: 'securitas',
+  recipient: 'securitas@exempel.se',
+  updatedBy: 'Adam Z',
+  updatedAt: '2026-12-08T13:02:00.000Z',
+}
+
+describe('GET /lists/securitas/settings', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('gives the saved recipient and who changed it', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+
+    const res = await request(app.callback()).get('/lists/securitas/settings')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual({
+      recipient: 'securitas@exempel.se',
+      updatedBy: 'Adam Z',
+      updatedAt: '2026-12-08T13:02:00.000Z',
+    })
+  })
+
+  it('gives a null recipient when none is saved', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: null })
+
+    const res = await request(app.callback()).get('/lists/securitas/settings')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual({
+      recipient: null,
+      updatedBy: null,
+      updatedAt: null,
+    })
+  })
+
+  it('answers 500, not a missing recipient, when leasing fails', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await request(app.callback()).get('/lists/securitas/settings')
+
+    expect(res.status).toBe(500)
+    expect(res.body.content).toBeUndefined()
+  })
+})
+
+describe('PUT /lists/securitas/settings', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+    user = undefined
+  })
+
+  it('saves the trimmed, lower-case recipient with the logged-in user as the one who changed it', async () => {
+    user = { name: 'Adam Z', preferred_username: 'adamz' }
+    const update = jest
+      .spyOn(leasingAdapter, 'updateListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+
+    const res = await request(app.callback())
+      .put('/lists/securitas/settings')
+      .send({ recipient: ' Securitas@Exempel.SE ' })
+
+    expect(res.status).toBe(200)
+    expect(update).toHaveBeenCalledWith('securitas', {
+      recipient: 'securitas@exempel.se',
+      updatedBy: 'Adam Z',
+    })
+    expect(res.body.content.recipient).toBe('securitas@exempel.se')
+  })
+
+  it('uses preferred_username when the user has no name', async () => {
+    user = { preferred_username: 'adamz' }
+    const update = jest
+      .spyOn(leasingAdapter, 'updateListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+
+    await request(app.callback())
+      .put('/lists/securitas/settings')
+      .send({ recipient: 'securitas@exempel.se' })
+
+    expect(update).toHaveBeenCalledWith('securitas', {
+      recipient: 'securitas@exempel.se',
+      updatedBy: 'adamz',
+    })
+  })
+
+  it('saves null as the one who changed it when the user has no name at all', async () => {
+    user = {}
+    const update = jest
+      .spyOn(leasingAdapter, 'updateListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+
+    await request(app.callback())
+      .put('/lists/securitas/settings')
+      .send({ recipient: 'securitas@exempel.se' })
+
+    expect(update).toHaveBeenCalledWith('securitas', {
+      recipient: 'securitas@exempel.se',
+      updatedBy: null,
+    })
+  })
+
+  it('answers 400 for an invalid address without saving it', async () => {
+    const update = jest.spyOn(leasingAdapter, 'updateListSettings')
+
+    const res = await request(app.callback())
+      .put('/lists/securitas/settings')
+      .send({ recipient: 'inte-en-adress' })
+
+    expect(res.status).toBe(400)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('answers 500 when leasing fails', async () => {
+    jest
+      .spyOn(leasingAdapter, 'updateListSettings')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await request(app.callback())
+      .put('/lists/securitas/settings')
+      .send({ recipient: 'securitas@exempel.se' })
 
     expect(res.status).toBe(500)
   })

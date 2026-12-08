@@ -89,6 +89,14 @@ export const buildSecuritasFile = async (
   }
 }
 
+const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+
+// Who is logged in, as shown next to a changed setting.
+const currentUserName = (ctx: KoaRouter.RouterContext): string | null =>
+  ctx.state.user?.name?.trim() ||
+  ctx.state.user?.preferred_username?.trim() ||
+  null
+
 export const routes = (router: KoaRouter) => {
   /**
    * @swagger
@@ -139,5 +147,146 @@ export const routes = (router: KoaRouter) => {
     )
     ctx.set('X-Row-Count', String(file.data.rowCount))
     ctx.body = file.data.buffer
+  })
+
+  /**
+   * @swagger
+   * /lists/securitas/settings:
+   *   get:
+   *     summary: Who the Securitas list is sent to
+   *     description: |
+   *       The saved recipient, and who changed it last and when. All three
+   *       are null when no recipient has been saved yet.
+   *     tags:
+   *       - Lease service
+   *     responses:
+   *       '200':
+   *         description: The settings.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     recipient:
+   *                       type: string
+   *                       nullable: true
+   *                     updatedBy:
+   *                       type: string
+   *                       nullable: true
+   *                     updatedAt:
+   *                       type: string
+   *                       format: date-time
+   *                       nullable: true
+   *       '500':
+   *         description: The settings could not be read.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/lists/securitas/settings', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await leasingAdapter.getListSettings('securitas')
+
+    if (!result.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Could not read list settings', ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = {
+      content: {
+        recipient: result.data?.recipient ?? null,
+        updatedBy: result.data?.updatedBy ?? null,
+        updatedAt: result.data?.updatedAt ?? null,
+      },
+      ...metadata,
+    }
+  })
+
+  /**
+   * @swagger
+   * /lists/securitas/settings:
+   *   put:
+   *     summary: Change who the Securitas list is sent to
+   *     description: |
+   *       Saves the recipient (trimmed, lower case) with the logged-in user
+   *       as the one who changed it.
+   *     tags:
+   *       - Lease service
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [recipient]
+   *             properties:
+   *               recipient:
+   *                 type: string
+   *     responses:
+   *       '200':
+   *         description: The saved settings.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     recipient:
+   *                       type: string
+   *                       nullable: true
+   *                     updatedBy:
+   *                       type: string
+   *                       nullable: true
+   *                     updatedAt:
+   *                       type: string
+   *                       format: date-time
+   *                       nullable: true
+   *       '400':
+   *         description: Not a valid e-mail address.
+   *       '500':
+   *         description: The settings could not be saved.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.put('/lists/securitas/settings', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const body = ctx.request.body as { recipient?: unknown } | undefined
+    const recipient =
+      typeof body?.recipient === 'string'
+        ? body.recipient.trim().toLowerCase()
+        : ''
+
+    if (!isValidEmail(recipient)) {
+      ctx.status = 400
+      ctx.body = { error: 'Ogiltig e-postadress', ...metadata }
+      return
+    }
+
+    const result = await leasingAdapter.updateListSettings('securitas', {
+      recipient,
+      updatedBy: currentUserName(ctx),
+    })
+
+    if (!result.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Could not save list settings', ...metadata }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = {
+      content: {
+        recipient: result.data.recipient,
+        updatedBy: result.data.updatedBy,
+        updatedAt: result.data.updatedAt,
+      },
+      ...metadata,
+    }
   })
 }

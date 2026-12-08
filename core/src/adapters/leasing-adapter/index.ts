@@ -1025,6 +1025,9 @@ export {
   deleteListingAreaTextContent,
 } from './listing-area-text-content'
 
+export { getListSettings, updateListSettings } from './list-settings'
+export type { ListSettings } from './list-settings'
+
 export {
   getListingTextContentByRentalObjectCode,
   createListingTextContent,
