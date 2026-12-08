@@ -33,6 +33,8 @@ import {
  * paths every service leaves open (/health and the API docs). The same axios
  * instance also calls Keycloak (core's own token request), Microsoft Graph and
  * the APIM documents API, which must never see it.
+ *
+ * Why and how, with the service side: DOCS_Service_Auth.md next to this file.
  */
 
 export type ServiceName =

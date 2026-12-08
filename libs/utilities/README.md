@@ -8,6 +8,7 @@ ONECore common utilities
 - [loggedAxios](#loggedaxios)
 - [Healthcheck](#building-blocks-for-health-check-service-endpoints)
 - [Resource](#resource)
+- [Service auth](#service-auth)
 
 ### Logger
 
@@ -297,6 +298,20 @@ function getAllTheThings() {
 
 ```
 
+
+### Service auth
+
+`serviceAuthFromConfig(config.serviceAuth)` is the Koa middleware each service uses to check the Keycloak token core attaches to its calls. It is off unless `SERVICE_AUTH__MODE` is `log` or `enforce`. `requireCallerRole(role)` guards a route on the staff member's roles.
+
+```
+app.use(loggerMiddlewares.pre)
+app.use(loggerMiddlewares.post)
+app.use(serviceAuthFromConfig(config.serviceAuth))
+app.use(bodyParser())
+app.use(api.routes())
+```
+
+Why it exists, the mount order, configuration and troubleshooting: [Service tokens](../../core/src/adapters/DOCS_Service_Auth.md).
 
 ## Development
 

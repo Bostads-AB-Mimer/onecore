@@ -11,6 +11,8 @@ import { logger } from '../logging/logger'
  * - `log`: verifies and logs what it would have rejected, but lets every
  *   request through.
  * - `enforce`: rejects requests without a valid token meant for this service.
+ *
+ * Why and how, with core's side: core/src/adapters/DOCS_Service_Auth.md.
  */
 export type ServiceAuthMode = 'off' | 'log' | 'enforce'
 

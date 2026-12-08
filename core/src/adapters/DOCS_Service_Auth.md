@@ -1,0 +1,229 @@
+# Service tokens between core and the services
+
+When configured, core attaches a Keycloak token to the calls it makes to the
+onecore services, and every service can check that token before it handles the
+call.
+
+**The check is off by default.** Each service turns it on with
+`SERVICE_AUTH__MODE`, set per environment in the ops repos. With the mode unset,
+a service behaves exactly as it did before this was added.
+
+- Core side: [`service-auth.ts`](./service-auth.ts) (attaches the token) and
+  [`../services/auth-service/service-token.ts`](../services/auth-service/service-token.ts)
+  (gets it from Keycloak).
+- Service side: `serviceAuth`, `serviceAuthFromConfig` and `requireCallerRole`
+  in [`libs/utilities/src/service-auth`](../../../libs/utilities/src/service-auth/index.ts).
+
+## Why
+
+[ARCHITECTURE.md](../../../ARCHITECTURE.md) says core is the only caller of the
+services. This check adds caller verification on top of the network setup:
+with it on, a service also verifies who is calling. The call must carry a token
+that Keycloak signed, that is meant for the services, and that comes from a
+client the service knows.
+
+The token can also carry the staff member behind the call, with their roles.
+A service can then check roles itself instead of trusting core's decision
+(keys does this with `requireCallerRole`).
+
+## One call
+
+```mermaid
+sequenceDiagram
+    participant A as Caller (portal, job, partner)
+    participant C as Core
+    participant K as Keycloak
+    participant S as Service
+
+    A->>C: request
+    C->>C: axios: is the URL a service base URL, outside the open paths?
+    C->>K: get a token (cached until 30 s before it expires)
+    K-->>C: staff member's exchanged token, or core's own
+    C->>S: call with Authorization: Bearer <token>
+    S->>S: logger, then token check, then body parser, then routes
+    S->>K: signing keys (fetched once, kept fresh in the background)
+    alt token valid (or mode off/log)
+        S-->>C: the route's normal answer
+        C-->>A: the route's normal answer
+    else mode enforce and token refused
+        S-->>C: 401 with x-onecore-service-auth: rejected
+        C->>C: log, drop the cached token (unless under 10 s old)
+        C-->>A: 502 Bad Gateway (never 401)
+    end
+```
+
+## The two kinds of token
+
+| Who is behind the call                                                                                       | Token core sends                                                                                      | `azp` the service sees | Listed in                       |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------- |
+| A staff member logged in through core's login client                                                         | Their token, exchanged (Keycloak standard token exchange) for one whose only audience is the services | core's login client    | `SERVICE_AUTH__USER_CLIENTS`    |
+| Anyone else: jobs and scripts, legacy service-account tokens (the .NET API, Odoo), partners using Basic auth | Core's own client-credentials token, with no staff member in it                                       | core's service client  | `SERVICE_AUTH__SERVICE_CLIENTS` |
+
+A failed exchange never falls back to core's own token: that would turn a staff
+call into a service call, which a route may treat more permissively. The exchange
+only happens while `AUTH__KEYCLOAK__SERVICE_TOKENS__AUDIENCE` is set.
+
+When Keycloak gives no token, core sends the call without one rather than
+failing in core. A service in `log` mode lets it through; one in `enforce`
+refuses it, and core turns that into a 502. Token requests time out after 3 s,
+and after Keycloak doesn't answer at all core stops asking for 10 s, so calls
+don't each wait for the timeout.
+
+## Core: attaching the token
+
+Every adapter gets its HTTP client from [`service-auth.ts`](./service-auth.ts).
+Core calls services in three ways, and each has its own entry point:
+
+| Client style                          | Use                                                       | Example                         |
+| ------------------------------------- | --------------------------------------------------------- | ------------------------------- |
+| openapi-fetch                         | `serviceClient<paths>('<service>', { baseUrl })`          | keys, work-order, property-base |
+| The shared axios instance             | `import { serviceAxios as axios } from '../service-auth'` | leasing, economy                |
+| An axios instance the adapter creates | `withServiceAuth(loggedAxios.create({ … }))`              | contacts                        |
+
+**A new adapter must use one of these.** A plain `createClient` or
+`axios.create` sends no token, and the service refuses every call once it runs
+in `enforce`.
+
+What the module does on each call:
+
+- **Only service URLs get a token.** It matches the URL against the ten
+  configured service base URLs (same origin, on a path boundary). Core uses the
+  same axios instance for Keycloak, Microsoft Graph and the APIM documents API,
+  which must never see the token.
+- **No token on the open paths** (axios clients). `/health`, `/swagger`,
+  `/swagger.json` and `/openapi.json` need none (see `isServiceAuthExemptPath`).
+  Skipping them keeps core's health checks from waiting on Keycloak. The
+  openapi-fetch clients never call these paths.
+- **On axios clients, an `Authorization` header the call already sets is
+  kept.** An openapi-fetch client from `serviceClient` is bound to one service,
+  so it attaches the token to every call and overwrites such a header.
+- **A refusal becomes a 502.** A 401 that carries
+  `x-onecore-service-auth: rejected` means the service refused core's token: a
+  fault between core and the service, not the caller's. Core logs it, drops the
+  cached token so the next call fetches a new one (unless the token is under
+  10 s old: a fresh one would be refused the same way), and answers 502, because a
+  frontend reads 401 as "logged out". On axios clients the 502 then settles like
+  any other 502: it rejects unless the request's own `validateStatus` accepts 502. A 401 without that header is the route's own answer and is left alone.
+
+In core, `axios` and `loggedAxios` are the same object, so the interceptor sits
+on the process-wide axios. Code that still imports plain `axios` also gets a
+token when it calls a service URL. That is why the URL match is strict.
+
+Jobs and scripts call the same adapters, so they send core's own token without
+extra code.
+
+**A new service** must also be added to `ServiceName` and `SERVICE_BASE_URLS`
+in `service-auth.ts`. Otherwise core's axios calls to it carry no token.
+
+## Services: checking the token
+
+Each service mounts the check in its `app.ts` from its own config:
+
+```ts
+app.use(loggerMiddlewares.pre)
+app.use(loggerMiddlewares.post)
+// public routes (swagger) here, if the service mounts them as a router
+app.use(serviceAuthFromConfig(config.serviceAuth))
+app.use(bodyParser())
+app.use(api.routes())
+```
+
+The order matters:
+
+- **After the logger middlewares**, so the check's log lines carry the request's
+  correlation id.
+- **After routes that must stay public** (keys and property mount their swagger
+  router before it).
+- **Before the body parser**, so a call without a valid token is refused before
+  its body is read. Some services accept bodies of up to 50 MB, and multipart
+  uploads are written to disk.
+
+The check verifies the signature against Keycloak's signing keys, the issuer,
+the audience, and that `azp` is in one of the two client lists. A staff token
+must also have the services as its only audience. A login token that asked for
+the services scope itself also carries `account`, and must not be usable here
+without going through core's exchange.
+
+| Mode            | What happens                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `off` (default) | Nothing. Every call goes through.                                                                                                                                                |
+| `log`           | Checks every call outside the open paths and logs `service-auth: request would be rejected` with a reason, but lets every call through.                                          |
+| `enforce`       | Answers 401 with `x-onecore-service-auth: rejected` and a `reason`: `missing-token`, `expired`, `invalid-claims`, `invalid-token`, `unknown-client` or `audience-not-exclusive`. |
+
+When the signing keys can't be fetched (Keycloak down), `enforce` answers 503
+`auth-keys-unavailable` and `log` lets the call through. This 503 carries no
+rejection header, so core passes it on as the service's 503, not as a 502. Keys already fetched
+keep working while Keycloak is down; a token naming an unknown key id triggers a
+refetch, which covers key rotation.
+
+**A service refuses to start** in `log` or `enforce` when the issuer, audience
+or key set URL is empty (the token library would silently skip that check), or
+when neither client list names a client (every token would be refused).
+
+A route can require a staff role with `requireCallerRole(role)`. A call with
+only core's own token is refused unless the route passes `{ allowService: true }`.
+Only keys uses this so far. Outcomes:
+
+- `enforce`: 403 `insufficient-role` when the role is missing.
+- `log`: logs `service-auth: role check would fail` and lets the call through.
+- `off`: lets every call through.
+- 500 `service-auth-not-wired` when the route is mounted before `serviceAuth`
+  (in every mode, `off` included) or, in `enforce`, sits on an open path. A
+  wiring mistake fails closed.
+
+## Configuration
+
+Core (all off while `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID` is empty):
+
+| Variable                                                        | What                                                                                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID` / `__CLIENT_SECRET` | Core's own client-credentials client, kept apart from the login client                                              |
+| `AUTH__KEYCLOAK__SERVICE_TOKENS__AUDIENCE`                      | The services' shared audience client. Set: staff tokens are exchanged. Empty: core's own token for every call       |
+| `AUTH__KEYCLOAK__SERVICE_TOKENS__SCOPE`                         | Required for the exchange: the client scope (of Keycloak type Optional) on the login client that adds that audience |
+
+Each service (property reads them in `src/config/service-auth.ts`, the others
+through their `serviceAuth` config block):
+
+| Variable                        | What                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `SERVICE_AUTH__MODE`            | `off`, `log` or `enforce`. Empty means `off`; anything else fails at startup |
+| `SERVICE_AUTH__ISSUER`          | Expected `iss`, the realm URL                                                |
+| `SERVICE_AUTH__JWKS_URL`        | The realm's signing-key URL                                                  |
+| `SERVICE_AUTH__AUDIENCE`        | Expected `aud`, the services' shared audience client                         |
+| `SERVICE_AUTH__USER_CLIENTS`    | Comma-separated `azp` of exchanged staff tokens                              |
+| `SERVICE_AUTH__SERVICE_CLIENTS` | Comma-separated `azp` of core's own tokens                                   |
+
+## Turning it on
+
+1. Configure core's service tokens and create the Keycloak clients and scope.
+2. Set the services to `log`. Every call still goes through.
+3. Watch the services' logs for `service-auth: request would be rejected`. Judge
+   from these lines, not from the UI: in `enforce`, core turns a refusal into a
+   502, which a frontend may show as a generic error or as missing data, so the
+   UI rarely tells you which service refused.
+4. When no call would be rejected, set `enforce`.
+
+## Troubleshooting
+
+| Log line                                                              | Where               | Meaning                                                                                    |
+| --------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `service-auth: request rejected` / `would be rejected`                | service             | The token was missing or refused; `reason` says why                                        |
+| `service-auth: signing keys unavailable`                              | service             | The service can't reach Keycloak's key set URL                                             |
+| `service-token: service rejected the service token`                   | core                | A service refused core's token; core answered 502                                          |
+| `service-token: service rejected a call sent without a service token` | core                | Core had no token to send: service tokens aren't configured in core, or Keycloak gave none |
+| `service-token: sending the call without a token`                     | core                | Keycloak gave no token (down, or refused core's client)                                    |
+| `service-token: token request to Keycloak failed`                     | core                | The token request failed; `status` and `error` say why                                     |
+| `service auth … is not set` / `has no user or service clients`        | service, at startup | The check is on but its config is incomplete                                               |
+
+## Tests
+
+- `libs/utilities/test/service-auth/`: the check, the modes, the startup guard.
+- `core/src/adapters/tests/service-auth.test.ts`: URL matching, open paths,
+  refusals becoming 502.
+- `core/src/adapters/tests/service-auth-wiring.test.ts`: one row per service
+  and client style, checking that each sends the token. keys has no row yet.
+  Add one when you add an adapter or a client style.
+- `core/src/scripts/tests/service-tokens.test.ts`: jobs send core's own token.
+- `services/*/src/tests/service-auth.test.ts` (contacts: `test/`): each service
+  in `enforce` refuses a call without a token, before parsing its body, and
+  keeps its docs path open where it has one (economy has none).
