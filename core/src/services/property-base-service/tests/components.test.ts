@@ -1406,8 +1406,23 @@ describe('Component Actions API', () => {
   describe('GET /component-actions', () => {
     it('passes on the action lists for the given ids', async () => {
       const content = [
-        { componentId: kylId, actions: ['Byte', 'Installation', 'Reparation'] },
-        { componentId: doorId, actions: ['Byte', 'Reparation'] },
+        {
+          componentId: kylId,
+          actions: ['Byte', 'Installation', 'Reparation'],
+          actionOutcomes: [
+            { name: 'Byte', outcome: 'REPLACED' as const },
+            { name: 'Installation', outcome: 'REPLACED' as const },
+            { name: 'Reparation', outcome: 'REPAIRED' as const },
+          ],
+        },
+        {
+          componentId: doorId,
+          actions: ['Byte', 'Reparation'],
+          actionOutcomes: [
+            { name: 'Byte', outcome: 'REPLACED' as const },
+            { name: 'Reparation', outcome: 'REPAIRED' as const },
+          ],
+        },
       ]
       const getSpy = jest
         .spyOn(propertyBaseAdapter, 'getComponentActions')

@@ -7,12 +7,22 @@ import { prisma } from './db'
 export const sortActionNames = (names: string[]): string[] =>
   [...names].sort((a, b) => a.localeCompare(b, 'sv'))
 
+type ActionRow = { name: string; outcome: string }
+
 export const effectiveActions = (
-  subtypeNames: string[],
-  typeNames: string[]
-): string[] => {
-  const names = subtypeNames.length > 0 ? subtypeNames : typeNames
-  return sortActionNames(Array.from(new Set(names)))
+  subtypeActions: ActionRow[],
+  typeActions: ActionRow[]
+): property.ComponentActionOutcome[] => {
+  const rows = subtypeActions.length > 0 ? subtypeActions : typeActions
+  const byName = new Map<string, property.ComponentActionOutcome>()
+  for (const row of rows) {
+    if (!byName.has(row.name)) {
+      byName.set(row.name, property.ComponentActionOutcomeSchema.parse(row))
+    }
+  }
+  return Array.from(byName.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, 'sv')
+  )
 }
 
 export const getActionsForComponents = async (
@@ -27,9 +37,11 @@ export const getActionsForComponents = async (
         id: true,
         subtype: {
           select: {
-            actions: { select: { name: true } },
+            actions: { select: { name: true, outcome: true } },
             componentType: {
-              select: { actions: { select: { name: true } } },
+              select: {
+                actions: { select: { name: true, outcome: true } },
+              },
             },
           },
         },
@@ -41,16 +53,20 @@ export const getActionsForComponents = async (
       components.map((component) => [
         component.id.toLowerCase(),
         effectiveActions(
-          component.subtype.actions.map((action) => action.name),
-          component.subtype.componentType.actions.map((action) => action.name)
+          component.subtype.actions,
+          component.subtype.componentType.actions
         ),
       ])
     )
 
-    return uniqueIds.map((componentId) => ({
-      componentId,
-      actions: actionsById.get(componentId.toLowerCase()) ?? [],
-    }))
+    return uniqueIds.map((componentId) => {
+      const actionOutcomes = actionsById.get(componentId.toLowerCase()) ?? []
+      return {
+        componentId,
+        actions: actionOutcomes.map((action) => action.name),
+        actionOutcomes,
+      }
+    })
   } catch (err) {
     logger.error({ err }, 'component-action-adapter.getActionsForComponents')
     throw err
