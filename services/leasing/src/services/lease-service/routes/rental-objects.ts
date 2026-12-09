@@ -251,9 +251,10 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get every parking space from Tenfast
    *     description: |
    *       All parking spaces read straight from Tenfast, vacant or not, with
-   *       street address, type (Tenfast subType), stadsdel, Tenfast states
-   *       and vacantFrom: the first day free for a new lease (yyyy-mm-dd),
-   *       null if not vacant. Nothing is read from Xpand and nothing is left
+   *       street address, type (Tenfast subType), stadsdel, Tenfast states,
+   *       category, property designation, area, vacantFrom (the first day
+   *       free for a new lease, yyyy-mm-dd, null if not vacant), and the end
+   *       and wished move-out day of the lease that ends last. Nothing is read from Xpand and nothing is left
    *       out for blocks.
    *     tags:
    *       - Listings
@@ -284,7 +285,18 @@ export const routes = (router: KoaRouter) => {
    *                           type: string
    *                       category:
    *                         type: string
+   *                       estate:
+   *                         type: string
+   *                       area:
+   *                         type: number
+   *                         nullable: true
    *                       vacantFrom:
+   *                         type: string
+   *                         nullable: true
+   *                       lastLeaseEnd:
+   *                         type: string
+   *                         nullable: true
+   *                       preferredMoveOut:
    *                         type: string
    *                         nullable: true
    *       '500':

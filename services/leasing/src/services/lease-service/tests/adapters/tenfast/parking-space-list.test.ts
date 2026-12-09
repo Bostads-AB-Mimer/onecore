@@ -41,7 +41,11 @@ describe(tenfastAdapter.getParkingSpaceList, () => {
           district: 'Bäckby',
           states: ['vacant'],
           category: '',
+          estate: '',
+          area: null,
           vacantFrom: todayUtc(),
+          lastLeaseEnd: null,
+          preferredMoveOut: null,
         },
       ],
     })
@@ -60,6 +64,40 @@ describe(tenfastAdapter.getParkingSpaceList, () => {
     const result = await tenfastAdapter.getParkingSpaceList()
 
     expect(result.ok && result.data[0].category).toBe('STD')
+  })
+
+  it('gives the property, area, and the end and wished move-out of the last lease', async () => {
+    ;(request as jest.Mock).mockResolvedValue(
+      page([
+        {
+          externalId: '706-706-00-0014',
+          fastighet: { stadsdel: 'Hammarby', fastighetsbeteckning: 'HANEN 6' },
+          kvm: 0,
+          avtal: [
+            {
+              externalId: 'L1',
+              stage: 'terminationScheduled',
+              endDate: '2999-12-31T00:00:00.000Z',
+              cancellation: {
+                requested: true,
+                cancelled: false,
+                preferredMoveOutDate: '2999-09-30T00:00:00.000Z',
+              },
+            },
+          ],
+        },
+      ])
+    )
+
+    const result = await tenfastAdapter.getParkingSpaceList()
+
+    expect(result.ok && result.data[0]).toMatchObject({
+      estate: 'HANEN 6',
+      area: 0,
+      lastLeaseEnd: '2999-12-31',
+      preferredMoveOut: '2999-09-30',
+      vacantFrom: '3000-01-01',
+    })
   })
 
   it('takes the district from the property when the space has none', async () => {

@@ -23,7 +23,11 @@ describe('GET /parking-spaces/tenfast-list', () => {
       district: 'Bäckby',
       states: ['vacant'],
       category: 'STD',
+      estate: 'HANEN 6',
+      area: null,
       vacantFrom: '2026-12-08',
+      lastLeaseEnd: null,
+      preferredMoveOut: null,
     }
     jest
       .spyOn(tenfastAdapter, 'getParkingSpaceList')

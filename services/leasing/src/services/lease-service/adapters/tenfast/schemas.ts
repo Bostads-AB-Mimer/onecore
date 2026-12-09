@@ -362,9 +362,13 @@ export const TenfastParkingSpaceListResponseSchema = z.object({
       states: z.array(z.string()).nullish().catch(null),
       // An object when populate=fastighet resolves it, otherwise an id.
       fastighet: z
-        .object({ stadsdel: z.string().nullish() })
+        .object({
+          stadsdel: z.string().nullish(),
+          fastighetsbeteckning: z.string().nullish(),
+        })
         .nullish()
         .catch(null),
+      kvm: z.number().nullish().catch(null),
       // Only the code is used; lenient so an odd category can't fail the list.
       category: z.object({ code: z.string() }).nullish().catch(null),
       avtal: z.array(TenfastLeaseStageSchema).nullish(),
