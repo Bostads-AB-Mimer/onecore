@@ -1,6 +1,6 @@
 jest.mock('../../adapters/db', () => ({
   prisma: {
-    onecorePropertyKvvArea: { findUnique: jest.fn() },
+    onecorePropertyKvvArea: { findUnique: jest.fn(), findMany: jest.fn() },
     onecoreKvvArea: { findMany: jest.fn() },
     onecoreKvvAreaException: { findUnique: jest.fn(), findMany: jest.fn() },
     $queryRaw: jest.fn(),
@@ -10,13 +10,14 @@ jest.mock('../../adapters/db', () => ({
 import { prisma } from '../../adapters/db'
 import {
   getKvvAreaByPropertyCode,
+  getKvvAreasByPropertyCodes,
   listKvvAreas,
   resolveKvvArea,
   resolvePropertyKvvAreas,
 } from '../../adapters/kvv-area-adapter'
 
 type MockedPrisma = {
-  onecorePropertyKvvArea: { findUnique: jest.Mock }
+  onecorePropertyKvvArea: { findUnique: jest.Mock; findMany: jest.Mock }
   onecoreKvvArea: { findMany: jest.Mock }
   onecoreKvvAreaException: { findUnique: jest.Mock; findMany: jest.Mock }
   $queryRaw: jest.Mock
@@ -465,5 +466,63 @@ describe('kvv-area-adapter.getKvvAreaByPropertyCode (responsible mapping)', () =
 
     expect(result?.kvvArea.name).toBeNull()
     expect(result?.responsibleKeycloakUserId).toBeNull()
+  })
+})
+
+describe('kvv-area-adapter.getKvvAreasByPropertyCodes', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  const link = (propertyCode: string) => ({
+    propertyCode,
+    kvvAreaId: KVV_AREA_ID,
+    kvvArea: {
+      id: KVV_AREA_ID,
+      code: '61141 ',
+      name: 'Distrikt Väst: SKÄLBY',
+      responsibleKeycloakUserId: 'kc-user-1',
+      costCenter: { id: COST_CENTER_ID, code: '61140', name: 'Distrikt Väst' },
+    },
+  })
+
+  it('looks up every code in one query, trimmed, keyed by normalised code', async () => {
+    mockPrisma.onecorePropertyKvvArea.findMany.mockResolvedValue([
+      link('01801 '),
+    ])
+
+    const result = await getKvvAreasByPropertyCodes(['01801  ', '01802'])
+
+    expect(mockPrisma.onecorePropertyKvvArea.findMany).toHaveBeenCalledTimes(1)
+    expect(
+      mockPrisma.onecorePropertyKvvArea.findMany.mock.calls[0][0].where
+    ).toEqual({ propertyCode: { in: ['01801', '01802'] } })
+    expect(result.size).toBe(1)
+    expect(result.get('01801')).toEqual({
+      kvvArea: {
+        id: KVV_AREA_ID,
+        code: '61141',
+        name: 'Distrikt Väst: SKÄLBY',
+      },
+      costCenter: { id: COST_CENTER_ID, code: '61140', name: 'Distrikt Väst' },
+      responsibleKeycloakUserId: 'kc-user-1',
+    })
+  })
+
+  it('skips the query when there are no codes', async () => {
+    const result = await getKvvAreasByPropertyCodes([])
+
+    expect(result.size).toBe(0)
+    expect(mockPrisma.onecorePropertyKvvArea.findMany).not.toHaveBeenCalled()
+  })
+
+  it('rethrows database errors', async () => {
+    mockPrisma.onecorePropertyKvvArea.findMany.mockRejectedValue(
+      new Error('db down')
+    )
+
+    await expect(getKvvAreasByPropertyCodes(['01801'])).rejects.toThrow(
+      'db down'
+    )
   })
 })

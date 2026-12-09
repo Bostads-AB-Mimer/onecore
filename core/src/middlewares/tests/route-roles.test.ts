@@ -108,6 +108,38 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it('gates listing properties on its role or api-access', () => {
+    expect(requiredRolesFor('/properties', 'GET')).toEqual([
+      'properties:read',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/Properties', 'GET')).toEqual([
+      'properties:read',
+      'api-access',
+    ])
+    // The router also serves the path with a trailing slash.
+    expect(requiredRolesFor('/properties/', 'GET')).toEqual([
+      'properties:read',
+      'api-access',
+    ])
+    // Wrong method keeps plain api-access.
+    expect(requiredRolesFor('/properties', 'POST')).toEqual(['api-access'])
+    // Only that one route: the role opens nothing nested under or beside it.
+    expect(requiredRolesFor('/properties/search', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/properties/1234-567', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/properties/1234-567/kvv-area', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/x/properties', 'GET')).toEqual(['api-access'])
+    expect(requiredRolesFor('/rental-properties/1', 'GET')).toEqual([
+      'api-access',
+    ])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',

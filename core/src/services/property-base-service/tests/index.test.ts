@@ -13,6 +13,7 @@ import {
   BuildingSchema,
   CompanySchema,
   PropertySchema,
+  PropertyListItemSchema,
   ResidenceSchema,
   RoomSchema,
   StaircaseSchema,
@@ -229,8 +230,10 @@ describe('@onecore/property-service', () => {
 
       expect(res.status).toBe(200)
       expect(getPropertiesSpy).toHaveBeenCalled()
-      expect(JSON.stringify(res.body.content)).toEqual(
-        JSON.stringify(propertiesMock)
+      // Compared as objects: core parses the list, which reorders keys to the
+      // schema's order, so a string comparison would fail on order alone.
+      expect(res.body.content).toEqual(
+        JSON.parse(JSON.stringify(propertiesMock))
       )
       expect(() =>
         z.array(PropertySchema).parse(res.body.content)
@@ -241,6 +244,82 @@ describe('@onecore/property-service', () => {
       const res = await request(app.callback()).get(`/property/properties`)
 
       expect(res.status).toBe(400)
+    })
+
+    it('passes includeAreas on and returns the areas', async () => {
+      const propertiesMock = factory.property.buildList(1).map((p) => ({
+        ...p,
+        areas: {
+          costCenter: {
+            id: '33333333-3333-3333-3333-333333333333',
+            code: '61140',
+            name: 'Distrikt Väst',
+          },
+          kvvArea: {
+            id: '11111111-1111-1111-1111-111111111111',
+            code: '61141',
+            name: 'SKÄLBY',
+          },
+          marketArea: { id: '_MARKETAREA1', code: 'MA1', name: 'Centrum' },
+          cityDistrict: null,
+        },
+      }))
+      const getPropertiesSpy = jest
+        .spyOn(propertyBaseAdapter, 'getProperties')
+        .mockResolvedValueOnce({ ok: true, data: propertiesMock })
+
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=001&includeAreas=true`
+      )
+
+      expect(res.status).toBe(200)
+      expect(getPropertiesSpy).toHaveBeenCalledWith('001', undefined, true)
+      expect(res.body.content[0].areas).toEqual(propertiesMock[0].areas)
+      expect(() =>
+        z.array(PropertyListItemSchema).parse(res.body.content)
+      ).not.toThrow()
+    })
+
+    it('returns 500 when an upstream property does not match the schema', async () => {
+      // Arrange
+      const broken = { ...factory.property.build(), code: undefined }
+      jest
+        .spyOn(propertyBaseAdapter, 'getProperties')
+        // Cast: the adapter's type forbids the malformed row this test needs.
+        .mockResolvedValueOnce({ ok: true, data: [broken] as never })
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=001`
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
+    })
+
+    it('returns 400 when companyCode is shorter than 3 characters', async () => {
+      // Arrange
+      const getPropertiesSpy = jest.spyOn(propertyBaseAdapter, 'getProperties')
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=01`
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(getPropertiesSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 400 if includeAreas is not true or false', async () => {
+      const getPropertiesSpy = jest.spyOn(propertyBaseAdapter, 'getProperties')
+
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=001&includeAreas=foo`
+      )
+
+      expect(res.status).toBe(400)
+      expect(getPropertiesSpy).not.toHaveBeenCalled()
     })
   })
 

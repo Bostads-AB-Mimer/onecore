@@ -3,6 +3,7 @@ import { Prisma, type OnecoreKvvArea } from '@prisma/client'
 
 import { trimStrings } from '@src/utils/data-conversion'
 import type { KvvAreaExceptionRow } from '@src/utils/property-shares'
+import { toPropertyCodeKey } from '@src/utils/property-areas'
 import type {
   KvvAreaWithCostCenter,
   PropertyKvvAreaLink,
@@ -63,6 +64,40 @@ export const getKvvAreaByPropertyCode = async (
     logger.error(
       { err, propertyCode },
       'kvv-area-adapter.getKvvAreaByPropertyCode'
+    )
+    throw err
+  }
+}
+
+// Bulk form of getKvvAreaByPropertyCode: one query for every code, keyed by
+// the normalised property code (see toPropertyCodeKey). Codes without a link
+// are absent from the map. Property-level links only — building exceptions on
+// split properties are not applied, since the caller asks per property.
+export const getKvvAreasByPropertyCodes = async (
+  propertyCodes: string[]
+): Promise<Map<string, PropertyKvvAreaLookup>> => {
+  try {
+    if (propertyCodes.length === 0) return new Map()
+
+    const links = await prisma.onecorePropertyKvvArea
+      .findMany({
+        where: {
+          propertyCode: { in: propertyCodes.map((code) => code.trim()) },
+        },
+        include: kvvAreaWithCostCenter,
+      })
+      .then(trimStrings)
+
+    return new Map(
+      links.map((link) => [
+        toPropertyCodeKey(link.propertyCode),
+        toLookup(link.kvvArea),
+      ])
+    )
+  } catch (err) {
+    logger.error(
+      { err, count: propertyCodes.length },
+      'kvv-area-adapter.getKvvAreasByPropertyCodes'
     )
     throw err
   }

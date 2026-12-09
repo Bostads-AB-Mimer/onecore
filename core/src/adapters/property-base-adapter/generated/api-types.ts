@@ -1615,6 +1615,15 @@ export interface paths {
      * @description Retrieves a list of all real estate properties belonging to a specific company.
      * Can be filtered by tract if provided. Returns basic property information
      * including property ID, code, tract, and designation.
+     *
+     * With includeAreas=true each property also gets an `areas` object with
+     * its cost center (distrikt), KVV-area, market area and city district
+     * (stadsdel). A level the property has no link to is null. Use the
+     * codes to match areas across environments; the ids differ between them.
+     * A KVV-area's name can be null: then use its code as the name.
+     * A split property (some buildings excepted into another KVV-area) gets
+     * the property's own KVV-area and cost center; the excepted buildings
+     * are not reflected.
      */
     get: {
       parameters: {
@@ -1623,6 +1632,8 @@ export interface paths {
           companyCode: string
           /** @description Optional filter to get properties in a specific tract. */
           tract?: string
+          /** @description When true, each property includes its areas. Only true or false is accepted. */
+          includeAreas?: boolean
         }
       }
       responses: {
@@ -1630,7 +1641,9 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['Property'][]
+              content?: (components['schemas']['Property'] & {
+                areas?: components['schemas']['PropertyAreas']
+              })[]
             }
           }
         }
@@ -3347,6 +3360,30 @@ export interface components {
       /** Format: date-time */
       toDate: string
       timestamp: string
+    }
+    PropertyAreas: {
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      } | null
+      kvvArea: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+      } | null
+      marketArea: {
+        id: string
+        code: string
+        name: string | null
+      } | null
+      cityDistrict: {
+        id: string
+        code: string
+        name: string | null
+      } | null
     }
     PropertyDetails: {
       id: string

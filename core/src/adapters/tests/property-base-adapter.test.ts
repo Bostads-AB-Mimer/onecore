@@ -262,6 +262,24 @@ describe('@onecore/property-adapter', () => {
         data: propertiesMock,
       })
     })
+
+    it('forwards includeAreas as a query parameter', async () => {
+      let receivedUrl: URL | undefined
+      mockServer.use(
+        http.get(
+          `${config.propertyBaseService.url}/properties`,
+          ({ request }) => {
+            receivedUrl = new URL(request.url)
+            return HttpResponse.json({ content: [] }, { status: 200 })
+          }
+        )
+      )
+
+      await propertyBaseAdapter.getProperties('001', undefined, true)
+
+      expect(receivedUrl?.searchParams.get('companyCode')).toBe('001')
+      expect(receivedUrl?.searchParams.get('includeAreas')).toBe('true')
+    })
   })
 
   describe('getPropertyDetails', () => {
