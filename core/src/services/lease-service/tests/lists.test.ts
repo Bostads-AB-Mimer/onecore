@@ -650,11 +650,12 @@ describe(studentApartmentRows, () => {
 })
 
 describe(studentParkingRows, () => {
-  it('keeps vacant standard spaces in the student area, of any type', () => {
+  it('keeps vacant standard spaces in the student area, without visitor parking', () => {
     const rows = studentParkingRows(
       [
         space({ rentalObjectCode: '211-901-00-0006' }),
-        space({ rentalObjectCode: '211-901-00-0005', type: 'Besöksparkering' }),
+        space({ rentalObjectCode: '211-901-00-0005', type: 'Carport' }),
+        space({ rentalObjectCode: '211-901-00-0009', type: 'Besöksparkering' }),
         space({ rentalObjectCode: '999-001-00-0001' }),
         space({ rentalObjectCode: '211-901-00-0007', category: 'ANPASSAD' }),
         space({ rentalObjectCode: '211-901-00-0008', vacantFrom: null }),
@@ -664,6 +665,7 @@ describe(studentParkingRows, () => {
         '211-901-00-0006',
         '211-901-00-0007',
         '211-901-00-0008',
+        '211-901-00-0009',
       ],
       []
     )

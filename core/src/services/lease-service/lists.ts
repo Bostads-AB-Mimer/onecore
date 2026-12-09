@@ -54,6 +54,8 @@ export const securitasRows = (spaces: ParkingSpaceListItem[], date: string) =>
 // Student lists: vacant (no new lease signed), also those vacant later on.
 const STUDENT_APARTMENT_CATEGORY = 'STUD'
 const STANDARD_CATEGORY = 'STD'
+// Visitor parking is never let, so Bostads Västerås' list leaves it out.
+const VISITOR_PARKING_TYPE = 'Besöksparkering'
 // KVV area (kvartersvärdsområde) of Mimer Student: the student area.
 const STUDENT_KVV_AREA_CODE = '61150'
 
@@ -218,6 +220,7 @@ export const studentParkingRows = (
     spaces.filter(
       (space) =>
         space.category === STANDARD_CATEGORY &&
+        space.type !== VISITOR_PARKING_TYPE &&
         space.vacantFrom !== null &&
         inArea.has(space.rentalObjectCode)
     ),
@@ -424,7 +427,8 @@ export const routes = (router: KoaRouter) => {
    *         Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
    *         day after the last lease ended, or after an active rental block.
    *       - student-parking: vacant standard parking spaces (category STD) in
-   *         the student KVV area 61150, also those vacant from a later date,
+   *         the student KVV area 61150, without Besöksparkering, also those
+   *         vacant from a later date,
    *         with the same columns and Ledig fr.o.m as student-apartments.
    *     tags:
    *       - Lease service
