@@ -297,6 +297,20 @@ describe('@onecore/property-service', () => {
       expect(res.status).toBe(500)
     })
 
+    it('returns 400 when companyCode is shorter than 3 characters', async () => {
+      // Arrange
+      const getPropertiesSpy = jest.spyOn(propertyBaseAdapter, 'getProperties')
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=01`
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(getPropertiesSpy).not.toHaveBeenCalled()
+    })
+
     it('returns 400 if includeAreas is not true or false', async () => {
       const getPropertiesSpy = jest.spyOn(propertyBaseAdapter, 'getProperties')
 

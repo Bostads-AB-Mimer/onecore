@@ -781,8 +781,8 @@ export const routes = (router: KoaRouter) => {
    *           When true, each property includes an areas object with its cost
    *           center (distrikt), KVV-area, market area and city district
    *           (stadsdel); a level without a link is null. Match areas on code:
-   *           ids differ between environments. A KVV-area has no name (name
-   *           is null): use its code as the name. A split property (some
+   *           ids differ between environments. A KVV-area's name can be
+   *           null: then use its code as the name. A split property (some
    *           buildings excepted into another KVV-area) gets the property's own
    *           KVV-area and cost center; the excepted buildings are not
    *           reflected. Only true or false is accepted.

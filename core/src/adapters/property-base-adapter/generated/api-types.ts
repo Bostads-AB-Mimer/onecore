@@ -1620,7 +1620,7 @@ export interface paths {
      * its cost center (distrikt), KVV-area, market area and city district
      * (stadsdel). A level the property has no link to is null. Use the
      * codes to match areas across environments; the ids differ between them.
-     * A KVV-area has no name (name is null): use its code as the name.
+     * A KVV-area's name can be null: then use its code as the name.
      * A split property (some buildings excepted into another KVV-area) gets
      * the property's own KVV-area and cost center; the excepted buildings
      * are not reflected.

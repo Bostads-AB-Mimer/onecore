@@ -490,7 +490,9 @@ export const GetResidencesQueryParamsSchema = z.object({
 })
 
 export const GetPropertiesQueryParamsSchema = z.object({
-  companyCode: z.string(),
+  // Same minimum as the property service, so a short code gets 400 here
+  // instead of a 400 upstream that core would report as 500.
+  companyCode: z.string().min(3),
   tract: z.string().optional(),
   includeAreas: property.BooleanQueryParamSchema.optional(),
 })
