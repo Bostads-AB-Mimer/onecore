@@ -1571,10 +1571,12 @@ export interface paths {
      *   Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
      *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
      *   day after the last lease ended, or after an active rental block.
+     *   Objects with a rental block without an end are left out.
      * - student-parking: vacant standard parking spaces (category STD) in
-     *   the student KVV area 61150, without Besöksparkering, also those
-     *   vacant from a later date,
-     *   with the same columns and Ledig fr.o.m as student-apartments.
+     *   the student KVV area 61150, without Besöksparkering,
+     *   Motorcykelgarage and Parkeringsplats för rörelsehindrade, also
+     *   those vacant from a later date, with the same columns, Ledig
+     *   fr.o.m and block rule as student-apartments.
      */
     get: {
       parameters: {

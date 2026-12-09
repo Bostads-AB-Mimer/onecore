@@ -1414,6 +1414,50 @@ export async function getRentalIdsInKvvArea(
   }
 }
 
+type ActiveRentalBlock = NonNullable<
+  paths['/residences/rental-blocks/active']['get']['responses']['200']['content']['application/json']['content']
+>[number]
+
+// The service takes at most 500 rental ids a request, to keep the URL short.
+const ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE = 500
+
+export async function getActiveRentalBlocksForRentalIds(
+  rentalIds: string[]
+): Promise<AdapterResult<ActiveRentalBlock[], 'unknown'>> {
+  const chunks: string[][] = []
+  for (let i = 0; i < rentalIds.length; i += ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE)
+    chunks.push(rentalIds.slice(i, i + ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE))
+
+  try {
+    const answers = await Promise.all(
+      chunks.map((rentalId) =>
+        client().GET('/residences/rental-blocks/active', {
+          params: { query: { rentalId } },
+        })
+      )
+    )
+
+    const blocks: ActiveRentalBlock[] = []
+    for (const { data, response } of answers) {
+      if (!response.ok || !data?.content) {
+        logger.error(
+          { status: response.status, count: rentalIds.length },
+          'property-base-adapter.getActiveRentalBlocksForRentalIds'
+        )
+        return { ok: false, err: 'unknown' }
+      }
+      blocks.push(...data.content)
+    }
+    return { ok: true, data: blocks }
+  } catch (err) {
+    logger.error(
+      { err, count: rentalIds.length },
+      'property-base-adapter.getActiveRentalBlocksForRentalIds'
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type PropertyKvvAreaLookup = components['schemas']['PropertyKvvAreaLookup']
 
 export async function getKvvAreaByPropertyCode(

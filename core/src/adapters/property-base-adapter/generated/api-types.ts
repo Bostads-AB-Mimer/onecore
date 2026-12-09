@@ -1419,6 +1419,45 @@ export interface paths {
       }
     }
   }
+  '/residences/rental-blocks/active': {
+    /**
+     * Active rental blocks of the given rental ids
+     * @description Current and future rental blocks (toDate today or later, or none) on the given rental objects, with dates and reason. Lean: no count or enrichment. For lists that already know their objects.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Rental ids (1 to 500). */
+          rentalId: string[]
+        }
+      }
+      responses: {
+        /** @description The active blocks. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                rentalId?: string
+                /** Format: date-time */
+                fromDate?: string
+                /** Format: date-time */
+                toDate?: string | null
+                blockReason?: string | null
+              }[]
+            }
+          }
+        }
+        /** @description No or too many rental ids. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/residences/rental-blocks/rental-ids': {
     /**
      * Rental ids carrying a matching rental block
