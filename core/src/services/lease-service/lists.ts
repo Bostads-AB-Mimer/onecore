@@ -53,6 +53,21 @@ const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const SECURITAS_HEADER = ['Hyres-ID', 'Adress', 'Typ', 'Stadsdel']
 
+// Email text agreed with the business; Swedish because Securitas reads it.
+const SECURITAS_EMAIL_BODY = [
+  'Hej!',
+  '',
+  'Här kommer listan på Mimers lediga bilplatser.',
+  '',
+  'Observera att det varje dag hyrs ut nya bilplatser som då inte medföljer på listan förrän nästa gång den mailas ut,',
+  'därav kan Mimer ibland komma att kontakta er om en hyresgäst fått en felaktig bot.',
+  '',
+  'Önskar er en fin dag!',
+  '',
+  'Med vänlig hälsning,',
+  'Bostads AB Mimer',
+].join('\n')
+
 /**
  * One sheet with a bold, frozen header row. Every cell is text ('@'), so
  * Excel never reads a rental id like 102-003-99-0001 as a number or a date.
@@ -435,7 +450,7 @@ export const routes = (router: KoaRouter) => {
     const sent = await communicationAdapter.sendEmail({
       to: recipient,
       subject: `Securitas – lediga bilplatser ${date}`,
-      body: `Hej!\n\nHär är dagens lista över lediga bilplatser (${file.data.rowCount} st).\n\nHälsningar,\nBostads AB Mimer`,
+      body: SECURITAS_EMAIL_BODY,
       attachments: [{ data: file.data.buffer, name: file.data.filename }],
     })
     if (!sent.ok) {

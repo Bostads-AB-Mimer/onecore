@@ -363,7 +363,19 @@ describe('POST /lists/securitas/send', () => {
     expect(email.to).toBe('securitas@exempel.se')
     expect(email.subject).toBe(`Securitas – lediga bilplatser ${today}`)
     expect(email.body).toBe(
-      'Hej!\n\nHär är dagens lista över lediga bilplatser (2 st).\n\nHälsningar,\nBostads AB Mimer'
+      [
+        'Hej!',
+        '',
+        'Här kommer listan på Mimers lediga bilplatser.',
+        '',
+        'Observera att det varje dag hyrs ut nya bilplatser som då inte medföljer på listan förrän nästa gång den mailas ut,',
+        'därav kan Mimer ibland komma att kontakta er om en hyresgäst fått en felaktig bot.',
+        '',
+        'Önskar er en fin dag!',
+        '',
+        'Med vänlig hälsning,',
+        'Bostads AB Mimer',
+      ].join('\n')
     )
     expect(email.attachments).toHaveLength(1)
     expect(email.attachments![0].name).toBe(`securitas-${today}.xlsx`)
@@ -413,7 +425,7 @@ describe('POST /lists/securitas/send', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends the list with (0 st) when nothing is vacant', async () => {
+  it('sends the list even when nothing is vacant', async () => {
     jest
       .spyOn(leasingAdapter, 'getListSettings')
       .mockResolvedValue({ ok: true, data: savedSettings })
@@ -430,7 +442,7 @@ describe('POST /lists/securitas/send', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.content.rowCount).toBe(0)
-    expect(send.mock.calls[0][0].body).toContain('(0 st)')
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('answers 500 and sends nothing when the list cannot be built', async () => {
