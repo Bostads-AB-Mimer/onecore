@@ -15,6 +15,15 @@ const todayUtc = () => new Date().toISOString().split('T')[0]
 describe(tenfastAdapter.getParkingSpaceList, () => {
   beforeEach(() => (request as jest.Mock).mockReset())
 
+  it('asks for 500 spaces a page, the most Tenfast gives', async () => {
+    ;(request as jest.Mock).mockResolvedValue(page([]))
+
+    await tenfastAdapter.getParkingSpaceList()
+
+    const [config] = (request as jest.Mock).mock.calls[0]
+    expect(new URL(config.url).searchParams.get('limit')).toBe('500')
+  })
+
   it('maps each space to code, street address, type, district and states', async () => {
     ;(request as jest.Mock).mockResolvedValue(
       page([

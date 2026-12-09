@@ -18,16 +18,22 @@ writing a new query or debugging a weird result.
 
 ## Pagination is capped and sequential
 
-Every paginated endpoint hard-caps at **100 records per page**, regardless of
-a `limit` param you pass (tested up to 1000 — ignored). Pagination is
+Paginated endpoints give **100 records per page** by default. Since late
+2026, `GET /v1/hyresvard/hyresobjekt` honours `limit` up to **500**
+(tested 2026-12-09: `limit=1000` gave 500 a page; earlier tests found
+`limit` ignored). The full lists (`getParkingSpaceList`, `getApartmentList`)
+pass `limit=500`: the apartment list went from about 60 s to 47 s, as the
+time per record, not the round trips, dominates. Pagination is
 cursor-based via a `paginate` query param and a `next` cursor in the
 response, so pages of the _same_ query must be fetched sequentially — there's
 no way to parallelize within one query.
 
 - If a query can return thousands of records (e.g. all vacant/soon-vacant
-  parking spaces), expect multiple seconds just from round-trip count. No
-  workaround found on our side; this has been raised with Tenfast's developer
-  to ask for a higher page-size cap.
+  parking spaces), expect multiple seconds just from round-trip count. Pass
+  `limit=500` where the endpoint honours it.
+- The search endpoint (`/v1/hyresvard/hyresobjekt/search`) can filter on
+  `filter[category]` (e.g. STUD) and `filter[typ]`, but rejects
+  `includeAvtal` with 400 ("Unrecognized key"), so it can't give leases.
 - **Independent queries** (different filters/endpoints) _can_ run
   concurrently via `Promise.all` — that's real savings. Don't try to broaden
   one query's filter to avoid a second query "to save a round trip"; a

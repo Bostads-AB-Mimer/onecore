@@ -59,6 +59,15 @@ describe(tenfastAdapter.getApartmentList, () => {
     })
   })
 
+  it('asks for 500 apartments a page, the most Tenfast gives', async () => {
+    ;(request as jest.Mock).mockResolvedValue(page([]))
+
+    await tenfastAdapter.getApartmentList()
+
+    const [config] = (request as jest.Mock).mock.calls[0]
+    expect(new URL(config.url).searchParams.get('limit')).toBe('500')
+  })
+
   it('populates the property so its designation can be read', async () => {
     ;(request as jest.Mock).mockResolvedValue(page([]))
 

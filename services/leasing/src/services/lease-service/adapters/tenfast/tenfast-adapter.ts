@@ -72,6 +72,10 @@ export class TenfastHttpError extends Error {
  * @throws         - TenfastHttpError on non-200/201 responses, ZodError on
  *                   schema parse failures.
  */
+// Tenfast's page size: 100 unless limit is given, at most 500 (tested
+// 2026-12-09; 1000 gave 500). Bigger pages cut the round trips of full lists.
+const TENFAST_MAX_PAGE_SIZE = 500
+
 const fetchAllPages = async <
   S extends z.ZodType<{
     records: unknown[]
@@ -809,7 +813,7 @@ export const getParkingSpaceList = async (): Promise<
   try {
     const records = await fetchAllPages(
       (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&paginate=${paginate}`,
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
       TenfastParkingSpaceListResponseSchema
     )
 
@@ -869,7 +873,7 @@ export const getApartmentList = async (): Promise<
     // 400 to RentalObjectType.Apartment ('lägenhet').
     const records = await fetchAllPages(
       (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&paginate=${paginate}`,
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
       TenfastApartmentListResponseSchema
     )
 
