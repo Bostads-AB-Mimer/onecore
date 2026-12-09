@@ -21,6 +21,15 @@ describe('listErrorMessage', () => {
     )
   })
 
+  it.each(['list-unavailable', 'parking-spaces-unavailable'])(
+    'says the list could not be read (%s)',
+    (reason) => {
+      expect(listErrorMessage(new ListsApiError(500, reason))).toBe(
+        'Listan kunde inte hämtas just nu. Försök igen om en stund.'
+      )
+    }
+  )
+
   it('never shows the server text for anything else', () => {
     expect(
       listErrorMessage(new ListsApiError(500, 'send-failed', 'Could not send'))

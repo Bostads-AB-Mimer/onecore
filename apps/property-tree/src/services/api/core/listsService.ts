@@ -1,7 +1,9 @@
 import { coreApiBaseUrl, GET, POST, PUT } from './baseApi'
+import type { ListId } from './listIds'
 import { ListsApiError } from './listsApiError'
 
 export { ListsApiError }
+export type { ListId }
 
 export type ListRecipientSettings = {
   recipient: string | null
@@ -21,8 +23,10 @@ const toError = (response: Response, error: unknown) => {
 }
 
 export const listsService = {
-  async getSecuritasSettings(): Promise<ListRecipientSettings> {
-    const { data, error, response } = await GET('/lists/securitas/settings')
+  async getSettings(listId: ListId): Promise<ListRecipientSettings> {
+    const { data, error, response } = await GET('/lists/{listId}/settings', {
+      params: { path: { listId } },
+    })
     if (error || !data?.content) throw toError(response, error)
 
     return {
@@ -32,16 +36,18 @@ export const listsService = {
     }
   },
 
-  async updateSecuritasRecipient(recipient: string): Promise<void> {
-    const { error, response } = await PUT('/lists/securitas/settings', {
+  async updateRecipient(listId: ListId, recipient: string): Promise<void> {
+    const { error, response } = await PUT('/lists/{listId}/settings', {
+      params: { path: { listId } },
       body: { recipient },
     })
     if (error) throw toError(response, error)
   },
 
   /** Sends the list; core refuses (409) if the saved recipient is no longer `recipient`. */
-  async sendSecuritas(recipient: string): Promise<SentList> {
-    const { data, error, response } = await POST('/lists/securitas/send', {
+  async send(listId: ListId, recipient: string): Promise<SentList> {
+    const { data, error, response } = await POST('/lists/{listId}/send', {
+      params: { path: { listId } },
       body: { recipient },
     })
     if (error || !data?.content) throw toError(response, error)
@@ -54,11 +60,18 @@ export const listsService = {
   },
 
   /** Fetches the xlsx file (the session cookie authenticates it). */
-  async downloadSecuritas(): Promise<{ blob: Blob; rowCount: number | null }> {
-    const response = await fetch(`${coreApiBaseUrl}/lists/securitas`, {
-      credentials: 'include',
-    })
-    if (!response.ok) throw new ListsApiError(response.status, undefined)
+  async download(
+    listId: ListId
+  ): Promise<{ blob: Blob; rowCount: number | null }> {
+    const response = await fetch(
+      `${coreApiBaseUrl}/lists/${encodeURIComponent(listId)}`,
+      { credentials: 'include' }
+    )
+    if (!response.ok) {
+      // An error answers with JSON carrying a reason; anything else has none.
+      const body: unknown = await response.json().catch(() => undefined)
+      throw toError(response, body)
+    }
 
     const header = response.headers.get('X-Row-Count')
     return {

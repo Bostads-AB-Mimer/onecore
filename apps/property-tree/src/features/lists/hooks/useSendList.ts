@@ -1,24 +1,24 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { listsService } from '@/services/api/core/listsService'
+import { listsService, type ListId } from '@/services/api/core/listsService'
 
 import { ListsApiError } from '../lib/listMessages'
-import { securitasSettingsKey } from './useSecuritasSettings'
+import { listSettingsKey } from './useListSettings'
 
 /** Sends the list to the recipient the user confirmed. */
-export function useSendSecuritas() {
+export function useSendList(listId: ListId) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (confirmedRecipient: string) =>
-      listsService.sendSecuritas(confirmedRecipient),
+      listsService.send(listId, confirmedRecipient),
     onError: (error) => {
       // A colleague saved another recipient: show the current one.
       if (
         error instanceof ListsApiError &&
         error.reason === 'recipient-changed'
       )
-        queryClient.invalidateQueries({ queryKey: securitasSettingsKey })
+        queryClient.invalidateQueries({ queryKey: listSettingsKey(listId) })
     },
   })
 }
