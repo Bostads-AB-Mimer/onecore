@@ -1572,8 +1572,8 @@ export interface paths {
      *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
      *   day after the last lease ended, or after an active rental block.
      * - student-parking: vacant standard parking spaces (category STD) in
-     *   the student KVV area 61150, also those vacant from a later date.
-     *   Columns Hyres-ID, Adress, Typ, Ledig från.
+     *   the student KVV area 61150, also those vacant from a later date,
+     *   with the same columns and Ledig fr.o.m as student-apartments.
      */
     get: {
       parameters: {
