@@ -188,6 +188,12 @@ export function TenantNotesTabContent({
               Kunde inte spara notering. Försök igen.
             </p>
           )}
+          {userState.tag === 'success' && !signature && (
+            <p className="text-sm text-destructive">
+              Din användare saknar signatur, så noteringen kan inte sparas.
+              Kontakta IT-stöd.
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"

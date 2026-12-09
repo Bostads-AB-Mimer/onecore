@@ -17,7 +17,7 @@ export function formatInspectorIdentity(
 
 // Same identity built from a Keycloak admin-API user (the inspector
 // dropdowns). Keycloak stores attributes as string arrays; employeeId holds
-// the inspector's Xpand signature.
+// the inspector's Xpand employee id.
 export function formatInspectorName(
   user: Pick<KeycloakUser, 'firstName' | 'lastName' | 'attributes'>
 ): string {

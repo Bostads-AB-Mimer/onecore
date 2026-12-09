@@ -1,4 +1,8 @@
+import { logger } from '@onecore/utilities'
+
 import { abbreviateName, resolveSignature } from '../signature'
+
+afterEach(() => jest.restoreAllMocks())
 
 describe('abbreviateName', () => {
   it.each([
@@ -57,6 +61,25 @@ describe('resolveSignature', () => {
 
       // Assert
       expect(result).toBe('DAVLIN')
+    }
+  )
+
+  it.each([
+    ['contains a space', 'MAT SOL'],
+    ['contains a colon', 'MAT:SOL'],
+    ['is longer than 50 characters', 'M'.repeat(51)],
+  ])(
+    'abbreviates the name and logs a warning when the attribute %s',
+    (_, signatureClaim) => {
+      // Arrange
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+
+      // Act
+      const result = resolveSignature('David Lindblom', signatureClaim)
+
+      // Assert
+      expect(result).toBe('DAVLIN')
+      expect(warnSpy).toHaveBeenCalledTimes(1)
     }
   )
 
