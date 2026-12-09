@@ -54,7 +54,7 @@
     ]
   },
   "dependencies": {
-    "@azure/msal-node": "^2.16.3"
+    "@azure/msal-node": "^3.0.1"
   },
   "devDependencies": {
     "@eslint/js": "9.32.0",
