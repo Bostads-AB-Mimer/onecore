@@ -60,9 +60,10 @@ describe('runServiceTokenSmoke', () => {
     answer(enforcing, enforcing, seen)
 
     // Act
-    const ok = await runServiceTokenSmoke()
+    const { ok, results } = await runServiceTokenSmoke()
 
     // Assert
+    expect(results.filter((r) => !r.ok)).toEqual([])
     expect(ok).toBe(true)
     const authorizations = seen.map((r) => r.headers.get('Authorization'))
     const services = serviceBaseUrls().length
@@ -79,7 +80,7 @@ describe('runServiceTokenSmoke', () => {
     answer(enforcing, enforcing, seen)
 
     // Act
-    const ok = await runServiceTokenSmoke()
+    const { ok } = await runServiceTokenSmoke()
 
     // Assert
     expect(ok).toBe(false)
@@ -91,7 +92,7 @@ describe('runServiceTokenSmoke', () => {
     answer(enforcing, notFound)
 
     // Act
-    const ok = await runServiceTokenSmoke()
+    const { ok } = await runServiceTokenSmoke()
 
     // Assert
     expect(ok).toBe(false)
@@ -108,7 +109,7 @@ describe('runServiceTokenSmoke', () => {
     )
 
     // Act
-    const ok = await runServiceTokenSmoke()
+    const { ok } = await runServiceTokenSmoke()
 
     // Assert
     expect(ok).toBe(false)
@@ -129,7 +130,7 @@ describe('runServiceTokenSmoke', () => {
       )
 
       // Act
-      const ok = await runServiceTokenSmoke()
+      const { ok } = await runServiceTokenSmoke()
 
       // Assert
       expect(ok).toBe(false)

@@ -107,13 +107,16 @@ const callViaFetch = async (
   }
 }
 
-/** Runs the check and logs each result. True when every call passed. */
-export const runServiceTokenSmoke = async (): Promise<boolean> => {
+/** Runs the check and logs each result. `ok` when every call passed. */
+export const runServiceTokenSmoke = async (): Promise<{
+  ok: boolean
+  results: SmokeResult[]
+}> => {
   if (!(await getServiceToken())) {
     logger.error(
       'service-token-smoke: core has no service token (is AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID set, and does Keycloak answer?)'
     )
-    return false
+    return { ok: false, results: [] }
   }
 
   const results = await Promise.all(
@@ -127,13 +130,13 @@ export const runServiceTokenSmoke = async (): Promise<boolean> => {
     if (r.ok) logger.info(r, 'service-token-smoke: as expected')
     else logger.error(r, 'service-token-smoke: not as expected')
   }
-  return results.every((r) => r.ok)
+  return { ok: results.every((r) => r.ok), results }
 }
 
 /** The CronJob entry point: exit code 1 unless every call passed. */
 export const main = async () => {
   try {
-    const ok = await runServiceTokenSmoke()
+    const { ok } = await runServiceTokenSmoke()
     logger.info({ ok }, 'service-token-smoke: done')
     if (!ok) process.exitCode = 1
   } catch (err: unknown) {
