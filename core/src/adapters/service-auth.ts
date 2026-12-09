@@ -63,6 +63,14 @@ const SERVICE_BASE_URLS: Record<ServiceName, () => string> = {
   'file-storage': () => config.fileStorageService.url,
 }
 
+/** Every service core calls, with its configured base URL. */
+export const serviceBaseUrls = (): { service: ServiceName; url: string }[] =>
+  Object.entries(SERVICE_BASE_URLS).map(([service, url]) => ({
+    // Object.entries loses the key type; the keys are ServiceName.
+    service: service as ServiceName,
+    url: url(),
+  }))
+
 const parseUrl = (url: string): URL | undefined => {
   try {
     return new URL(url)

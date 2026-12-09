@@ -257,6 +257,16 @@ In each, once the services are in `enforce`, check:
   `service-auth: caller` with `serviceCaller.kind: user`.
 - **One core CronJob runs**, and the services it calls log
   `serviceCaller.kind: service` and `serviceCaller.client: onecore-core`.
+  Without running a job that writes, use `script:service-token-smoke`
+  ([`../scripts/service-token-smoke.ts`](../scripts/service-token-smoke.ts)),
+  as a suspended CronJob that loads core's config and secrets, started once by
+  hand. It calls `/service-token-smoke` on every service, which no service
+  has, through both of core's transports, and exits 1 unless each answers 404.
+  A service checks the token before routing, so a 404 means it accepted the
+  token. Judge from the services' logs as well: each logs
+  `service-auth: caller` with `serviceCaller.client: onecore-core` for that
+  path, and none logs `request rejected`. In `log` mode every call gets
+  through, so the script proves nothing there.
 
 ## Troubleshooting
 

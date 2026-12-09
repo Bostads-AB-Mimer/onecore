@@ -45,6 +45,7 @@
     "script:sync-rental-object-types": "node build/scripts/sync-rental-object-types/index",
     "script:sync-xledger-payments-to-tenfast": "node build/scripts/sync-xledger-payments-to-tenfast/index",
     "script:sync-keycloak-entra-id-attributes": "node build/scripts/sync-keycloak-entra-id-attributes",
+    "script:service-token-smoke": "node build/scripts/service-token-smoke",
     "test:ci": "TZ=UTC jest --silent",
     "test:watch": "TZ=UTC jest --watch",
     "ts:watch": "tsc --watch --noEmit",
