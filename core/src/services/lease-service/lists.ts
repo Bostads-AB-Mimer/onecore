@@ -94,17 +94,19 @@ const nextDay = (day: string) => {
   return date.toISOString().split('T')[0]
 }
 
-// Like Xpand: vacant the day after the last lease ended, also when that is in
-// the past, but never before a block that has not ended yet is over: Xpand
-// gives 2026-12-01 for a lease ending 2026-09-30 with a block from 2026-10-06
-// to 2026-11-30. Objects with a block without an end never get here.
+// The day after the last lease ended, also when that is in the past.
+const vacancyStart = (item: VacancyItem) =>
+  item.lastLeaseEnd ? nextDay(item.lastLeaseEnd) : (item.vacantFrom ?? '')
+
+// Like Xpand: vacant from the vacancy start, but never before a block over it
+// is over, also one that has already ended: Xpand gives 2026-12-01 for a lease
+// ending 2026-09-30 with a block from 2026-10-06 to 2026-11-30. Objects with
+// a block without an end never get here.
 const studentVacantFrom = (
   item: VacancyItem,
   blocks: StudentBlock[]
 ): string => {
-  let day = item.lastLeaseEnd
-    ? nextDay(item.lastLeaseEnd)
-    : (item.vacantFrom ?? '')
+  let day = vacancyStart(item)
   for (const block of blocks) {
     if (block.toDate && block.toDate >= day) day = nextDay(block.toDate)
   }
@@ -130,8 +132,9 @@ const groupBlocks = (blocks: StudentBlock[]) => {
 
 /**
  * Rows with the columns of Bostads Västerås' lists from Xpand, sorted by
- * rental id. An object's earliest active block is shown. An object with a
- * block without an end can never be let, so it is left out.
+ * rental id. Of an object's blocks, those ending on or after its vacancy
+ * start count, and the earliest is shown. An object with a block without an
+ * end can never be let, so it is left out.
  */
 const xpandVacancyRows = (items: VacancyItem[], blocks: StudentBlock[]) => {
   const blocksByRentalId = groupBlocks(blocks)
@@ -142,7 +145,10 @@ const xpandVacancyRows = (items: VacancyItem[], blocks: StudentBlock[]) => {
     (item) => !blockedForGood.has(item.rentalObjectCode)
   )
   return lettable.sort(byRentalId).map((item) => {
-    const own = blocksByRentalId.get(item.rentalObjectCode) ?? []
+    const start = vacancyStart(item)
+    const own = (blocksByRentalId.get(item.rentalObjectCode) ?? []).filter(
+      (block) => block.toDate === null || block.toDate >= start
+    )
     const shown = own[0]
     return [
       item.rentalObjectCode,
@@ -188,14 +194,19 @@ export const studentApartmentRows = (
 ) => xpandVacancyRows(vacantStudentApartments(apartments), blocks)
 
 /**
- * The active (current or future) rental blocks of the given objects, dates
- * yyyy-mm-dd, or null if they cannot be read.
+ * The rental blocks of the given objects that end on or after the earliest
+ * vacancy start, or never, dates yyyy-mm-dd, or null if they cannot be read.
  */
 const getStudentBlocks = async (
   items: VacancyItem[]
 ): Promise<StudentBlock[] | null> => {
-  const result = await propertyBaseAdapter.getActiveRentalBlocksForRentalIds(
-    items.map((item) => item.rentalObjectCode)
+  if (items.length === 0) return []
+  const earliestStart = items
+    .map(vacancyStart)
+    .reduce((a, b) => (b < a ? b : a))
+  const result = await propertyBaseAdapter.getRentalBlocksForRentalIds(
+    items.map((item) => item.rentalObjectCode),
+    earliestStart
   )
   if (!result.ok) return null
 
@@ -433,7 +444,8 @@ export const routes = (router: KoaRouter) => {
    *         Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
    *         Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
    *         Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
-   *         day after the last lease ended, or after an active rental block.
+   *         day after the last lease ended, or after a rental block that
+   *         ends later, also one that has already ended, which is shown.
    *         Objects with a rental block without an end are left out.
    *       - student-parking: vacant standard parking spaces (category STD) in
    *         the student KVV area 61150, without Besöksparkering,

@@ -1414,35 +1414,37 @@ export async function getRentalIdsInKvvArea(
   }
 }
 
-type ActiveRentalBlock = NonNullable<
-  paths['/residences/rental-blocks/active']['get']['responses']['200']['content']['application/json']['content']
+type RentalBlockOfRentalId = NonNullable<
+  paths['/residences/rental-blocks/for-rental-ids']['get']['responses']['200']['content']['application/json']['content']
 >[number]
 
 // The service takes at most 500 rental ids a request, to keep the URL short.
-const ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE = 500
+const RENTAL_BLOCKS_CHUNK_SIZE = 500
 
-export async function getActiveRentalBlocksForRentalIds(
-  rentalIds: string[]
-): Promise<AdapterResult<ActiveRentalBlock[], 'unknown'>> {
+/** Blocks on the given rental ids ending on or after the day (yyyy-mm-dd), or never. */
+export async function getRentalBlocksForRentalIds(
+  rentalIds: string[],
+  endedOnOrAfter: string
+): Promise<AdapterResult<RentalBlockOfRentalId[], 'unknown'>> {
   const chunks: string[][] = []
-  for (let i = 0; i < rentalIds.length; i += ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE)
-    chunks.push(rentalIds.slice(i, i + ACTIVE_RENTAL_BLOCKS_CHUNK_SIZE))
+  for (let i = 0; i < rentalIds.length; i += RENTAL_BLOCKS_CHUNK_SIZE)
+    chunks.push(rentalIds.slice(i, i + RENTAL_BLOCKS_CHUNK_SIZE))
 
   try {
     const answers = await Promise.all(
       chunks.map((rentalId) =>
-        client().GET('/residences/rental-blocks/active', {
-          params: { query: { rentalId } },
+        client().GET('/residences/rental-blocks/for-rental-ids', {
+          params: { query: { rentalId, endedOnOrAfter } },
         })
       )
     )
 
-    const blocks: ActiveRentalBlock[] = []
+    const blocks: RentalBlockOfRentalId[] = []
     for (const { data, response } of answers) {
       if (!response.ok || !data?.content) {
         logger.error(
           { status: response.status, count: rentalIds.length },
-          'property-base-adapter.getActiveRentalBlocksForRentalIds'
+          'property-base-adapter.getRentalBlocksForRentalIds'
         )
         return { ok: false, err: 'unknown' }
       }
@@ -1452,7 +1454,7 @@ export async function getActiveRentalBlocksForRentalIds(
   } catch (err) {
     logger.error(
       { err, count: rentalIds.length },
-      'property-base-adapter.getActiveRentalBlocksForRentalIds'
+      'property-base-adapter.getRentalBlocksForRentalIds'
     )
     return { ok: false, err: 'unknown' }
   }

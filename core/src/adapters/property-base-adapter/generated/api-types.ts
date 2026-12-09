@@ -1419,20 +1419,22 @@ export interface paths {
       }
     }
   }
-  '/residences/rental-blocks/active': {
+  '/residences/rental-blocks/for-rental-ids': {
     /**
-     * Active rental blocks of the given rental ids
-     * @description Current and future rental blocks (toDate today or later, or none) on the given rental objects, with dates and reason. Lean: no count or enrichment. For lists that already know their objects.
+     * Rental blocks of the given rental ids ending on or after a day
+     * @description Rental blocks on the given rental objects that end on or after endedOnOrAfter, or have no end, with dates and reason. Lean: no count or enrichment. For lists that already know their objects and also need blocks that ended after a lease did.
      */
     get: {
       parameters: {
         query: {
           /** @description Rental ids (1 to 500). */
           rentalId: string[]
+          /** @description Leave out blocks that ended before this day. */
+          endedOnOrAfter: string
         }
       }
       responses: {
-        /** @description The active blocks. */
+        /** @description The blocks. */
         200: {
           content: {
             'application/json': {
@@ -1447,7 +1449,7 @@ export interface paths {
             }
           }
         }
-        /** @description No or too many rental ids. */
+        /** @description No or too many rental ids, or no valid day. */
         400: {
           content: never
         }

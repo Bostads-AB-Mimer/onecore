@@ -1570,7 +1570,8 @@ export interface paths {
      *   Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
      *   Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
      *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
-     *   day after the last lease ended, or after an active rental block.
+     *   day after the last lease ended, or after a rental block that
+     *   ends later, also one that has already ended, which is shown.
      *   Objects with a rental block without an end are left out.
      * - student-parking: vacant standard parking spaces (category STD) in
      *   the student KVV area 61150, without Besöksparkering,
