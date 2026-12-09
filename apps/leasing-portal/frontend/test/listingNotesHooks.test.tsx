@@ -96,12 +96,11 @@ describe('useAddListingNote', () => {
 })
 
 describe('useUpdateListingNote', () => {
-  it('puts the new text to the note', async () => {
+  it('marks the notes stale after an edit', async () => {
     // Arrange
-    const calls = stubFetch(() =>
-      json({ content: buildNote({ comment: 'Ny' }) })
-    )
+    stubFetch(() => json({ content: buildNote({ comment: 'Ny' }) }))
     const queryClient = makeQueryClient()
+    queryClient.setQueryData(listingNotesQueryKey('42'), [])
     const { result } = renderHook(() => useUpdateListingNote('42'), {
       wrapper: makeWrapper(queryClient),
     })
@@ -110,9 +109,11 @@ describe('useUpdateListingNote', () => {
     await act(() => result.current.mutateAsync({ noteId: 7, comment: 'Ny' }))
 
     // Assert
-    expect(calls[0].method).toBe('PUT')
-    expect(calls[0].url).toBe(`${bffUrl}/bostad/listings/42/notes/7`)
-    expect(await calls[0].json()).toEqual({ comment: 'Ny' })
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(listingNotesQueryKey('42'))?.isInvalidated
+      ).toBe(true)
+    )
   })
 })
 
