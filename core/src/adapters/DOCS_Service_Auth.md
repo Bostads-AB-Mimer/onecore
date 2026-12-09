@@ -207,16 +207,19 @@ variables, with the same values as core's Deployment:
 | `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID`     | Core's own client                  |
 | `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET` | Its secret                         |
 
-It also needs the URL of every service it calls (`<SERVICE>_SERVICE__URL`).
-A missing URL makes core fall back to its local default, and the call fails
-with `ECONNREFUSED`. `AUDIENCE` and `SCOPE` are not needed: they are only used
-to exchange a staff token.
+It also needs the URL of every service it calls, under the names in
+`core/src/common/config.ts` (for example `CONTACTS_SERVICE__URL`, and
+`TENANTS_LEASES_SERVICE__URL` for leasing). A missing URL makes core fall
+back to its local default, and the call fails with `ECONNREFUSED`.
+`AUDIENCE` and `SCOPE` are not needed: they are only used to exchange a staff
+token.
 
 A job that loads core's whole config with `envFrom` gets all of these. A job
 that names each variable has to name these too. Without the client ID, core
-sends the job's calls without a token
-(`service-token: sending the call without a token`), and a service in
-`enforce` refuses them.
+sends the job's calls without a token and logs nothing about it, and a service
+in `enforce` refuses them. Core only logs
+`service-token: sending the call without a token` when the client ID is set
+but the token request fails (a wrong URL, realm or secret, or Keycloak down).
 
 Give the variables to every core CronJob before any service it calls is set to
 `enforce`, also those that are suspended. Mark the references `optional: true`,
@@ -244,16 +247,16 @@ Environments, in this order. Move on only when the previous one passes:
 2. **Stage**, the test cluster.
 3. **Production.**
 
-In each, check:
+In each, once the services are in `enforce`, check:
 
 - **Without a token**, each service answers 401 from inside the cluster, and
   `/health` stays open.
 - **Every core GET route** answers once with no `request rejected` line in any
   service's log and no 502 from core.
 - **Staff click through** the staff portals. The services log
-  `service-auth: caller` with `kind: user`.
-- **One core CronJob runs**, and the services it calls log `kind: service`,
-  `client: onecore-core`.
+  `service-auth: caller` with `serviceCaller.kind: user`.
+- **One core CronJob runs**, and the services it calls log
+  `serviceCaller.kind: service` and `serviceCaller.client: onecore-core`.
 
 ## Troubleshooting
 
