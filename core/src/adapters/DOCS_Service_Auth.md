@@ -193,15 +193,67 @@ through their `serviceAuth` config block):
 | `SERVICE_AUTH__USER_CLIENTS`    | Comma-separated `azp` of exchanged staff tokens                              |
 | `SERVICE_AUTH__SERVICE_CLIENTS` | Comma-separated `azp` of core's own tokens                                   |
 
+### CronJobs
+
+A CronJob that runs one of core's scripts (`core/src/scripts`) calls the
+services through the same adapters, so it sends a token too. A job never has a
+staff login, so it always sends core's own token. For that the job needs four
+variables, with the same values as core's Deployment:
+
+| Variable                                        | Why                                |
+| ----------------------------------------------- | ---------------------------------- |
+| `AUTH__KEYCLOAK__URL`                           | Keycloak's base URL                |
+| `AUTH__KEYCLOAK__REALM`                         | The realm that issues core's token |
+| `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID`     | Core's own client                  |
+| `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET` | Its secret                         |
+
+It also needs the URL of every service it calls (`<SERVICE>_SERVICE__URL`).
+A missing URL makes core fall back to its local default, and the call fails
+with `ECONNREFUSED`. `AUDIENCE` and `SCOPE` are not needed: they are only used
+to exchange a staff token.
+
+A job that loads core's whole config with `envFrom` gets all of these. A job
+that names each variable has to name these too. Without the client ID, core
+sends the job's calls without a token
+(`service-token: sending the call without a token`), and a service in
+`enforce` refuses them.
+
+Give the variables to every core CronJob before any service it calls is set to
+`enforce`, also those that are suspended. Mark the references `optional: true`,
+so a job still starts in an environment where service tokens are not set up.
+
+Jobs that run a service's own script (for example economy's or leasing's) call
+only external systems and their own database, so they need nothing.
+
 ## Turning it on
 
+Per environment:
+
 1. Configure core's service tokens and create the Keycloak clients and scope.
-2. Set the services to `log`. Every call still goes through.
-3. Watch the services' logs for `service-auth: request would be rejected`. Judge
+2. Give every core CronJob the variables above.
+3. Set the services to `log`. Every call still goes through.
+4. Watch the services' logs for `service-auth: request would be rejected`. Judge
    from these lines, not from the UI: in `enforce`, core turns a refusal into a
    502, which a frontend may show as a generic error or as missing data, so the
    UI rarely tells you which service refused.
-4. When no call would be rejected, set `enforce`.
+5. When no call would be rejected, set `enforce`.
+
+Environments, in this order. Move on only when the previous one passes:
+
+1. **An epic environment** in the dev cluster, with every service in `enforce`.
+2. **Stage**, the test cluster.
+3. **Production.**
+
+In each, check:
+
+- **Without a token**, each service answers 401 from inside the cluster, and
+  `/health` stays open.
+- **Every core GET route** answers once with no `request rejected` line in any
+  service's log and no 502 from core.
+- **Staff click through** the staff portals. The services log
+  `service-auth: caller` with `kind: user`.
+- **One core CronJob runs**, and the services it calls log `kind: service`,
+  `client: onecore-core`.
 
 ## Troubleshooting
 
