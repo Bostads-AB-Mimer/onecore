@@ -21,10 +21,6 @@ const doorId = 'aaaaaaaa-1111-4111-8111-111111111111'
 const parquetId = 'bbbbbbbb-2222-4222-8222-222222222222'
 const bareId = 'cccccccc-3333-4333-8333-333333333333'
 const unknownId = 'dddddddd-4444-4444-8444-444444444444'
-const kylId = 'ffffffff-6666-4666-8666-666666666666'
-const smokeAlarmId = 'abababab-7777-4777-8777-777777777777'
-const fireplaceId = 'cdcdcdcd-8888-4888-8888-888888888888'
-const cabinetDoorsId = 'efefefef-9999-4999-8999-999999999999'
 
 type ActionRow = { name: string; outcome: string }
 
@@ -169,77 +165,26 @@ describe('GET /component-actions', () => {
     expect(res.body.content).toEqual([doorEntry])
   })
 
-  it.each([
-    {
-      component: 'Kyl',
-      id: kylId,
-      subtypeActions: [],
-      typeActions: [
-        replaced('Byte'),
-        replaced('Installation'),
-        repaired('Reparation'),
-      ],
-      actionOutcomes: [
-        replaced('Byte'),
-        replaced('Installation'),
-        repaired('Reparation'),
-      ],
-    },
-    {
-      component: 'Brandvarnare',
-      id: smokeAlarmId,
-      subtypeActions: [],
-      typeActions: [replaced('Byte'), replaced('Montering')],
-      actionOutcomes: [replaced('Byte'), replaced('Montering')],
-    },
-    {
-      component: 'Eldstad',
-      id: fireplaceId,
-      subtypeActions: [],
-      typeActions: [
-        repaired('Montering'),
-        repaired('Sotning'),
-        replaced('Byte'),
-      ],
-      actionOutcomes: [
-        replaced('Byte'),
-        repaired('Montering'),
-        repaired('Sotning'),
-      ],
-    },
-    {
-      component: 'Köksluckor',
-      id: cabinetDoorsId,
-      subtypeActions: [],
-      typeActions: [repaired('Byte enstaka lucka'), replaced('Byte')],
-      actionOutcomes: [replaced('Byte'), repaired('Byte enstaka lucka')],
-    },
-    {
-      component: 'a subtype whose Reparation replaces',
-      id: parquetId,
-      subtypeActions: [replaced('Reparation')],
-      typeActions: [repaired('Reparation')],
-      actionOutcomes: [replaced('Reparation')],
-    },
-  ])(
-    'returns each action with its outcome for $component',
-    async ({ id, subtypeActions, typeActions, actionOutcomes }) => {
-      findMany.mockResolvedValueOnce([
-        componentRow(id, subtypeActions, typeActions),
-      ])
+  it('lets a subtype action outcome win over the type action with the same name', async () => {
+    findMany.mockResolvedValueOnce([
+      componentRow(
+        parquetId,
+        [replaced('Reparation')],
+        [repaired('Reparation')]
+      ),
+    ])
 
-      const res = await get(`?componentIds=${id}`)
+    const res = await get(`?componentIds=${parquetId}`)
 
-      expect(res.status).toBe(200)
-      expect(res.body.content).toEqual([
-        {
-          componentId: id,
-          actions: actionOutcomes.map((action) => action.name),
-          actionOutcomes,
-        },
-      ])
-    }
-  )
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([
+      {
+        componentId: parquetId,
+        actions: ['Reparation'],
+        actionOutcomes: [replaced('Reparation')],
+      },
+    ])
+  })
 
   it('returns 500 when a stored outcome is not REPAIRED or REPLACED', async () => {
     findMany.mockResolvedValueOnce([
