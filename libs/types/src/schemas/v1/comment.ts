@@ -15,6 +15,9 @@ export const CommentSchema = z.object({
   comment: z.string(),
   createdAt: z.date(),
   updatedAt: z.date().optional(),
+  // Set only when the thread was read for a user (pinnedBy): whether that
+  // user has pinned this comment. Pins are personal.
+  isPinned: z.boolean().optional(),
 })
 
 export const CommentThreadSchema = z.object({

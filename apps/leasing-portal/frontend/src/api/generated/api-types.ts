@@ -402,6 +402,460 @@ export interface paths {
       }
     }
   }
+  '/bostad/listings/{listingId}/notes': {
+    /**
+     * Notes on a listing
+     * @description All notes on the listing, in the order core returns them: the user’s pinned notes first, then newest first. isPinned is the signed-in user’s own pin. Reads core’s comment thread for the listing.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                id: number
+                authorId: string
+                authorName: string
+                comment: string
+                /** Format: date-time */
+                createdAt: string
+                /** Format: date-time */
+                updatedAt: string | null
+                isPinned: boolean
+              }[]
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Add a note to a listing
+     * @description Adds a note written by the signed-in user. Passthrough to core’s comment thread for the listing.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+        }
+      }
+      /** @description Request Body */
+      requestBody?: {
+        content: {
+          'application/json': {
+            comment: string
+          }
+        }
+      }
+      responses: {
+        /** @description Created */
+        201: {
+          content: {
+            'application/json': {
+              content: {
+                id: number
+                authorId: string
+                authorName: string
+                comment: string
+                /** Format: date-time */
+                createdAt: string
+                /** Format: date-time */
+                updatedAt: string | null
+                isPinned: boolean
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Forbidden */
+        403: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/bostad/listings/{listingId}/notes/{noteId}': {
+    /**
+     * Edit a note on a listing
+     * @description Replaces the text of a note. Only the note’s author may edit it; core answers 403 access-denied otherwise. Passthrough to core.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+          /** @description The note id */
+          noteId: string
+        }
+      }
+      /** @description Request Body */
+      requestBody?: {
+        content: {
+          'application/json': {
+            comment: string
+          }
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                id: number
+                authorId: string
+                authorName: string
+                comment: string
+                /** Format: date-time */
+                createdAt: string
+                /** Format: date-time */
+                updatedAt: string | null
+                isPinned: boolean
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Forbidden */
+        403: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Delete a note on a listing
+     * @description Deletes a note. Only the note’s author may delete it; core answers 403 access-denied otherwise. Passthrough to core.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+          /** @description The note id */
+          noteId: string
+        }
+      }
+      responses: {
+        /** @description The note was deleted */
+        204: {
+          content: {
+            'application/json': 'null' | null
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Forbidden */
+        403: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/bostad/listings/{listingId}/notes/{noteId}/pin': {
+    /**
+     * Pin a note on a listing
+     * @description Pins the note for the signed-in user only; pins are personal and any note can be pinned. Pinning a pinned note succeeds. Passthrough to core.
+     */
+    put: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+          /** @description The note id */
+          noteId: string
+        }
+      }
+      responses: {
+        /** @description The note is pinned */
+        204: {
+          content: {
+            'application/json': 'null' | null
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Forbidden */
+        403: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Unpin a note on a listing
+     * @description Removes the signed-in user’s pin on the note; other users’ pins are kept. Unpinning a note that is not pinned succeeds. Passthrough to core.
+     */
+    delete: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: string
+          /** @description The note id */
+          noteId: string
+        }
+      }
+      responses: {
+        /** @description The note is not pinned */
+        204: {
+          content: {
+            'application/json': 'null' | null
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Forbidden */
+        403: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 export type webhooks = Record<string, never>

@@ -9,6 +9,7 @@ import {
   CoreErrorResponseBodySchema,
   ErrorResponseBodySchema,
 } from '@src/services/auth-service/schema'
+import { routes as noteRoutes } from './notes'
 
 const VacantApartmentsResponseSchema = z.object({
   content: z.array(leasing.VacantApartmentSchema),
@@ -103,7 +104,8 @@ const CreateListingRequestSchema = z.object({
 /** Core passthroughs for the Bostad pages: this layer adds auth, a typed spec
  * for the frontend and, for single listings, a shape cut to what the page shows.
  * The listing writes are pure passthroughs. */
-export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
+export const routes = (router: OkapiRouter, modules: AppModules) => {
+  const { coreClient } = modules
   router.get(
     '/bostad/vacant-apartments',
     {
@@ -312,4 +314,6 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
       ctx.body = { content: parsed.data.content }
     }
   )
+
+  noteRoutes(router, modules)
 }

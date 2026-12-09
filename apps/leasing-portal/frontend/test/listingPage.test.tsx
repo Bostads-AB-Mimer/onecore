@@ -26,13 +26,17 @@ const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const stubFetch = (response: Response) => {
+/** Answers the listing with `response` and its notes with `notes` (none by default). */
+const stubFetch = (response: Response, notes: unknown[] = []) => {
   const calls: Request[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: Request | string, init?: RequestInit) => {
-      calls.push(input instanceof Request ? input : new Request(input, init))
-      return response
+      const req = input instanceof Request ? input : new Request(input, init)
+      calls.push(req)
+      return new URL(req.url).pathname.endsWith('/notes')
+        ? json({ content: notes })
+        : response
     })
   )
   return calls
@@ -60,7 +64,13 @@ const url = '/uthyrning/bostad/poangsatt/annons/42'
 const field = (label: string) =>
   screen.getByText(label).nextElementSibling?.textContent
 
-afterEach(() => vi.unstubAllGlobals())
+const originalTimeZone = process.env.TZ
+
+afterEach(() => {
+  vi.useRealTimers()
+  process.env.TZ = originalTimeZone
+  vi.unstubAllGlobals()
+})
 
 describe('ListingPage', () => {
   it('shows the object information from the BFF', async () => {
@@ -210,6 +220,41 @@ describe('ListingPage', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Annonsen finns inte.'
     )
+  })
+
+  it('shows the listing’s notes with time and author', async () => {
+    // Arrange
+    process.env.TZ = 'Europe/Stockholm'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-01T08:00:00.000Z'))
+    stubFetch(json({ content: listing }), [
+      {
+        id: 7,
+        authorId: 'colleague-1',
+        authorName: 'Anna Uthyrare',
+        comment: 'Tog bort Evas intresseanmälan',
+        createdAt: '2026-09-29T13:55:00.000Z',
+        updatedAt: null,
+      },
+    ])
+
+    // Act
+    renderAt(url)
+
+    // Assert
+    expect(
+      await screen.findByText('Tog bort Evas intresseanmälan')
+    ).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Noteringar' })).toBeTruthy()
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.textContent === '2026-09-29 15:55 av Anna Uthyrare' &&
+          Array.from(element.children).every(
+            (child) => child.textContent !== '2026-09-29 15:55 av Anna Uthyrare'
+          )
+      )
+    ).toBeTruthy()
   })
 
   it('words other BFF failures for the user', async () => {
