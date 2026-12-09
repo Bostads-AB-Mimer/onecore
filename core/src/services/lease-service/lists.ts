@@ -1,6 +1,6 @@
 import KoaRouter from '@koa/router'
 import ExcelJs from 'exceljs'
-import { generateRouteMetadata } from '@onecore/utilities'
+import { generateRouteMetadata, logger } from '@onecore/utilities'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
@@ -184,6 +184,12 @@ const LISTS: Record<string, ListDefinition> = {
         leasingAdapter.getParkingSpaceList(),
         propertyBaseAdapter.getRentalIdsInKvvArea(STUDENT_KVV_AREA_CODE),
       ])
+      // The student area is expected to exist: a missing one is our fault.
+      if (!area.ok)
+        logger.error(
+          { kvvAreaCode: STUDENT_KVV_AREA_CODE, err: area.err },
+          'lists.student-parking: could not read the student area'
+        )
       // Never a partial list: without the area every space would drop out.
       return spaces.ok && area.ok
         ? studentParkingRows(spaces.data, area.data)

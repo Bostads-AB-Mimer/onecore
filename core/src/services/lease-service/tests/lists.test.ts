@@ -3,6 +3,7 @@ import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import ExcelJS from 'exceljs'
 import bodyParser from 'koa-bodyparser'
+import { logger } from '@onecore/utilities'
 
 import {
   routes,
@@ -635,6 +636,28 @@ describe('student lists', () => {
 
     expect(res.status).toBe(500)
     expect(res.body.reason).toBe('list-unavailable')
+  })
+
+  it('logs an error when the student area is missing', async () => {
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
+      .mockResolvedValue({ ok: false, err: 'kvv-area-not-found' })
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [space({})] })
+    const error = jest
+      .spyOn(logger, 'error')
+      .mockImplementation(() => undefined)
+
+    await request(app.callback()).get('/lists/student-parking')
+
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kvvAreaCode: '61150',
+        err: 'kvv-area-not-found',
+      }),
+      expect.any(String)
+    )
   })
 
   it('sends the student apartment list with its own subject and text', async () => {
