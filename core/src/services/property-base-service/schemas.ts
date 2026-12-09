@@ -612,7 +612,6 @@ export const RentalIdsWithBlockResponseSchema = z.object({
 export type Building = z.infer<typeof BuildingSchema>
 export type Company = z.infer<typeof CompanySchema>
 export type Property = z.infer<typeof PropertySchema>
-export type PropertyListItem = z.infer<typeof PropertyListItemSchema>
 export type PropertyDetails = z.infer<typeof PropertyDetailsSchema>
 export type Residence = z.infer<typeof ResidenceSchema>
 export type ResidenceDetails = z.infer<typeof ResidenceDetailsSchema>

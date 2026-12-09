@@ -230,8 +230,10 @@ describe('@onecore/property-service', () => {
 
       expect(res.status).toBe(200)
       expect(getPropertiesSpy).toHaveBeenCalled()
-      expect(JSON.stringify(res.body.content)).toEqual(
-        JSON.stringify(propertiesMock)
+      // Compared as objects: core parses the list, which reorders keys to the
+      // schema's order, so a string comparison would fail on order alone.
+      expect(res.body.content).toEqual(
+        JSON.parse(JSON.stringify(propertiesMock))
       )
       expect(() =>
         z.array(PropertySchema).parse(res.body.content)
@@ -276,6 +278,23 @@ describe('@onecore/property-service', () => {
       expect(() =>
         z.array(PropertyListItemSchema).parse(res.body.content)
       ).not.toThrow()
+    })
+
+    it('returns 500 when an upstream property does not match the schema', async () => {
+      // Arrange
+      const broken = { ...factory.property.build(), code: undefined }
+      jest
+        .spyOn(propertyBaseAdapter, 'getProperties')
+        // Cast: the adapter's type forbids the malformed row this test needs.
+        .mockResolvedValueOnce({ ok: true, data: [broken] as never })
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/property/properties?companyCode=001`
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
     })
 
     it('returns 400 if includeAreas is not true or false', async () => {
