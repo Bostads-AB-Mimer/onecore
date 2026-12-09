@@ -341,6 +341,8 @@ const TenfastLeaseStageSchema = z.object({
     .object({
       requested: z.boolean().optional().nullable(),
       cancelled: z.boolean().optional(),
+      // The day the tenant asked to move out (Önskad avflyttning).
+      preferredMoveOutDate: z.string().nullish().catch(null),
     })
     .optional()
     .catch(undefined),
@@ -372,17 +374,21 @@ export const TenfastParkingSpaceListResponseSchema = z.object({
   totalCount: z.number(),
 })
 
-// Every apartment with what a list of them shows: code, street address, rooms,
-// area, total rent and category (e.g. STUD), plus the leases that decide when
-// it is vacant. Lenient like the parking space list.
+// Every apartment with what a list of them shows: code, street address, type
+// (subType), property designation, area and category (e.g. STUD), plus the
+// leases that decide when it is vacant. Lenient like the parking space list.
 export const TenfastApartmentListResponseSchema = z.object({
   records: z.array(
     z.object({
       externalId: z.string(),
       postadress: z.string().nullish(),
-      roomCount: z.number().nullish().catch(null),
+      subType: z.string().nullish(),
+      // An object when populate=fastighet resolves it, otherwise an id.
+      fastighet: z
+        .object({ fastighetsbeteckning: z.string().nullish() })
+        .nullish()
+        .catch(null),
       kvm: z.number().nullish().catch(null),
-      hyra: z.number().nullish().catch(null),
       category: z.object({ code: z.string() }).nullish().catch(null),
       avtal: z.array(TenfastLeaseStageSchema).nullish(),
     })

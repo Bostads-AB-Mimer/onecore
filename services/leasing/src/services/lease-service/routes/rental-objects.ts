@@ -314,9 +314,11 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get every apartment from Tenfast
    *     description: |
    *       All apartments read straight from Tenfast, vacant or not, with
-   *       street address, rooms, area (kvm), total rent, Tenfast category
-   *       code (e.g. STUD) and vacantFrom: the first day free for a new lease
-   *       (yyyy-mm-dd), null if not vacant or a new lease is signed.
+   *       street address, type (Tenfast subType), property designation, area
+   *       (kvm), Tenfast category code (e.g. STUD), vacantFrom (the first day
+   *       free for a new lease, yyyy-mm-dd, null if not vacant or a new lease
+   *       is signed), and the end and wished move-out day of the lease that
+   *       ends last, also one that already ended.
    *     tags:
    *       - Listings
    *     responses:
@@ -336,18 +338,22 @@ export const routes = (router: KoaRouter) => {
    *                         type: string
    *                       address:
    *                         type: string
-   *                       rooms:
-   *                         type: number
-   *                         nullable: true
+   *                       type:
+   *                         type: string
+   *                       estate:
+   *                         type: string
    *                       area:
-   *                         type: number
-   *                         nullable: true
-   *                       rent:
    *                         type: number
    *                         nullable: true
    *                       category:
    *                         type: string
    *                       vacantFrom:
+   *                         type: string
+   *                         nullable: true
+   *                       lastLeaseEnd:
+   *                         type: string
+   *                         nullable: true
+   *                       preferredMoveOut:
    *                         type: string
    *                         nullable: true
    *       '500':

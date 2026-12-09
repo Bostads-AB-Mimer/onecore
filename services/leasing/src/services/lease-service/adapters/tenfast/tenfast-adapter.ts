@@ -776,21 +776,65 @@ export const getParkingSpaceList = async (): Promise<
 export type ApartmentListItem = {
   rentalObjectCode: string
   address: string
-  rooms: number | null
-  // Living area in square metres.
+  // Tenfast's subType, e.g. "1 rum-och-kokvrå".
+  type: string
+  // Property designation (fastighetsbeteckning), '' if missing.
+  estate: string
+  // Living area in square metres (BOA).
   area: number | null
-  // Total monthly rent.
-  rent: number | null
   // Tenfast's category code (e.g. STUD for student apartments), '' if missing.
   category: string
   // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
   vacantFrom: string | null
+  // End (yyyy-mm-dd) of the lease that ends last, also one already ended.
+  lastLeaseEnd: string | null
+  // The day that lease's tenant asked to move out (yyyy-mm-dd).
+  preferredMoveOut: string | null
 }
+
+type ApartmentLease = NonNullable<
+  z.infer<typeof TenfastApartmentListResponseSchema>['records'][number]['avtal']
+>[number]
+
+// Signed leases still in force, and ones that have ended. Voided, rejected
+// and unsigned leases never held the apartment.
+const IN_FORCE_LEASE_STAGES = new Set([
+  'active',
+  'terminationScheduled',
+  'preTermination',
+  'terminationSigningInProgress',
+  'upcoming',
+])
+const ENDED_LEASE_STAGES = new Set(['terminated', 'archived'])
+
+const toDay = (value: Date | string) =>
+  new Date(value).toISOString().split('T')[0]
+
+// When the lease ends, if it does. For a lease in force a withdrawn notice
+// (requested and cancelled) means no end, as in getVacantFrom; an ended lease
+// keeps its end whatever its cancellation says.
+const leaseEnd = (lease: ApartmentLease): Date | null => {
+  if (!lease.stage || !lease.endDate) return null
+  if (ENDED_LEASE_STAGES.has(lease.stage)) return new Date(lease.endDate)
+  if (!IN_FORCE_LEASE_STAGES.has(lease.stage)) return null
+  const withdrawn =
+    lease.cancellation?.requested && lease.cancellation?.cancelled
+  return withdrawn ? null : new Date(lease.endDate)
+}
+
+/** The lease that ends last, with its end; null if none has an end. */
+const getLastEndingLease = (
+  leases: ApartmentLease[]
+): { lease: ApartmentLease; end: Date } | null =>
+  leases.reduce<{ lease: ApartmentLease; end: Date } | null>((last, lease) => {
+    const end = leaseEnd(lease)
+    return end && (!last || end > last.end) ? { lease, end } : last
+  }, null)
 
 /**
  * Every apartment straight from Tenfast, with when each is vacant
- * (getVacantFrom), like getParkingSpaceList. Only an object's 10 latest
- * leases come with includeAvtal.
+ * (getVacantFrom), like getParkingSpaceList, and the end and wished move-out
+ * of its last lease. Only an object's 10 latest leases come with includeAvtal.
  */
 export const getApartmentList = async (): Promise<
   AdapterResult<ApartmentListItem[], 'could-not-get-apartment-list'>
@@ -800,24 +844,28 @@ export const getApartmentList = async (): Promise<
     // 400 to RentalObjectType.Apartment ('lägenhet').
     const records = await fetchAllPages(
       (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&paginate=${paginate}`,
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&paginate=${paginate}`,
       TenfastApartmentListResponseSchema
     )
 
     return {
       ok: true,
       data: records.map((record) => {
-        const vacantFrom = getVacantFrom(record.avtal ?? [])
+        const leases = record.avtal ?? []
+        const vacantFrom = getVacantFrom(leases)
+        const lastLease = getLastEndingLease(leases)
+        const preferredMoveOut =
+          lastLease?.lease.cancellation?.preferredMoveOutDate
         return {
           rentalObjectCode: record.externalId,
           address: record.postadress ?? '',
-          rooms: record.roomCount ?? null,
+          type: record.subType ?? '',
+          estate: record.fastighet?.fastighetsbeteckning ?? '',
           area: record.kvm ?? null,
-          rent: record.hyra ?? null,
           category: record.category?.code ?? '',
-          vacantFrom: vacantFrom
-            ? vacantFrom.toISOString().split('T')[0]
-            : null,
+          vacantFrom: vacantFrom ? toDay(vacantFrom) : null,
+          lastLeaseEnd: lastLease ? toDay(lastLease.end) : null,
+          preferredMoveOut: preferredMoveOut ? toDay(preferredMoveOut) : null,
         }
       }),
     }

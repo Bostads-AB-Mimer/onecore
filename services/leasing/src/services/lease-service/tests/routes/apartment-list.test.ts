@@ -19,11 +19,13 @@ describe('GET /apartments/tenfast-list', () => {
     const apartment = {
       rentalObjectCode: '306-001-01-0101',
       address: 'Kopparbergsvägen 41',
-      rooms: 1,
+      type: '1 rum-och-kokvrå',
+      estate: 'VALSBORG 10',
       area: 24.5,
-      rent: 4321,
       category: 'STUD',
       vacantFrom: '2027-01-01',
+      lastLeaseEnd: '2026-12-31',
+      preferredMoveOut: '2026-12-10',
     }
     jest
       .spyOn(tenfastAdapter, 'getApartmentList')
