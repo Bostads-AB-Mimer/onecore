@@ -10,6 +10,7 @@ import {
 
 import { BffRequestError } from '../../api/errors'
 import { QueryError } from '../QueryError'
+import { ListingNotes } from './ListingNotes'
 import { ObjectInformation } from './ObjectInformation'
 import { POANGSATT_TABS, stageForListingStatus, stageLabel } from './stages'
 import { useBostadListing } from './useBostadListing'
@@ -101,6 +102,7 @@ export function ListingPage() {
                 />
               </div>
             </section>
+            <ListingNotes listingId={listingId} />
           </div>
         </>
       )}

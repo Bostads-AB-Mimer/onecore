@@ -1,0 +1,236 @@
+import request from 'supertest'
+import { makeTestApp } from './app-fixture'
+
+type CoreComment = {
+  id: number
+  type: 'COMMENT'
+  authorId: string
+  authorName: string
+  comment: string
+  createdAt: string
+  updatedAt?: string
+}
+
+const buildCoreComment = (
+  overrides: Partial<CoreComment> = {}
+): CoreComment => ({
+  id: 7,
+  type: 'COMMENT',
+  authorId: 'u-1',
+  authorName: 'Anna Uthyrare',
+  comment: 'Ringde Eva',
+  createdAt: '2026-09-29T13:55:00.000Z',
+  ...overrides,
+})
+
+const buildCoreThread = (comments: CoreComment[]) => ({
+  content: { id: { targetType: 'listing', targetId: 42 }, comments },
+})
+
+describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
+  it('reads the listing’s thread from core as the user and keeps core’s order', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: buildCoreThread([
+        buildCoreComment({ id: 9, comment: 'Senaste' }),
+        buildCoreComment({
+          id: 3,
+          authorId: 'u-2',
+          authorName: 'Bo Kollega',
+          comment: 'Äldre',
+          createdAt: '2026-09-28T08:00:00.000Z',
+          updatedAt: '2026-09-28T09:00:00.000Z',
+        }),
+      ]),
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({
+      content: [
+        {
+          id: 9,
+          authorId: 'u-1',
+          authorName: 'Anna Uthyrare',
+          comment: 'Senaste',
+          createdAt: '2026-09-29T13:55:00.000Z',
+          updatedAt: null,
+        },
+        {
+          id: 3,
+          authorId: 'u-2',
+          authorName: 'Bo Kollega',
+          comment: 'Äldre',
+          createdAt: '2026-09-28T08:00:00.000Z',
+          updatedAt: '2026-09-28T09:00:00.000Z',
+        },
+      ],
+    })
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: { method: 'get', path: '/comments/listing/thread/42' },
+      },
+    ])
+  })
+
+  it('answers 502 with core’s body when core fails', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: false,
+      statusCode: 500,
+      err: { error: 'comment-thread-unavailable' },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(502)
+    expect(res.body).toEqual({ error: 'comment-thread-unavailable' })
+  })
+
+  it('answers 400 invalid-listing-id for an id that is not a number, without calling core', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/listings/abc/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ error: 'invalid-listing-id' })
+    expect(coreClient.calls).toHaveLength(0)
+  })
+
+  it('rejects requests without a token, without calling core', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+
+    // Act
+    const res = await request(app.callback()).get(
+      '/leasing-portal/bostad/listings/42/notes'
+    )
+
+    // Assert
+    expect(res.status).toBe(401)
+    expect(coreClient.calls).toHaveLength(0)
+  })
+})
+
+describe('POST /leasing-portal/bostad/listings/:listingId/notes', () => {
+  it('sends core only the text and the COMMENT type and answers 201', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: buildCoreComment() },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .post('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ comment: 'Ringde Eva' })
+
+    // Assert
+    expect(res.status).toBe(201)
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: {
+          method: 'post',
+          path: '/comments/listing/thread/42',
+          data: { comment: 'Ringde Eva', type: 'COMMENT' },
+        },
+      },
+    ])
+  })
+
+  it('answers 400 for an empty note, without calling core', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+
+    // Act
+    const res = await request(app.callback())
+      .post('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ comment: '' })
+
+    // Assert
+    expect(res.status).toBe(400)
+    expect(coreClient.calls).toHaveLength(0)
+  })
+})
+
+describe('PUT /leasing-portal/bostad/listings/:listingId/notes/:noteId', () => {
+  it('passes core’s 403 access-denied through for another author’s note', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: false,
+      statusCode: 403,
+      err: { error: 'access-denied' },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .put('/leasing-portal/bostad/listings/42/notes/7')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ comment: 'Ny text' })
+
+    // Assert
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ error: 'access-denied' })
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: {
+          method: 'put',
+          path: '/comments/listing/thread/42/7',
+          data: { comment: 'Ny text', type: 'COMMENT' },
+        },
+      },
+    ])
+  })
+})
+
+describe('DELETE /leasing-portal/bostad/listings/:listingId/notes/:noteId', () => {
+  it('deletes the note in core and answers 204', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: null },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .delete('/leasing-portal/bostad/listings/42/notes/7')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(204)
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: { method: 'delete', path: '/comments/listing/thread/42/7' },
+      },
+    ])
+  })
+})
