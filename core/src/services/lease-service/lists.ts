@@ -1,10 +1,14 @@
 import KoaRouter from '@koa/router'
-import ExcelJs from 'exceljs'
-import { generateRouteMetadata } from '@onecore/utilities'
+import { z } from 'zod'
+import { leasing } from '@onecore/types'
+import { createExcelExport, generateRouteMetadata } from '@onecore/utilities'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
-import type { ParkingSpaceListItem } from '../../adapters/leasing-adapter/rental-objects'
+
+// Compared trimmed and in lower case, so a stray space or capital in the
+// type's name in Tenfast doesn't put these on the list.
+const normalizeType = (type: string) => type.trim().toLocaleLowerCase('sv')
 
 // Types and code prefixes Securitas does not patrol: visitor parking, the
 // centre's parking, disabled parking and test objects.
@@ -12,7 +16,7 @@ const SECURITAS_EXCLUDED_TYPES = [
   'Besöksparkering',
   'Parkering Centrumanläggning',
   'Parkeringsplats för rörelsehindrade',
-]
+].map(normalizeType)
 const SECURITAS_EXCLUDED_PREFIXES = ['000-']
 
 // sv-SE formats a date as yyyy-mm-dd.
@@ -25,33 +29,32 @@ export const swedishToday = (now: Date = new Date()) => swedishDay.format(now)
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase()
 
+const RecipientRequestSchema = z.object({
+  recipient: z.string().trim().toLowerCase().email(),
+})
+
 // A request leasing rejects is the caller's fault (400); anything else is ours.
 const statusFor = (err: 'invalid-request' | 'unknown') =>
   err === 'invalid-request' ? 400 : 500
 
-/** Parking spaces vacant up to and including today, minus the exclusions. */
-export const securitasRows = (spaces: ParkingSpaceListItem[], date: string) =>
-  spaces
-    .filter(
-      (space) =>
-        space.vacantFrom !== null &&
-        space.vacantFrom <= date &&
-        !SECURITAS_EXCLUDED_TYPES.includes(space.type) &&
-        !SECURITAS_EXCLUDED_PREFIXES.some((prefix) =>
-          space.rentalObjectCode.startsWith(prefix)
-        )
-    )
-    .sort((a, b) => a.rentalObjectCode.localeCompare(b.rentalObjectCode))
-    .map((space) => [
-      space.rentalObjectCode,
-      space.address,
-      space.type,
-      space.district,
-    ])
+/** The vacant parking spaces Securitas patrols: without the excluded types and test objects. */
+export const securitasRows = (spaces: leasing.VacantParkingSpaceListItem[]) =>
+  spaces.filter(
+    (space) =>
+      !SECURITAS_EXCLUDED_TYPES.includes(normalizeType(space.type)) &&
+      !SECURITAS_EXCLUDED_PREFIXES.some((prefix) =>
+        space.rentalObjectCode.startsWith(prefix)
+      )
+  )
 
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const SECURITAS_HEADER = ['Hyres-ID', 'Adress', 'Typ', 'Stadsdel']
+const SECURITAS_COLUMNS = [
+  { header: 'Hyres-ID', key: 'rentalObjectCode' },
+  { header: 'Adress', key: 'address' },
+  { header: 'Typ', key: 'type' },
+  { header: 'Stadsdel', key: 'district' },
+] as const
 
 // Email text agreed with the business; Swedish because Securitas reads it.
 const SECURITAS_EMAIL_BODY = [
@@ -68,34 +71,6 @@ const SECURITAS_EMAIL_BODY = [
   'Bostads AB Mimer',
 ].join('\n')
 
-/**
- * One sheet with a bold, frozen header row. Every cell is text ('@'), so
- * Excel never reads a rental id like 102-003-99-0001 as a number or a date.
- */
-export const toXlsx = async (
-  sheetName: string,
-  header: string[],
-  rows: string[][]
-): Promise<Buffer> => {
-  const workbook = new ExcelJs.Workbook()
-  const sheet = workbook.addWorksheet(sheetName, {
-    views: [{ state: 'frozen', ySplit: 1 }],
-  })
-
-  sheet.columns = header.map((title, i) => ({
-    header: title,
-    width: Math.min(
-      50,
-      Math.max(12, title.length, ...rows.map((row) => row[i].length)) + 2
-    ),
-    style: { numFmt: '@' },
-  }))
-  sheet.addRows(rows)
-  sheet.getRow(1).font = { bold: true }
-
-  return Buffer.from(await workbook.xlsx.writeBuffer())
-}
-
 /** The Securitas list for the given day, as the xlsx file that is downloaded and sent. */
 export const buildSecuritasFile = async (
   date: string
@@ -103,21 +78,39 @@ export const buildSecuritasFile = async (
   | { ok: true; data: { buffer: Buffer; filename: string; rowCount: number } }
   | { ok: false }
 > => {
-  const result = await leasingAdapter.getParkingSpaceList()
+  const result = await leasingAdapter.getVacantParkingSpaceList(date)
   if (!result.ok) return { ok: false }
 
-  const rows = securitasRows(result.data, date)
+  const rows = securitasRows(result.data)
+  const buffer = await createExcelExport({
+    sheetName: 'Securitas',
+    // Every cell is text ('@'), so Excel never reads a rental id like
+    // 102-003-99-0001 as a number or a date. Each column is as wide as its
+    // longest value, between 12 and 50 characters.
+    columns: SECURITAS_COLUMNS.map(({ header, key }) => ({
+      header,
+      key,
+      width:
+        Math.min(
+          50,
+          Math.max(12, header.length, ...rows.map((row) => row[key].length))
+        ) + 2,
+      style: { numFmt: '@' },
+    })),
+    data: rows,
+    rowMapper: (row) => row,
+    freezeHeaderRow: true,
+  })
+
   return {
     ok: true,
     data: {
-      buffer: await toXlsx('Securitas', SECURITAS_HEADER, rows),
+      buffer,
       filename: `securitas-${date}.xlsx`,
       rowCount: rows.length,
     },
   }
 }
-
-const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
 // Who is logged in, as shown next to a changed setting.
 const currentUserName = (ctx: KoaRouter.RouterContext): string | null =>
@@ -132,12 +125,15 @@ export const routes = (router: KoaRouter) => {
    *   get:
    *     summary: Download the Securitas list
    *     description: |
-   *       Parking spaces vacant up to and including today, read straight from
-   *       Tenfast, without Besöksparkering, Parkering Centrumanläggning,
-   *       Parkeringsplats för rörelsehindrade and test objects (rental ids
+   *       Parking spaces vacant (free for a new lease) on or before today,
+   *       picked the same way as the list of vacant parking spaces: a space a
+   *       next tenant has a lease on, signed or not, is left out, and blocks
+   *       are not checked. Without Besöksparkering, Parkering
+   *       Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
+   *       ignoring case and surrounding spaces) and test objects (rental ids
    *       starting with 000-). An xlsx file (sheet Securitas) with the columns
-   *       Hyres-ID, Adress, Typ and Stadsdel. X-Row-Count gives the number of
-   *       rows below the header.
+   *       Hyres-ID, Adress, Typ and Stadsdel, sorted by rental id. X-Row-Count
+   *       gives the number of rows below the header.
    *     tags:
    *       - Lease service
    *     responses:
@@ -153,7 +149,19 @@ export const routes = (router: KoaRouter) => {
    *               type: string
    *               format: binary
    *       '500':
-   *         description: The parking spaces could not be read from Tenfast.
+   *         description: |
+   *           The vacant parking spaces could not be read (reason parking-spaces-unavailable).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [parking-spaces-unavailable]
    *     security:
    *       - bearerAuth: []
    */
@@ -198,9 +206,11 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               type: object
+   *               required: [content]
    *               properties:
    *                 content:
    *                   type: object
+   *                   required: [recipient, updatedBy, updatedAt]
    *                   properties:
    *                     recipient:
    *                       type: string
@@ -213,9 +223,33 @@ export const routes = (router: KoaRouter) => {
    *                       format: date-time
    *                       nullable: true
    *       '400':
-   *         description: Leasing rejected the request (reason invalid-request).
+   *         description: |
+   *           Leasing rejected the request (reason invalid-request).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [invalid-request]
    *       '500':
-   *         description: The settings could not be read (reason unknown).
+   *         description: |
+   *           The settings could not be read (reason unknown).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown]
    *     security:
    *       - bearerAuth: []
    */
@@ -271,9 +305,11 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               type: object
+   *               required: [content]
    *               properties:
    *                 content:
    *                   type: object
+   *                   required: [recipient, updatedBy, updatedAt]
    *                   properties:
    *                     recipient:
    *                       type: string
@@ -289,18 +325,39 @@ export const routes = (router: KoaRouter) => {
    *         description: |
    *           Not a valid e-mail address (reason invalid-email), or leasing
    *           rejected the request (reason invalid-request).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [invalid-email, invalid-request]
    *       '500':
-   *         description: The settings could not be saved.
+   *         description: |
+   *           The settings could not be saved (reason unknown).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown]
    *     security:
    *       - bearerAuth: []
    */
   router.put('/lists/securitas/settings', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const body = ctx.request.body as { recipient?: unknown } | undefined
-    const recipient =
-      typeof body?.recipient === 'string' ? normalizeEmail(body.recipient) : ''
+    const body = RecipientRequestSchema.safeParse(ctx.request.body)
 
-    if (!isValidEmail(recipient)) {
+    if (!body.success) {
       ctx.status = 400
       ctx.body = {
         error: 'Not a valid e-mail address',
@@ -311,7 +368,7 @@ export const routes = (router: KoaRouter) => {
     }
 
     const result = await leasingAdapter.updateListSettings('securitas', {
-      recipient,
+      recipient: body.data.recipient,
       updatedBy: currentUserName(ctx),
     })
 
@@ -365,9 +422,11 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               type: object
+   *               required: [content]
    *               properties:
    *                 content:
    *                   type: object
+   *                   required: [recipient, rowCount, filename]
    *                   properties:
    *                     recipient:
    *                       type: string
@@ -376,24 +435,59 @@ export const routes = (router: KoaRouter) => {
    *                     filename:
    *                       type: string
    *       '400':
-   *         description: The confirmed recipient is missing (reason invalid-request).
+   *         description: |
+   *           The confirmed recipient is missing (reason invalid-request).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [invalid-request]
    *       '409':
    *         description: |
    *           No recipient is saved (reason no-recipient), or the saved one is
    *           not the confirmed one (reason recipient-changed).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [no-recipient, recipient-changed]
    *       '500':
    *         description: |
-   *           The settings or parking spaces could not be read, or the e-mail
-   *           could not be sent (reason unknown, parking-spaces-unavailable or
-   *           send-failed).
+   *           The settings or parking spaces could not be read (reason unknown
+   *           or parking-spaces-unavailable), or the e-mail service answered with
+   *           an error or not at all (reason send-failed). After send-failed the
+   *           list may still have been sent.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown, parking-spaces-unavailable, send-failed]
    *     security:
    *       - bearerAuth: []
    */
   router.post('/lists/securitas/send', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const body = ctx.request.body as { recipient?: unknown } | undefined
-    if (typeof body?.recipient !== 'string') {
+    const body = z.object({ recipient: z.string() }).safeParse(ctx.request.body)
+    if (!body.success) {
       ctx.status = 400
       ctx.body = {
         error: 'The confirmed recipient is missing',
@@ -424,7 +518,7 @@ export const routes = (router: KoaRouter) => {
     }
     // The user confirmed one address; never mail another one that a
     // colleague saved in the meantime.
-    if (normalizeEmail(body.recipient) !== settings.data.recipient) {
+    if (normalizeEmail(body.data.recipient) !== settings.data.recipient) {
       ctx.status = 409
       ctx.body = {
         error: 'The recipient has changed since it was confirmed',

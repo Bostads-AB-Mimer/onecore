@@ -31,13 +31,43 @@ describe('list-settings adapter', () => {
     it('returns null when the list has no settings', async () => {
       mockServer.use(
         http.get(url, () =>
-          HttpResponse.json({ error: 'List has no settings' }, { status: 404 })
+          HttpResponse.json(
+            {
+              error: 'List has no settings',
+              reason: 'list-settings-not-found',
+            },
+            { status: 404 }
+          )
         )
       )
 
       const result = await leasingAdapter.getListSettings('securitas')
 
       expect(result).toEqual({ ok: true, data: null })
+    })
+
+    it('gives unknown, not null, for a 404 without list-settings-not-found (e.g. the route is missing)', async () => {
+      mockServer.use(
+        http.get(url, () =>
+          HttpResponse.json({ error: 'Not Found' }, { status: 404 })
+        )
+      )
+
+      const result = await leasingAdapter.getListSettings('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+    })
+
+    it('gives unknown when leasing answers with settings of another shape', async () => {
+      mockServer.use(
+        http.get(url, () =>
+          HttpResponse.json({ content: { ...saved, recipient: undefined } })
+        )
+      )
+
+      const result = await leasingAdapter.getListSettings('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'unknown' })
     })
 
     it('gives invalid-request, not null, when leasing answers 400', async () => {

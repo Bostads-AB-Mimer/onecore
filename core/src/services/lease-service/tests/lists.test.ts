@@ -1,13 +1,25 @@
+jest.mock('@onecore/utilities', () => {
+  const actual = jest.requireActual('@onecore/utilities')
+  return {
+    ...actual,
+    // createExcelExport lazy-loads exceljs via a dynamic import, which Jest's
+    // CJS transform can't run (see leases.test.ts); its output is tested in
+    // libs/utilities. Here we check what the route asks it for.
+    createExcelExport: jest.fn(),
+    logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
+  }
+})
+
 import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
-import ExcelJS from 'exceljs'
 import bodyParser from 'koa-bodyparser'
+import * as utilities from '@onecore/utilities'
+import type { leasing } from '@onecore/types'
 
 import { routes, swedishToday } from '../lists'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
-import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter/rental-objects'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -23,39 +35,42 @@ app.use(router.routes())
 
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const FILE = Buffer.from('xlsx')
 
-// supertest leaves a binary body unparsed unless told how to collect it.
-const binaryParser = (
-  res: request.Response,
-  callback: (err: Error | null, body: Buffer) => void
-) => {
-  const chunks: Buffer[] = []
-  const stream = res as unknown as NodeJS.ReadableStream
-  stream.on('data', (chunk: Buffer) => chunks.push(chunk))
-  stream.on('end', () => callback(null, Buffer.concat(chunks)))
+const createExcelExport = utilities.createExcelExport as jest.Mock
+beforeEach(() => createExcelExport.mockResolvedValue(FILE))
+
+// What the route asked createExcelExport for, as the rows it would write.
+const exported = () => {
+  const [options] = createExcelExport.mock.calls.at(-1)
+  return options as {
+    sheetName: string
+    columns: { header: string; key: string; style?: { numFmt?: string } }[]
+    data: leasing.VacantParkingSpaceListItem[]
+    rowMapper: (
+      row: leasing.VacantParkingSpaceListItem
+    ) => Record<string, unknown>
+    freezeHeaderRow?: boolean
+  }
+}
+const exportedRows = () => {
+  const { columns, data, rowMapper } = exported()
+  return data.map((row) => {
+    const cells = rowMapper(row)
+    return columns.map(({ key }) => cells[key])
+  })
 }
 
-const readSheet = async (body: Buffer) => {
-  const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(body as unknown as ExcelJS.Buffer)
-  return workbook.getWorksheet('Securitas')
-}
-
-const getXlsx = () =>
-  request(app.callback())
-    .get('/lists/securitas')
-    .buffer(true)
-    .parse(binaryParser)
+const getXlsx = () => request(app.callback()).get('/lists/securitas')
 const today = swedishToday()
 
 const space = (
-  overrides: Partial<ParkingSpaceListItem>
-): ParkingSpaceListItem => ({
+  overrides: Partial<leasing.VacantParkingSpaceListItem>
+): leasing.VacantParkingSpaceListItem => ({
   rentalObjectCode: '211-901-00-0005',
   address: 'Stångjärnsgatan 76',
   type: 'Kallgarage med el',
   district: 'Bäckby',
-  states: ['vacant'],
   vacantFrom: today,
   ...overrides,
 })
@@ -63,92 +78,102 @@ const space = (
 describe('GET /lists/securitas', () => {
   afterEach(() => jest.restoreAllMocks())
 
-  it('lists spaces vacant up to today without the excluded types and test objects', async () => {
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
-      ok: true,
-      data: [
-        space({ rentalObjectCode: '406-932-00-0003', district: 'Gryta' }),
-        space({
-          rentalObjectCode: '100-000-00-0001',
-          vacantFrom: '2999-01-01',
-        }),
-        space({ rentalObjectCode: '100-000-00-0002', vacantFrom: null }),
-        space({ rentalObjectCode: '100-000-00-0003', type: 'Besöksparkering' }),
-        space({
-          rentalObjectCode: '100-000-00-0004',
-          type: 'Parkering Centrumanläggning',
-        }),
-        space({
-          rentalObjectCode: '100-000-00-0005',
-          type: 'Parkeringsplats för rörelsehindrade',
-        }),
-        space({ rentalObjectCode: '000-700-00-0001' }),
-        space({ states: ['soon-vacant'] }),
-      ],
-    })
+  it('lists the spaces vacant by today without the excluded types and test objects', async () => {
+    const getList = jest
+      .spyOn(leasingAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValue({
+        ok: true,
+        data: [
+          space({ rentalObjectCode: '211-901-00-0005' }),
+          space({ rentalObjectCode: '406-932-00-0003', district: 'Gryta' }),
+          space({
+            rentalObjectCode: '100-000-00-0003',
+            type: 'Besöksparkering',
+          }),
+          space({
+            rentalObjectCode: '100-000-00-0004',
+            type: 'Parkering Centrumanläggning',
+          }),
+          space({
+            rentalObjectCode: '100-000-00-0005',
+            type: 'Parkeringsplats för rörelsehindrade',
+          }),
+          space({ rentalObjectCode: '000-700-00-0001' }),
+        ],
+      })
 
     const res = await getXlsx()
 
+    expect(getList).toHaveBeenCalledWith(today)
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toContain(XLSX_TYPE)
     expect(res.headers['content-disposition']).toContain(
       `securitas-${today}.xlsx`
     )
     expect(res.headers['x-row-count']).toBe('2')
-
-    const sheet = await readSheet(res.body)
-    expect(sheet).toBeDefined()
-    const values = sheet!
-      .getSheetValues()
-      .slice(1)
-      .map((row) => (row as unknown[]).slice(1))
-    expect(values).toEqual([
-      ['Hyres-ID', 'Adress', 'Typ', 'Stadsdel'],
+    expect(exported().sheetName).toBe('Securitas')
+    expect(exported().columns.map(({ header }) => header)).toEqual([
+      'Hyres-ID',
+      'Adress',
+      'Typ',
+      'Stadsdel',
+    ])
+    expect(exportedRows()).toEqual([
       ['211-901-00-0005', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Bäckby'],
       ['406-932-00-0003', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Gryta'],
     ])
-    expect(sheet!.getRow(1).font?.bold).toBe(true)
-    expect(sheet!.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+    expect(exported().freezeHeaderRow).toBe(true)
+  })
+
+  it.each([
+    [' Besöksparkering '],
+    ['besöksparkering'],
+    ['PARKERINGSPLATS FÖR RÖRELSEHINDRADE'],
+    ['Parkering centrumanläggning'],
+  ])('leaves out an excluded type spelt %p', async (type) => {
+    jest
+      .spyOn(leasingAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [space({ type })] })
+
+    const res = await getXlsx()
+
+    expect(res.headers['x-row-count']).toBe('0')
   })
 
   it('keeps every cell as text so Excel does not turn ids into numbers or dates', async () => {
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+    jest.spyOn(leasingAdapter, 'getVacantParkingSpaceList').mockResolvedValue({
       ok: true,
       data: [space({ rentalObjectCode: '102-003-99-0001' })],
     })
 
-    const res = await getXlsx()
+    await getXlsx()
 
-    const sheet = await readSheet(res.body)
-    sheet!.getRow(2).eachCell((cell) => {
-      expect(cell.type).toBe(ExcelJS.ValueType.String)
-      expect(cell.numFmt).toBe('@')
-    })
+    for (const column of exported().columns)
+      expect(column.style?.numFmt).toBe('@')
   })
 
   it('gives a file with only the header when nothing is vacant', async () => {
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
-      ok: true,
-      data: [],
-    })
+    jest
+      .spyOn(leasingAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [] })
 
     const res = await getXlsx()
 
     expect(res.status).toBe(200)
     expect(res.headers['x-row-count']).toBe('0')
-    const sheet = await readSheet(res.body)
-    expect(sheet!.rowCount).toBe(1)
+    expect(exportedRows()).toEqual([])
   })
 
-  it('answers 500 when leasing fails', async () => {
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+  it('answers 500 parking-spaces-unavailable when leasing fails', async () => {
+    jest.spyOn(leasingAdapter, 'getVacantParkingSpaceList').mockResolvedValue({
       ok: false,
       err: 'get-parking-space-list-failed',
     })
 
-    const res = await request(app.callback()).get('/lists/securitas')
+    const res = await getXlsx()
 
     expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('parking-spaces-unavailable')
   })
 })
 
@@ -316,7 +341,7 @@ describe('POST /lists/securitas/send', () => {
   afterEach(() => jest.restoreAllMocks())
 
   const twoSpaces = () =>
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+    jest.spyOn(leasingAdapter, 'getVacantParkingSpaceList').mockResolvedValue({
       ok: true,
       data: [
         space({ rentalObjectCode: '211-901-00-0005' }),
@@ -379,7 +404,7 @@ describe('POST /lists/securitas/send', () => {
     )
     expect(email.attachments).toHaveLength(1)
     expect(email.attachments![0].name).toBe(`securitas-${today}.xlsx`)
-    expect(Buffer.isBuffer(email.attachments![0].data)).toBe(true)
+    expect(email.attachments![0].data).toBe(FILE)
   })
 
   it('answers 409 and sends nothing when the saved recipient differs from the confirmed one', async () => {
@@ -430,7 +455,7 @@ describe('POST /lists/securitas/send', () => {
       .spyOn(leasingAdapter, 'getListSettings')
       .mockResolvedValue({ ok: true, data: savedSettings })
     jest
-      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .spyOn(leasingAdapter, 'getVacantParkingSpaceList')
       .mockResolvedValue({ ok: true, data: [] })
     const send = jest
       .spyOn(communicationAdapter, 'sendEmail')
@@ -449,7 +474,7 @@ describe('POST /lists/securitas/send', () => {
     jest
       .spyOn(leasingAdapter, 'getListSettings')
       .mockResolvedValue({ ok: true, data: savedSettings })
-    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+    jest.spyOn(leasingAdapter, 'getVacantParkingSpaceList').mockResolvedValue({
       ok: false,
       err: 'get-parking-space-list-failed',
     })
@@ -477,6 +502,7 @@ describe('POST /lists/securitas/send', () => {
       .send({ recipient: 'securitas@exempel.se' })
 
     expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('send-failed')
   })
 
   it('answers 500 and sends nothing when the settings cannot be read', async () => {

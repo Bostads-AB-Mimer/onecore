@@ -1,26 +1,21 @@
 import createClient from 'openapi-fetch'
+import { leasing } from '@onecore/types'
 import { logger } from '@onecore/utilities'
 
 import config from '../../common/config'
 import { AdapterResult } from '../types'
 
-export type ListSettings = {
-  listId: string
-  recipient: string
-  updatedBy: string | null
-  updatedAt: string
-}
-
-type ErrorBody = { error?: string }
+type ErrorBody = { error?: string; reason?: string }
 
 // Leasing's list settings endpoints. Core has no generated leasing types, so
-// only the two endpoints used here are described.
+// only the two endpoints used here are described. Bodies are parsed with the
+// shared schemas below.
 type paths = {
   '/lists/{listId}/settings': {
     get: {
       parameters: { path: { listId: string } }
       responses: {
-        200: { content: { 'application/json': { content: ListSettings } } }
+        200: { content: { 'application/json': { content: unknown } } }
         400: { content: { 'application/json': ErrorBody } }
         404: { content: { 'application/json': ErrorBody } }
       }
@@ -28,12 +23,10 @@ type paths = {
     put: {
       parameters: { path: { listId: string } }
       requestBody: {
-        content: {
-          'application/json': { recipient: string; updatedBy: string | null }
-        }
+        content: { 'application/json': leasing.UpdateListSettingsRequest }
       }
       responses: {
-        200: { content: { 'application/json': { content: ListSettings } } }
+        200: { content: { 'application/json': { content: unknown } } }
         400: { content: { 'application/json': ErrorBody } }
       }
     }
@@ -51,25 +44,35 @@ const client = () =>
 const toError = (status: number): ListSettingsError =>
   status === 400 ? 'invalid-request' : 'unknown'
 
-/** The list's settings, or null if none are saved yet (404 from leasing). */
+/**
+ * The list's settings, or null if none are saved yet. Only leasing's own
+ * list-settings-not-found counts as that: any other 404 (e.g. the route
+ * missing in leasing) is an error.
+ */
 const getListSettings = async (
   listId: string
-): Promise<AdapterResult<ListSettings | null, ListSettingsError>> => {
+): Promise<AdapterResult<leasing.ListSettings | null, ListSettingsError>> => {
   try {
-    const { data, response } = await client().GET('/lists/{listId}/settings', {
-      params: { path: { listId } },
-    })
+    const { data, error, response } = await client().GET(
+      '/lists/{listId}/settings',
+      { params: { path: { listId } } }
+    )
 
-    if (response.status === 404) return { ok: true, data: null }
+    if (
+      response.status === 404 &&
+      error?.reason ===
+        ('list-settings-not-found' satisfies leasing.ListSettingsErrorCode)
+    )
+      return { ok: true, data: null }
     if (!response.ok || !data) {
       logger.error(
-        { listId, status: response.status },
+        { listId, status: response.status, error },
         'leasingAdapter.getListSettings'
       )
       return { ok: false, err: toError(response.status) }
     }
-    return { ok: true, data: data.content }
-  } catch (err) {
+    return { ok: true, data: leasing.ListSettingsSchema.parse(data.content) }
+  } catch (err: unknown) {
     logger.error({ err, listId }, 'leasingAdapter.getListSettings')
     return { ok: false, err: 'unknown' }
   }
@@ -77,23 +80,23 @@ const getListSettings = async (
 
 const updateListSettings = async (
   listId: string,
-  body: { recipient: string; updatedBy: string | null }
-): Promise<AdapterResult<ListSettings, ListSettingsError>> => {
+  body: leasing.UpdateListSettingsRequest
+): Promise<AdapterResult<leasing.ListSettings, ListSettingsError>> => {
   try {
-    const { data, response } = await client().PUT('/lists/{listId}/settings', {
-      params: { path: { listId } },
-      body,
-    })
+    const { data, error, response } = await client().PUT(
+      '/lists/{listId}/settings',
+      { params: { path: { listId } }, body }
+    )
 
     if (!response.ok || !data) {
       logger.error(
-        { listId, status: response.status },
+        { listId, status: response.status, error },
         'leasingAdapter.updateListSettings'
       )
       return { ok: false, err: toError(response.status) }
     }
-    return { ok: true, data: data.content }
-  } catch (err) {
+    return { ok: true, data: leasing.ListSettingsSchema.parse(data.content) }
+  } catch (err: unknown) {
     logger.error({ err, listId }, 'leasingAdapter.updateListSettings')
     return { ok: false, err: 'unknown' }
   }

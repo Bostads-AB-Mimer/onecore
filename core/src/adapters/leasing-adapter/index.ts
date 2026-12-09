@@ -1009,7 +1009,6 @@ export {
 export {
   getAllVacantParkingSpaces,
   getParkingSpaceByCode,
-  getParkingSpaceList,
   getParkingSpaces,
   getRentalObjectAvailabilities,
   getRentalObjectAvailabilityByCode,
@@ -1026,7 +1025,7 @@ export {
 } from './listing-area-text-content'
 
 export { getListSettings, updateListSettings } from './list-settings'
-export type { ListSettings } from './list-settings'
+export { getVacantParkingSpaceList } from './vacant-parking-space-list'
 
 export {
   getListingTextContentByRentalObjectCode,
