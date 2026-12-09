@@ -259,6 +259,14 @@ const arrayQueryParam = z
   .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string()))
   .optional()
 
+// Rental ids whose active blocks a list needs; capped to keep the URL short.
+export const activeRentalBlocksQueryParamsSchema = z.object({
+  rentalId: z.preprocess(
+    (v) => (typeof v === 'string' ? [v] : v),
+    z.array(z.string().min(1)).min(1).max(500)
+  ),
+})
+
 // Base filter schema (shared between search and export)
 const rentalBlocksFilterSchema = z.object({
   q: z.string().optional(),

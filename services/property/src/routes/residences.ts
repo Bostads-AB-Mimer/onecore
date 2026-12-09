@@ -21,6 +21,7 @@ import {
   searchRentalBlocks,
   getDistinctBlockReasons,
   getRentalIdsWithBlock,
+  getActiveRentalBlocksForRentalIds,
   upsertMalarEnergiFacilityId,
 } from '../adapters/residence-adapter'
 import { getResidenceMedia } from '../adapters/residence-media-adapter'
@@ -36,6 +37,7 @@ import {
   searchRentalBlocksQueryParamsSchema,
   exportRentalBlocksQueryParamsSchema,
   rentalIdsWithBlockQueryParamsSchema,
+  activeRentalBlocksQueryParamsSchema,
 } from '../types/residence'
 import { parseRequest } from '../middleware/parse-request'
 import { property } from '@onecore/types'
@@ -1175,6 +1177,79 @@ export const routes = (router: KoaRouter) => {
         const errorMessage =
           err instanceof Error ? err.message : 'unknown error'
         ctx.body = { reason: errorMessage, ...metadata }
+      }
+    }
+  )
+
+  /**
+   * @swagger
+   * /residences/rental-blocks/active:
+   *   get:
+   *     summary: Active rental blocks of the given rental ids
+   *     description: >
+   *       Current and future rental blocks (toDate today or later, or none)
+   *       on the given rental objects, with dates and reason. Lean: no count
+   *       or enrichment. For lists that already know their objects.
+   *     tags:
+   *       - Residences
+   *     parameters:
+   *       - in: query
+   *         name: rentalId
+   *         required: true
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         style: form
+   *         explode: true
+   *         description: Rental ids (1 to 500).
+   *     responses:
+   *       200:
+   *         description: The active blocks.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       rentalId:
+   *                         type: string
+   *                       fromDate:
+   *                         type: string
+   *                         format: date-time
+   *                       toDate:
+   *                         type: string
+   *                         format: date-time
+   *                         nullable: true
+   *                       blockReason:
+   *                         type: string
+   *                         nullable: true
+   *       400:
+   *         description: No or too many rental ids.
+   *       500:
+   *         description: Internal server error
+   */
+  router.get(
+    '(.*)/residences/rental-blocks/active',
+    parseRequest({ query: activeRentalBlocksQueryParamsSchema }),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      try {
+        const blocks = await getActiveRentalBlocksForRentalIds(
+          ctx.request.parsedQuery.rentalId
+        )
+
+        ctx.status = 200
+        ctx.body = { content: blocks, ...metadata }
+      } catch (err) {
+        logger.error({ err }, 'residences.rental-blocks.active')
+        ctx.status = 500
+        ctx.body = { reason: 'Internal server error', ...metadata }
       }
     }
   )

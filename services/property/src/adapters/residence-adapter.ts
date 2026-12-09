@@ -1662,6 +1662,57 @@ export const getRentalIdsWithBlock = async (
   }
 }
 
+export type ActiveRentalBlock = {
+  rentalId: string
+  fromDate: Date
+  toDate: Date | null
+  blockReason: string | null
+}
+
+/**
+ * Active (current or future) rental blocks on the given rental ids, lean: one
+ * query, no count or enrichment, for lists that already know their objects.
+ */
+export const getActiveRentalBlocksForRentalIds = async (
+  rentalIds: string[]
+): Promise<ActiveRentalBlock[]> => {
+  if (rentalIds.length === 0) return []
+  try {
+    const rows = await prisma.rentalBlock.findMany({
+      where: {
+        // SQL Server compares the padded Xpand codes ignoring trailing blanks.
+        propertyStructure: { rentalId: { in: rentalIds } },
+        ...buildActiveFilter(true),
+      },
+      select: {
+        fromDate: true,
+        toDate: true,
+        blockReason: { select: { caption: true } },
+        propertyStructure: { select: { rentalId: true } },
+      },
+    })
+
+    return rows.flatMap((row) => {
+      const rentalId = row.propertyStructure?.rentalId?.trim()
+      if (!rentalId) return []
+      return [
+        {
+          rentalId,
+          fromDate: row.fromDate,
+          toDate: row.toDate,
+          blockReason: row.blockReason?.caption?.trim() || null,
+        },
+      ]
+    })
+  } catch (err) {
+    logger.error(
+      { err, count: rentalIds.length },
+      'residence-adapter.getActiveRentalBlocksForRentalIds'
+    )
+    throw err
+  }
+}
+
 export const getAllBlockReasons = async () => {
   try {
     const blockReasons = await prisma.blockReason.findMany({
