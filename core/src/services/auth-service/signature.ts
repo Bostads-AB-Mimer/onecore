@@ -29,8 +29,8 @@ const VALID_SIGNATURE = /^[^\s:]{1,50}$/u
 
 // Users whose invalid attribute has been logged, as "userId:signature". The
 // signature is resolved on every request, so each user and value is logged
-// once per process instead of on every call. Only users with an invalid
-// attribute are added, so the set stays small.
+// once per process instead of on every call. Only invalid attributes are
+// added, so the set grows only when an admin sets a new invalid value.
 const loggedInvalidSignatures = new Set<string>()
 
 /**

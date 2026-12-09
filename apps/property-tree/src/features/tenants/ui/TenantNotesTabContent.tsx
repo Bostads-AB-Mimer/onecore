@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/Tabs'
 import { Textarea } from '@/shared/ui/Textarea'
 
 import { useCreateTenantComment } from '../hooks/useCreateTenantComment'
+import { noteToSave } from '../lib/noteToSave'
 
 interface TenantNotesTabContentProps {
   contactCode: string | undefined
@@ -36,10 +37,9 @@ export function TenantNotesTabContent({
   const { data: allComments, isLoading, error } = useTenantComments(contactCode)
   const createComment = useCreateTenantComment()
   const userState = useUser()
-  // Notes are only saved with a real signature, never a placeholder: it is
-  // written into the note text in Xpand and can't be corrected afterwards.
   const signature =
     userState.tag === 'success' ? userState.user.signature : undefined
+  const note = noteToSave({ contactCode, content: newNoteContent, signature })
 
   // Frontend filtering: We fetch all comments and filter in the browser
   // since the number of comments per contact is typically small.
@@ -66,17 +66,12 @@ export function TenantNotesTabContent({
   }
 
   const handleAddNote = async () => {
-    if (!contactCode || !newNoteContent.trim() || !signature) {
+    if (!note) {
       return
     }
 
     try {
-      await createComment.mutateAsync({
-        contactCode,
-        content: newNoteContent.trim(),
-        author: signature,
-        commentType: newNoteType,
-      })
+      await createComment.mutateAsync({ ...note, commentType: newNoteType })
 
       // Reset form on success
       setNewNoteContent('')
@@ -207,9 +202,7 @@ export function TenantNotesTabContent({
               size="sm"
               onClick={handleAddNote}
               className="flex items-center gap-1"
-              disabled={
-                createComment.isPending || !newNoteContent.trim() || !signature
-              }
+              disabled={createComment.isPending || !note}
             >
               {createComment.isPending ? (
                 'Sparar...'
