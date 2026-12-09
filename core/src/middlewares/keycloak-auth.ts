@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken'
 import axios from 'axios'
 import { errors as joseErrors } from 'jose'
 import auth from '../services/auth-service/keycloak'
+import { resolveSignature } from '../services/auth-service/signature'
 import config from '../common/config'
 import { logger } from '@onecore/utilities'
 
@@ -33,6 +34,9 @@ async function verifyKeycloakToken(ctx: Context, next: Next) {
       // Requires the realm's employeeId token mapper — undefined until the
       // claim is present in the token (MIM-1851).
       employeeId: verifiedToken.employeeId,
+      // What the user signs notes with: the signature user attribute (needs
+      // the realm's signature token mapper), otherwise abbreviated from name.
+      signature: resolveSignature(verifiedToken.name, verifiedToken.signature),
       source: 'keycloak',
       realm_access: verifiedToken.realm_access,
     }
