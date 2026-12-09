@@ -73,33 +73,6 @@ const getAllVacantParkingSpaces = async (): Promise<
   }
 }
 
-export type ParkingSpaceListItem = {
-  rentalObjectCode: string
-  address: string
-  type: string
-  district: string
-  states: string[]
-  vacantFrom: string | null
-}
-
-// Every parking space straight from Tenfast (via leasing), vacant or not.
-const getParkingSpaceList = async (): Promise<
-  AdapterResult<ParkingSpaceListItem[], 'get-parking-space-list-failed'>
-> => {
-  try {
-    // Explicit validateStatus: the process-wide default (<500) would let a
-    // 4xx through as success with no data.
-    const response = await axios.get(
-      `${tenantsLeasesServiceUrl}/parking-spaces/tenfast-list`,
-      { validateStatus: (status) => status === 200 }
-    )
-    return { ok: true, data: response.data.content }
-  } catch (error) {
-    logger.error(error, 'Error fetching parking-spaces/tenfast-list:')
-    return { ok: false, err: 'get-parking-space-list-failed' }
-  }
-}
-
 const getRentalObjectAvailabilityByCode = async (
   rentalObjectCode: string,
   // The day to give the rent total for (yyyy-mm-dd). Left out gives the rent
@@ -237,7 +210,6 @@ const getRentalObjectAvailabilities = async (
 export {
   getAllVacantParkingSpaces,
   getParkingSpaceByCode,
-  getParkingSpaceList,
   getParkingSpaces,
   getRentalObjectAvailabilityByCode,
   getRentalObjectAvailabilities,

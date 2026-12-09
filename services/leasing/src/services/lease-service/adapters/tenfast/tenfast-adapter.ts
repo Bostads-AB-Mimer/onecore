@@ -1,13 +1,12 @@
 import { logger } from '@onecore/utilities'
 import { decodeTenfastQueryString } from './tenfast-helpers'
-import { Contact, RentalObjectAvailabilityInfo } from '@onecore/types'
+import { Contact, RentalObjectAvailabilityInfo, leasing } from '@onecore/types'
 import { isAxiosError } from 'axios'
 import z from 'zod'
 
 import {
   TenfastTenant,
   TenfastRentalObject,
-  TenfastRentalObjectByRentalObjectCodeResponseSchema,
   TenfastTenantSchema,
   PreliminaryTerminationResponse,
   TenfastLease,
@@ -17,7 +16,8 @@ import {
   TenfastPaginatedLeaseResponseSchema,
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
-  TenfastParkingSpaceListResponseSchema,
+  TenfastRentalObjectsWithDistrictResponseSchema,
+  TenfastRentalObjectWithDistrictSchema,
   TenfastTagSchema,
   TenfastTag,
   TenfastArticleSchema,
@@ -721,68 +721,39 @@ function applyVatToRentRows(
   })
 }
 
-export type ParkingSpaceListItem = {
-  rentalObjectCode: string
-  address: string
-  type: string
-  district: string
-  states: string[]
-  // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
-  vacantFrom: string | null
-}
+type VacantRentalObjectsError =
+  | 'could-not-find-rental-object'
+  | 'could-not-parse-rental-object'
+  | 'get-rental-object-bad-request'
+  | 'could-not-find-terminating-leases'
+  | 'could-not-find-claimed-leases'
+
+type VacantRentalObjectRecord = z.output<
+  typeof TenfastRentalObjectWithDistrictSchema
+>
 
 /**
- * Every parking space straight from Tenfast, with when each is vacant
- * (getVacantFrom, the same rule the vacant list uses). Unlike
- * getAvailabilityForVacantRentalObjects it reads all of them, not only those
- * Tenfast marks vacant, and leaves out nothing for blocks: a list takes what
- * it needs. Only an object's 10 latest leases come with includeAvtal.
+ * The rental objects of a type that are vacant or soon vacant, each with the
+ * leases that decide its vacantFrom (see getVacantFrom), and Tenfast's tags.
+ * Objects claimed by a next tenant are left out. Shared by the vacant list
+ * and the lists of vacant objects, so both pick the same objects.
+ * withEstate populates fastighet, for the stadsdel of an object that lacks
+ * its own.
  */
-export const getParkingSpaceList = async (): Promise<
-  AdapterResult<ParkingSpaceListItem[], 'could-not-get-parking-space-list'>
-> => {
-  try {
-    const records = await fetchAllPages(
-      (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&paginate=${paginate}`,
-      TenfastParkingSpaceListResponseSchema
-    )
-
-    return {
-      ok: true,
-      data: records.map((record) => {
-        const vacantFrom = getVacantFrom(record.avtal ?? [])
-        return {
-          rentalObjectCode: record.externalId,
-          address: record.postadress ?? '',
-          type: record.subType ?? '',
-          district: record.stadsdel || record.fastighet?.stadsdel || '',
-          states: record.states ?? [],
-          vacantFrom: vacantFrom
-            ? vacantFrom.toISOString().split('T')[0]
-            : null,
-        }
-      }),
-    }
-  } catch (err) {
-    return handleTenfastError(err, 'could-not-get-parking-space-list')
-  }
-}
-
-export const getAvailabilityForVacantRentalObjects = async (
-  type: RentalObjectType
+const getVacantRentalObjectRecords = async (
+  type: RentalObjectType,
+  { withEstate }: { withEstate: boolean }
 ): Promise<
   AdapterResult<
-    RentalObjectAvailabilityInfo[] | null,
-    | 'could-not-find-rental-object'
-    | 'could-not-parse-rental-object'
-    | 'get-rental-object-bad-request'
-    | 'could-not-find-terminating-leases'
-    | 'could-not-find-claimed-leases'
+    {
+      records: VacantRentalObjectRecord[]
+      tagsById: Map<string, TenfastTag>
+    },
+    VacantRentalObjectsError
   >
 > => {
   type VacantOrSoonVacantResult =
-    | { ok: true; records: any[] }
+    | { ok: true; records: VacantRentalObjectRecord[] }
     | {
         ok: false
         err:
@@ -802,7 +773,7 @@ export const getAvailabilityForVacantRentalObjects = async (
   const fetchVacantOrSoonVacant =
     async (): Promise<VacantOrSoonVacantResult> => {
       let page = ''
-      let allRecords: any[] = []
+      let allRecords: VacantRentalObjectRecord[] = []
       let totalCount = 0
       let first = true
 
@@ -813,7 +784,7 @@ export const getAvailabilityForVacantRentalObjects = async (
           // `all` is required here: the claimed-lease filter below has to see
           // unsigned leases too, or an object with a draft or a lease out for
           // signing would wrongly be listed as vacant.
-          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all&paginate=${page}`,
+          url: `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&states=vacant,soon-vacant&typ=${type}&includeAvtal=all${withEstate ? '&populate=fastighet' : ''}&paginate=${page}`,
         })
         if (rentalObjectResponse.status === 400)
           return handleTenfastError(
@@ -833,7 +804,7 @@ export const getAvailabilityForVacantRentalObjects = async (
           )
 
         const parsedRentalObjectResponse =
-          TenfastRentalObjectByRentalObjectCodeResponseSchema.safeParse(
+          TenfastRentalObjectsWithDistrictResponseSchema.safeParse(
             rentalObjectResponse.data
           )
         if (!parsedRentalObjectResponse.success)
@@ -980,22 +951,76 @@ export const getAvailabilityForVacantRentalObjects = async (
     // may be there already from includeAvtal, which doesn't change the date.
     return {
       ok: true,
-      data: combinedRecords.map((record) =>
-        mapTenfastRentalObjectToAvailabilityInfo(
-          false,
-          {
-            ...record,
-            avtal: [
-              ...(record.avtal ?? []),
-              ...(endingLeasesByRentalObjectId.get(record.externalId) ?? []),
-            ],
-          },
-          tagsById
-        )
-      ),
+      data: {
+        records: combinedRecords.map((record) => ({
+          ...record,
+          avtal: [
+            ...(record.avtal ?? []),
+            ...(endingLeasesByRentalObjectId.get(record.externalId) ?? []),
+          ],
+        })),
+        tagsById,
+      },
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     return handleTenfastError(err, 'could-not-find-rental-object')
+  }
+}
+
+export const getAvailabilityForVacantRentalObjects = async (
+  type: RentalObjectType
+): Promise<
+  AdapterResult<RentalObjectAvailabilityInfo[] | null, VacantRentalObjectsError>
+> => {
+  const result = await getVacantRentalObjectRecords(type, { withEstate: false })
+  if (!result.ok) return result
+
+  const { records, tagsById } = result.data
+  return {
+    ok: true,
+    data: records.map((record) =>
+      mapTenfastRentalObjectToAvailabilityInfo(false, record, tagsById)
+    ),
+  }
+}
+
+/**
+ * The parking spaces vacant on or before the given day (yyyy-mm-dd), with
+ * street address, type (Tenfast subType) and stadsdel. Picked the same way as
+ * the vacant list (getAvailabilityForVacantRentalObjects). Blocks are not
+ * checked.
+ */
+export const getVacantParkingSpaceList = async (
+  vacantBy: string
+): Promise<
+  AdapterResult<leasing.VacantParkingSpaceListItem[], VacantRentalObjectsError>
+> => {
+  const result = await getVacantRentalObjectRecords(
+    RentalObjectType.ParkingSpace,
+    { withEstate: true }
+  )
+  if (!result.ok) return result
+
+  return {
+    ok: true,
+    data: result.data.records.flatMap((record) => {
+      const vacantFrom = getVacantFrom(record.avtal ?? [])
+      if (!vacantFrom) return []
+
+      // getVacantFrom gives UTC midnight, so the ISO date is that day.
+      const vacantFromDay = vacantFrom.toISOString().split('T')[0]
+      if (vacantFromDay > vacantBy) return []
+
+      return [
+        {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          type: record.subType ?? '',
+          district: record.stadsdel || record.fastighet?.stadsdel || '',
+          vacantFrom: vacantFromDay,
+        },
+      ]
+    }),
   }
 }
 

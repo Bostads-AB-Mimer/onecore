@@ -1,4 +1,5 @@
 import KoaRouter from '@koa/router'
+import { z } from 'zod'
 import { generateRouteMetadata, logger } from '@onecore/utilities'
 import * as xpandAdapter from '../adapters/xpand/rental-object-adapter'
 
@@ -246,20 +247,27 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /parking-spaces/tenfast-list:
+   * /parking-spaces/list:
    *   get:
-   *     summary: Get every parking space from Tenfast
+   *     summary: Get the parking spaces vacant by a given day
    *     description: |
-   *       All parking spaces read straight from Tenfast, vacant or not, with
-   *       street address, type (Tenfast subType), stadsdel, Tenfast states
-   *       and vacantFrom: the first day free for a new lease (yyyy-mm-dd),
-   *       null if not vacant. Nothing is read from Xpand and nothing is left
-   *       out for blocks.
+   *       The parking spaces free for a new lease on or before vacantBy, with
+   *       street address, type, stadsdel and vacantFrom (yyyy-mm-dd). Picked
+   *       the same way as /vacant-parkingspaces: objects claimed by a
+   *       next tenant are left out. Blocks are not checked.
    *     tags:
    *       - Listings
+   *     parameters:
+   *       - in: query
+   *         name: vacantBy
+   *         required: true
+   *         description: The last day a space may become vacant, yyyy-mm-dd.
+   *         schema:
+   *           type: string
+   *           format: date
    *     responses:
    *       '200':
-   *         description: The parking spaces.
+   *         description: The parking spaces, sorted by rental id.
    *         content:
    *           application/json:
    *             schema:
@@ -269,6 +277,7 @@ export const routes = (router: KoaRouter) => {
    *                   type: array
    *                   items:
    *                     type: object
+   *                     required: [rentalObjectCode, address, type, district, vacantFrom]
    *                     properties:
    *                       rentalObjectCode:
    *                         type: string
@@ -278,31 +287,47 @@ export const routes = (router: KoaRouter) => {
    *                         type: string
    *                       district:
    *                         type: string
-   *                       states:
-   *                         type: array
-   *                         items:
-   *                           type: string
    *                       vacantFrom:
    *                         type: string
-   *                         nullable: true
+   *                         format: date
+   *       '400':
+   *         description: vacantBy is missing or not a yyyy-mm-dd date (reason invalid-vacant-by).
    *       '500':
-   *         description: Tenfast could not be read.
+   *         description: The parking spaces could not be read.
    */
-  router.get('/parking-spaces/tenfast-list', async (ctx) => {
+  router.get('/parking-spaces/list', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const result = await tenfastAdapter.getParkingSpaceList()
+    const vacantBy = z.string().date().safeParse(ctx.query.vacantBy)
+
+    if (!vacantBy.success) {
+      ctx.status = 400
+      ctx.body = {
+        error: 'vacantBy must be a yyyy-mm-dd date',
+        reason: 'invalid-vacant-by',
+        ...metadata,
+      }
+      return
+    }
+
+    const result = await tenfastAdapter.getVacantParkingSpaceList(vacantBy.data)
 
     if (!result.ok) {
       ctx.status = 500
       ctx.body = {
-        error: 'An error occurred while fetching parking spaces from tenfast.',
+        error: 'An error occurred while fetching parking spaces.',
+        reason: result.err,
         ...metadata,
       }
       return
     }
 
     ctx.status = 200
-    ctx.body = { content: result.data, ...metadata }
+    ctx.body = {
+      content: [...result.data].sort((a, b) =>
+        a.rentalObjectCode.localeCompare(b.rentalObjectCode)
+      ),
+      ...metadata,
+    }
   })
 
   /**

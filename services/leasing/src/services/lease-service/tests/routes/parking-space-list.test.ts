@@ -14,36 +14,57 @@ app.use(router.routes())
 
 beforeEach(jest.restoreAllMocks)
 
-describe('GET /parking-spaces/tenfast-list', () => {
-  it('responds with every parking space', async () => {
-    const space = {
-      rentalObjectCode: '211-901-00-0005',
-      address: 'Stångjärnsgatan 76',
-      type: 'Kallgarage med el',
-      district: 'Bäckby',
-      states: ['vacant'],
-      vacantFrom: '2026-12-08',
-    }
-    jest
-      .spyOn(tenfastAdapter, 'getParkingSpaceList')
-      .mockResolvedValueOnce({ ok: true, data: [space] })
+const space = (rentalObjectCode: string) => ({
+  rentalObjectCode,
+  address: 'Stångjärnsgatan 76',
+  type: 'Kallgarage med el',
+  district: 'Bäckby',
+  vacantFrom: '2026-12-08',
+})
+
+describe('GET /parking-spaces/list', () => {
+  it('responds with the spaces vacant by the given day, sorted by rental id', async () => {
+    const getList = jest
+      .spyOn(tenfastAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValueOnce({
+        ok: true,
+        data: [space('211-901-00-0005'), space('104-071-99-0082')],
+      })
 
     const res = await request(app.callback()).get(
-      '/parking-spaces/tenfast-list'
+      '/parking-spaces/list?vacantBy=2026-12-09'
     )
 
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([space])
+    expect(getList).toHaveBeenCalledWith('2026-12-09')
+    expect(res.body.content).toEqual([
+      space('104-071-99-0082'),
+      space('211-901-00-0005'),
+    ])
   })
 
-  it('responds with 500 when Tenfast cannot be read', async () => {
-    jest.spyOn(tenfastAdapter, 'getParkingSpaceList').mockResolvedValueOnce({
-      ok: false,
-      err: 'could-not-get-parking-space-list',
-    })
+  it.each([[''], ['?vacantBy=9 december'], ['?vacantBy=2026-13-01']])(
+    'responds with 400 invalid-vacant-by for %p',
+    async (query) => {
+      const getList = jest.spyOn(tenfastAdapter, 'getVacantParkingSpaceList')
+
+      const res = await request(app.callback()).get(
+        `/parking-spaces/list${query}`
+      )
+
+      expect(res.status).toBe(400)
+      expect(res.body.reason).toBe('invalid-vacant-by')
+      expect(getList).not.toHaveBeenCalled()
+    }
+  )
+
+  it('responds with 500 when the spaces cannot be read', async () => {
+    jest
+      .spyOn(tenfastAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValueOnce({ ok: false, err: 'could-not-find-rental-object' })
 
     const res = await request(app.callback()).get(
-      '/parking-spaces/tenfast-list'
+      '/parking-spaces/list?vacantBy=2026-12-09'
     )
 
     expect(res.status).toBe(500)

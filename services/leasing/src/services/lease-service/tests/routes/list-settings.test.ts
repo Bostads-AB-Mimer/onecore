@@ -31,6 +31,7 @@ describe('list settings routes', () => {
       expect(res.status).toBe(200)
       expect(res.body.content.recipient).toBe('a@mimer.nu')
       expect(res.body.content.updatedBy).toBe('Adam Z')
+      expect(res.body.content.updatedAt).toBe('2026-12-08T13:02:00.000Z')
     })
 
     it('responds with 404 when the list has no settings', async () => {
@@ -39,6 +40,7 @@ describe('list settings routes', () => {
       const res = await request(app.callback()).get('/lists/securitas/settings')
 
       expect(res.status).toBe(404)
+      expect(res.body.reason).toBe('list-settings-not-found')
     })
 
     it('responds with 400 for an unknown list without reading it', async () => {
@@ -47,6 +49,7 @@ describe('list settings routes', () => {
       const res = await request(app.callback()).get('/lists/okand/settings')
 
       expect(res.status).toBe(400)
+      expect(res.body.reason).toBe('unknown-list')
       expect(get).not.toHaveBeenCalled()
     })
 

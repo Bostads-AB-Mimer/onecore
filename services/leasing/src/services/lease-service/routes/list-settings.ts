@@ -1,26 +1,32 @@
 import KoaRouter from '@koa/router'
-import { z } from 'zod'
+import { leasing } from '@onecore/types'
 import { generateRouteMetadata, logger } from '@onecore/utilities'
 
-import listSettingsAdapter from '../adapters/list-settings-adapter'
+import listSettingsAdapter, {
+  ListSettings,
+} from '../adapters/list-settings-adapter'
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
 
 // The company's fixed lists (Listor in property-tree) that have settings.
 const KNOWN_LIST_IDS = ['securitas']
 
-const UpdateListSettingsRequestSchema = z.object({
-  recipient: z.string().min(1),
-  updatedBy: z.string().nullable(),
-})
-
 const knownListOnly: KoaRouter.Middleware = async (ctx, next) => {
   if (!KNOWN_LIST_IDS.includes(ctx.params.listId)) {
     ctx.status = 400
-    ctx.body = { error: 'Unknown list', ...generateRouteMetadata(ctx) }
+    ctx.body = {
+      error: 'Unknown list',
+      reason: 'unknown-list' satisfies leasing.ListSettingsErrorCode,
+      ...generateRouteMetadata(ctx),
+    }
     return
   }
   return next()
 }
+
+const toResponse = (settings: ListSettings): leasing.ListSettings => ({
+  ...settings,
+  updatedAt: settings.updatedAt.toISOString(),
+})
 
 /**
  * @swagger
@@ -65,9 +71,9 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *                       format: date-time
    *       400:
-   *         description: Unknown list.
+   *         description: Unknown list (reason unknown-list).
    *       404:
-   *         description: The list has no settings yet.
+   *         description: The list has no settings yet (reason list-settings-not-found).
    *       500:
    *         description: Internal server error.
    */
@@ -80,11 +86,16 @@ export const routes = (router: KoaRouter) => {
 
       if (!settings) {
         ctx.status = 404
-        ctx.body = { error: 'List has no settings', ...metadata }
+        ctx.body = {
+          error: 'List has no settings',
+          reason:
+            'list-settings-not-found' satisfies leasing.ListSettingsErrorCode,
+          ...metadata,
+        }
         return
       }
 
-      ctx.body = { content: settings, ...metadata }
+      ctx.body = { content: toResponse(settings), ...metadata }
     } catch (err) {
       logger.error({ err, listId }, 'Error getting list settings')
       ctx.status = 500
@@ -123,20 +134,20 @@ export const routes = (router: KoaRouter) => {
    *       200:
    *         description: The saved settings.
    *       400:
-   *         description: Unknown list or invalid body.
+   *         description: Unknown list (reason unknown-list) or invalid body.
    *       500:
    *         description: Internal server error.
    */
   router.put(
     '(.*)/lists/:listId/settings',
     knownListOnly,
-    parseRequestBody(UpdateListSettingsRequestSchema),
+    parseRequestBody(leasing.UpdateListSettingsRequestSchema),
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const { listId } = ctx.params
-      const { recipient, updatedBy } = ctx.request.body as z.infer<
-        typeof UpdateListSettingsRequestSchema
-      >
+      // parseRequestBody has checked the body against the schema.
+      const { recipient, updatedBy } = ctx.request
+        .body as leasing.UpdateListSettingsRequest
 
       try {
         const settings = await listSettingsAdapter.upsert({
@@ -145,7 +156,7 @@ export const routes = (router: KoaRouter) => {
           updatedBy,
         })
 
-        ctx.body = { content: settings, ...metadata }
+        ctx.body = { content: toResponse(settings), ...metadata }
       } catch (err) {
         logger.error({ err, listId }, 'Error saving list settings')
         ctx.status = 500
