@@ -5,6 +5,9 @@ export type User = {
   // Xpand signature (e.g. "YY2333") from the Keycloak employeeId token claim.
   // Absent until the token mapper is configured for the realm (MIM-1851).
   employeeId?: string
+  // What the user signs notes with, resolved by core: the signature user
+  // attribute, otherwise abbreviated from the name. Absent when neither exists.
+  signature?: string
   // Realm roles, flattened from realm_access by useUser.
   roles: string[]
   // Keycloak realm roles, as core forwards them from the token in

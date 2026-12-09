@@ -4,7 +4,6 @@ import { Plus, Save } from 'lucide-react'
 import { useTenantComments } from '@/entities/tenant/hooks/useTenantComments'
 import { useUser } from '@/entities/user'
 
-import { generateAuthorAbbreviation } from '@/shared/lib/formatters'
 import { Badge } from '@/shared/ui/Badge'
 import { Button } from '@/shared/ui/Button'
 import { Card, CardContent } from '@/shared/ui/Card'
@@ -37,6 +36,10 @@ export function TenantNotesTabContent({
   const { data: allComments, isLoading, error } = useTenantComments(contactCode)
   const createComment = useCreateTenantComment()
   const userState = useUser()
+  // Notes are only saved with a real signature, never a placeholder: it is
+  // written into the note text in Xpand and can't be corrected afterwards.
+  const signature =
+    userState.tag === 'success' ? userState.user.signature : undefined
 
   // Frontend filtering: We fetch all comments and filter in the browser
   // since the number of comments per contact is typically small.
@@ -63,20 +66,15 @@ export function TenantNotesTabContent({
   }
 
   const handleAddNote = async () => {
-    if (!contactCode || !newNoteContent.trim()) {
+    if (!contactCode || !newNoteContent.trim() || !signature) {
       return
     }
-
-    // Get user name and generate abbreviation
-    const userName =
-      userState.tag === 'success' ? userState.user.name : 'Unknown User'
-    const author = generateAuthorAbbreviation(userName)
 
     try {
       await createComment.mutateAsync({
         contactCode,
         content: newNoteContent.trim(),
-        author,
+        author: signature,
         commentType: newNoteType,
       })
 
@@ -203,7 +201,9 @@ export function TenantNotesTabContent({
               size="sm"
               onClick={handleAddNote}
               className="flex items-center gap-1"
-              disabled={createComment.isPending || !newNoteContent.trim()}
+              disabled={
+                createComment.isPending || !newNoteContent.trim() || !signature
+              }
             >
               {createComment.isPending ? (
                 'Sparar...'
