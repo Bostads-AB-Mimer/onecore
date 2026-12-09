@@ -7,15 +7,20 @@ import { AdapterResult } from '../types'
 export type ApartmentListItem = {
   rentalObjectCode: string
   address: string
-  rooms: number | null
-  // Living area in square metres.
+  // e.g. "1 rum-och-kokvrå".
+  type: string
+  // Property designation (fastighetsbeteckning), '' if missing.
+  estate: string
+  // Living area in square metres (BOA).
   area: number | null
-  // Total monthly rent.
-  rent: number | null
   // Category code, e.g. STUD for student apartments; '' if missing.
   category: string
   // First day free for a new lease (yyyy-mm-dd), null if not vacant.
   vacantFrom: string | null
+  // End (yyyy-mm-dd) of the lease that ends last, also one already ended.
+  lastLeaseEnd: string | null
+  // The day that lease's tenant asked to move out (yyyy-mm-dd).
+  preferredMoveOut: string | null
 }
 
 type ErrorBody = { error?: string }

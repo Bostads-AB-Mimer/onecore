@@ -10,11 +10,13 @@ const url = `${config.tenantsLeasesService.url}/apartments/tenfast-list`
 const apartment = {
   rentalObjectCode: '501-007-01-0203',
   address: 'Anderslundsgatan 13',
-  rooms: 2,
+  type: '1 rum-och-kokvrå',
+  estate: 'VALSBORG 10',
   area: 32,
-  rent: 6407.61,
   category: 'STUD',
   vacantFrom: '2026-12-09',
+  lastLeaseEnd: '2026-11-30',
+  preferredMoveOut: '2026-11-15',
 }
 
 describe(leasingAdapter.getApartmentList, () => {

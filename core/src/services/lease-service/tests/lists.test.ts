@@ -7,6 +7,7 @@ import { logger } from '@onecore/utilities'
 
 import {
   routes,
+  type StudentBlock,
   studentApartmentRows,
   studentParkingRows,
   swedishToday,
@@ -506,47 +507,141 @@ describe('POST /lists/securitas/send', () => {
 const apartment = (
   overrides: Partial<ApartmentListItem>
 ): ApartmentListItem => ({
-  rentalObjectCode: '501-007-01-0203',
-  address: 'Anderslundsgatan 13',
-  rooms: 2,
-  area: 32,
-  rent: 6407.61,
+  rentalObjectCode: '104-012-01-0301',
+  address: 'Brahegatan 4 B',
+  type: '1 rum-och-kokvrå',
+  estate: 'FOLKE 2',
+  area: 28,
   category: 'STUD',
-  vacantFrom: today,
+  vacantFrom: '2027-02-01',
+  lastLeaseEnd: '2027-01-31',
+  preferredMoveOut: '2027-01-31',
+  ...overrides,
+})
+
+const block = (overrides: Partial<StudentBlock>): StudentBlock => ({
+  rentalId: '104-014-01-0305',
+  fromDate: '2026-10-06',
+  toDate: '2026-11-30',
+  reason: 'REPARATION, RENOVERAS INNAN INFLYTT, LGH',
   ...overrides,
 })
 
 describe(studentApartmentRows, () => {
-  it('keeps vacant student apartments, also those vacant later, sorted by rental id', () => {
-    const rows = studentApartmentRows([
-      apartment({
-        rentalObjectCode: '605-002-01-1001',
-        vacantFrom: '2999-02-01',
-      }),
-      apartment({ rentalObjectCode: '501-007-01-0203' }),
-      apartment({ rentalObjectCode: '100-001-01-0001', category: 'STD' }),
-      apartment({ rentalObjectCode: '200-001-01-0001', vacantFrom: null }),
-    ])
-
-    expect(rows).toEqual([
-      ['501-007-01-0203', 'Anderslundsgatan 13', '2', '32', '6408', today],
+  it('gives the Xpand columns for a vacant student apartment', () => {
+    expect(studentApartmentRows([apartment({})], [])).toEqual([
       [
-        '605-002-01-1001',
-        'Anderslundsgatan 13',
-        '2',
-        '32',
-        '6408',
-        '2999-02-01',
+        '104-012-01-0301',
+        'Brahegatan 4 B',
+        '1 rum-och-kokvrå',
+        '2027-02-01',
+        '2027-01-31',
+        '',
+        '',
+        '',
+        'FOLKE 2',
+        '28,00',
       ],
     ])
   })
 
-  it('leaves cells empty for missing rooms, area and rent', () => {
-    const rows = studentApartmentRows([
-      apartment({ rooms: null, area: null, rent: null }),
-    ])
+  it('keeps only vacant student apartments, sorted by rental id', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({ rentalObjectCode: '605-002-01-1001' }),
+        apartment({ rentalObjectCode: '104-012-01-0208' }),
+        apartment({ rentalObjectCode: '100-001-01-0001', category: 'STD' }),
+        apartment({ rentalObjectCode: '200-001-01-0001', vacantFrom: null }),
+      ],
+      []
+    )
 
-    expect(rows[0].slice(2, 5)).toEqual(['', '', ''])
+    expect(rows.map((row) => row[0])).toEqual([
+      '104-012-01-0208',
+      '605-002-01-1001',
+    ])
+  })
+
+  it('shows a vacancy that began in the past from the day after the last lease ended', () => {
+    const rows = studentApartmentRows(
+      [apartment({ vacantFrom: today, lastLeaseEnd: '2026-07-31' })],
+      []
+    )
+
+    expect(rows[0][3]).toBe('2026-08-01')
+  })
+
+  it('falls back to vacantFrom when no earlier lease is known', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({
+          vacantFrom: today,
+          lastLeaseEnd: null,
+          preferredMoveOut: null,
+        }),
+      ],
+      []
+    )
+
+    expect(rows[0][3]).toBe(today)
+    expect(rows[0][4]).toBe('')
+  })
+
+  it('makes a blocked apartment vacant the day after the block ends and shows the block', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({
+          rentalObjectCode: '104-014-01-0305',
+          vacantFrom: today,
+          lastLeaseEnd: '2026-09-30',
+          preferredMoveOut: '2026-09-22',
+        }),
+      ],
+      [block({})]
+    )
+
+    expect(rows[0].slice(3, 8)).toEqual([
+      '2026-12-01',
+      '2026-09-22',
+      '2026-10-06',
+      '2026-11-30',
+      'REPARATION, RENOVERAS INNAN INFLYTT, LGH',
+    ])
+  })
+
+  it('ignores a block that ended before the vacancy', () => {
+    const rows = studentApartmentRows(
+      [apartment({})],
+      [
+        block({
+          rentalId: '104-012-01-0301',
+          fromDate: '2026-12-01',
+          toDate: '2027-01-15',
+        }),
+      ]
+    )
+
+    expect(rows[0][3]).toBe('2027-02-01')
+  })
+
+  it('keeps the date for a block without an end', () => {
+    const rows = studentApartmentRows(
+      [apartment({})],
+      [
+        block({
+          rentalId: '104-012-01-0301',
+          fromDate: '2027-01-01',
+          toDate: null,
+        }),
+      ]
+    )
+
+    expect(rows[0][3]).toBe('2027-02-01')
+    expect(rows[0][6]).toBe('')
+  })
+
+  it('leaves the area empty when it is missing', () => {
+    expect(studentApartmentRows([apartment({ area: null })], [])[0][9]).toBe('')
   })
 })
 
@@ -668,6 +763,14 @@ describe('student lists', () => {
     const list = jest
       .spyOn(leasingAdapter, 'getApartmentList')
       .mockResolvedValue({ ok: true, data: [apartment({})] })
+    jest.spyOn(propertyBaseAdapter, 'getAllRentalBlocks').mockResolvedValue({
+      ok: true,
+      data: {
+        content: [],
+        _meta: { totalRecords: 0, page: 1, limit: 1000, count: 0 },
+        _links: [],
+      },
+    })
     const send = jest
       .spyOn(communicationAdapter, 'sendEmail')
       .mockResolvedValue({ ok: true, data: {} })
@@ -718,6 +821,91 @@ describe('student lists', () => {
     expect(res.status).toBe(500)
     expect(res.body.reason).toBe('list-unavailable')
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('reads every page of active rental blocks for the student apartments', async () => {
+    jest.spyOn(leasingAdapter, 'getApartmentList').mockResolvedValue({
+      ok: true,
+      data: [
+        apartment({
+          rentalObjectCode: '104-014-01-0305',
+          vacantFrom: today,
+          lastLeaseEnd: '2026-09-30',
+        }),
+      ],
+    })
+    const rentalBlock = (rentalId: string | null) => ({
+      id: 'b1',
+      blockReasonId: null,
+      blockReason: 'REPARATION',
+      fromDate: '2026-10-06T00:00:00.000Z',
+      toDate: '2026-11-30T00:00:00.000Z',
+      amount: null,
+      distrikt: null,
+      rentalObject: {
+        code: null,
+        name: null,
+        category: 'Bostad' as const,
+        address: null,
+        rentalId,
+        residenceId: null,
+        yearlyRent: 0,
+        type: null,
+      },
+      building: { code: null, name: null },
+      property: { code: null, name: null },
+    })
+    const blocks = jest
+      .spyOn(propertyBaseAdapter, 'getAllRentalBlocks')
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          content: [rentalBlock('999-999-99-9999')],
+          _meta: { totalRecords: 2, page: 1, limit: 1, count: 1 },
+          _links: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          content: [rentalBlock('104-014-01-0305 ')],
+          _meta: { totalRecords: 2, page: 2, limit: 1, count: 1 },
+          _links: [],
+        },
+      })
+
+    const res = await request(app.callback())
+      .get('/lists/student-apartments')
+      .buffer(true)
+      .parse(binaryParser)
+
+    expect(res.status).toBe(200)
+    expect(blocks).toHaveBeenCalledWith(
+      expect.objectContaining({ active: true, page: 1 })
+    )
+    expect(blocks).toHaveBeenCalledWith(
+      expect.objectContaining({ active: true, page: 2 })
+    )
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(res.body as unknown as ExcelJS.Buffer)
+    const sheet = workbook.getWorksheet('Studentlägenheter')
+    expect(sheet?.getRow(1).getCell(4).value).toBe('Ledig fr.o.m')
+    expect(sheet?.getRow(2).getCell(4).value).toBe('2026-12-01')
+    expect(sheet?.getRow(2).getCell(8).value).toBe('REPARATION')
+  })
+
+  it('answers 500 list-unavailable when the rental blocks cannot be read', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getApartmentList')
+      .mockResolvedValue({ ok: true, data: [apartment({})] })
+    jest
+      .spyOn(propertyBaseAdapter, 'getAllRentalBlocks')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await request(app.callback()).get('/lists/student-apartments')
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('list-unavailable')
   })
 
   it('answers 404 unknown-list for a list that does not exist', async () => {

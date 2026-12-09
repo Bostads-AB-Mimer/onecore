@@ -60,27 +60,114 @@ const STUDENT_KVV_AREA_CODE = '61150'
 const byRentalId = <T extends { rentalObjectCode: string }>(a: T, b: T) =>
   a.rentalObjectCode.localeCompare(b.rentalObjectCode)
 
-const numberCell = (value: number | null) =>
-  value === null ? '' : String(value)
+/** A rental block (uthyrningsspärr) on a rental object, dates yyyy-mm-dd. */
+export type StudentBlock = {
+  rentalId: string
+  fromDate: string
+  toDate: string | null
+  reason: string
+}
 
-/** Vacant student apartments, also those vacant from a later date. */
-export const studentApartmentRows = (apartments: ApartmentListItem[]) =>
-  apartments
+const nextDay = (day: string) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + 1)
+  return date.toISOString().split('T')[0]
+}
+
+// Like Xpand: vacant the day after the last lease ended, also when that is in
+// the past, but never before a block that has not ended yet is over: Xpand
+// gives 2026-12-01 for a lease ending 2026-09-30 with a block from 2026-10-06
+// to 2026-11-30. A block without an end can't move the day.
+const studentVacantFrom = (
+  apartment: ApartmentListItem,
+  blocks: StudentBlock[]
+): string => {
+  let day = apartment.lastLeaseEnd
+    ? nextDay(apartment.lastLeaseEnd)
+    : (apartment.vacantFrom ?? '')
+  for (const block of blocks) {
+    if (block.toDate && block.toDate >= day) day = nextDay(block.toDate)
+  }
+  return day
+}
+
+// Swedish decimal comma with two decimals, as Xpand shows BOA.
+const areaCell = (area: number | null) =>
+  area === null ? '' : area.toFixed(2).replace('.', ',')
+
+/**
+ * Vacant student apartments, also those vacant from a later date, with the
+ * columns of Bostads Västerås' Xpand list. `blocks` are the active rental
+ * blocks; an apartment's earliest one is shown.
+ */
+export const studentApartmentRows = (
+  apartments: ApartmentListItem[],
+  blocks: StudentBlock[]
+) => {
+  const blocksByRentalId = new Map<string, StudentBlock[]>()
+  for (const block of [...blocks].sort((a, b) =>
+    a.fromDate.localeCompare(b.fromDate)
+  )) {
+    const list = blocksByRentalId.get(block.rentalId) ?? []
+    list.push(block)
+    blocksByRentalId.set(block.rentalId, list)
+  }
+
+  return apartments
     .filter(
       (apartment) =>
         apartment.category === STUDENT_APARTMENT_CATEGORY &&
         apartment.vacantFrom !== null
     )
     .sort(byRentalId)
-    .map((apartment) => [
-      apartment.rentalObjectCode,
-      apartment.address,
-      numberCell(apartment.rooms),
-      numberCell(apartment.area),
-      // Whole kronor.
-      apartment.rent === null ? '' : String(Math.round(apartment.rent)),
-      apartment.vacantFrom ?? '',
-    ])
+    .map((apartment) => {
+      const own = blocksByRentalId.get(apartment.rentalObjectCode) ?? []
+      const shown = own[0]
+      return [
+        apartment.rentalObjectCode,
+        apartment.address,
+        apartment.type,
+        studentVacantFrom(apartment, own),
+        apartment.preferredMoveOut ?? '',
+        shown?.fromDate ?? '',
+        shown?.toDate ?? '',
+        shown?.reason ?? '',
+        apartment.estate,
+        areaCell(apartment.area),
+      ]
+    })
+}
+
+// Rental blocks come in pages; the service allows at most 1000 a page.
+const RENTAL_BLOCK_PAGE_SIZE = 1000
+
+/** Every active (current or future) rental block, or null if one page fails. */
+const getActiveRentalBlocks = async (): Promise<StudentBlock[] | null> => {
+  const blocks: StudentBlock[] = []
+  for (let page = 1; ; page++) {
+    const result = await propertyBaseAdapter.getAllRentalBlocks({
+      active: true,
+      page,
+      limit: RENTAL_BLOCK_PAGE_SIZE,
+    })
+    if (!result.ok) return null
+
+    for (const block of result.data.content) {
+      const rentalId = block.rentalObject.rentalId?.trim()
+      if (!rentalId) continue
+      blocks.push({
+        rentalId,
+        fromDate: block.fromDate.slice(0, 10),
+        toDate: block.toDate ? block.toDate.slice(0, 10) : null,
+        reason: block.blockReason?.trim() ?? '',
+      })
+    }
+
+    const { totalRecords, count } = result.data._meta
+    if (count === 0 || page * result.data._meta.limit >= totalRecords)
+      return blocks
+  }
+}
 
 /** Vacant standard parking spaces among the given rental ids (the student area). */
 export const studentParkingRows = (
@@ -162,14 +249,32 @@ const LISTS: Record<string, ListDefinition> = {
   },
   'student-apartments': {
     sheetName: 'Studentlägenheter',
-    header: ['Hyres-ID', 'Adress', 'Rum', 'Kvm', 'Hyra', 'Ledig från'],
+    // The columns of Bostads Västerås' list from Xpand.
+    header: [
+      'Hyresid',
+      'Benämning',
+      'Typ',
+      'Ledig fr.o.m',
+      'Önskad avflyttning',
+      'Uthyrningsspärr fr.o.m.',
+      'Uthyrningsspärr t.o.m.',
+      'Spärranledning',
+      'Fastighet, Fastighetsbeteckning',
+      'Bostad.BOA',
+    ],
     fileStem: 'studentlagenheter',
     subject: (date) => `Lediga studentlägenheter ${date}`,
     body: studentEmailBody('lediga studentlägenheter'),
     unavailableReason: 'list-unavailable',
     rows: async () => {
-      const apartments = await leasingAdapter.getApartmentList()
-      return apartments.ok ? studentApartmentRows(apartments.data) : null
+      const [apartments, blocks] = await Promise.all([
+        leasingAdapter.getApartmentList(),
+        getActiveRentalBlocks(),
+      ])
+      // Never a partial list: without blocks the vacancy dates could be wrong.
+      return apartments.ok && blocks
+        ? studentApartmentRows(apartments.data, blocks)
+        : null
     },
   },
   'student-parking': {
@@ -290,8 +395,11 @@ export const routes = (router: KoaRouter) => {
    *         Parkeringsplats för rörelsehindrade and test objects (000-).
    *         Columns Hyres-ID, Adress, Typ, Stadsdel.
    *       - student-apartments: vacant student apartments (category STUD), also
-   *         those vacant from a later date. Columns Hyres-ID, Adress, Rum,
-   *         Kvm, Hyra, Ledig från.
+   *         those vacant from a later date, with the columns of Bostads
+   *         Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
+   *         Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
+   *         Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
+   *         day after the last lease ended, or after an active rental block.
    *       - student-parking: vacant standard parking spaces (category STD) in
    *         the student KVV area 61150, also those vacant from a later date.
    *         Columns Hyres-ID, Adress, Typ, Ledig från.
