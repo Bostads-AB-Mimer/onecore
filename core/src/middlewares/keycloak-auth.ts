@@ -37,7 +37,11 @@ async function verifyKeycloakToken(ctx: Context, next: Next) {
       employeeId: verifiedToken.employeeId,
       // What the user signs notes with: the signature user attribute (needs
       // the realm's signature token mapper), otherwise abbreviated from name.
-      signature: resolveSignature(verifiedToken.name, verifiedToken.signature),
+      signature: resolveSignature(
+        verifiedToken.name,
+        verifiedToken.signature,
+        verifiedToken.sub
+      ),
       source: 'keycloak',
       realm_access: verifiedToken.realm_access,
     }
