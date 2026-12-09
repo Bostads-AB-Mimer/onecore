@@ -56,6 +56,7 @@ const space = (
   type: 'Kallgarage med el',
   district: 'Bäckby',
   states: ['vacant'],
+  category: 'STD',
   vacantFrom: today,
   ...overrides,
 })

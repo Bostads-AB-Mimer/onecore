@@ -2582,6 +2582,50 @@ export interface paths {
       }
     }
   }
+  '/kvv-areas/{code}/rental-objects': {
+    /**
+     * List the rental ids of the parking spaces in a KVV-area
+     * @description Returns the rental ids (Xpand `hyresid`) of the parking spaces that
+     * lie in the KVV-area with the given code. Like /kvv-areas/resolve, a
+     * building's row in `onecore_kvv_area_exception` wins over its
+     * property's `onecore_property_kvv_area` link. An area without parking
+     * spaces gives an empty list.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Which rental objects to list. Only parking spaces today. */
+          type: 'parking-space'
+        }
+        path: {
+          /** @description The KVV-area code, e.g. 61150. */
+          code: string
+        }
+      }
+      responses: {
+        /** @description The rental ids in the area. */
+        200: {
+          content: {
+            'application/json': {
+              content?: string[]
+            }
+          }
+        }
+        /** @description Missing or unsupported type. */
+        400: {
+          content: never
+        }
+        /** @description No KVV-area has the code. */
+        404: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/kvv-areas/{id}/responsible': {
     /**
      * Update the responsible kvartersvärd for a KVV area

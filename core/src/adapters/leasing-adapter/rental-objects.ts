@@ -79,6 +79,8 @@ export type ParkingSpaceListItem = {
   type: string
   district: string
   states: string[]
+  // Tenfast's category code (e.g. STD), '' if missing.
+  category: string
   vacantFrom: string | null
 }
 

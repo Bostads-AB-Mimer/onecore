@@ -1027,6 +1027,8 @@ export {
 
 export { getListSettings, updateListSettings } from './list-settings'
 export type { ListSettings } from './list-settings'
+export { getApartmentList } from './apartment-list'
+export type { ApartmentListItem } from './apartment-list'
 
 export {
   getListingTextContentByRentalObjectCode,

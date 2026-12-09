@@ -1375,6 +1375,45 @@ export async function listKvvAreas(
   }
 }
 
+/** Rental ids of the parking spaces in the KVV area with the given code. */
+export async function getRentalIdsInKvvArea(
+  kvvAreaCode: string
+): Promise<AdapterResult<string[], 'kvv-area-not-found' | 'unknown'>> {
+  try {
+    const { data, response } = await client().GET(
+      '/kvv-areas/{code}/rental-objects',
+      {
+        params: {
+          path: { code: kvvAreaCode },
+          query: { type: 'parking-space' },
+        },
+      }
+    )
+
+    if (response.status === 404) {
+      logger.warn(
+        { kvvAreaCode },
+        'property-base-adapter.getRentalIdsInKvvArea'
+      )
+      return { ok: false, err: 'kvv-area-not-found' }
+    }
+    if (!response.ok || !data?.content) {
+      logger.error(
+        { kvvAreaCode, status: response.status },
+        'property-base-adapter.getRentalIdsInKvvArea'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+    return { ok: true, data: data.content }
+  } catch (err) {
+    logger.error(
+      { err, kvvAreaCode },
+      'property-base-adapter.getRentalIdsInKvvArea'
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type PropertyKvvAreaLookup = components['schemas']['PropertyKvvAreaLookup']
 
 export async function getKvvAreaByPropertyCode(
