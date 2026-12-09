@@ -29,7 +29,7 @@ export const LIST_CARDS: ListCardDefinition[] = [
     id: 'student-parking',
     title: 'Bostads Västerås – bilplatser studentområde',
     description:
-      'Lediga bilplatser i studentområdet (kvartersvärdsområde 61150) utan nytt avtal, även de som blir lediga framåt.',
+      'Lediga bilplatser i studentområdet (kvartersvärdsområde 61150) utan nytt avtal, även de som blir lediga framåt. Besöksparkering ingår inte.',
     fileStem: 'studentbilplatser',
   },
 ]
