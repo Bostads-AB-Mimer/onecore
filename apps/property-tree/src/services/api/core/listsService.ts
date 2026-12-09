@@ -1,35 +1,47 @@
-import { coreApiBaseUrl, GET, POST, PUT } from './baseApi'
-import { ListsApiError } from './listsApiError'
+import { ApiError, GET, POST, PUT } from './baseApi'
+import type { paths } from './generated/api-types'
 
-export { ListsApiError }
+type JsonOf<R> = R extends { content: { 'application/json': infer T } }
+  ? T
+  : never
 
-export type ListRecipientSettings = {
-  recipient: string | null
-  updatedBy: string | null
-  updatedAt: string | null
-}
+type Settings = paths['/lists/securitas/settings']
+type Send = paths['/lists/securitas/send']
+type Download = paths['/lists/securitas']
 
-export type SentList = {
-  recipient: string
-  rowCount: number
-  filename: string
-}
+export type ListRecipientSettings = JsonOf<
+  Settings['get']['responses'][200]
+>['content']
+export type SentList = JsonOf<Send['post']['responses'][200]>['content']
 
+/** Every reason core can give for a failed list request. */
+export type ListErrorReason =
+  | JsonOf<Download['get']['responses'][500]>['reason']
+  | JsonOf<Settings['get']['responses'][400 | 500]>['reason']
+  | JsonOf<Settings['put']['responses'][400 | 500]>['reason']
+  | JsonOf<Send['post']['responses'][400 | 409 | 500]>['reason']
+
+// error is core's parsed error body, or text/undefined when it had none.
 const toError = (response: Response, error: unknown) => {
-  const body = error as { reason?: string; error?: string } | undefined
-  return new ListsApiError(response.status, body?.reason, body?.error)
+  const body =
+    typeof error === 'object' && error !== null
+      ? (error as { error?: unknown; reason?: unknown })
+      : {}
+  return new ApiError(
+    response.status,
+    typeof body.error === 'string'
+      ? body.error
+      : `Request failed with status ${response.status}`,
+    typeof body.reason === 'string' ? body.reason : undefined
+  )
 }
 
 export const listsService = {
   async getSecuritasSettings(): Promise<ListRecipientSettings> {
     const { data, error, response } = await GET('/lists/securitas/settings')
-    if (error || !data?.content) throw toError(response, error)
+    if (error || !data) throw toError(response, error)
 
-    return {
-      recipient: data.content.recipient ?? null,
-      updatedBy: data.content.updatedBy ?? null,
-      updatedAt: data.content.updatedAt ?? null,
-    }
+    return data.content
   },
 
   async updateSecuritasRecipient(recipient: string): Promise<void> {
@@ -44,25 +56,23 @@ export const listsService = {
     const { data, error, response } = await POST('/lists/securitas/send', {
       body: { recipient },
     })
-    if (error || !data?.content) throw toError(response, error)
+    if (error || !data) throw toError(response, error)
 
-    return {
-      recipient: data.content.recipient ?? recipient,
-      rowCount: data.content.rowCount ?? 0,
-      filename: data.content.filename ?? '',
-    }
+    return data.content
   },
 
-  /** Fetches the xlsx file (the session cookie authenticates it). */
+  /** Fetches the xlsx file and how many rows it has (null if core didn't say). */
   async downloadSecuritas(): Promise<{ blob: Blob; rowCount: number | null }> {
-    const response = await fetch(`${coreApiBaseUrl}/lists/securitas`, {
-      credentials: 'include',
+    const { data, error, response } = await GET('/lists/securitas', {
+      parseAs: 'blob',
     })
-    if (!response.ok) throw new ListsApiError(response.status, undefined)
+    if (error || !response.ok) throw toError(response, error)
 
     const header = response.headers.get('X-Row-Count')
     return {
-      blob: await response.blob(),
+      // openapi-typescript types binary responses as `string`, but
+      // parseAs:'blob' makes openapi-fetch return an actual Blob at runtime.
+      blob: data as unknown as Blob,
       rowCount: header === null ? null : Number(header),
     }
   },

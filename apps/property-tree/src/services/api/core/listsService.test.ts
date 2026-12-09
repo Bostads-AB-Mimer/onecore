@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ApiError } from './apiError'
+import * as baseApi from './baseApi'
+import { listsService } from './listsService'
+
+// The real baseApi reads the app environment at import, so it is replaced.
+vi.mock('./baseApi', async () => ({
+  GET: vi.fn(),
+  POST: vi.fn(),
+  PUT: vi.fn(),
+  ApiError: (await import('./apiError')).ApiError,
+}))
+
+const respond = (
+  status: number,
+  rest: Record<string, unknown> = {},
+  headers: Record<string, string> = {}
+) => ({ response: new Response(null, { status, headers }), ...rest }) as never
+
+afterEach(() => vi.resetAllMocks())
+
+describe('listsService.sendSecuritas', () => {
+  it('sends the confirmed recipient and returns what core sent', async () => {
+    const sent = {
+      recipient: 'securitas@exempel.se',
+      rowCount: 2,
+      filename: 'securitas-2026-12-09.xlsx',
+    }
+    vi.mocked(baseApi.POST).mockResolvedValue(
+      respond(200, { data: { content: sent } })
+    )
+
+    await expect(
+      listsService.sendSecuritas('securitas@exempel.se')
+    ).resolves.toEqual(sent)
+    expect(baseApi.POST).toHaveBeenCalledWith('/lists/securitas/send', {
+      body: { recipient: 'securitas@exempel.se' },
+    })
+  })
+
+  it('rejects with an ApiError carrying the reason core gave', async () => {
+    vi.mocked(baseApi.POST).mockResolvedValue(
+      respond(409, {
+        error: { error: 'Changed', reason: 'recipient-changed' },
+      })
+    )
+
+    const error = await listsService
+      .sendSecuritas('gammal@exempel.se')
+      .catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 409, code: 'recipient-changed' })
+  })
+
+  it('rejects with no reason when a failed response has no body', async () => {
+    vi.mocked(baseApi.POST).mockResolvedValue(respond(502, { error: '' }))
+
+    await expect(
+      listsService.sendSecuritas('securitas@exempel.se')
+    ).rejects.toMatchObject({ status: 502, code: undefined })
+  })
+})
+
+describe('listsService.downloadSecuritas', () => {
+  it('returns the file and the row count from X-Row-Count', async () => {
+    const file = new Blob(['xlsx'])
+    vi.mocked(baseApi.GET).mockResolvedValue(
+      respond(200, { data: file }, { 'X-Row-Count': '12' })
+    )
+
+    await expect(listsService.downloadSecuritas()).resolves.toEqual({
+      blob: file,
+      rowCount: 12,
+    })
+    expect(baseApi.GET).toHaveBeenCalledWith('/lists/securitas', {
+      parseAs: 'blob',
+    })
+  })
+
+  it('gives a null row count when core leaves out X-Row-Count', async () => {
+    vi.mocked(baseApi.GET).mockResolvedValue(
+      respond(200, { data: new Blob(['xlsx']) })
+    )
+
+    await expect(listsService.downloadSecuritas()).resolves.toMatchObject({
+      rowCount: null,
+    })
+  })
+
+  it('rejects with the reason core gave', async () => {
+    vi.mocked(baseApi.GET).mockResolvedValue(
+      respond(500, {
+        error: { error: 'x', reason: 'parking-spaces-unavailable' },
+      })
+    )
+
+    await expect(listsService.downloadSecuritas()).rejects.toMatchObject({
+      status: 500,
+      code: 'parking-spaces-unavailable',
+    })
+  })
+})

@@ -1559,12 +1559,15 @@ export interface paths {
   '/lists/securitas': {
     /**
      * Download the Securitas list
-     * @description Parking spaces vacant up to and including today, read straight from
-     * Tenfast, without Besöksparkering, Parkering Centrumanläggning,
-     * Parkeringsplats för rörelsehindrade and test objects (rental ids
+     * @description Parking spaces vacant (free for a new lease) on or before today,
+     * picked the same way as the list of vacant parking spaces: a space a
+     * next tenant has a lease on, signed or not, is left out, and blocks
+     * are not checked. Without Besöksparkering, Parkering
+     * Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
+     * ignoring case and surrounding spaces) and test objects (rental ids
      * starting with 000-). An xlsx file (sheet Securitas) with the columns
-     * Hyres-ID, Adress, Typ and Stadsdel. X-Row-Count gives the number of
-     * rows below the header.
+     * Hyres-ID, Adress, Typ and Stadsdel, sorted by rental id. X-Row-Count
+     * gives the number of rows below the header.
      */
     get: {
       responses: {
@@ -1577,9 +1580,15 @@ export interface paths {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
           }
         }
-        /** @description The parking spaces could not be read from Tenfast. */
+        /** @description The vacant parking spaces could not be read (reason parking-spaces-unavailable). */
         500: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'parking-spaces-unavailable'
+            }
+          }
         }
       }
     }
@@ -1596,22 +1605,34 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: {
-                recipient?: string | null
-                updatedBy?: string | null
+              content: {
+                recipient: string | null
+                updatedBy: string | null
                 /** Format: date-time */
-                updatedAt?: string | null
+                updatedAt: string | null
               }
             }
           }
         }
         /** @description Leasing rejected the request (reason invalid-request). */
         400: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'invalid-request'
+            }
+          }
         }
         /** @description The settings could not be read (reason unknown). */
         500: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown'
+            }
+          }
         }
       }
     }
@@ -1633,11 +1654,11 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: {
-                recipient?: string | null
-                updatedBy?: string | null
+              content: {
+                recipient: string | null
+                updatedBy: string | null
                 /** Format: date-time */
-                updatedAt?: string | null
+                updatedAt: string | null
               }
             }
           }
@@ -1647,11 +1668,23 @@ export interface paths {
          * rejected the request (reason invalid-request).
          */
         400: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'invalid-email' | 'invalid-request'
+            }
+          }
         }
-        /** @description The settings could not be saved. */
+        /** @description The settings could not be saved (reason unknown). */
         500: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown'
+            }
+          }
         }
       }
     }
@@ -1677,32 +1710,51 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: {
-                recipient?: string
-                rowCount?: number
-                filename?: string
+              content: {
+                recipient: string
+                rowCount: number
+                filename: string
               }
             }
           }
         }
         /** @description The confirmed recipient is missing (reason invalid-request). */
         400: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'invalid-request'
+            }
+          }
         }
         /**
          * @description No recipient is saved (reason no-recipient), or the saved one is
          * not the confirmed one (reason recipient-changed).
          */
         409: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'no-recipient' | 'recipient-changed'
+            }
+          }
         }
         /**
-         * @description The settings or parking spaces could not be read, or the e-mail
-         * could not be sent (reason unknown, parking-spaces-unavailable or
-         * send-failed).
+         * @description The settings or parking spaces could not be read (reason unknown
+         * or parking-spaces-unavailable), or the e-mail service answered with
+         * an error or not at all (reason send-failed). After send-failed the
+         * list may still have been sent.
          */
         500: {
-          content: never
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown' | 'parking-spaces-unavailable' | 'send-failed'
+            }
+          }
         }
       }
     }

@@ -43,7 +43,9 @@ function SecuritasCard() {
   const { toast } = useToast()
   const [draft, setDraft] = useState('')
   const [isEditing, setIsEditing] = useState(false)
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false)
+  // The recipient shown in the confirmation, fixed when it opens so a
+  // refetch can't swap it while the dialog is open. Null when closed.
+  const [confirming, setConfirming] = useState<string | null>(null)
 
   const settings = useSecuritasSettings()
   const saveRecipient = useSaveSecuritasRecipient()
@@ -73,18 +75,18 @@ function SecuritasCard() {
     })
 
   // The address shown in the confirmation goes along, so core never mails
-  // one that a colleague saved after the dialog opened.
+  // one that a colleague saved after the dialog opened (409 recipient-changed).
   const handleSend = (confirmedRecipient: string) =>
     send.mutate(confirmedRecipient, {
       onSuccess: (sent) => {
-        setIsConfirmOpen(false)
+        setConfirming(null)
         toast({
           title: `Securitas skickad till ${sent.recipient}`,
           description: `${sent.rowCount} rader`,
         })
       },
       onError: (error) => {
-        setIsConfirmOpen(false)
+        setConfirming(null)
         toast({
           title: 'Kunde inte skicka Securitas',
           description: listErrorMessage(error),
@@ -133,7 +135,7 @@ function SecuritasCard() {
               Ladda ner
             </Button>
             <Button
-              onClick={() => setIsConfirmOpen(true)}
+              onClick={() => setConfirming(recipient)}
               disabled={isEditing || !recipient}
               className="gap-2"
             >
@@ -231,14 +233,14 @@ function SecuritasCard() {
       </CardContent>
 
       <AlertDialog
-        open={isConfirmOpen}
-        onOpenChange={(open) => !send.isPending && setIsConfirmOpen(open)}
+        open={confirming !== null}
+        onOpenChange={(open) => !open && !send.isPending && setConfirming(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Skicka Securitas-listan</AlertDialogTitle>
             <AlertDialogDescription>
-              Skicka Securitas-listan till {recipient}?
+              Skicka Securitas-listan till {confirming}?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -246,7 +248,7 @@ function SecuritasCard() {
               Avbryt
             </AlertDialogCancel>
             <Button
-              onClick={() => recipient && handleSend(recipient)}
+              onClick={() => confirming && handleSend(confirming)}
               disabled={send.isPending}
               className="gap-2"
             >

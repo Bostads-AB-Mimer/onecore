@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import { ApiError } from '@/services/api/core/apiError'
 import { listsService } from '@/services/api/core/listsService'
 
-import { ListsApiError } from '../lib/listMessages'
 import { securitasSettingsKey } from './useSecuritasSettings'
 
 /** Sends the list to the recipient the user confirmed. */
@@ -14,10 +14,7 @@ export function useSendSecuritas() {
       listsService.sendSecuritas(confirmedRecipient),
     onError: (error) => {
       // A colleague saved another recipient: show the current one.
-      if (
-        error instanceof ListsApiError &&
-        error.reason === 'recipient-changed'
-      )
+      if (error instanceof ApiError && error.code === 'recipient-changed')
         queryClient.invalidateQueries({ queryKey: securitasSettingsKey })
     },
   })
