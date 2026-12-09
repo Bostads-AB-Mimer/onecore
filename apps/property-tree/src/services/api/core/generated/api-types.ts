@@ -1566,8 +1566,11 @@ export interface paths {
      *   Parkeringsplats för rörelsehindrade and test objects (000-).
      *   Columns Hyres-ID, Adress, Typ, Stadsdel.
      * - student-apartments: vacant student apartments (category STUD), also
-     *   those vacant from a later date. Columns Hyres-ID, Adress, Rum,
-     *   Kvm, Hyra, Ledig från.
+     *   those vacant from a later date, with the columns of Bostads
+     *   Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
+     *   Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
+     *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
+     *   day after the last lease ended, or after an active rental block.
      * - student-parking: vacant standard parking spaces (category STD) in
      *   the student KVV area 61150, also those vacant from a later date.
      *   Columns Hyres-ID, Adress, Typ, Ledig från.
