@@ -1509,8 +1509,16 @@ describe('@onecore/property-adapter', () => {
 
     it('returns the action lists and sends the ids comma-separated', async () => {
       const content = [
-        { componentId: kylId, actions: ['Byte', 'Installation', 'Reparation'] },
-        { componentId: doorId, actions: [] },
+        {
+          componentId: kylId,
+          actions: ['Byte', 'Installation', 'Reparation'],
+          actionOutcomes: [
+            { name: 'Byte', outcome: 'REPLACED' },
+            { name: 'Installation', outcome: 'REPLACED' },
+            { name: 'Reparation', outcome: 'REPAIRED' },
+          ],
+        },
+        { componentId: doorId, actions: [], actionOutcomes: [] },
       ]
       let query: URLSearchParams | undefined
       mockServer.use(

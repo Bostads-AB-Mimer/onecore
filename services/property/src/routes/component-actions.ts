@@ -18,7 +18,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: List the actions available for each of the given components
    *     description: |
    *       The subtype's action list when it has one, otherwise the type's, sorted by name.
-   *       One entry per distinct id, in request order. An unknown id gets an empty list.
+   *       `actionOutcomes` gives each action's outcome (REPAIRED or REPLACED) in the same
+   *       order as `actions`.
+   *       One entry per distinct id, in request order. An unknown id gets empty lists.
    *     tags: [Component Actions]
    *     parameters:
    *       - in: query

@@ -164,9 +164,17 @@ export const ComponentActionsQuerySchema = z.object({
     .pipe(z.array(z.string().uuid()).min(1).max(100)),
 })
 
+export const COMPONENT_ACTION_OUTCOMES = ['REPAIRED', 'REPLACED'] as const
+
+export const ComponentActionOutcomeSchema = z.object({
+  name: z.string(),
+  outcome: z.enum(COMPONENT_ACTION_OUTCOMES),
+})
+
 export const ComponentActionsSchema = z.object({
   componentId: z.string().uuid(),
   actions: z.array(z.string()),
+  actionOutcomes: z.array(ComponentActionOutcomeSchema),
 })
 
 // ---- Residence: Mälarenergi facility id ("Anläggnings ID Mälarenergi") ----

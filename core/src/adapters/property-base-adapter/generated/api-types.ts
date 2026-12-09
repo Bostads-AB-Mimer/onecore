@@ -1315,7 +1315,9 @@ export interface paths {
     /**
      * List the actions available for each of the given components
      * @description The subtype's action list when it has one, otherwise the type's, sorted by name.
-     * One entry per distinct id, in request order. An unknown id gets an empty list.
+     * `actionOutcomes` gives each action's outcome (REPAIRED or REPLACED) in the same
+     * order as `actions`.
+     * One entry per distinct id, in request order. An unknown id gets empty lists.
      */
     get: {
       parameters: {
@@ -4882,6 +4884,11 @@ export interface components {
       /** Format: uuid */
       componentId: string
       actions: string[]
+      actionOutcomes: {
+        name: string
+        /** @enum {string} */
+        outcome: 'REPAIRED' | 'REPLACED'
+      }[]
     }
     CreateComponentTypeRequest: {
       typeName: string

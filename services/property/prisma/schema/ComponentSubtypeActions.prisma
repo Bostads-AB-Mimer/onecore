@@ -2,6 +2,7 @@ model ComponentSubtypeActions {
   id        String   @id @default(uuid()) @db.UniqueIdentifier
   subtypeId String   @map("subtype_id") @db.UniqueIdentifier
   name      String   @db.NVarChar(100)
+  outcome   String   @db.NVarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime
 
   // Relations

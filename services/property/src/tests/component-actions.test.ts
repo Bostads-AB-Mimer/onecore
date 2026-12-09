@@ -22,19 +22,29 @@ const parquetId = 'bbbbbbbb-2222-4222-8222-222222222222'
 const bareId = 'cccccccc-3333-4333-8333-333333333333'
 const unknownId = 'dddddddd-4444-4444-8444-444444444444'
 
-const names = (list: string[]) => list.map((name) => ({ name }))
+type ActionRow = { name: string; outcome: string }
+
+const repaired = (name: string): ActionRow => ({ name, outcome: 'REPAIRED' })
+const replaced = (name: string): ActionRow => ({ name, outcome: 'REPLACED' })
 
 const componentRow = (
   id: string,
-  subtypeActions: string[],
-  typeActions: string[]
+  subtypeActions: ActionRow[],
+  typeActions: ActionRow[]
 ) => ({
   id,
   subtype: {
-    actions: names(subtypeActions),
-    componentType: { actions: names(typeActions) },
+    actions: subtypeActions,
+    componentType: { actions: typeActions },
   },
 })
+
+const doorTypeActions = [repaired('Reparation'), replaced('Byte')]
+const doorEntry = {
+  componentId: doorId,
+  actions: ['Byte', 'Reparation'],
+  actionOutcomes: [replaced('Byte'), repaired('Reparation')],
+}
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -65,19 +75,22 @@ describe('sortActionNames', () => {
 
 describe('effectiveActions', () => {
   it('uses the type list sorted when the subtype has none', () => {
-    expect(effectiveActions([], ['Reparation', 'Byte'])).toEqual([
-      'Byte',
-      'Reparation',
-    ])
+    expect(
+      effectiveActions([], [repaired('Reparation'), replaced('Byte')])
+    ).toEqual([replaced('Byte'), repaired('Reparation')])
   })
 
   it('uses the subtype list instead of the type list when it has rows', () => {
     expect(
       effectiveActions(
-        ['Slipning', 'Läggning', 'Reparation'],
-        ['Läggning', 'Reparation']
+        [repaired('Slipning'), replaced('Läggning'), repaired('Reparation')],
+        [replaced('Läggning'), repaired('Reparation')]
       )
-    ).toEqual(['Läggning', 'Reparation', 'Slipning'])
+    ).toEqual([
+      replaced('Läggning'),
+      repaired('Reparation'),
+      repaired('Slipning'),
+    ])
   })
 
   it('returns an empty list when neither type nor subtype has rows', () => {
@@ -87,24 +100,20 @@ describe('effectiveActions', () => {
 
 describe('GET /component-actions', () => {
   it('returns the type actions sorted for a door whose subtype has none', async () => {
-    findMany.mockResolvedValueOnce([
-      componentRow(doorId, [], ['Reparation', 'Byte']),
-    ])
+    findMany.mockResolvedValueOnce([componentRow(doorId, [], doorTypeActions)])
 
     const res = await get(`?componentIds=${doorId}`)
 
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([
-      { componentId: doorId, actions: ['Byte', 'Reparation'] },
-    ])
+    expect(res.body.content).toEqual([doorEntry])
   })
 
   it('returns the subtype actions for parquet instead of the floor type actions', async () => {
     findMany.mockResolvedValueOnce([
       componentRow(
         parquetId,
-        ['Slipning', 'Läggning', 'Reparation'],
-        ['Läggning', 'Reparation']
+        [repaired('Slipning'), replaced('Läggning'), repaired('Reparation')],
+        [replaced('Läggning'), repaired('Reparation')]
       ),
     ])
 
@@ -115,6 +124,11 @@ describe('GET /component-actions', () => {
       {
         componentId: parquetId,
         actions: ['Läggning', 'Reparation', 'Slipning'],
+        actionOutcomes: [
+          replaced('Läggning'),
+          repaired('Reparation'),
+          repaired('Slipning'),
+        ],
       },
     ])
   })
@@ -125,34 +139,61 @@ describe('GET /component-actions', () => {
     const res = await get(`?componentIds=${bareId}`)
 
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([{ componentId: bareId, actions: [] }])
+    expect(res.body.content).toEqual([
+      { componentId: bareId, actions: [], actionOutcomes: [] },
+    ])
   })
 
   it('returns an unknown id with an empty list, in request order', async () => {
-    findMany.mockResolvedValueOnce([
-      componentRow(doorId, [], ['Reparation', 'Byte']),
-    ])
+    findMany.mockResolvedValueOnce([componentRow(doorId, [], doorTypeActions)])
 
     const res = await get(`?componentIds=${unknownId},${doorId}`)
 
     expect(res.status).toBe(200)
     expect(res.body.content).toEqual([
-      { componentId: unknownId, actions: [] },
-      { componentId: doorId, actions: ['Byte', 'Reparation'] },
+      { componentId: unknownId, actions: [], actionOutcomes: [] },
+      doorEntry,
     ])
   })
 
   it('returns one entry when the same id is asked for twice', async () => {
-    findMany.mockResolvedValueOnce([
-      componentRow(doorId, [], ['Reparation', 'Byte']),
-    ])
+    findMany.mockResolvedValueOnce([componentRow(doorId, [], doorTypeActions)])
 
     const res = await get(`?componentIds=${doorId},${doorId}`)
 
     expect(res.status).toBe(200)
-    expect(res.body.content).toEqual([
-      { componentId: doorId, actions: ['Byte', 'Reparation'] },
+    expect(res.body.content).toEqual([doorEntry])
+  })
+
+  it('lets a subtype action outcome win over the type action with the same name', async () => {
+    findMany.mockResolvedValueOnce([
+      componentRow(
+        parquetId,
+        [replaced('Reparation')],
+        [repaired('Reparation')]
+      ),
     ])
+
+    const res = await get(`?componentIds=${parquetId}`)
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([
+      {
+        componentId: parquetId,
+        actions: ['Reparation'],
+        actionOutcomes: [replaced('Reparation')],
+      },
+    ])
+  })
+
+  it('returns 500 when a stored outcome is not REPAIRED or REPLACED', async () => {
+    findMany.mockResolvedValueOnce([
+      componentRow(doorId, [], [{ name: 'Byte', outcome: 'NO_ACTION' }]),
+    ])
+
+    const res = await get(`?componentIds=${doorId}`)
+
+    expect(res.status).toBe(500)
   })
 
   it('returns 400 when an id is not a uuid', async () => {
