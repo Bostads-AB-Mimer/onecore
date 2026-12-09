@@ -10,7 +10,6 @@ import {
   PenLine,
 } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
-import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
@@ -18,7 +17,7 @@ import { keyNoteService } from '@/services/api/keyNoteService'
 import type { KeyNote, Lease } from '@/services/types'
 import { leaseTypes } from '@/services/types'
 import { deriveDisplayStatus } from '@/lib/lease-status'
-import { useUser } from '@/auth/useUser'
+import { useCommentWithSignature } from '@/hooks/useCommentWithSignature'
 
 interface KeyNoteDisplayProps {
   leases: Lease[]
@@ -49,7 +48,7 @@ function getPropertyTypePriority(leaseType?: string): number {
  * Groups objects by status (active, upcoming, ended) and shows all notes for a status group on one page.
  */
 export function KeyNoteDisplay({ leases }: KeyNoteDisplayProps) {
-  const userState = useUser()
+  const { signatureLine } = useCommentWithSignature()
   const [currentGroupIndex, setCurrentGroupIndex] = useState(0)
   const [notes, setNotes] = useState<Map<string, KeyNote | null>>(new Map())
   const [loadingObjects, setLoadingObjects] = useState<Set<string>>(new Set())
@@ -265,16 +264,8 @@ export function KeyNoteDisplay({ leases }: KeyNoteDisplayProps) {
     })
   }, [currentGroup, notes])
 
-  // Create signature string
-  const createSignature = () => {
-    const userName =
-      userState.tag === 'success' ? userState.user.name : 'Unknown'
-    const timestamp = format(new Date(), 'yyyy-MM-dd HH:mm')
-    return `${timestamp} ${userName}\n`
-  }
-
   const handleAddSignature = () => {
-    const signature = createSignature()
+    const signature = `${signatureLine()}\n`
     const textarea = textareaRef.current
 
     if (textarea) {
