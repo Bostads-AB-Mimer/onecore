@@ -17,6 +17,7 @@ import {
   TenfastPaginatedLeaseResponseSchema,
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
+  TenfastApartmentListResponseSchema,
   TenfastParkingSpaceListResponseSchema,
   TenfastTagSchema,
   TenfastTag,
@@ -727,6 +728,8 @@ export type ParkingSpaceListItem = {
   type: string
   district: string
   states: string[]
+  // Tenfast's category code (e.g. STD), '' if missing.
+  category: string
   // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
   vacantFrom: string | null
 }
@@ -758,6 +761,7 @@ export const getParkingSpaceList = async (): Promise<
           type: record.subType ?? '',
           district: record.stadsdel || record.fastighet?.stadsdel || '',
           states: record.states ?? [],
+          category: record.category?.code ?? '',
           vacantFrom: vacantFrom
             ? vacantFrom.toISOString().split('T')[0]
             : null,
@@ -766,6 +770,59 @@ export const getParkingSpaceList = async (): Promise<
     }
   } catch (err) {
     return handleTenfastError(err, 'could-not-get-parking-space-list')
+  }
+}
+
+export type ApartmentListItem = {
+  rentalObjectCode: string
+  address: string
+  rooms: number | null
+  // Living area in square metres.
+  area: number | null
+  // Total monthly rent.
+  rent: number | null
+  // Tenfast's category code (e.g. STUD for student apartments), '' if missing.
+  category: string
+  // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
+  vacantFrom: string | null
+}
+
+/**
+ * Every apartment straight from Tenfast, with when each is vacant
+ * (getVacantFrom), like getParkingSpaceList. Only an object's 10 latest
+ * leases come with includeAvtal.
+ */
+export const getApartmentList = async (): Promise<
+  AdapterResult<ApartmentListItem[], 'could-not-get-apartment-list'>
+> => {
+  try {
+    // Tenfast's type for apartments here is 'bostad': this endpoint answers
+    // 400 to RentalObjectType.Apartment ('lägenhet').
+    const records = await fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&paginate=${paginate}`,
+      TenfastApartmentListResponseSchema
+    )
+
+    return {
+      ok: true,
+      data: records.map((record) => {
+        const vacantFrom = getVacantFrom(record.avtal ?? [])
+        return {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          rooms: record.roomCount ?? null,
+          area: record.kvm ?? null,
+          rent: record.hyra ?? null,
+          category: record.category?.code ?? '',
+          vacantFrom: vacantFrom
+            ? vacantFrom.toISOString().split('T')[0]
+            : null,
+        }
+      }),
+    }
+  } catch (err) {
+    return handleTenfastError(err, 'could-not-get-apartment-list')
   }
 }
 

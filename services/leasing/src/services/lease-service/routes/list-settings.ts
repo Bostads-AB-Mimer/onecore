@@ -6,7 +6,7 @@ import listSettingsAdapter from '../adapters/list-settings-adapter'
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
 
 // The company's fixed lists (Listor in property-tree) that have settings.
-const KNOWN_LIST_IDS = ['securitas']
+const KNOWN_LIST_IDS = ['securitas', 'student-apartments', 'student-parking']
 
 const UpdateListSettingsRequestSchema = z.object({
   recipient: z.string().min(1),

@@ -363,6 +363,27 @@ export const TenfastParkingSpaceListResponseSchema = z.object({
         .object({ stadsdel: z.string().nullish() })
         .nullish()
         .catch(null),
+      // Only the code is used; lenient so an odd category can't fail the list.
+      category: z.object({ code: z.string() }).nullish().catch(null),
+      avtal: z.array(TenfastLeaseStageSchema).nullish(),
+    })
+  ),
+  next: z.string().nullable(),
+  totalCount: z.number(),
+})
+
+// Every apartment with what a list of them shows: code, street address, rooms,
+// area, total rent and category (e.g. STUD), plus the leases that decide when
+// it is vacant. Lenient like the parking space list.
+export const TenfastApartmentListResponseSchema = z.object({
+  records: z.array(
+    z.object({
+      externalId: z.string(),
+      postadress: z.string().nullish(),
+      roomCount: z.number().nullish().catch(null),
+      kvm: z.number().nullish().catch(null),
+      hyra: z.number().nullish().catch(null),
+      category: z.object({ code: z.string() }).nullish().catch(null),
       avtal: z.array(TenfastLeaseStageSchema).nullish(),
     })
   ),

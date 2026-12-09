@@ -282,6 +282,8 @@ export const routes = (router: KoaRouter) => {
    *                         type: array
    *                         items:
    *                           type: string
+   *                       category:
+   *                         type: string
    *                       vacantFrom:
    *                         type: string
    *                         nullable: true
@@ -296,6 +298,69 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 500
       ctx.body = {
         error: 'An error occurred while fetching parking spaces from tenfast.',
+        ...metadata,
+      }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = { content: result.data, ...metadata }
+  })
+
+  /**
+   * @swagger
+   * /apartments/tenfast-list:
+   *   get:
+   *     summary: Get every apartment from Tenfast
+   *     description: |
+   *       All apartments read straight from Tenfast, vacant or not, with
+   *       street address, rooms, area (kvm), total rent, Tenfast category
+   *       code (e.g. STUD) and vacantFrom: the first day free for a new lease
+   *       (yyyy-mm-dd), null if not vacant or a new lease is signed.
+   *     tags:
+   *       - Listings
+   *     responses:
+   *       '200':
+   *         description: The apartments.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       rentalObjectCode:
+   *                         type: string
+   *                       address:
+   *                         type: string
+   *                       rooms:
+   *                         type: number
+   *                         nullable: true
+   *                       area:
+   *                         type: number
+   *                         nullable: true
+   *                       rent:
+   *                         type: number
+   *                         nullable: true
+   *                       category:
+   *                         type: string
+   *                       vacantFrom:
+   *                         type: string
+   *                         nullable: true
+   *       '500':
+   *         description: Tenfast could not be read.
+   */
+  router.get('/apartments/tenfast-list', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await tenfastAdapter.getApartmentList()
+
+    if (!result.ok) {
+      ctx.status = 500
+      ctx.body = {
+        error: 'An error occurred while fetching apartments from tenfast.',
         ...metadata,
       }
       return

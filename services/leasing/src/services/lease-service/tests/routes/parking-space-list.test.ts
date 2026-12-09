@@ -22,6 +22,7 @@ describe('GET /parking-spaces/tenfast-list', () => {
       type: 'Kallgarage med el',
       district: 'Bäckby',
       states: ['vacant'],
+      category: 'STD',
       vacantFrom: '2026-12-08',
     }
     jest

@@ -40,10 +40,26 @@ describe(tenfastAdapter.getParkingSpaceList, () => {
           type: 'Kallgarage med el',
           district: 'Bäckby',
           states: ['vacant'],
+          category: '',
           vacantFrom: todayUtc(),
         },
       ],
     })
+  })
+
+  it('gives the category code of the space', async () => {
+    ;(request as jest.Mock).mockResolvedValue(
+      page([
+        {
+          externalId: '211-901-00-0005',
+          category: { code: 'STD', label: 'Standard hyresobjektstyp' },
+        },
+      ])
+    )
+
+    const result = await tenfastAdapter.getParkingSpaceList()
+
+    expect(result.ok && result.data[0].category).toBe('STD')
   })
 
   it('takes the district from the property when the space has none', async () => {
@@ -73,6 +89,7 @@ describe(tenfastAdapter.getParkingSpaceList, () => {
       address: '',
       type: '',
       district: '',
+      category: '',
       states: [],
     })
   })
