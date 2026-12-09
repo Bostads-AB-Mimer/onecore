@@ -66,7 +66,11 @@ const space = (
   district: 'Bäckby',
   states: ['vacant'],
   category: 'STD',
+  estate: 'HANEN 6',
+  area: 0,
   vacantFrom: today,
+  lastLeaseEnd: null,
+  preferredMoveOut: null,
   ...overrides,
 })
 
@@ -649,14 +653,8 @@ describe(studentParkingRows, () => {
   it('keeps vacant standard spaces in the student area, of any type', () => {
     const rows = studentParkingRows(
       [
-        space({
-          rentalObjectCode: '211-901-00-0006',
-          vacantFrom: '2999-01-01',
-        }),
-        space({
-          rentalObjectCode: '211-901-00-0005',
-          type: 'Besöksparkering',
-        }),
+        space({ rentalObjectCode: '211-901-00-0006' }),
+        space({ rentalObjectCode: '211-901-00-0005', type: 'Besöksparkering' }),
         space({ rentalObjectCode: '999-001-00-0001' }),
         space({ rentalObjectCode: '211-901-00-0007', category: 'ANPASSAD' }),
         space({ rentalObjectCode: '211-901-00-0008', vacantFrom: null }),
@@ -666,23 +664,72 @@ describe(studentParkingRows, () => {
         '211-901-00-0006',
         '211-901-00-0007',
         '211-901-00-0008',
-      ]
+      ],
+      []
+    )
+
+    expect(rows.map((row) => row[0])).toEqual([
+      '211-901-00-0005',
+      '211-901-00-0006',
+    ])
+  })
+
+  it('gives the same Xpand columns as the student apartments', () => {
+    const rows = studentParkingRows(
+      [
+        space({
+          rentalObjectCode: '706-706-00-0014',
+          address: 'Åkarhagsgatan 1',
+          type: 'Parkeringsplats utan el',
+          vacantFrom: '2027-01-01',
+          lastLeaseEnd: '2026-12-31',
+          preferredMoveOut: '2026-09-30',
+        }),
+      ],
+      ['706-706-00-0014'],
+      []
     )
 
     expect(rows).toEqual([
-      ['211-901-00-0005', 'Stångjärnsgatan 76', 'Besöksparkering', today],
       [
-        '211-901-00-0006',
-        'Stångjärnsgatan 76',
-        'Kallgarage med el',
-        '2999-01-01',
+        '706-706-00-0014',
+        'Åkarhagsgatan 1',
+        'Parkeringsplats utan el',
+        '2027-01-01',
+        '2026-09-30',
+        '',
+        '',
+        '',
+        'HANEN 6',
+        '0,00',
       ],
     ])
+  })
+
+  it('moves the vacancy past an active block, as for apartments', () => {
+    const rows = studentParkingRows(
+      [space({ vacantFrom: today, lastLeaseEnd: '2026-09-30' })],
+      ['211-901-00-0005'],
+      [block({ rentalId: '211-901-00-0005' })]
+    )
+
+    expect(rows[0][3]).toBe('2026-12-01')
+    expect(rows[0][7]).toBe('REPARATION, RENOVERAS INNAN INFLYTT, LGH')
   })
 })
 
 describe('student lists', () => {
   afterEach(() => jest.restoreAllMocks())
+
+  const noBlocks = () =>
+    jest.spyOn(propertyBaseAdapter, 'getAllRentalBlocks').mockResolvedValue({
+      ok: true,
+      data: {
+        content: [],
+        _meta: { totalRecords: 0, page: 1, limit: 1000, count: 0 },
+        _links: [],
+      },
+    })
 
   const studentArea = () =>
     jest
@@ -691,6 +738,7 @@ describe('student lists', () => {
 
   it('downloads the student parking list for KVV area 61150', async () => {
     const area = studentArea()
+    noBlocks()
     jest
       .spyOn(leasingAdapter, 'getParkingSpaceList')
       .mockResolvedValue({ ok: true, data: [space({})] })
@@ -710,16 +758,12 @@ describe('student lists', () => {
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(res.body as unknown as ExcelJS.Buffer)
     const sheet = workbook.getWorksheet('Studentbilplatser')
-    expect(sheet?.getRow(1).values).toEqual([
-      undefined,
-      'Hyres-ID',
-      'Adress',
-      'Typ',
-      'Ledig från',
-    ])
+    expect(sheet?.getRow(1).getCell(1).value).toBe('Hyresid')
+    expect(sheet?.getRow(1).getCell(10).value).toBe('Bostad.BOA')
   })
 
   it('answers 500 list-unavailable when the student area cannot be read', async () => {
+    noBlocks()
     jest
       .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
       .mockResolvedValue({ ok: false, err: 'unknown' })
@@ -734,6 +778,7 @@ describe('student lists', () => {
   })
 
   it('logs an error when the student area is missing', async () => {
+    noBlocks()
     jest
       .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
       .mockResolvedValue({ ok: false, err: 'kvv-area-not-found' })
@@ -802,6 +847,7 @@ describe('student lists', () => {
   })
 
   it('sends nothing when the student area cannot be read', async () => {
+    noBlocks()
     jest.spyOn(leasingAdapter, 'getListSettings').mockResolvedValue({
       ok: true,
       data: { ...savedSettings, listId: 'student-parking' },

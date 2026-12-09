@@ -81,7 +81,15 @@ export type ParkingSpaceListItem = {
   states: string[]
   // Tenfast's category code (e.g. STD), '' if missing.
   category: string
+  // Property designation (fastighetsbeteckning), '' if missing.
+  estate: string
+  // Area in square metres, often 0 for a parking space.
+  area: number | null
   vacantFrom: string | null
+  // End (yyyy-mm-dd) of the lease that ends last, also one already ended.
+  lastLeaseEnd: string | null
+  // The day that lease's tenant asked to move out (yyyy-mm-dd).
+  preferredMoveOut: string | null
 }
 
 // Every parking space straight from Tenfast (via leasing), vacant or not.
