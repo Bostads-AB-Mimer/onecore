@@ -14,7 +14,6 @@ import { routes as healthRoutes } from './services/health-service'
 import { routes as infobipSmsWebhookRoutes } from './services/communication-service/infobip-sms-webhook'
 
 import { requireAuth, requireRole } from './middlewares/keycloak-auth'
-import { GUIDES_ADMIN_ROLE } from './services/guides-service/constants'
 import { routes as apiRoutes } from './api/index'
 import { routes as swaggerRoutes } from './services/swagger'
 import { extractToken } from './middlewares/extract-token'
@@ -85,20 +84,6 @@ app.use(requireAuth)
 app.use(async (ctx, next) =>
   requireRole(requiredRolesFor(ctx.path, ctx.method))(ctx, next)
 )
-
-// @koa/router matches paths case-insensitively, so this gate compares against
-// a lower-cased path — otherwise /GUIDES would route but skip the role check.
-// Requires 'guides-admin' in addition to 'api-access' for writing guides.
-// Reading guides needs only api-access.
-app.use(async (ctx, next) => {
-  if (
-    ['POST', 'PUT', 'DELETE'].includes(ctx.method) &&
-    /^\/guides(\/|$)/.test(ctx.path.toLowerCase())
-  ) {
-    return requireRole(GUIDES_ADMIN_ROLE)(ctx, next)
-  }
-  return next()
-})
 
 app.use(api.routes())
 

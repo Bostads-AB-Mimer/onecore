@@ -5,7 +5,12 @@ import { z } from 'zod'
 
 import * as fileStorageAdapter from '../../adapters/file-storage-adapter'
 import { UpstreamError } from '../../adapters/communication-adapter/helpers'
+import { requireRole } from '../../middlewares/keycloak-auth'
 import { GUIDES_ADMIN_ROLE } from './constants'
+
+// Writing guides needs guides-admin on top of api-access. Checked route-bound
+// (not by matching the path) so it tracks exactly what the router matched.
+export const requireGuidesAdmin = requireRole(GUIDES_ADMIN_ROLE)
 
 // The communication service answers with a stable kebab-case error code (and
 // zod issues for validation failures); proxy it instead of a generic message.
