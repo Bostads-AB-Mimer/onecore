@@ -21,7 +21,7 @@ import {
   searchRentalBlocks,
   getDistinctBlockReasons,
   getRentalIdsWithBlock,
-  getActiveRentalBlocksForRentalIds,
+  getRentalBlocksForRentalIds,
   upsertMalarEnergiFacilityId,
 } from '../adapters/residence-adapter'
 import { getResidenceMedia } from '../adapters/residence-media-adapter'
@@ -37,7 +37,7 @@ import {
   searchRentalBlocksQueryParamsSchema,
   exportRentalBlocksQueryParamsSchema,
   rentalIdsWithBlockQueryParamsSchema,
-  activeRentalBlocksQueryParamsSchema,
+  rentalBlocksForRentalIdsQueryParamsSchema,
 } from '../types/residence'
 import { parseRequest } from '../middleware/parse-request'
 import { property } from '@onecore/types'
@@ -1183,13 +1183,14 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /residences/rental-blocks/active:
+   * /residences/rental-blocks/for-rental-ids:
    *   get:
-   *     summary: Active rental blocks of the given rental ids
+   *     summary: Rental blocks of the given rental ids ending on or after a day
    *     description: >
-   *       Current and future rental blocks (toDate today or later, or none)
-   *       on the given rental objects, with dates and reason. Lean: no count
-   *       or enrichment. For lists that already know their objects.
+   *       Rental blocks on the given rental objects that end on or after
+   *       endedOnOrAfter, or have no end, with dates and reason. Lean: no
+   *       count or enrichment. For lists that already know their objects and
+   *       also need blocks that ended after a lease did.
    *     tags:
    *       - Residences
    *     parameters:
@@ -1203,9 +1204,16 @@ export const routes = (router: KoaRouter) => {
    *         style: form
    *         explode: true
    *         description: Rental ids (1 to 500).
+   *       - in: query
+   *         name: endedOnOrAfter
+   *         required: true
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Leave out blocks that ended before this day.
    *     responses:
    *       200:
-   *         description: The active blocks.
+   *         description: The blocks.
    *         content:
    *           application/json:
    *             schema:
@@ -1229,25 +1237,27 @@ export const routes = (router: KoaRouter) => {
    *                         type: string
    *                         nullable: true
    *       400:
-   *         description: No or too many rental ids.
+   *         description: No or too many rental ids, or no valid day.
    *       500:
    *         description: Internal server error
    */
   router.get(
-    '(.*)/residences/rental-blocks/active',
-    parseRequest({ query: activeRentalBlocksQueryParamsSchema }),
+    '(.*)/residences/rental-blocks/for-rental-ids',
+    parseRequest({ query: rentalBlocksForRentalIdsQueryParamsSchema }),
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
 
       try {
-        const blocks = await getActiveRentalBlocksForRentalIds(
-          ctx.request.parsedQuery.rentalId
+        const { rentalId, endedOnOrAfter } = ctx.request.parsedQuery
+        const blocks = await getRentalBlocksForRentalIds(
+          rentalId,
+          endedOnOrAfter
         )
 
         ctx.status = 200
         ctx.body = { content: blocks, ...metadata }
       } catch (err) {
-        logger.error({ err }, 'residences.rental-blocks.active')
+        logger.error({ err }, 'residences.rental-blocks.for-rental-ids')
         ctx.status = 500
         ctx.body = { reason: 'Internal server error', ...metadata }
       }

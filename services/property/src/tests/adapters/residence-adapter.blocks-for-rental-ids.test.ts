@@ -5,31 +5,30 @@ jest.mock('../../adapters/db', () => ({
 }))
 
 import { prisma } from '../../adapters/db'
-import { getActiveRentalBlocksForRentalIds } from '../../adapters/residence-adapter'
+import { getRentalBlocksForRentalIds } from '../../adapters/residence-adapter'
 
 type MockedPrisma = {
   rentalBlock: { findMany: jest.Mock }
 }
 const mockPrisma = prisma as unknown as MockedPrisma
 
-describe('residence-adapter.getActiveRentalBlocksForRentalIds', () => {
+const since = new Date('2026-09-01T00:00:00Z')
+
+describe('residence-adapter.getRentalBlocksForRentalIds', () => {
   beforeEach(() => {
     jest.clearAllMocks()
   })
 
-  it('asks only for active blocks on the given rental ids', async () => {
+  it('asks for blocks on the given rental ids ending on or after the day, or never', async () => {
     mockPrisma.rentalBlock.findMany.mockResolvedValue([])
 
-    await getActiveRentalBlocksForRentalIds(['706-706-00-0005'])
+    await getRentalBlocksForRentalIds(['706-706-00-0005'], since)
 
     const { where } = mockPrisma.rentalBlock.findMany.mock.calls[0][0]
     expect(where.propertyStructure).toEqual({
       rentalId: { in: ['706-706-00-0005'] },
     })
-    expect(where.OR).toEqual([
-      { toDate: { gte: expect.any(Date) } },
-      { toDate: null },
-    ])
+    expect(where.OR).toEqual([{ toDate: { gte: since } }, { toDate: null }])
   })
 
   it('returns each block with a trimmed rental id and reason', async () => {
@@ -42,7 +41,7 @@ describe('residence-adapter.getActiveRentalBlocksForRentalIds', () => {
       },
     ])
 
-    const result = await getActiveRentalBlocksForRentalIds(['706-706-00-0005'])
+    const result = await getRentalBlocksForRentalIds(['706-706-00-0005'], since)
 
     expect(result).toEqual([
       {
@@ -55,7 +54,7 @@ describe('residence-adapter.getActiveRentalBlocksForRentalIds', () => {
   })
 
   it('does not query for no rental ids', async () => {
-    const result = await getActiveRentalBlocksForRentalIds([])
+    const result = await getRentalBlocksForRentalIds([], since)
 
     expect(result).toEqual([])
     expect(mockPrisma.rentalBlock.findMany).not.toHaveBeenCalled()

@@ -1662,7 +1662,7 @@ export const getRentalIdsWithBlock = async (
   }
 }
 
-export type ActiveRentalBlock = {
+export type RentalBlockOfRentalId = {
   rentalId: string
   fromDate: Date
   toDate: Date | null
@@ -1670,19 +1670,21 @@ export type ActiveRentalBlock = {
 }
 
 /**
- * Active (current or future) rental blocks on the given rental ids, lean: one
- * query, no count or enrichment, for lists that already know their objects.
+ * Rental blocks on the given rental ids that end on or after the given day,
+ * or never. Lean: one query, no count or enrichment, for lists that already
+ * know their objects and also need blocks that ended after a lease did.
  */
-export const getActiveRentalBlocksForRentalIds = async (
-  rentalIds: string[]
-): Promise<ActiveRentalBlock[]> => {
+export const getRentalBlocksForRentalIds = async (
+  rentalIds: string[],
+  endedOnOrAfter: Date
+): Promise<RentalBlockOfRentalId[]> => {
   if (rentalIds.length === 0) return []
   try {
     const rows = await prisma.rentalBlock.findMany({
       where: {
         // SQL Server compares the padded Xpand codes ignoring trailing blanks.
         propertyStructure: { rentalId: { in: rentalIds } },
-        ...buildActiveFilter(true),
+        OR: [{ toDate: { gte: endedOnOrAfter } }, { toDate: null }],
       },
       select: {
         fromDate: true,
@@ -1707,7 +1709,7 @@ export const getActiveRentalBlocksForRentalIds = async (
   } catch (err) {
     logger.error(
       { err, count: rentalIds.length },
-      'residence-adapter.getActiveRentalBlocksForRentalIds'
+      'residence-adapter.getRentalBlocksForRentalIds'
     )
     throw err
   }

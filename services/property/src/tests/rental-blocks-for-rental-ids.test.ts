@@ -7,10 +7,10 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
-describe('GET /residences/rental-blocks/active', () => {
-  it('returns the active blocks of the given rental ids', async () => {
+describe('GET /residences/rental-blocks/for-rental-ids', () => {
+  it('returns the blocks of the given rental ids ending on or after the day', async () => {
     const spy = jest
-      .spyOn(residenceAdapter, 'getActiveRentalBlocksForRentalIds')
+      .spyOn(residenceAdapter, 'getRentalBlocksForRentalIds')
       .mockResolvedValue([
         {
           rentalId: '706-706-00-0005',
@@ -21,7 +21,7 @@ describe('GET /residences/rental-blocks/active', () => {
       ])
 
     const res = await request(app.callback()).get(
-      '/residences/rental-blocks/active?rentalId=706-706-00-0005&rentalId=706-706-00-0006'
+      '/residences/rental-blocks/for-rental-ids?rentalId=706-706-00-0005&rentalId=706-706-00-0006&endedOnOrAfter=2026-09-01'
     )
 
     expect(res.status).toBe(200)
@@ -33,43 +33,61 @@ describe('GET /residences/rental-blocks/active', () => {
         blockReason: 'SERVITUT',
       },
     ])
-    expect(spy).toHaveBeenCalledWith(['706-706-00-0005', '706-706-00-0006'])
+    expect(spy).toHaveBeenCalledWith(
+      ['706-706-00-0005', '706-706-00-0006'],
+      new Date('2026-09-01T00:00:00.000Z')
+    )
   })
 
   it('accepts a single rental id', async () => {
     const spy = jest
-      .spyOn(residenceAdapter, 'getActiveRentalBlocksForRentalIds')
+      .spyOn(residenceAdapter, 'getRentalBlocksForRentalIds')
       .mockResolvedValue([])
 
     const res = await request(app.callback()).get(
-      '/residences/rental-blocks/active?rentalId=706-706-00-0005'
+      '/residences/rental-blocks/for-rental-ids?rentalId=706-706-00-0005&endedOnOrAfter=2026-09-01'
     )
 
     expect(res.status).toBe(200)
-    expect(spy).toHaveBeenCalledWith(['706-706-00-0005'])
+    expect(spy).toHaveBeenCalledWith(
+      ['706-706-00-0005'],
+      new Date('2026-09-01T00:00:00.000Z')
+    )
   })
 
   it('answers 400 without rental ids', async () => {
-    const spy = jest.spyOn(
-      residenceAdapter,
-      'getActiveRentalBlocksForRentalIds'
-    )
+    const spy = jest.spyOn(residenceAdapter, 'getRentalBlocksForRentalIds')
 
     const res = await request(app.callback()).get(
-      '/residences/rental-blocks/active'
+      '/residences/rental-blocks/for-rental-ids?endedOnOrAfter=2026-09-01'
     )
 
     expect(res.status).toBe(400)
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('answers 400 without a valid day', async () => {
+    const spy = jest.spyOn(residenceAdapter, 'getRentalBlocksForRentalIds')
+
+    const missing = await request(app.callback()).get(
+      '/residences/rental-blocks/for-rental-ids?rentalId=706-706-00-0005'
+    )
+    const invalid = await request(app.callback()).get(
+      '/residences/rental-blocks/for-rental-ids?rentalId=706-706-00-0005&endedOnOrAfter=igår'
+    )
+
+    expect(missing.status).toBe(400)
+    expect(invalid.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('answers 500 when the lookup fails', async () => {
     jest
-      .spyOn(residenceAdapter, 'getActiveRentalBlocksForRentalIds')
+      .spyOn(residenceAdapter, 'getRentalBlocksForRentalIds')
       .mockRejectedValue(new Error('db'))
 
     const res = await request(app.callback()).get(
-      '/residences/rental-blocks/active?rentalId=706-706-00-0005'
+      '/residences/rental-blocks/for-rental-ids?rentalId=706-706-00-0005&endedOnOrAfter=2026-09-01'
     )
 
     expect(res.status).toBe(500)
