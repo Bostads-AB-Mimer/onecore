@@ -33,6 +33,19 @@ const VALID_SIGNATURE = /^[^\s:]{1,50}$/u
 // added, so the set grows only when an admin sets a new invalid value.
 const loggedInvalidSignatures = new Set<string>()
 
+function warnOnce(
+  userId: unknown,
+  value: string,
+  fields: Record<string, unknown>,
+  message: string
+) {
+  const logKey = `${String(userId)}:${value}`
+  if (loggedInvalidSignatures.has(logKey)) return
+
+  loggedInvalidSignatures.add(logKey)
+  logger.warn(fields, message)
+}
+
 /**
  * The signature a user signs notes with. The `signature` user attribute in
  * Keycloak wins, so a user whose abbreviated name doesn't match their Xpand
@@ -42,8 +55,9 @@ const loggedInvalidSignatures = new Set<string>()
  *
  * The arguments come straight from the verified token, whose payload is
  * untyped, so anything that isn't a non-blank string counts as missing. An
- * attribute that can't be used as a signature is logged once per user and
- * ignored.
+ * attribute that can't be used as a signature, or a claim that isn't a string
+ * (a misconfigured token mapper, e.g. multivalued), is logged once per user
+ * and value and ignored.
  *
  * @returns the signature, or undefined when there is neither a usable
  * attribute nor a name to abbreviate
@@ -57,14 +71,24 @@ export function resolveSignature(
     const signature = signatureClaim.trim().toUpperCase()
     if (VALID_SIGNATURE.test(signature)) return signature
 
-    const logKey = `${String(userId)}:${signature}`
-    if (!loggedInvalidSignatures.has(logKey)) {
-      loggedInvalidSignatures.add(logKey)
-      logger.warn(
-        { userId, signature },
-        'resolveSignature: invalid signature attribute, using the name instead'
-      )
-    }
+    warnOnce(
+      userId,
+      signature,
+      { userId, signature },
+      'resolveSignature: invalid signature attribute, using the name instead'
+    )
+  } else if (signatureClaim != null && typeof signatureClaim !== 'string') {
+    warnOnce(
+      userId,
+      JSON.stringify(signatureClaim),
+      {
+        userId,
+        claimType: Array.isArray(signatureClaim)
+          ? 'array'
+          : typeof signatureClaim,
+      },
+      'resolveSignature: signature claim is not a string, check the token mapper; using the name instead'
+    )
   }
 
   if (typeof name === 'string') {

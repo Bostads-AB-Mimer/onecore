@@ -189,6 +189,12 @@ export function TenantNotesTabContent({
               Kontakta IT-stöd.
             </p>
           )}
+          {userState.tag === 'error' && (
+            <p className="text-sm text-destructive">
+              Kunde inte hämta din användare, så noteringen kan inte sparas.
+              Ladda om sidan och försök igen.
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"
