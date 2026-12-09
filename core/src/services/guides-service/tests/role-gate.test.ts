@@ -83,4 +83,34 @@ describe('guides-admin role gate', () => {
 
     expect(res.status).toBe(200)
   })
+
+  // Enumerated from the mounted routes so a future /guides write route added
+  // without requireGuidesAdmin fails here instead of defaulting to api-access.
+  it('gates every mounted non-GET /guides route on the role', async () => {
+    const writeMethods = ['POST', 'PUT', 'DELETE']
+    const layers = app.middleware.flatMap(
+      (mw) =>
+        (
+          mw as {
+            router?: { stack: Array<{ path: string; methods: string[] }> }
+          }
+        ).router?.stack ?? []
+    )
+    const guidesWrites = layers.filter(
+      (layer) =>
+        /^\/guides(\/|$)/.test(layer.path) &&
+        layer.methods.some((m) => writeMethods.includes(m))
+    )
+    // 3 in guides.ts + 2 in images.ts (handlers), plus the 2 image guard layers.
+    expect(guidesWrites.length).toBeGreaterThanOrEqual(5)
+
+    for (const layer of guidesWrites) {
+      const method = layer.methods
+        .find((m) => writeMethods.includes(m))!
+        .toLowerCase() as 'post' | 'put' | 'delete'
+      const path = layer.path.replace(/:[^/]+/g, 'x')
+      const res = await request(app.callback())[method](path).set(asReader)
+      expect(res.status).toBe(403)
+    }
+  })
 })

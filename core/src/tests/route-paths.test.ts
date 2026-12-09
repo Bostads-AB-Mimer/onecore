@@ -59,32 +59,44 @@ describe('route paths', () => {
   })
 
   // Each path is another route's path behind the prefix that a narrow role is
-  // gated on. No route is registered there, so the role gate lets the request
-  // through and the router answers 404.
-  it.each([
-    ['infobip-webhook', 'post', '/webhooks/infobip/sendBulkSms'],
+  // gated on, so the account must not reach it. A single-route rule matches its
+  // prefix exactly, so the gate denies the crafted sibling (403); a subtree rule
+  // passes the gate but the router finds no route there (404).
+  it.each<[string, 'get' | 'post', string, number]>([
+    ['infobip-webhook', 'post', '/webhooks/infobip/sendBulkSms', 404],
     // /scan-receipt(.*) passes a GET on, so it must not land on GET /files.
-    ['scanner-upload', 'get', '/scan-receipt/files'],
-    ['contacts:read', 'get', '/v1/contacts/x/communication-log/dispatches/1'],
-    ['contacts:write', 'post', '/v1/contacts/x/sendBulkSms'],
-    ['csc:get', 'get', '/leases/for-csc/x/communication-log/dispatches/1'],
-    ['invoice-notify:post', 'post', '/invoices/notify-batch/x/sendBulkSms'],
+    ['scanner-upload', 'get', '/scan-receipt/files', 404],
+    [
+      'contacts:read',
+      'get',
+      '/v1/contacts/x/communication-log/dispatches/1',
+      404,
+    ],
+    ['contacts:write', 'post', '/v1/contacts/x/sendBulkSms', 404],
+    ['csc:get', 'get', '/leases/for-csc/x/communication-log/dispatches/1', 403],
+    [
+      'invoice-notify:post',
+      'post',
+      '/invoices/notify-batch/x/sendBulkSms',
+      403,
+    ],
     [
       'tenant-notifications:lease-termination',
       'post',
       '/v1/tenant-notifications/lease-termination-confirmation/x/sendBulkSms',
+      403,
     ],
-    ['invoice-channels:read', 'post', '/invoice-channels/x/sendBulkSms'],
+    ['invoice-channels:read', 'post', '/invoice-channels/x/sendBulkSms', 404],
   ])(
     'keep a %s account to its own routes (%s %s)',
-    async (role, method, path) => {
+    async (role, method, path, status) => {
       // Act
       const res = await request(app.callback())
-        [method as 'get' | 'post'](path)
+        [method](path)
         .set('x-roles', role)
 
       // Assert
-      expect(res.status).toBe(404)
+      expect(res.status).toBe(status)
     }
   )
 

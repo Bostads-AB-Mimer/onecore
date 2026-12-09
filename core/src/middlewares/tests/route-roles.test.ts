@@ -129,6 +129,43 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  // These three rules gate exactly one route, so a crafted sibling path under
+  // the same prefix must fall back to api-access. A startsWith prefix would
+  // instead grant the narrow role to /leases/:id/... or /invoices/:invoiceId/send.
+  it('does not leak a single-route rule to sibling routes under its prefix', () => {
+    // /leases/for-csc vs /leases/:id/... — a plain collision, no encoding needed.
+    expect(requiredRolesFor('/leases/for-csc/home-insurance', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/leases/for-csc/12345', 'GET')).toEqual([
+      'api-access',
+    ])
+    // /invoices/notify-batch vs /invoices/:invoiceId/send, including the
+    // encoded-slash form that collapses into one :invoiceId segment.
+    expect(
+      requiredRolesFor('/invoices/notify-batch/55123456/send', 'POST')
+    ).toEqual(['api-access'])
+    expect(
+      requiredRolesFor('/invoices/notify-batch%2f..%2f55123456/send', 'POST')
+    ).toEqual(['api-access'])
+    // The tenant-notifications rule is exact too.
+    expect(
+      requiredRolesFor(
+        '/v1/tenant-notifications/lease-termination-confirmation/x',
+        'POST'
+      )
+    ).toEqual(['api-access'])
+    // The legit exact paths still grant the role, trailing slash included.
+    expect(requiredRolesFor('/leases/for-csc/', 'GET')).toEqual([
+      'csc:get',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/invoices/notify-batch/', 'POST')).toEqual([
+      'invoice-notify:post',
+      'api-access',
+    ])
+  })
+
   it('falls back to api-access', () => {
     expect(requiredRolesFor('/leases/1', 'GET')).toEqual(['api-access'])
     expect(requiredRolesFor('/v1/contacts/P1', 'PUT')).toEqual(['api-access'])

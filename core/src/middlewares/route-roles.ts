@@ -10,19 +10,22 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
 
   if (path.startsWith('/scan-receipt')) return ['scanner-upload']
 
-  // All routes under /leases/for-csc require csc:get or api-access
-  if (path.startsWith('/leases/for-csc') && method === 'GET') {
+  // Exact match (one route): a startsWith prefix would also grant the role to
+  // parametric sibling routes under /leases, which this rule must not cover.
+  if (/^\/leases\/for-csc\/?$/.test(path) && method === 'GET') {
     return ['csc:get', 'api-access']
   }
 
-  // All routes under invoices/notify-batch require invoice-notify:post or api-access
-  if (path.startsWith('/invoices/notify-batch') && method === 'POST') {
+  // Exact match (one route): a startsWith prefix would also grant the role to
+  // parametric sibling routes under /invoices.
+  if (/^\/invoices\/notify-batch\/?$/.test(path) && method === 'POST') {
     return ['invoice-notify:post', 'api-access']
   }
 
+  // Exact match (one route), consistent with the single-route rules above.
   if (
-    path.startsWith(
-      '/v1/tenant-notifications/lease-termination-confirmation'
+    /^\/v1\/tenant-notifications\/lease-termination-confirmation\/?$/.test(
+      path
     ) &&
     method === 'POST'
   ) {
