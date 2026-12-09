@@ -16,6 +16,7 @@ type Note = {
   comment: string
   createdAt: string
   updatedAt: string | null
+  isPinned: boolean
 }
 
 const buildNote = (overrides: Partial<Note> = {}): Note => ({
@@ -25,6 +26,7 @@ const buildNote = (overrides: Partial<Note> = {}): Note => ({
   comment: 'Tog bort Evas intresseanmälan',
   createdAt: '2026-09-29T13:55:00.000Z',
   updatedAt: null,
+  isPinned: false,
   ...overrides,
 })
 
@@ -250,6 +252,96 @@ describe('ListingNotes', () => {
     )
     expect(screen.getByRole('heading', { name: 'Noteringar' })).toBeTruthy()
     expect(screen.queryByText(emptyText)).toBeNull()
+  })
+
+  it('offers a pin button on own and colleagues’ notes', async () => {
+    // Arrange
+    stubFetch({
+      notes: [
+        buildNote({ id: 7, comment: 'Min notering' }),
+        buildNote({
+          id: 8,
+          authorId: 'colleague-1',
+          authorName: 'Bo Kollega',
+          comment: 'Kollegans notering',
+        }),
+      ],
+    })
+
+    // Act
+    renderNotes()
+    await screen.findByText('Kollegans notering')
+
+    // Assert
+    expect(
+      screen.getAllByRole('button', { name: 'Pinna notering' })
+    ).toHaveLength(2)
+  })
+
+  it('pins a colleague’s note when its pin button is clicked', async () => {
+    // Arrange
+    const calls = stubFetch({
+      notes: [
+        buildNote({
+          id: 7,
+          authorId: 'colleague-1',
+          authorName: 'Bo Kollega',
+          comment: 'Kollegans notering',
+        }),
+      ],
+    })
+    renderNotes()
+    await screen.findByText('Kollegans notering')
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Pinna notering' }))
+
+    // Assert
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    const [put] = writes(calls)
+    expect(put.method).toBe('PUT')
+    expect(put.url).toBe(`${notesUrl}/7/pin`)
+  })
+
+  it('unpins a pinned note when Ta bort pin is clicked', async () => {
+    // Arrange
+    const calls = stubFetch({
+      notes: [buildNote({ id: 7, isPinned: true })],
+    })
+    renderNotes()
+    await screen.findByText('Tog bort Evas intresseanmälan')
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Ta bort pin' }))
+
+    // Assert
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    const [del] = writes(calls)
+    expect(del.method).toBe('DELETE')
+    expect(del.url).toBe(`${notesUrl}/7/pin`)
+    expect(screen.queryByRole('button', { name: 'Pinna notering' })).toBeNull()
+  })
+
+  it('marks only the pinned note’s row with data-pinned="true"', async () => {
+    // Arrange
+    stubFetch({
+      notes: [
+        buildNote({ id: 7, comment: 'Pinnad notering', isPinned: true }),
+        buildNote({ id: 8, comment: 'Vanlig notering' }),
+      ],
+    })
+
+    // Act
+    renderNotes()
+    await screen.findByText('Vanlig notering')
+
+    // Assert
+    expect(
+      screen.getByText('Pinnad notering').closest('li')?.dataset.pinned
+    ).toBe('true')
+    expect(
+      screen.getByText('Vanlig notering').closest('li')?.dataset.pinned
+    ).not.toBe('true')
   })
 
   it('says so when the listing has no notes', async () => {

@@ -110,3 +110,34 @@ export function useRemoveListingNote(listingId: string) {
     ...useNoteMutationCallbacks(listingId, 'Kunde inte ta bort noteringen'),
   })
 }
+
+export interface SetNotePinInput {
+  noteId: number
+  pinned: boolean
+}
+
+/** Pins or unpins a note for the signed-in user. Pins are personal, and any
+ * note on the listing can be pinned. */
+export function useSetNotePin(listingId: string) {
+  const { api } = useLeasingHost()
+
+  return useMutation({
+    mutationFn: async ({ noteId, pinned }: SetNotePinInput) => {
+      const params = { params: { path: { listingId, noteId: String(noteId) } } }
+      const { response } = pinned
+        ? await api.PUT(
+            '/bostad/listings/{listingId}/notes/{noteId}/pin',
+            params
+          )
+        : await api.DELETE(
+            '/bostad/listings/{listingId}/notes/{noteId}/pin',
+            params
+          )
+      if (!response.ok) throw new BffRequestError(response.status)
+    },
+    ...useNoteMutationCallbacks(
+      listingId,
+      'Kunde inte ändra pinningen av noteringen'
+    ),
+  })
+}

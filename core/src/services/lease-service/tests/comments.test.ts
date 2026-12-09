@@ -317,3 +317,124 @@ describe('DELETE /comments/:targetType/thread/:targetId/:commentId', () => {
     )
   })
 })
+
+describe('GET /comments/:targetType/thread/:targetId', () => {
+  it('reads the thread with the Keycloak user’s pins', async () => {
+    // Arrange
+    const threadSpy = jest
+      .spyOn(leasingAdapter, 'getCommentThread')
+      .mockResolvedValueOnce({ ok: true, data: buildThread([buildComment()]) })
+
+    // Act
+    const res = await request(app.callback()).get('/comments/listing/thread/42')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(threadSpy).toHaveBeenCalledWith(
+      { targetType: 'listing', targetId: 42 },
+      'u-1'
+    )
+  })
+
+  it('guard: reads the thread without pins for a legacy-jwt user', async () => {
+    // Arrange
+    mockUser = LEGACY_USER
+    const threadSpy = jest
+      .spyOn(leasingAdapter, 'getCommentThread')
+      .mockResolvedValueOnce({ ok: true, data: buildThread([buildComment()]) })
+
+    // Act
+    const res = await request(app.callback()).get('/comments/parking/thread/7')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(threadSpy).toHaveBeenCalledTimes(1)
+    expect(threadSpy.mock.calls[0][0]).toEqual({
+      targetType: 'parking',
+      targetId: 7,
+    })
+    // No second argument, or an undefined one: no pinnedBy is sent.
+    expect(threadSpy).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything()
+    )
+  })
+})
+
+describe('PUT /comments/:targetType/thread/:targetId/:commentId/pin', () => {
+  it('pins the note for the Keycloak user and answers 200', async () => {
+    // Arrange
+    const pinSpy = jest
+      .spyOn(leasingAdapter, 'pinComment')
+      .mockResolvedValueOnce({ ok: true, data: undefined })
+
+    // Act
+    const res = await request(app.callback()).put(
+      '/comments/listing/thread/42/45/pin'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(pinSpy).toHaveBeenCalledWith(
+      { targetType: 'listing', targetId: 42 },
+      45,
+      'u-1'
+    )
+  })
+
+  it('answers 404 comment-not-found when the note is not in the thread', async () => {
+    // Arrange
+    jest
+      .spyOn(leasingAdapter, 'pinComment')
+      .mockResolvedValueOnce({ ok: false, err: 'comment-not-found' })
+
+    // Act
+    const res = await request(app.callback()).put(
+      '/comments/listing/thread/42/999/pin'
+    )
+
+    // Assert
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe('comment-not-found')
+  })
+
+  it('refuses a legacy-jwt user with 403 personal-login-required', async () => {
+    // Arrange
+    mockUser = LEGACY_USER
+    const pinSpy = jest.spyOn(leasingAdapter, 'pinComment')
+
+    // Act
+    const res = await request(app.callback()).put(
+      '/comments/parking/thread/7/3/pin'
+    )
+
+    // Assert
+    expect(res.status).toBe(403)
+    expect(res.body.error).toBe('personal-login-required')
+    expect(pinSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('DELETE /comments/:targetType/thread/:targetId/:commentId/pin', () => {
+  it('unpins the note for the Keycloak user and answers 200', async () => {
+    // Arrange
+    const unpinSpy = jest
+      .spyOn(leasingAdapter, 'unpinComment')
+      .mockResolvedValueOnce({ ok: true, data: undefined })
+    const removeSpy = jest.spyOn(leasingAdapter, 'removeComment')
+
+    // Act
+    const res = await request(app.callback()).delete(
+      '/comments/listing/thread/42/45/pin'
+    )
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(unpinSpy).toHaveBeenCalledWith(
+      { targetType: 'listing', targetId: 42 },
+      45,
+      'u-1'
+    )
+    expect(removeSpy).not.toHaveBeenCalled()
+  })
+})

@@ -19,6 +19,8 @@ const ListingNoteSchema = z.object({
   createdAt: z.coerce.date(),
   // Core leaves it out for a note that was never edited.
   updatedAt: z.coerce.date().nullable(),
+  // Whether the signed-in user has pinned the note. Pins are personal.
+  isPinned: z.boolean(),
 })
 
 const ListingNotesResponseSchema = z.object({
@@ -41,6 +43,8 @@ const CoreCommentSchema = z.object({
   comment: z.string(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date().nullish(),
+  // Only on a thread read for a user; a new or edited note has none.
+  isPinned: z.boolean().optional(),
 })
 
 const toListingNote = (
@@ -52,6 +56,7 @@ const toListingNote = (
   comment: comment.comment,
   createdAt: comment.createdAt,
   updatedAt: comment.updatedAt ?? null,
+  isPinned: comment.isPinned ?? false,
 })
 
 const PositiveIdSchema = z.coerce.number().int().positive()
@@ -95,7 +100,8 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
     {
       summary: 'Notes on a listing',
       description:
-        'All notes on the listing, in the order core returns them. Reads core’s comment thread for the listing.',
+        'All notes on the listing, in the order core returns them: the user’s pinned notes first, then newest first. ' +
+        'isPinned is the signed-in user’s own pin. Reads core’s comment thread for the listing.',
       tags: ['Bostad'],
       params: { listingId: listingIdParam },
       response: {
@@ -270,6 +276,84 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
       const result = await coreClient.request(getAccessToken(ctx), {
         method: 'delete',
         path: `${threadPath(listingId)}/${noteId}`,
+      })
+
+      if (!result.ok) {
+        return forwardCoreError(ctx, result)
+      }
+
+      ctx.status = 204
+      ctx.body = null
+    }
+  )
+
+  const pinRouteDocs = {
+    tags: ['Bostad'],
+    params: { listingId: listingIdParam, noteId: noteIdParam },
+  }
+
+  router.put(
+    '/bostad/listings/:listingId/notes/:noteId/pin',
+    {
+      ...pinRouteDocs,
+      summary: 'Pin a note on a listing',
+      description:
+        'Pins the note for the signed-in user only; pins are personal and any note can be pinned. ' +
+        'Pinning a pinned note succeeds. Passthrough to core.',
+      response: {
+        204: { description: 'The note is pinned', schema: z.null() },
+        400: CoreErrorResponseBodySchema, // invalid-listing-id, invalid-note-id or core's
+        401: CoreErrorResponseBodySchema,
+        403: CoreErrorResponseBodySchema, // personal-login-required
+        404: CoreErrorResponseBodySchema, // comment-not-found
+        502: CoreErrorResponseBodySchema, // core 5xx, body kept
+      },
+    },
+    async (ctx) => {
+      const listingId = parseId(ctx, ctx.params.listingId, 'invalid-listing-id')
+      if (listingId === undefined) return
+      const noteId = parseId(ctx, ctx.params.noteId, 'invalid-note-id')
+      if (noteId === undefined) return
+
+      const result = await coreClient.request(getAccessToken(ctx), {
+        method: 'put',
+        path: `${threadPath(listingId)}/${noteId}/pin`,
+      })
+
+      if (!result.ok) {
+        return forwardCoreError(ctx, result)
+      }
+
+      ctx.status = 204
+      ctx.body = null
+    }
+  )
+
+  router.delete(
+    '/bostad/listings/:listingId/notes/:noteId/pin',
+    {
+      ...pinRouteDocs,
+      summary: 'Unpin a note on a listing',
+      description:
+        'Removes the signed-in user’s pin on the note; other users’ pins are kept. ' +
+        'Unpinning a note that is not pinned succeeds. Passthrough to core.',
+      response: {
+        204: { description: 'The note is not pinned', schema: z.null() },
+        400: CoreErrorResponseBodySchema, // invalid-listing-id, invalid-note-id or core's
+        401: CoreErrorResponseBodySchema,
+        403: CoreErrorResponseBodySchema, // personal-login-required
+        502: CoreErrorResponseBodySchema, // core 5xx, body kept
+      },
+    },
+    async (ctx) => {
+      const listingId = parseId(ctx, ctx.params.listingId, 'invalid-listing-id')
+      if (listingId === undefined) return
+      const noteId = parseId(ctx, ctx.params.noteId, 'invalid-note-id')
+      if (noteId === undefined) return
+
+      const result = await coreClient.request(getAccessToken(ctx), {
+        method: 'delete',
+        path: `${threadPath(listingId)}/${noteId}/pin`,
       })
 
       if (!result.ok) {

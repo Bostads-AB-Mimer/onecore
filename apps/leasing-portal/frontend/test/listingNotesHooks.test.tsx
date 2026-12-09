@@ -8,6 +8,7 @@ import {
   listingNotesQueryKey,
   useAddListingNote,
   useRemoveListingNote,
+  useSetNotePin,
   useUpdateListingNote,
 } from '../src/pages/poangsatt/useListingNotes'
 import { bffUrl, coreUrl, testUser } from './testUtils'
@@ -138,4 +139,36 @@ describe('useRemoveListingNote', () => {
     ).toBeTruthy()
     expect(queryClient.getQueryData(listingNotesQueryKey('42'))).toEqual(notes)
   })
+})
+
+describe('useSetNotePin', () => {
+  it.each([
+    { pinned: true, method: 'PUT' },
+    { pinned: false, method: 'DELETE' },
+  ])(
+    'sends $method to the note’s pin when pinned is $pinned and marks the notes stale',
+    async ({ pinned, method }) => {
+      // Arrange
+      const calls = stubFetch(() => new Response(null, { status: 204 }))
+      const queryClient = makeQueryClient()
+      queryClient.setQueryData(listingNotesQueryKey('42'), [])
+      const { result } = renderHook(() => useSetNotePin('42'), {
+        wrapper: makeWrapper(queryClient),
+      })
+
+      // Act
+      act(() => result.current.mutate({ noteId: 7, pinned }))
+
+      // Assert
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(calls).toHaveLength(1)
+      expect(calls[0].method).toBe(method)
+      expect(calls[0].url).toBe(`${bffUrl}/bostad/listings/42/notes/7/pin`)
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(listingNotesQueryKey('42'))?.isInvalidated
+        ).toBe(true)
+      )
+    }
+  )
 })

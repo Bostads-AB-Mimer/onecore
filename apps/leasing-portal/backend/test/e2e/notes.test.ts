@@ -9,6 +9,7 @@ type CoreComment = {
   comment: string
   createdAt: string
   updatedAt?: string
+  isPinned?: boolean
 }
 
 const buildCoreComment = (
@@ -63,6 +64,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
           comment: 'Senaste',
           createdAt: '2026-09-29T13:55:00.000Z',
           updatedAt: null,
+          isPinned: false,
         },
         {
           id: 3,
@@ -71,6 +73,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
           comment: 'Äldre',
           createdAt: '2026-09-28T08:00:00.000Z',
           updatedAt: '2026-09-28T09:00:00.000Z',
+          isPinned: false,
         },
       ],
     })
@@ -79,6 +82,36 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
         accessToken: 'cookie-token',
         req: { method: 'get', path: '/comments/listing/thread/42' },
       },
+    ])
+  })
+
+  it('passes on isPinned from core, and false when core leaves it out', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: buildCoreThread([
+        buildCoreComment({ id: 3, isPinned: true }),
+        buildCoreComment({ id: 9 }),
+      ]),
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(
+      res.body.content.map((note: { id: number; isPinned: boolean }) => ({
+        id: note.id,
+        isPinned: note.isPinned,
+      }))
+    ).toEqual([
+      { id: 3, isPinned: true },
+      { id: 9, isPinned: false },
     ])
   })
 
@@ -230,6 +263,61 @@ describe('DELETE /leasing-portal/bostad/listings/:listingId/notes/:noteId', () =
       {
         accessToken: 'cookie-token',
         req: { method: 'delete', path: '/comments/listing/thread/42/7' },
+      },
+    ])
+  })
+})
+
+describe('PUT /leasing-portal/bostad/listings/:listingId/notes/:noteId/pin', () => {
+  it('pins the note in core as the user and answers 204', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: null },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .put('/leasing-portal/bostad/listings/42/notes/7/pin')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(204)
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: expect.objectContaining({
+          method: 'put',
+          path: '/comments/listing/thread/42/7/pin',
+        }),
+      },
+    ])
+  })
+})
+
+describe('DELETE /leasing-portal/bostad/listings/:listingId/notes/:noteId/pin', () => {
+  it('unpins the note in core as the user and answers 204', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: null },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .delete('/leasing-portal/bostad/listings/42/notes/7/pin')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(204)
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: { method: 'delete', path: '/comments/listing/thread/42/7/pin' },
       },
     ])
   })

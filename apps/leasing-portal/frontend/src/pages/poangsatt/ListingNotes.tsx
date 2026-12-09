@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
-import { Pencil, Plus, Save, Trash2 } from 'lucide-react'
+import { Pencil, Pin, PinOff, Plus, Save, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +22,7 @@ import {
   useAddListingNote,
   useListingNotes,
   useRemoveListingNote,
+  useSetNotePin,
   useUpdateListingNote,
 } from './useListingNotes'
 
@@ -70,13 +71,15 @@ function NoteForm({
 }
 
 /** "Noteringar" on the listing page. Everyone sees all notes; the author may
- * edit and delete their own (the server refuses anyone else). */
+ * edit and delete their own (the server refuses anyone else). Each user may
+ * pin any note for themselves; the server lists their pinned notes first. */
 export function ListingNotes({ listingId }: { listingId: string }) {
   const { user } = useLeasingHost()
   const { data: notes, isPending, isError, error } = useListingNotes(listingId)
   const addNote = useAddListingNote(listingId)
   const updateNote = useUpdateListingNote(listingId)
   const removeNote = useRemoveListingNote(listingId)
+  const setNotePin = useSetNotePin(listingId)
 
   // null while the new-note form is closed.
   const [newNote, setNewNote] = useState<string | null>(null)
@@ -142,42 +145,80 @@ export function ListingNotes({ listingId }: { listingId: string }) {
               {notes.map((note) => {
                 const isOwn = note.authorId === user.id
                 return (
-                  <li key={note.id} className="rounded-md border p-3">
+                  <li
+                    key={note.id}
+                    data-pinned={note.isPinned ? 'true' : undefined}
+                    className={`rounded-md border p-3 ${note.isPinned ? 'border-amber-200 bg-amber-50' : ''}`}
+                  >
                     <div className="mb-2 flex items-start justify-between">
-                      <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                        {format(new Date(note.createdAt), 'yyyy-MM-dd HH:mm')}{' '}
-                        av {note.authorName}
-                        {note.updatedAt && ' (redigerad)'}
-                      </p>
-                      {isOwn && (
-                        <div className="ml-2 flex flex-shrink-0 gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 text-muted-foreground"
-                            aria-label="Redigera notering"
-                            title="Redigera notering"
-                            onClick={() =>
-                              setEditing({
-                                noteId: note.id,
-                                comment: note.comment,
-                              })
-                            }
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                            aria-label="Ta bort notering"
-                            title="Ta bort notering"
-                            onClick={() => setNoteToDelete(note)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      )}
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        {note.isPinned && (
+                          <Pin
+                            aria-hidden="true"
+                            className="h-4 w-4 flex-shrink-0 text-amber-600"
+                          />
+                        )}
+                        <p className="truncate text-xs text-muted-foreground">
+                          {format(new Date(note.createdAt), 'yyyy-MM-dd HH:mm')}{' '}
+                          av {note.authorName}
+                          {note.updatedAt && ' (redigerad)'}
+                        </p>
+                      </div>
+                      <div className="ml-2 flex flex-shrink-0 gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-muted-foreground hover:text-amber-600"
+                          aria-label={
+                            note.isPinned ? 'Ta bort pin' : 'Pinna notering'
+                          }
+                          title={
+                            note.isPinned ? 'Ta bort pin' : 'Pinna notering'
+                          }
+                          disabled={setNotePin.isPending}
+                          onClick={() =>
+                            setNotePin.mutate({
+                              noteId: note.id,
+                              pinned: !note.isPinned,
+                            })
+                          }
+                        >
+                          {note.isPinned ? (
+                            <PinOff className="h-4 w-4" />
+                          ) : (
+                            <Pin className="h-4 w-4" />
+                          )}
+                        </Button>
+                        {isOwn && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 text-muted-foreground"
+                              aria-label="Redigera notering"
+                              title="Redigera notering"
+                              onClick={() =>
+                                setEditing({
+                                  noteId: note.id,
+                                  comment: note.comment,
+                                })
+                              }
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                              aria-label="Ta bort notering"
+                              title="Ta bort notering"
+                              onClick={() => setNoteToDelete(note)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
                     {editing?.noteId === note.id ? (
                       <NoteForm

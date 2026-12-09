@@ -102,15 +102,56 @@ const isOwnComment = async (
 }
 
 export const routes = (router: KoaRouter) => {
+  /**
+   * @swagger
+   * /comments/{targetType}/thread/{targetId}:
+   *   get:
+   *     summary: Get the comment thread for an object
+   *     description: |
+   *       Returns the comments of the thread, newest first. For a personal
+   *       login each comment has isPinned for the signed-in user, and that
+   *       user's pinned comments come first. Pins are personal.
+   *     tags: [Comment]
+   *     parameters:
+   *       - in: path
+   *         name: targetType
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The object type that the comment thread belongs to.
+   *       - in: path
+   *         name: targetId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The object id that the comment thread belongs to.
+   *     responses:
+   *       200:
+   *         description: The comment thread
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   description: The comment thread
+   *       500:
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
   router.get('(.*)/comments/:targetType/thread/:targetId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     const { targetType, targetId } = ctx.params
+    const threadId = { targetType, targetId: Number(targetId) }
 
-    const result = await leasingAdapter.getCommentThread({
-      targetType,
-      targetId: Number(targetId),
-    })
+    // Pins are personal: only a personal login reads its own pins, and the
+    // user id always comes from the login.
+    const result = isPersonalLogin(ctx)
+      ? await leasingAdapter.getCommentThread(threadId, ctx.state.user.id)
+      : await leasingAdapter.getCommentThread(threadId)
 
     if (!result.ok) {
       ctx.status = 500
@@ -312,6 +353,146 @@ export const routes = (router: KoaRouter) => {
 
       ctx.status = 200
       ctx.body = { content: result.data, ...metadata }
+    }
+  )
+
+  /**
+   * @swagger
+   * /comments/{targetType}/thread/{targetId}/{commentId}/pin:
+   *   put:
+   *     summary: Pin a comment for the signed-in user
+   *     description: |
+   *       Pins a comment for the signed-in user only; pins are personal and
+   *       any comment in the thread can be pinned. Pinning an already pinned
+   *       comment succeeds. Requires a personal login.
+   *     tags: [Comment]
+   *     parameters:
+   *       - in: path
+   *         name: targetType
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The object type that the comment thread belongs to.
+   *       - in: path
+   *         name: targetId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The object id that the comment thread belongs to.
+   *       - in: path
+   *         name: commentId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The unique ID of the comment to pin.
+   *     responses:
+   *       200:
+   *         description: The comment is pinned for the signed-in user
+   *       403:
+   *         description: personal-login-required, a shared login cannot pin
+   *       404:
+   *         description: comment-not-found, the comment is not in the given thread
+   *       500:
+   *         description: leasing-error, the pin could not be saved
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.put(
+    '(.*)/comments/:targetType/thread/:targetId/:commentId/pin',
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      if (!isPersonalLogin(ctx)) {
+        ctx.status = 403
+        ctx.body = { error: 'personal-login-required', ...metadata }
+        return
+      }
+
+      const { targetType, targetId, commentId } = ctx.params
+
+      const result = await leasingAdapter.pinComment(
+        { targetType, targetId: Number(targetId) },
+        Number(commentId),
+        ctx.state.user.id
+      )
+
+      if (!result.ok) {
+        ctx.status = result.err === 'comment-not-found' ? 404 : 500
+        ctx.body = { error: result.err, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: null, ...metadata }
+    }
+  )
+
+  /**
+   * @swagger
+   * /comments/{targetType}/thread/{targetId}/{commentId}/pin:
+   *   delete:
+   *     summary: Unpin a comment for the signed-in user
+   *     description: |
+   *       Removes the signed-in user's pin on a comment. Other users' pins
+   *       are kept. Unpinning a comment that is not pinned succeeds.
+   *       Requires a personal login.
+   *     tags: [Comment]
+   *     parameters:
+   *       - in: path
+   *         name: targetType
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The object type that the comment thread belongs to.
+   *       - in: path
+   *         name: targetId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The object id that the comment thread belongs to.
+   *       - in: path
+   *         name: commentId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The unique ID of the comment to unpin.
+   *     responses:
+   *       200:
+   *         description: The comment is not pinned for the signed-in user
+   *       403:
+   *         description: personal-login-required, a shared login cannot unpin
+   *       500:
+   *         description: leasing-error, the pin could not be removed
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.delete(
+    '(.*)/comments/:targetType/thread/:targetId/:commentId/pin',
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      if (!isPersonalLogin(ctx)) {
+        ctx.status = 403
+        ctx.body = { error: 'personal-login-required', ...metadata }
+        return
+      }
+
+      const { targetType, targetId, commentId } = ctx.params
+
+      const result = await leasingAdapter.unpinComment(
+        { targetType, targetId: Number(targetId) },
+        Number(commentId),
+        ctx.state.user.id
+      )
+
+      if (!result.ok) {
+        ctx.status = 500
+        ctx.body = { error: result.err, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: null, ...metadata }
     }
   )
 }
