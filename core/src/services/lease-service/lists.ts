@@ -53,7 +53,6 @@ const SECURITAS_COLUMNS = [
   { header: 'Hyres-ID', key: 'rentalObjectCode' },
   { header: 'Adress', key: 'address' },
   { header: 'Typ', key: 'type' },
-  { header: 'Stadsdel', key: 'district' },
 ] as const
 
 // Email text agreed with the business; Swedish because Securitas reads it.
@@ -132,8 +131,8 @@ export const routes = (router: KoaRouter) => {
    *       Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
    *       ignoring case and surrounding spaces) and test objects (rental ids
    *       starting with 000-). An xlsx file (sheet Securitas) with the columns
-   *       Hyres-ID, Adress, Typ and Stadsdel, sorted by rental id. X-Row-Count
-   *       gives the number of rows below the header.
+   *       Hyres-ID, Adress and Typ, sorted by address. X-Row-Count gives the
+   *       number of rows below the header.
    *     tags:
    *       - Lease service
    *     responses:

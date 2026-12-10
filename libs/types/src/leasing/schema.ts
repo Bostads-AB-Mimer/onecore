@@ -73,7 +73,6 @@ export const VacantParkingSpaceListItemSchema = z.object({
   address: z.string(),
   // Tenant-facing type, e.g. Besöksparkering.
   type: z.string(),
-  district: z.string(),
   // First day free for a new lease, yyyy-mm-dd.
   vacantFrom: z.string(),
 })

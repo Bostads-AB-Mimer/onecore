@@ -1566,8 +1566,8 @@ export interface paths {
      * Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
      * ignoring case and surrounding spaces) and test objects (rental ids
      * starting with 000-). An xlsx file (sheet Securitas) with the columns
-     * Hyres-ID, Adress, Typ and Stadsdel, sorted by rental id. X-Row-Count
-     * gives the number of rows below the header.
+     * Hyres-ID, Adress and Typ, sorted by address. X-Row-Count gives the
+     * number of rows below the header.
      */
     get: {
       responses: {

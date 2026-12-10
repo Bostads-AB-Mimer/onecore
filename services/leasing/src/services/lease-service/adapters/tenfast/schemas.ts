@@ -96,19 +96,8 @@ export const TenfastRentalObjectWithEstateSchema =
       .optional(),
   })
 
-// A rental object with its fastighet's stadsdel, for an object that lacks
-// its own. fastighet is an object only when populate=fastighet resolves it,
-// otherwise an id, which is read as null.
-export const TenfastRentalObjectWithDistrictSchema =
-  TenfastRentalObjectSchema.extend({
-    fastighet: z
-      .object({ stadsdel: z.string().nullish() })
-      .nullish()
-      .catch(null),
-  })
-
-export const TenfastRentalObjectsWithDistrictResponseSchema = z.object({
-  records: z.array(TenfastRentalObjectWithDistrictSchema),
+export const TenfastRentalObjectByRentalObjectCodeResponseSchema = z.object({
+  records: z.array(TenfastRentalObjectSchema),
   prev: z.string().nullable(),
   next: z.string().nullable(),
   totalCount: z.number(),

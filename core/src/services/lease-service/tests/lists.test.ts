@@ -70,7 +70,6 @@ const space = (
   rentalObjectCode: '211-901-00-0005',
   address: 'Stångjärnsgatan 76',
   type: 'Kallgarage med el',
-  district: 'Bäckby',
   vacantFrom: today,
   ...overrides,
 })
@@ -85,7 +84,10 @@ describe('GET /lists/securitas', () => {
         ok: true,
         data: [
           space({ rentalObjectCode: '211-901-00-0005' }),
-          space({ rentalObjectCode: '406-932-00-0003', district: 'Gryta' }),
+          space({
+            rentalObjectCode: '406-932-00-0003',
+            address: 'Torggatan 2',
+          }),
           space({
             rentalObjectCode: '100-000-00-0003',
             type: 'Besöksparkering',
@@ -116,11 +118,10 @@ describe('GET /lists/securitas', () => {
       'Hyres-ID',
       'Adress',
       'Typ',
-      'Stadsdel',
     ])
     expect(exportedRows()).toEqual([
-      ['211-901-00-0005', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Bäckby'],
-      ['406-932-00-0003', 'Stångjärnsgatan 76', 'Kallgarage med el', 'Gryta'],
+      ['211-901-00-0005', 'Stångjärnsgatan 76', 'Kallgarage med el'],
+      ['406-932-00-0003', 'Torggatan 2', 'Kallgarage med el'],
     ])
     expect(exported().freezeHeaderRow).toBe(true)
   })

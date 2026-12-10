@@ -252,7 +252,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get the parking spaces vacant by a given day
    *     description: |
    *       The parking spaces free for a new lease on or before vacantBy, with
-   *       street address, type, stadsdel and vacantFrom (yyyy-mm-dd). Picked
+   *       street address, type and vacantFrom (yyyy-mm-dd). Picked
    *       the same way as /vacant-parkingspaces: objects claimed by a
    *       next tenant are left out. Blocks are not checked.
    *     tags:
@@ -267,7 +267,7 @@ export const routes = (router: KoaRouter) => {
    *           format: date
    *     responses:
    *       '200':
-   *         description: The parking spaces, sorted by rental id.
+   *         description: The parking spaces, sorted by address (Swedish order, numbers by value), then by rental id.
    *         content:
    *           application/json:
    *             schema:
@@ -277,15 +277,13 @@ export const routes = (router: KoaRouter) => {
    *                   type: array
    *                   items:
    *                     type: object
-   *                     required: [rentalObjectCode, address, type, district, vacantFrom]
+   *                     required: [rentalObjectCode, address, type, vacantFrom]
    *                     properties:
    *                       rentalObjectCode:
    *                         type: string
    *                       address:
    *                         type: string
    *                       type:
-   *                         type: string
-   *                       district:
    *                         type: string
    *                       vacantFrom:
    *                         type: string
@@ -323,8 +321,12 @@ export const routes = (router: KoaRouter) => {
 
     ctx.status = 200
     ctx.body = {
-      content: [...result.data].sort((a, b) =>
-        a.rentalObjectCode.localeCompare(b.rentalObjectCode)
+      // numeric: so Gatan 2 comes before Gatan 10. Rental id breaks ties
+      // between spaces on the same address.
+      content: [...result.data].sort(
+        (a, b) =>
+          a.address.localeCompare(b.address, 'sv', { numeric: true }) ||
+          a.rentalObjectCode.localeCompare(b.rentalObjectCode)
       ),
       ...metadata,
     }

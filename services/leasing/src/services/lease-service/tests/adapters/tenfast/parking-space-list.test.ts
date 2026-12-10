@@ -58,14 +58,13 @@ const givenNoticeLease = (externalId: string, endDate: Date) =>
 describe(tenfastAdapter.getVacantParkingSpaceList, () => {
   beforeEach(() => (request as jest.Mock).mockReset())
 
-  it('maps a vacant space to code, street address, type, district and vacantFrom', async () => {
+  it('maps a vacant space to code, street address, type and vacantFrom', async () => {
     mockTenfast({
       vacantOrSoonVacant: [
         factory.tenfastRentalObject.build({
           externalId: '211-901-00-0005',
           postadress: 'Stångjärnsgatan 76',
           subType: 'Kallgarage med el',
-          stadsdel: 'Bäckby',
           avtal: [],
         }),
       ],
@@ -80,14 +79,13 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
           rentalObjectCode: '211-901-00-0005',
           address: 'Stångjärnsgatan 76',
           type: 'Kallgarage med el',
-          district: 'Bäckby',
           vacantFrom: todayUtc(),
         },
       ],
     })
   })
 
-  it('reads only vacant and soon vacant parking spaces, with their property', async () => {
+  it('reads only vacant and soon vacant parking spaces', async () => {
     mockTenfast({})
 
     await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
@@ -95,29 +93,10 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
         url: expect.stringMatching(
-          /\/hyresobjekt\?.*states=vacant,soon-vacant&typ=parkering&includeAvtal=all&populate=fastighet/
+          /\/hyresobjekt\?.*states=vacant,soon-vacant&typ=parkering&includeAvtal=all&paginate=/
         ),
       })
     )
-  })
-
-  it('takes the district from the property when the space has none', async () => {
-    mockTenfast({
-      vacantOrSoonVacant: [
-        {
-          ...factory.tenfastRentalObject.build({
-            externalId: '110-701-00-0001',
-            stadsdel: '',
-            avtal: [],
-          }),
-          fastighet: { stadsdel: 'Lillåudden' },
-        },
-      ],
-    })
-
-    const result = await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
-
-    expect(result.ok && result.data[0].district).toBe('Lillåudden')
   })
 
   it('leaves out a space a next tenant has a lease on that is not among its own leases', async () => {
