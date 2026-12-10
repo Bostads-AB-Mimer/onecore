@@ -228,11 +228,171 @@ so a job still starts in an environment where service tokens are not set up.
 Jobs that run a service's own script (for example economy's or leasing's) call
 only external systems and their own database, so they need nothing.
 
+## Keycloak setup
+
+Done by hand in the Keycloak admin console, once per environment, in realm
+`onecore`. Every step only adds something: logins keep working, and nothing
+uses the new objects until core and the services are configured. The settings
+below are what the dev realm (Keycloak 26.3) holds after the setup, read from
+realm exports; the console's labels can differ slightly between versions.
+
+**Before you start:** standard token exchange needs **Keycloak 26.2 or later**.
+Check the version in the admin console (Server info) or the image tag in the
+ops repo. On an older Keycloak, step 4 isn't there: upgrade first. Running core
+without `AUDIENCE`/`SCOPE` instead makes every call, staff calls included, use
+core's own token. The services then can't see which staff member is behind a
+call, and routes that require a staff role (`requireCallerRole` without
+`allowService`, such as deleting keys in keys) refuse every call once the
+services are in `enforce`.
+
+What you end up with:
+
+| Object                 | Kind         | Purpose                                                                        |
+| ---------------------- | ------------ | ------------------------------------------------------------------------------ |
+| `onecore-services`     | Client       | The services' shared audience. Nothing logs in with it                         |
+| `onecore-services-aud` | Client scope | Adds `onecore-services` to a token's `aud`                                     |
+| `onecore-core`         | Client       | Core's own client-credentials token, for calls without a staff login           |
+| `onecore`              | Client       | Existing staff login client: gets token exchange and the scope as **Optional** |
+
+Create them in this order: the mapper in step 2 picks `onecore-services` from a
+list, and steps 3 and 4 pick the scope from a list.
+
+### 1. Client `onecore-services`
+
+_Clients → Create client._
+
+- **General settings:** Client type `OpenID Connect`, Client ID
+  `onecore-services`, Description "Audience for tokens core sends to the
+  services. No login."
+- **Capability config:** Client authentication **On**. Authorization off. Turn
+  **off** every flow: Standard flow, Direct access grants, Implicit flow,
+  Service accounts roles, Standard Token Exchange, OAuth 2.0 Device
+  Authorization Grant, OIDC CIBA Grant.
+- **Login settings:** leave every field empty. The console may fill Valid
+  redirect URIs and Web origins with `/*`: clear them, no flow uses them.
+- Save. Don't add roles or a service account.
+
+### 2. Client scope `onecore-services-aud`
+
+_Client scopes → Create client scope._
+
+- Name `onecore-services-aud`, Description "Puts onecore-services in the
+  token's audience", Type **`None`**, Protocol `OpenID Connect`, Display on
+  consent screen off, Include in token scope on. Save.
+- _Mappers → Configure a new mapper → Audience:_
+  - Name `services-audience`
+  - Included Client Audience `onecore-services`, Included Custom Audience empty
+  - Add to ID token **off**, Add to access token **on**, Add to lightweight
+    access token off, Add to token introspection **on**
+  - Save.
+
+Type must be `None`. `Default` or `Optional` would add the scope to every
+client created in the realm afterwards, and as Default its audience would be in
+their tokens.
+
+### 3. Client `onecore-core`
+
+_Clients → Create client._
+
+- **General settings:** Client ID `onecore-core`, Description "Core's own
+  token for calls to the services".
+- **Capability config:** Client authentication **On**, Service accounts roles
+  **On**, every other flow **off** (Standard flow, Direct access grants,
+  Implicit flow, Standard Token Exchange, Device, CIBA).
+- **Login settings:** leave empty and clear any `/*`, as in step 1. Save.
+- _Client scopes tab → Add client scope →_ `onecore-services-aud` → Add as
+  **Default**. Default, because core asks for this token without naming a
+  scope.
+- _Service accounts roles tab:_ leave as created. The service account
+  (`service-account-onecore-core`) gets the realm's default roles
+  (`default-roles-onecore`). It needs no other roles: the services don't check
+  a service caller's roles, only whether a route accepts service callers at
+  all (`allowService`).
+- _Credentials tab:_ copy the Client Secret into core's
+  `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET`. In the ops repos it goes in
+  core's sealed secret for that environment, never in plain text.
+
+### 4. Client `onecore` (staff login)
+
+_Clients → `onecore`._
+
+- _Settings → Capability config:_ turn on **Standard Token Exchange**. Save.
+  Leave the other settings as they are.
+- _Client scopes tab → Add client scope →_ `onecore-services-aud` → Add as
+  **Optional**.
+
+It must be **Optional**. Core asks for it by name when it exchanges a staff
+token, and only the exchanged token gets `onecore-services` as its only
+audience. As Default it would be in every staff login token, and those would
+pass the services' audience check without going through core.
+
+The services also require a staff token's audience to be `onecore-services`
+and nothing else (`audience-not-exclusive` otherwise). That is what makes a
+login token that asks for the scope itself useless at the services: in dev it
+also carries `account` and other client audiences, which come from the realm's
+default roles. In a new realm, check that a login token gets at least one
+audience besides `onecore-services`.
+
+If staff log in to core through another client too, that client needs step 4 as
+well, and its client ID added to the services' `SERVICE_AUTH__USER_CLIENTS`.
+In both ops repos, core, keys-portal and property-tree use `onecore`.
+
+### Values for this realm
+
+| Where    | Variable                                        | Value                                                                  |
+| -------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
+| core     | `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID`     | `onecore-core`                                                         |
+| core     | `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET` | From step 3, in the sealed secret                                      |
+| core     | `AUTH__KEYCLOAK__SERVICE_TOKENS__AUDIENCE`      | `onecore-services`                                                     |
+| core     | `AUTH__KEYCLOAK__SERVICE_TOKENS__SCOPE`         | `onecore-services-aud`                                                 |
+| services | `SERVICE_AUTH__ISSUER`                          | `https://<keycloak host>/realms/onecore`                               |
+| services | `SERVICE_AUTH__JWKS_URL`                        | `https://<keycloak host>/realms/onecore/protocol/openid-connect/certs` |
+| services | `SERVICE_AUTH__AUDIENCE`                        | `onecore-services`                                                     |
+| services | `SERVICE_AUTH__USER_CLIENTS`                    | `onecore`                                                              |
+| services | `SERVICE_AUTH__SERVICE_CLIENTS`                 | `onecore-core`                                                         |
+
+`ISSUER` must match the `iss` in the tokens exactly: Keycloak's public host,
+the one staff log in through (for example `https://auth.<cluster domain>`),
+not an in-cluster service name. `clusters/dev/environments/epic-dev-130/apps.yaml`
+in the dev ops repo has a working example.
+
+### Check it
+
+Core's own token, from a shell (the secret is read without echoing it):
+
+```sh
+KC=https://<keycloak host>
+read -rs SECRET   # paste onecore-core's client secret
+curl -s "$KC/realms/onecore/protocol/openid-connect/token" \
+  -d grant_type=client_credentials -d client_id=onecore-core \
+  --data-urlencode "client_secret=$SECRET" \
+  | jq -r .access_token \
+  | jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | {aud, azp}'
+unset SECRET
+```
+
+`aud` must include `onecore-services` and `azp` must be `onecore-core`. Other
+audiences next to it (`account`, client roles from the realm's default roles)
+are fine for core's own token.
+
+The exchange can only be checked with a staff login. Once core is configured,
+log in to a staff portal and open a page that calls a service. Core logs
+`service-token: fetched token` with `kind: exchange`, and the service logs
+`service-auth: caller` with `serviceCaller.kind: user`. Keycloak's refusals
+show up in core's `service-token: token request to Keycloak failed`. Two seen
+while testing:
+
+| Keycloak says                              | Likely missing                                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `Standard token exchange is not enabled …` | Step 4: Standard Token Exchange on `onecore`                                                |
+| `Requested audience not available`         | The scope isn't available to the exchange: step 4's Optional scope, or core's `SCOPE` unset |
+
 ## Turning it on
 
 Per environment:
 
-1. Configure core's service tokens and create the Keycloak clients and scope.
+1. Set up Keycloak ([Keycloak setup](#keycloak-setup)) and configure core's
+   service tokens.
 2. Give every core CronJob the variables above.
 3. Set the services to `log`. Every call still goes through.
 4. Watch the services' logs for `service-auth: request would be rejected`. Judge
