@@ -9,7 +9,10 @@ import {
   clearRentalObjectDetailsCache,
   searchRentalObjects,
 } from '../../adapters/rental-object-adapter'
-import { SearchRentalObjectsQueryParamsSchema } from '../../types/rental-object'
+import {
+  SearchRentalObjectsQueryParams,
+  SearchRentalObjectsQueryParamsSchema,
+} from '../../types/rental-object'
 
 type MockedPrisma = { $queryRaw: jest.Mock }
 const mockPrisma = prisma as unknown as MockedPrisma
@@ -100,10 +103,9 @@ describe('rental-object-adapter.searchRentalObjects', () => {
     })
 
     it('runs no query when there is no scope and allProperties is not set', async () => {
-      // Arrange: bypasses the schema's two refines, which a route caller can't.
-      const params = SearchRentalObjectsQueryParamsSchema.innerType()
-        .innerType()
-        .parse({})
+      // Arrange: built directly, past the schema's refines, which a route
+      // caller can't bypass. page and limit are the schema's defaults.
+      const params: SearchRentalObjectsQueryParams = { page: 1, limit: 50 }
 
       // Act
       const result = await searchRentalObjects(params, emptyScope)
@@ -111,6 +113,24 @@ describe('rental-object-adapter.searchRentalObjects', () => {
       // Assert
       expect(result).toEqual({ rows: [], totalCount: 0 })
       expect(mockPrisma.$queryRaw).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('page rows', () => {
+    it('orders the page rows by rental id and property code, so a duplicate id keeps the same placement as its details', async () => {
+      // Arrange
+      mockOnePage(false)
+      const params = SearchRentalObjectsQueryParamsSchema.parse({
+        allProperties: 'true',
+      })
+
+      // Act
+      await searchRentalObjects(params, emptyScope)
+
+      // Assert
+      const rowsQuery = queries()[2]
+      expect(rowsQuery.sql).toContain('b.hyresid IN')
+      expect(rowsQuery.sql).toMatch(/ORDER BY b\.hyresid, b\.fstcode\s*$/)
     })
   })
 

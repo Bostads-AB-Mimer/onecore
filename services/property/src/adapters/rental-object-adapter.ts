@@ -667,6 +667,8 @@ export const searchRentalObjects = async (
     // Phase 2: hydrate the page's ids. rentalObjectWhere again on purpose —
     // rooms/components share their parent's hyresid. The scope too: an id
     // with rows under several properties must display its IN-scope placement.
+    // Ordered by fstcode too, so dedupeByRentalId keeps the lowest property
+    // code: the same placement the details batch query keeps for an id.
     const rows =
       pageIds.length === 0
         ? []
@@ -678,7 +680,7 @@ export const searchRentalObjects = async (
                 WHERE ${rentalObjectWhere(typeColumns)}
                   AND (${scopeSql})
                   AND b.hyresid IN ${openJsonList(pageIds)}
-                ORDER BY b.hyresid
+                ORDER BY b.hyresid, b.fstcode
               `
             )
             .then(trimStrings)

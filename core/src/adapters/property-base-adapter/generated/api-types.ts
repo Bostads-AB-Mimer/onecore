@@ -2746,7 +2746,8 @@ export interface paths {
      * are paginated. `allProperties=true` counts as a scope and covers
      * every object of the operating companies, never sold stock.
      * `includeDetails=true` adds each row's details (area and base rent)
-     * under `details`, looked up for the page's ids only.
+     * under `details`, read from the same per-property cache as
+     * /rental-objects/details, so the values can be up to 10 minutes old.
      *
      * Cost centres and marknadsområden are resolved to property codes
      * first, since the structure table carries neither. A split property

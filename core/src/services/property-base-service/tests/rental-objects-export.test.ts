@@ -48,12 +48,14 @@ describe('GET /rental-objects/search/export', () => {
     jest
       .spyOn(propertyBaseAdapter, 'getRentalObjectDetails')
       .mockResolvedValue({ ok: true, data: [] })
-    ;(createExcelFromPaginated as jest.Mock).mockImplementation(
-      async (fetcher: (page: number, limit: number) => Promise<unknown>) => {
-        await fetcher(1, 500)
-        return Buffer.from('excel')
-      }
-    )
+    jest
+      .mocked(createExcelFromPaginated)
+      .mockImplementation(
+        async (fetcher: (page: number, limit: number) => Promise<unknown>) => {
+          await fetcher(1, 500)
+          return Buffer.from('excel')
+        }
+      )
 
     // Act
     const res = await request(app.callback()).get(

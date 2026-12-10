@@ -195,7 +195,8 @@ export const routes = (router: KoaRouter) => {
    *       the operating companies. `includeDetails=true` adds each row's
    *       details (area and base rent) under `details`. Details come from a
    *       cache and can be up to 10 minutes old; a row without a property code
-   *       gets no details.
+   *       gets no details. Requires the realm role rental-objects:read or
+   *       api-access.
    *     tags:
    *       - Rental objects
    *     parameters:
