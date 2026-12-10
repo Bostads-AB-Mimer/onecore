@@ -486,6 +486,10 @@ const applySorting = (
         aVal = a.contacts?.find((c) => c.contactType === 'tenant')?.name
         bVal = b.contacts?.find((c) => c.contactType === 'tenant')?.name
         break
+      case 'createdAt':
+        aVal = a.createdAt
+        bVal = b.createdAt
+        break
       default:
         aVal = a.startDate
         bVal = b.startDate

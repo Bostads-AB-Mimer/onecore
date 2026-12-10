@@ -835,6 +835,43 @@ describe('Rental Invoice Accounting', () => {
       })
     })
 
+    describe('an invoice issued after the month it covers', () => {
+      afterEach(() => jest.useRealTimers())
+
+      it('books the invoice in the month it covers, not the current month', async () => {
+        // Arrange
+        jest.useFakeTimers()
+        jest.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+        const lateInvoice = buildInvoice({
+          totalAccount: '2970',
+          ledgerAccount: '1530',
+          fromDate: new Date('2026-11-01T00:00:00.000Z'),
+          toDate: new Date('2026-11-30T00:00:00.000Z'),
+          invoiceDate: new Date('2026-12-10T00:00:00.000Z'),
+          expirationDate: new Date('2026-12-31T00:00:00.000Z'),
+        })
+
+        // Act
+        const result = await createAccounting([lateInvoice])
+
+        // Assert
+        const header = result.aggregateAccountingCsv[0].split(';')
+        const voucherDateIndex = header.indexOf('Voucher Date')
+        const voucherDates = result.aggregateAccountingCsv
+          .slice(1)
+          .map((row) => row.split(';')[voucherDateIndex])
+        expect(voucherDates.length).toBeGreaterThan(0)
+        voucherDates.forEach((voucherDate) =>
+          expect(voucherDate).toBe('20261101')
+        )
+        expect(mockGetPeriodInformationFromDateStrings).toHaveBeenCalledWith(
+          '2026-11-01',
+          '2026-11-01',
+          '2026-11-30'
+        )
+      })
+    })
+
     it('includes a round off row on the resolved account when roundoff is non-zero', async () => {
       const invoice = buildInvoice({
         totalAccount: '2970',

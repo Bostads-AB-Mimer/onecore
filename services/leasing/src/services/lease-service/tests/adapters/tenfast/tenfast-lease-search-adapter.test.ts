@@ -858,6 +858,34 @@ describe('tenfast-lease-search-adapter', () => {
       expect(result.content[1].leaseId).toBe('newer')
     })
 
+    it.each([
+      ['asc', ['created-oct', 'created-nov', 'without-created']],
+      ['desc', ['created-nov', 'created-oct', 'without-created']],
+    ] as const)(
+      'sorts by createdAt %s and puts leases without a created date last',
+      async (sortOrder, expectedOrder) => {
+        // Arrange
+        mockedGetAll.mockReturnValue([
+          makeLeaseResult('without-created', { createdAt: null }),
+          makeLeaseResult('created-oct', {
+            createdAt: new Date('2026-10-01T10:00:00Z'),
+          }),
+          makeLeaseResult('created-nov', {
+            createdAt: new Date('2026-11-20T10:00:00Z'),
+          }),
+        ])
+
+        // Act
+        const result = await tenfastLeaseSearchAdapter.searchLeases(
+          { sortBy: 'createdAt', sortOrder, page: 1, limit: 20 },
+          mockCtx
+        )
+
+        // Assert
+        expect(result.content.map((l) => l.leaseId)).toEqual(expectedOrder)
+      }
+    )
+
     // Xpand-based filters
     it('filters by districtNames using rental object codes from Xpand', async () => {
       mockedGetRentalObjectCodesByDistrictNames.mockResolvedValueOnce([
@@ -1093,6 +1121,30 @@ describe('tenfast-lease-search-adapter', () => {
       )
 
       expect(result).toHaveLength(2)
+    })
+
+    it('sorts by createdAt like searchLeases', async () => {
+      // Arrange
+      mockedGetAll.mockReturnValue([
+        makeLeaseResult('created-oct', {
+          createdAt: new Date('2026-10-01T10:00:00Z'),
+        }),
+        makeLeaseResult('created-nov', {
+          createdAt: new Date('2026-11-20T10:00:00Z'),
+        }),
+      ])
+
+      // Act
+      const result = await tenfastLeaseSearchAdapter.fetchAllLeasesForExport(
+        { sortBy: 'createdAt', sortOrder: 'desc', page: 1, limit: 500 },
+        mockCtx
+      )
+
+      // Assert
+      expect(result.map((l) => l.leaseId)).toEqual([
+        'created-nov',
+        'created-oct',
+      ])
     })
 
     it('throws 503 when the cache is empty and does not warm up in time, same as searchLeases', async () => {

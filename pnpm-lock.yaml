@@ -485,8 +485,8 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       jspdf:
-        specifier: ^3.0.4
-        version: 3.0.4
+        specifier: ^4.2.1
+        version: 4.2.1
       lucide-react:
         specifier: ^0.344.0
         version: 0.344.0(react@18.3.1)
@@ -738,8 +738,8 @@ importers:
         specifier: ^0.462.0
         version: 0.462.0(react@18.3.1)
       maplibre-gl:
-        specifier: 5.7.0
-        version: 5.7.0
+        specifier: ^5.24.1
+        version: 5.24.1
       nuqs:
         specifier: ^2.10.1
         version: 2.10.1(react-router-dom@6.30.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-router@6.30.6(react@18.3.1))(react@18.3.1)
@@ -760,7 +760,7 @@ importers:
         version: 7.87.0(react@18.3.1)
       react-map-gl:
         specifier: ^8.1.3
-        version: 8.1.3(maplibre-gl@5.7.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 8.1.3(maplibre-gl@5.24.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-router-dom:
         specifier: ^6.30.6
         version: 6.30.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1175,13 +1175,13 @@ importers:
         version: 4.4.0
       jest:
         specifier: ^29.7.0
-        version: 29.7.0(babel-plugin-macros@3.1.0)
+        version: 29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)
       knex:
         specifier: ^3.3.0
         version: 3.3.0(tedious@18.6.2)
       ts-jest:
         specifier: ^29.4.12
-        version: 29.4.12(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@30.5.1)(babel-jest@29.7.0(@babel/core@7.29.7))(jest-util@30.5.1)(jest@29.7.0(babel-plugin-macros@3.1.0))(typescript@5.9.3)
+        version: 29.4.12(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@30.5.1)(babel-jest@29.7.0(@babel/core@7.29.7))(jest-util@30.5.1)(jest@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0))(typescript@5.9.3)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@1.21.7)(postcss@8.5.27)(tsx@4.23.13)(typescript@5.9.3)(yaml@2.9.0)
@@ -1208,7 +1208,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@sendgrid/mail':
         specifier: ^8.1.6
         version: 8.1.6
@@ -1341,7 +1341,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/swagger-ui':
         specifier: ^3.52.4
         version: 3.52.4
@@ -1486,7 +1486,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@urql/core':
         specifier: ^5.2.0
         version: 5.2.0(graphql@16.14.2)
@@ -1794,7 +1794,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/swagger-jsdoc':
         specifier: ^6.0.4
         version: 6.0.4
@@ -1930,7 +1930,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/easy-soap-request':
         specifier: ^5.6.1
         version: 5.6.1
@@ -2123,7 +2123,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/easy-soap-request':
         specifier: ^5.6.1
         version: 5.6.1
@@ -2422,7 +2422,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/swagger-jsdoc':
         specifier: ^6.0.4
         version: 6.0.4
@@ -2570,7 +2570,7 @@ importers:
         version: link:../../libs/types
       '@onecore/utilities':
         specifier: workspace:*
-        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+        version: file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/swagger-jsdoc':
         specifier: ^6.0.4
         version: 6.0.4
@@ -4538,10 +4538,6 @@ packages:
     peerDependencies:
       '@luma.gl/core': ~9.3.0
 
-  '@mapbox/geojson-rewind@0.5.2':
-    resolution: {integrity: sha512-tJaT+RbYGJYStt7wI3cq4Nl4SXxG8W7JDG5DMJu97V25RnbNg3QtQtf+KD+VLjNpWKYsRvXDNmNrBgEETr1ifA==}
-    hasBin: true
-
   '@mapbox/jsonlint-lines-primitives@2.0.3':
     resolution: {integrity: sha512-0SElaV0uMxEnxzBhhX9WTuPyUeMsAN/SS0i16tjuba4/mio63MG9khjC1a0JAiPGXAwvwm4UfHJURCN7nyudQg==}
     engines: {node: '>= 22'}
@@ -4561,6 +4557,9 @@ packages:
   '@mapbox/unitbezier@0.0.1':
     resolution: {integrity: sha512-nMkuDXFv60aBr9soUG5q+GvZYL+2KZHVvsqFCzqnkGEf46U2fvmytHaEVc1/YZbiLn8X+eR3QzX1+dwDO1lxlw==}
 
+  '@mapbox/unitbezier@1.0.0':
+    resolution: {integrity: sha512-fqd515fjBmANKGGsQ286E2Wvj/XvDFpGzwJxq4CI6jMQue6Oy04uCKp+JWKF00xRTmk6cEu1jPJ9p3xqH8YWqQ==}
+
   '@mapbox/vector-tile@1.3.1':
     resolution: {integrity: sha512-MCEddb8u44/xfQ3oD+Srl/tNcQoqTw3goGk2oLsrFxOTc3dUp+kAnby3PvAeeBYSMSjSPD1nd1AJA6W49WnoUw==}
 
@@ -4571,13 +4570,19 @@ packages:
     resolution: {integrity: sha512-Es6WcD0nO5l+2BOQS4uLfNPYQaNDfbot3X1XUoloz+x0mPDS3eeORZJl06HXjwBG1fOGwCRnzK88LMdxKRrd6Q==}
     engines: {node: '>=6.0.0'}
 
+  '@maplibre/geojson-vt@6.3.3':
+    resolution: {integrity: sha512-sfftN4326foT7uex0aN0jqr+vq/lfgeTfASOd+kvdUd0uMMIgXZDPdntCazKFKKcxPH002NPCy4j396peanWCg==}
+
   '@maplibre/maplibre-gl-style-spec@19.3.3':
     resolution: {integrity: sha512-cOZZOVhDSulgK0meTsTkmNXb1ahVvmTmWmfx9gRBwc6hq98wS9JP35ESIoNq3xqEan+UN+gn8187Z6E4NKhLsw==}
     hasBin: true
 
-  '@maplibre/maplibre-gl-style-spec@23.3.0':
-    resolution: {integrity: sha512-IGJtuBbaGzOUgODdBRg66p8stnwj9iDXkgbYKoYcNiiQmaez5WVRfXm4b03MCDwmZyX93csbfHFWEJJYHnn5oA==}
+  '@maplibre/maplibre-gl-style-spec@24.10.0':
+    resolution: {integrity: sha512-lichxSiagMEBBrqHF0trtMQH9RKh+9jUlIJl0qW0QHvt2H/tbvUWdE+ZzI2Jd0/pT7j/iavLonlPu7EQ/ixTOw==}
     hasBin: true
+
+  '@maplibre/mlt@1.4.0':
+    resolution: {integrity: sha512-kDjapA8mGAkSAAZr+ZF875w38PdJg7xS79oEADD7S/QdXELmd4hNHgZR/o5WRkWLBgWjKHJdHj/yRyYmU9Inbg==}
 
   '@maplibre/vt-pbf@4.3.2':
     resolution: {integrity: sha512-j6p0AdjvAR19Z3XaCysle7A4ZSo08tYOzxD0Y9NQylwPAkwJJeYub5b2eVucdeDh7erhv69DahoLOevDRERRUw==}
@@ -6310,9 +6315,6 @@ packages:
   '@types/formidable@2.0.6':
     resolution: {integrity: sha512-L4HcrA05IgQyNYJj6kItuIkXrInJvsXTPC5B1i64FggWKKqSL+4hgt7asiSNva75AoLQjq29oPxFfU4GAQ6Z2w==}
 
-  '@types/geojson-vt@3.2.5':
-    resolution: {integrity: sha512-qDO7wqtprzlpe8FfQ//ClPV9xiuoh2nkIgiouIptON9w5jvD/fA4szvP9GBlDVdJ5dldAl0kX/sy3URbWwLx0g==}
-
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
 
@@ -6522,9 +6524,6 @@ packages:
 
   '@types/superagent@8.1.11':
     resolution: {integrity: sha512-KA7srSW/HENDtOw9DOqaFLgWuMqN9WgjEw62lh9dpvRaZDkhdOkazASd7X7i2eMUYLHa1U37ZttnePsH5zTDHw==}
-
-  '@types/supercluster@7.1.3':
-    resolution: {integrity: sha512-Z0pOY34GDFl3Q6hUFYf3HkTwKEE02e7QgtJppBt+beEAxnyOpJua+voGFvxINBHa06GwLFFym7gRPY2SiKIfIA==}
 
   '@types/supertest@2.0.12':
     resolution: {integrity: sha512-X3HPWTwXRerBZS7Mo1k6vMVR1Z6zmJcDVn5O/31whe0tnjE4te6ZJSJGq1RiqHPjzPdMTfjCFogDJmwng9xHaQ==}
@@ -8863,9 +8862,6 @@ packages:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
 
-  geojson-vt@4.0.3:
-    resolution: {integrity: sha512-jR1MwkLaZGa8Zftct9ZFruyWFrdl9ZyD2OliXNy9Qq5bBPeg5wHVpBQF9p5GjnicSDQqvBVpysxTPKmWdsfWMA==}
-
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
@@ -9741,8 +9737,8 @@ packages:
     resolution: {integrity: sha512-MT/xP0CrubFRNLNKvxJ2BYfy53Zkm++5bX9dtuPbqAeQpTVe0MQTFhao8+Cp//EmJp244xt6Drw/GVEGCUj40g==}
     engines: {node: '>=12', npm: '>=6'}
 
-  jspdf@3.0.4:
-    resolution: {integrity: sha512-dc6oQ8y37rRcHn316s4ngz/nOjayLF/FFxBF4V9zamQKRqXxyiH1zagkCdktdWhtoQId5K20xt1lB90XzkB+hQ==}
+  jspdf@4.2.1:
+    resolution: {integrity: sha512-YyAXyvnmjTbR4bHQRLzex3CuINCDlQnBqoSYyjJwTP2x9jDLuKDzy7aKUl0hgx3uhcl7xzg32agn5vlie6HIlQ==}
 
   jsx-ast-utils@3.3.5:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
@@ -10069,8 +10065,8 @@ packages:
   makeerror@1.0.12:
     resolution: {integrity: sha512-JmqCvUhmt43madlpFzG4BQzG2Z3m6tvQDNKdClZnO3VbIudJYmxsT0FNJMeiB2+JTSlTQTSbU8QdesVmwJcmLg==}
 
-  maplibre-gl@5.7.0:
-    resolution: {integrity: sha512-Hs+Y0qbR1iZo+07WuSbYUCOOUK45pPRzA3+7Pes8Y9jCcAqZendIMcVP6O99CWD1V/znh3qHgaZOAi3jlVxwcg==}
+  maplibre-gl@5.24.1:
+    resolution: {integrity: sha512-HyiYBwtsbk3L1n1EPLJHWqdoyMiF80n7tEYXFZyu2m1TjvaNx6KMLiFeDdmszt1/mq2zvsR1TJuX/NMu5BonXQ==}
     engines: {node: '>=16.14.0', npm: '>=8.1.0'}
 
   marked@15.0.12:
@@ -11649,9 +11645,6 @@ packages:
   superagent@10.3.0:
     resolution: {integrity: sha512-B+4Ik7ROgVKrQsXTV0Jwp2u+PXYLSlqtDAhYnkkD+zn3yg8s/zjA2MeGayPoY/KICrbitwneDHrjSotxKL+0XQ==}
     engines: {node: '>=14.18.0'}
-
-  supercluster@8.0.1:
-    resolution: {integrity: sha512-IiOea5kJ9iqzD2t7QJq/cREyLHTtSmUT6gQsweojg9WH2sYJqZK9SswTu6jrscO6D1G5v5vYZ9ru/eq85lXeZQ==}
 
   supertest@7.2.2:
     resolution: {integrity: sha512-oK8WG9diS3DlhdUkcFn4tkNIiIbBx9lI2ClF8K+b2/m8Eyv47LSawxUzZQSNKUrVb2KsqeTDCcjAAVPYaSLVTA==}
@@ -14855,11 +14848,6 @@ snapshots:
       '@math.gl/types': 4.1.0
       '@probe.gl/env': 4.1.2
 
-  '@mapbox/geojson-rewind@0.5.2':
-    dependencies:
-      get-stream: 6.0.1
-      minimist: 1.2.8
-
   '@mapbox/jsonlint-lines-primitives@2.0.3': {}
 
   '@mapbox/martini@0.2.0': {}
@@ -14871,6 +14859,8 @@ snapshots:
   '@mapbox/tiny-sdf@2.2.0': {}
 
   '@mapbox/unitbezier@0.0.1': {}
+
+  '@mapbox/unitbezier@1.0.0': {}
 
   '@mapbox/vector-tile@1.3.1':
     dependencies:
@@ -14884,6 +14874,10 @@ snapshots:
 
   '@mapbox/whoots-js@3.1.0': {}
 
+  '@maplibre/geojson-vt@6.3.3':
+    dependencies:
+      kdbush: 4.1.0
+
   '@maplibre/maplibre-gl-style-spec@19.3.3':
     dependencies:
       '@mapbox/jsonlint-lines-primitives': 2.0.3
@@ -14893,15 +14887,18 @@ snapshots:
       rw: 1.3.3
       sort-object: 3.0.3
 
-  '@maplibre/maplibre-gl-style-spec@23.3.0':
+  '@maplibre/maplibre-gl-style-spec@24.10.0':
     dependencies:
       '@mapbox/jsonlint-lines-primitives': 2.0.3
-      '@mapbox/unitbezier': 0.0.1
+      '@mapbox/unitbezier': 1.0.0
       json-stringify-pretty-compact: 4.0.0
       minimist: 1.2.8
       quickselect: 3.0.0
-      rw: 1.3.3
       tinyqueue: 3.0.0
+
+  '@maplibre/mlt@1.4.0':
+    dependencies:
+      '@mapbox/point-geometry': 1.1.0
 
   '@maplibre/vt-pbf@4.3.2':
     dependencies:
@@ -15226,7 +15223,7 @@ snapshots:
       '@koa/cors': 5.0.0
       '@koa/router': 12.0.2
       '@onecore/types': file:libs/types(zod@3.25.76)
-      '@onecore/utilities': file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)
+      '@onecore/utilities': file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))
       '@types/swagger-ui': 3.52.4
       dotenv: 16.6.1
       easy-soap-request: 5.21.0
@@ -15263,7 +15260,7 @@ snapshots:
     dependencies:
       zod: 3.25.76
 
-  '@onecore/utilities@file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0)':
+  '@onecore/utilities@file:libs/utilities(@elastic/elasticsearch@8.19.2)(@elastic/transport@8.11.0)(exceljs@4.4.0)(knex@3.3.0(tedious@18.6.2))':
     dependencies:
       '@elastic/elasticsearch': 8.19.2
       '@elastic/transport': 8.11.0
@@ -16715,10 +16712,6 @@ snapshots:
     dependencies:
       '@types/node': 20.19.43
 
-  '@types/geojson-vt@3.2.5':
-    dependencies:
-      '@types/geojson': 7946.0.16
-
   '@types/geojson@7946.0.16': {}
 
   '@types/google.maps@3.66.1': {}
@@ -16967,10 +16960,6 @@ snapshots:
       '@types/methods': 1.1.4
       '@types/node': 20.19.43
       form-data: 4.0.6
-
-  '@types/supercluster@7.1.3':
-    dependencies:
-      '@types/geojson': 7946.0.16
 
   '@types/supertest@2.0.12':
     dependencies:
@@ -17476,13 +17465,13 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@vis.gl/react-maplibre@8.1.3(maplibre-gl@5.7.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@vis.gl/react-maplibre@8.1.3(maplibre-gl@5.24.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@maplibre/maplibre-gl-style-spec': 19.3.3
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
     optionalDependencies:
-      maplibre-gl: 5.7.0
+      maplibre-gl: 5.24.1
 
   '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@20.19.43)(jiti@1.21.7)(tsx@4.23.13)(yaml@2.9.0))':
     dependencies:
@@ -19903,8 +19892,6 @@ snapshots:
 
   gensync@1.0.0-beta.2: {}
 
-  geojson-vt@4.0.3: {}
-
   get-caller-file@2.0.5: {}
 
   get-east-asian-width@1.6.0: {}
@@ -20563,9 +20550,9 @@ snapshots:
       - supports-color
       - ts-node
 
-  jest-cli@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3)):
+  jest-cli@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0):
     dependencies:
-      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
+      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.9.3))
       '@jest/test-result': 29.7.0
       '@jest/types': 29.6.3
       chalk: 4.1.2
@@ -20582,9 +20569,9 @@ snapshots:
       - supports-color
       - ts-node
 
-  jest-cli@29.7.0(babel-plugin-macros@3.1.0):
+  jest-cli@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3)):
     dependencies:
-      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.9.3))
+      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
       '@jest/test-result': 29.7.0
       '@jest/types': 29.6.3
       chalk: 4.1.2
@@ -20966,24 +20953,24 @@ snapshots:
       - supports-color
       - ts-node
 
-  jest@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3)):
+  jest@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0):
     dependencies:
-      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
+      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.9.3))
       '@jest/types': 29.6.3
       import-local: 3.2.0
-      jest-cli: 29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
+      jest-cli: 29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)
     transitivePeerDependencies:
       - '@types/node'
       - babel-plugin-macros
       - supports-color
       - ts-node
 
-  jest@29.7.0(babel-plugin-macros@3.1.0):
+  jest@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3)):
     dependencies:
-      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.9.3))
+      '@jest/core': 29.7.0(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
       '@jest/types': 29.6.3
       import-local: 3.2.0
-      jest-cli: 29.7.0(babel-plugin-macros@3.1.0)
+      jest-cli: 29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.4.1)(typescript@5.9.3))
     transitivePeerDependencies:
       - '@types/node'
       - babel-plugin-macros
@@ -21167,7 +21154,7 @@ snapshots:
       ms: 2.1.3
       semver: 7.8.5
 
-  jspdf@3.0.4:
+  jspdf@4.2.1:
     dependencies:
       '@babel/runtime': 7.29.7
       fast-png: 6.4.0
@@ -21545,29 +21532,26 @@ snapshots:
     dependencies:
       tmpl: 1.0.5
 
-  maplibre-gl@5.7.0:
+  maplibre-gl@5.24.1:
     dependencies:
-      '@mapbox/geojson-rewind': 0.5.2
       '@mapbox/jsonlint-lines-primitives': 2.0.3
       '@mapbox/point-geometry': 1.1.0
       '@mapbox/tiny-sdf': 2.2.0
       '@mapbox/unitbezier': 0.0.1
       '@mapbox/vector-tile': 2.0.5
       '@mapbox/whoots-js': 3.1.0
-      '@maplibre/maplibre-gl-style-spec': 23.3.0
+      '@maplibre/geojson-vt': 6.3.3
+      '@maplibre/maplibre-gl-style-spec': 24.10.0
+      '@maplibre/mlt': 1.4.0
       '@maplibre/vt-pbf': 4.3.2
       '@types/geojson': 7946.0.16
-      '@types/geojson-vt': 3.2.5
-      '@types/supercluster': 7.1.3
       earcut: 3.2.3
-      geojson-vt: 4.0.3
       gl-matrix: 3.4.4
       kdbush: 4.1.0
       murmurhash-js: 1.0.0
       pbf: 4.0.2
       potpack: 2.1.0
       quickselect: 3.0.0
-      supercluster: 8.0.1
       tinyqueue: 3.0.0
 
   marked@15.0.12: {}
@@ -22555,14 +22539,14 @@ snapshots:
 
   react-is@19.2.8: {}
 
-  react-map-gl@8.1.3(maplibre-gl@5.7.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  react-map-gl@8.1.3(maplibre-gl@5.24.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@vis.gl/react-mapbox': 8.1.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@vis.gl/react-maplibre': 8.1.3(maplibre-gl@5.7.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@vis.gl/react-maplibre': 8.1.3(maplibre-gl@5.24.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
     optionalDependencies:
-      maplibre-gl: 5.7.0
+      maplibre-gl: 5.24.1
 
   react-refresh@0.17.0: {}
 
@@ -23291,10 +23275,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  supercluster@8.0.1:
-    dependencies:
-      kdbush: 4.1.0
-
   supertest@7.2.2:
     dependencies:
       cookie-signature: 1.2.2
@@ -23589,12 +23569,12 @@ snapshots:
       babel-jest: 29.7.0(@babel/core@7.29.7)
       jest-util: 30.5.1
 
-  ts-jest@29.4.12(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@30.5.1)(babel-jest@29.7.0(@babel/core@7.29.7))(jest-util@30.5.1)(jest@29.7.0(babel-plugin-macros@3.1.0))(typescript@5.9.3):
+  ts-jest@29.4.12(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@30.5.1)(babel-jest@29.7.0(@babel/core@7.29.7))(jest-util@30.5.1)(jest@29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0))(typescript@5.9.3):
     dependencies:
       bs-logger: 0.2.6
       fast-json-stable-stringify: 2.1.0
       handlebars: 4.7.9
-      jest: 29.7.0(babel-plugin-macros@3.1.0)
+      jest: 29.7.0(@types/node@26.4.1)(babel-plugin-macros@3.1.0)
       json5: 2.2.3
       lodash.memoize: 4.1.2
       make-error: 1.3.6
