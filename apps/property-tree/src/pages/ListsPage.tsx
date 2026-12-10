@@ -43,6 +43,9 @@ function SecuritasCard() {
   const { toast } = useToast()
   const [draft, setDraft] = useState('')
   const [isEditing, setIsEditing] = useState(false)
+  // The address error shows once the user has typed or tried to save, not
+  // on an empty field that was just opened.
+  const [showDraftError, setShowDraftError] = useState(false)
   // The recipient shown in the confirmation, fixed when it opens so a
   // refetch can't swap it while the dialog is open. Null when closed.
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -60,6 +63,7 @@ function SecuritasCard() {
 
   const startEditing = () => {
     setDraft(recipient ?? '')
+    setShowDraftError(false)
     setIsEditing(true)
   }
 
@@ -151,6 +155,7 @@ function SecuritasCard() {
               className="flex flex-col gap-2 sm:flex-row sm:items-end"
               onSubmit={(event) => {
                 event.preventDefault()
+                setShowDraftError(true)
                 if (draftIsValid) handleSave()
               }}
             >
@@ -160,21 +165,21 @@ function SecuritasCard() {
                   id="recipient-securitas"
                   type="email"
                   value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  aria-invalid={!draftIsValid}
+                  onChange={(event) => {
+                    setDraft(event.target.value)
+                    setShowDraftError(true)
+                  }}
+                  aria-invalid={showDraftError && !draftIsValid}
                   autoFocus
                 />
-                {!draftIsValid && (
+                {showDraftError && !draftIsValid && (
                   <p className="text-sm text-destructive">
                     Ange en giltig e-postadress.
                   </p>
                 )}
               </div>
               <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  disabled={!draftIsValid || saveRecipient.isPending}
-                >
+                <Button type="submit" disabled={saveRecipient.isPending}>
                   Spara
                 </Button>
                 <Button

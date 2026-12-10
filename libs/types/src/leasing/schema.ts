@@ -65,6 +65,9 @@ export const ListSettingsErrorCodeSchema = z.enum([
   // The list is known but no settings are saved for it yet.
   'list-settings-not-found',
   'unknown-list',
+  // The database could not be read or written.
+  'get-list-settings-failed',
+  'save-list-settings-failed',
 ])
 
 // A parking space that is vacant (free for a new lease) by a given day.

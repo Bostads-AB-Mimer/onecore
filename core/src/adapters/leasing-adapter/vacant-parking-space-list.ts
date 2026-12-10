@@ -21,6 +21,10 @@ type paths = {
   }
 }
 
+// invalid-vacant-by: leasing rejected vacantBy (400).
+export type VacantParkingSpaceListError =
+  'invalid-vacant-by' | 'get-parking-space-list-failed'
+
 const client = () =>
   createClient<paths>({ baseUrl: config.tenantsLeasesService.url })
 
@@ -30,7 +34,7 @@ export const getVacantParkingSpaceList = async (
 ): Promise<
   AdapterResult<
     leasing.VacantParkingSpaceListItem[],
-    'get-parking-space-list-failed'
+    VacantParkingSpaceListError
   >
 > => {
   try {
@@ -43,7 +47,13 @@ export const getVacantParkingSpaceList = async (
         { status: response.status, vacantBy },
         'leasingAdapter.getVacantParkingSpaceList'
       )
-      return { ok: false, err: 'get-parking-space-list-failed' }
+      return {
+        ok: false,
+        err:
+          response.status === 400
+            ? 'invalid-vacant-by'
+            : 'get-parking-space-list-failed',
+      }
     }
 
     // Parsed so a renamed field fails here instead of giving an empty list.

@@ -33,7 +33,10 @@ type paths = {
   }
 }
 
-export type ListSettingsError = 'invalid-request' | 'unknown'
+// unknown-list: leasing has no settings for this list id. invalid-request:
+// leasing rejected the request otherwise. settings-unavailable: anything else.
+export type ListSettingsError =
+  'unknown-list' | 'invalid-request' | 'settings-unavailable'
 
 const client = () =>
   createClient<paths>({
@@ -41,8 +44,16 @@ const client = () =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const toError = (status: number): ListSettingsError =>
-  status === 400 ? 'invalid-request' : 'unknown'
+const toError = (
+  status: number,
+  error: ErrorBody | undefined
+): ListSettingsError => {
+  if (status !== 400) return 'settings-unavailable'
+  return error?.reason ===
+    ('unknown-list' satisfies leasing.ListSettingsErrorCode)
+    ? 'unknown-list'
+    : 'invalid-request'
+}
 
 /**
  * The list's settings, or null if none are saved yet. Only leasing's own
@@ -69,12 +80,12 @@ const getListSettings = async (
         { listId, status: response.status, error },
         'leasingAdapter.getListSettings'
       )
-      return { ok: false, err: toError(response.status) }
+      return { ok: false, err: toError(response.status, error) }
     }
     return { ok: true, data: leasing.ListSettingsSchema.parse(data.content) }
   } catch (err: unknown) {
     logger.error({ err, listId }, 'leasingAdapter.getListSettings')
-    return { ok: false, err: 'unknown' }
+    return { ok: false, err: 'settings-unavailable' }
   }
 }
 
@@ -93,12 +104,12 @@ const updateListSettings = async (
         { listId, status: response.status, error },
         'leasingAdapter.updateListSettings'
       )
-      return { ok: false, err: toError(response.status) }
+      return { ok: false, err: toError(response.status, error) }
     }
     return { ok: true, data: leasing.ListSettingsSchema.parse(data.content) }
   } catch (err: unknown) {
     logger.error({ err, listId }, 'leasingAdapter.updateListSettings')
-    return { ok: false, err: 'unknown' }
+    return { ok: false, err: 'settings-unavailable' }
   }
 }
 

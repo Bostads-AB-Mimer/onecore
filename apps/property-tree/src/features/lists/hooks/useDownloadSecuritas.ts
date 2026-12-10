@@ -4,14 +4,14 @@ import { listsService } from '@/services/api/core/listsService'
 
 import { downloadBlob } from '@/shared/lib/fileDownload'
 
-import { swedishToday } from '../lib/listMessages'
-
-/** Downloads today's Securitas list and saves it as securitas-yyyy-mm-dd.xlsx. */
+/** Downloads today's Securitas list under the name core gives it. */
 export function useDownloadSecuritas() {
   return useMutation({
     mutationFn: async () => {
-      const { blob, rowCount } = await listsService.downloadSecuritas()
-      const filename = `securitas-${swedishToday()}.xlsx`
+      const file = await listsService.downloadSecuritas()
+      // Core always names the file; the fallback is only for a missing header.
+      const filename = file.filename ?? 'securitas.xlsx'
+      const { blob, rowCount } = file
       downloadBlob(blob, filename)
       return { filename, rowCount }
     },

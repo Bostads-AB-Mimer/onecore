@@ -61,6 +61,7 @@ describe('list settings routes', () => {
       const res = await request(app.callback()).get('/lists/securitas/settings')
 
       expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('get-list-settings-failed')
     })
   })
 
@@ -115,6 +116,7 @@ describe('list settings routes', () => {
         .send({ recipient: 'a@mimer.nu', updatedBy: null })
 
       expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('save-list-settings-failed')
     })
   })
 })

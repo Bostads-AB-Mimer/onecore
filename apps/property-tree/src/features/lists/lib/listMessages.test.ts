@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/services/api/core/apiError'
 
-import { listErrorMessage, swedishToday } from './listMessages'
+import { listErrorMessage } from './listMessages'
 
 const failure = (status: number, reason?: string, text = 'Server text') =>
   new ApiError(status, text, reason)
@@ -42,11 +42,5 @@ describe('listErrorMessage', () => {
     expect(listErrorMessage(new Error('TypeError: x is undefined'))).toBe(
       'Något gick fel. Försök igen om en stund.'
     )
-  })
-})
-
-describe('swedishToday', () => {
-  it('gives the Swedish date just after midnight, not the UTC date', () => {
-    expect(swedishToday(new Date('2026-12-08T23:30:00Z'))).toBe('2026-12-09')
   })
 })

@@ -75,7 +75,7 @@ export const routes = (router: KoaRouter) => {
    *       404:
    *         description: The list has no settings yet (reason list-settings-not-found).
    *       500:
-   *         description: Internal server error.
+   *         description: The settings could not be read (reason get-list-settings-failed).
    */
   router.get('(.*)/lists/:listId/settings', knownListOnly, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
@@ -99,7 +99,12 @@ export const routes = (router: KoaRouter) => {
     } catch (err) {
       logger.error({ err, listId }, 'Error getting list settings')
       ctx.status = 500
-      ctx.body = { error: 'Failed to get list settings', ...metadata }
+      ctx.body = {
+        error: 'Failed to get list settings',
+        reason:
+          'get-list-settings-failed' satisfies leasing.ListSettingsErrorCode,
+        ...metadata,
+      }
     }
   })
 
@@ -136,7 +141,7 @@ export const routes = (router: KoaRouter) => {
    *       400:
    *         description: Unknown list (reason unknown-list) or invalid body.
    *       500:
-   *         description: Internal server error.
+   *         description: The settings could not be saved (reason save-list-settings-failed).
    */
   router.put(
     '(.*)/lists/:listId/settings',
@@ -160,7 +165,12 @@ export const routes = (router: KoaRouter) => {
       } catch (err) {
         logger.error({ err, listId }, 'Error saving list settings')
         ctx.status = 500
-        ctx.body = { error: 'Failed to save list settings', ...metadata }
+        ctx.body = {
+          error: 'Failed to save list settings',
+          reason:
+            'save-list-settings-failed' satisfies leasing.ListSettingsErrorCode,
+          ...metadata,
+        }
       }
     }
   )

@@ -221,7 +221,7 @@ describe('GET /lists/securitas/settings', () => {
   it('answers 500, not a missing recipient, when leasing fails', async () => {
     jest
       .spyOn(leasingAdapter, 'getListSettings')
-      .mockResolvedValue({ ok: false, err: 'unknown' })
+      .mockResolvedValue({ ok: false, err: 'settings-unavailable' })
 
     const res = await request(app.callback()).get('/lists/securitas/settings')
 
@@ -301,7 +301,7 @@ describe('PUT /lists/securitas/settings', () => {
   it('answers 500 when leasing fails', async () => {
     jest
       .spyOn(leasingAdapter, 'updateListSettings')
-      .mockResolvedValue({ ok: false, err: 'unknown' })
+      .mockResolvedValue({ ok: false, err: 'settings-unavailable' })
 
     const res = await request(app.callback())
       .put('/lists/securitas/settings')
@@ -325,6 +325,21 @@ describe('PUT /lists/securitas/settings when leasing rejects the request', () =>
 
     expect(res.status).toBe(400)
     expect(res.body.reason).toBe('invalid-request')
+  })
+})
+
+describe('GET /lists/securitas/settings when leasing does not know the list', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('answers 500 with reason unknown-list, since core picked the list', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: false, err: 'unknown-list' })
+
+    const res = await request(app.callback()).get('/lists/securitas/settings')
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('unknown-list')
   })
 })
 
@@ -511,7 +526,7 @@ describe('POST /lists/securitas/send', () => {
   it('answers 500 and sends nothing when the settings cannot be read', async () => {
     jest
       .spyOn(leasingAdapter, 'getListSettings')
-      .mockResolvedValue({ ok: false, err: 'unknown' })
+      .mockResolvedValue({ ok: false, err: 'settings-unavailable' })
     const send = jest.spyOn(communicationAdapter, 'sendEmail')
 
     const res = await request(app.callback())

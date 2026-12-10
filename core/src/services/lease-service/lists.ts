@@ -1,10 +1,15 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
 import { leasing } from '@onecore/types'
-import { createExcelExport, generateRouteMetadata } from '@onecore/utilities'
+import {
+  createExcelExport,
+  generateRouteMetadata,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
+import type { ListSettingsError } from '../../adapters/leasing-adapter/list-settings'
 
 // Compared trimmed and in lower case, so a stray space or capital in the
 // type's name in Tenfast doesn't put these on the list.
@@ -33,8 +38,9 @@ const RecipientRequestSchema = z.object({
   recipient: z.string().trim().toLowerCase().email(),
 })
 
-// A request leasing rejects is the caller's fault (400); anything else is ours.
-const statusFor = (err: 'invalid-request' | 'unknown') =>
+// A request leasing rejects is the caller's fault (400). The rest is ours
+// (500): unknown-list too, since core, not the caller, picks the list.
+const statusFor = (err: ListSettingsError) =>
   err === 'invalid-request' ? 400 : 500
 
 /** The vacant parking spaces Securitas patrols: without the excluded types and test objects. */
@@ -239,7 +245,8 @@ export const routes = (router: KoaRouter) => {
    *                   enum: [invalid-request]
    *       '500':
    *         description: |
-   *           The settings could not be read (reason unknown).
+   *           The settings could not be read (reason settings-unavailable), or
+   *           leasing does not know the list (reason unknown-list).
    *         content:
    *           application/json:
    *             schema:
@@ -250,7 +257,7 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                 reason:
    *                   type: string
-   *                   enum: [unknown]
+   *                   enum: [settings-unavailable, unknown-list]
    *     security:
    *       - bearerAuth: []
    */
@@ -269,14 +276,14 @@ export const routes = (router: KoaRouter) => {
     }
 
     ctx.status = 200
-    ctx.body = {
-      content: {
+    ctx.body = makeSuccessResponseBody(
+      {
         recipient: result.data?.recipient ?? null,
         updatedBy: result.data?.updatedBy ?? null,
         updatedAt: result.data?.updatedAt ?? null,
       },
-      ...metadata,
-    }
+      metadata
+    )
   })
 
   /**
@@ -339,7 +346,8 @@ export const routes = (router: KoaRouter) => {
    *                   enum: [invalid-email, invalid-request]
    *       '500':
    *         description: |
-   *           The settings could not be saved (reason unknown).
+   *           The settings could not be saved (reason settings-unavailable), or
+   *           leasing does not know the list (reason unknown-list).
    *         content:
    *           application/json:
    *             schema:
@@ -350,7 +358,7 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                 reason:
    *                   type: string
-   *                   enum: [unknown]
+   *                   enum: [settings-unavailable, unknown-list]
    *     security:
    *       - bearerAuth: []
    */
@@ -384,14 +392,14 @@ export const routes = (router: KoaRouter) => {
     }
 
     ctx.status = 200
-    ctx.body = {
-      content: {
+    ctx.body = makeSuccessResponseBody(
+      {
         recipient: result.data.recipient,
         updatedBy: result.data.updatedBy,
         updatedAt: result.data.updatedAt,
       },
-      ...metadata,
-    }
+      metadata
+    )
   })
 
   /**
@@ -437,7 +445,8 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *       '400':
    *         description: |
-   *           The confirmed recipient is missing (reason invalid-request).
+   *           The confirmed recipient is missing, or leasing rejected reading
+   *           the settings (reason invalid-request).
    *         content:
    *           application/json:
    *             schema:
@@ -466,8 +475,9 @@ export const routes = (router: KoaRouter) => {
    *                   enum: [no-recipient, recipient-changed]
    *       '500':
    *         description: |
-   *           The settings or parking spaces could not be read (reason unknown
-   *           or parking-spaces-unavailable), or the e-mail service answered with
+   *           The settings could not be read (reason settings-unavailable or
+   *           unknown-list), the parking spaces could not be read (reason
+   *           parking-spaces-unavailable), or the e-mail service answered with
    *           an error or not at all (reason send-failed). After send-failed the
    *           list may still have been sent.
    *         content:
@@ -480,7 +490,11 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                 reason:
    *                   type: string
-   *                   enum: [unknown, parking-spaces-unavailable, send-failed]
+   *                   enum:
+   *                     - settings-unavailable
+   *                     - unknown-list
+   *                     - parking-spaces-unavailable
+   *                     - send-failed
    *     security:
    *       - bearerAuth: []
    */
@@ -559,13 +573,13 @@ export const routes = (router: KoaRouter) => {
     }
 
     ctx.status = 200
-    ctx.body = {
-      content: {
+    ctx.body = makeSuccessResponseBody(
+      {
         recipient,
         rowCount: file.data.rowCount,
         filename: file.data.filename,
       },
-      ...metadata,
-    }
+      metadata
+    )
   })
 }

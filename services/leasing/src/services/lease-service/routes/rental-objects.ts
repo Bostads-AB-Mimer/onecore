@@ -293,7 +293,7 @@ export const routes = (router: KoaRouter) => {
    *       '500':
    *         description: The parking spaces could not be read.
    */
-  router.get('/parking-spaces/list', async (ctx) => {
+  router.get('(.*)/parking-spaces/list', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const vacantBy = z.string().date().safeParse(ctx.query.vacantBy)
 

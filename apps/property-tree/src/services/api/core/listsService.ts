@@ -36,6 +36,11 @@ const toError = (response: Response, error: unknown) => {
   )
 }
 
+// Core names the file in Content-Disposition, e.g.
+// attachment; filename="securitas-2026-12-09.xlsx".
+const filenameFrom = (header: string | null): string | null =>
+  header?.match(/filename="([^"]+)"/)?.[1] ?? null
+
 export const listsService = {
   async getSecuritasSettings(): Promise<ListRecipientSettings> {
     const { data, error, response } = await GET('/lists/securitas/settings')
@@ -61,8 +66,12 @@ export const listsService = {
     return data.content
   },
 
-  /** Fetches the xlsx file and how many rows it has (null if core didn't say). */
-  async downloadSecuritas(): Promise<{ blob: Blob; rowCount: number | null }> {
+  /** Fetches the xlsx file, its name and how many rows it has (null if core didn't say). */
+  async downloadSecuritas(): Promise<{
+    blob: Blob
+    filename: string | null
+    rowCount: number | null
+  }> {
     const { data, error, response } = await GET('/lists/securitas', {
       parseAs: 'blob',
     })
@@ -73,6 +82,7 @@ export const listsService = {
       // openapi-typescript types binary responses as `string`, but
       // parseAs:'blob' makes openapi-fetch return an actual Blob at runtime.
       blob: data as unknown as Blob,
+      filename: filenameFrom(response.headers.get('Content-Disposition')),
       rowCount: header === null ? null : Number(header),
     }
   },

@@ -11,7 +11,6 @@ const space = {
   rentalObjectCode: '211-901-00-0005',
   address: 'Stångjärnsgatan 76',
   type: 'Kallgarage med el',
-  district: 'Bäckby',
   vacantFrom: '2026-12-08',
 }
 
@@ -56,5 +55,17 @@ describe(leasingAdapter.getVacantParkingSpaceList, () => {
     const result = await leasingAdapter.getVacantParkingSpaceList('2026-12-09')
 
     expect(result).toEqual({ ok: false, err: 'get-parking-space-list-failed' })
+  })
+
+  it('gives invalid-vacant-by when leasing answers 400', async () => {
+    mockServer.use(
+      http.get(url, () =>
+        HttpResponse.json({ reason: 'invalid-vacant-by' }, { status: 400 })
+      )
+    )
+
+    const result = await leasingAdapter.getVacantParkingSpaceList('2026-12-09')
+
+    expect(result).toEqual({ ok: false, err: 'invalid-vacant-by' })
   })
 })

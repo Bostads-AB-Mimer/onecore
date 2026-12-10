@@ -46,7 +46,7 @@ describe('list-settings adapter', () => {
       expect(result).toEqual({ ok: true, data: null })
     })
 
-    it('gives unknown, not null, for a 404 without list-settings-not-found (e.g. the route is missing)', async () => {
+    it('gives settings-unavailable, not null, for a 404 without list-settings-not-found (e.g. the route is missing)', async () => {
       mockServer.use(
         http.get(url, () =>
           HttpResponse.json({ error: 'Not Found' }, { status: 404 })
@@ -55,10 +55,10 @@ describe('list-settings adapter', () => {
 
       const result = await leasingAdapter.getListSettings('securitas')
 
-      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })
 
-    it('gives unknown when leasing answers with settings of another shape', async () => {
+    it('gives settings-unavailable when leasing answers with settings of another shape', async () => {
       mockServer.use(
         http.get(url, () =>
           HttpResponse.json({ content: { ...saved, recipient: undefined } })
@@ -67,13 +67,13 @@ describe('list-settings adapter', () => {
 
       const result = await leasingAdapter.getListSettings('securitas')
 
-      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })
 
     it('gives invalid-request, not null, when leasing answers 400', async () => {
       mockServer.use(
         http.get(url, () =>
-          HttpResponse.json({ error: 'Unknown list' }, { status: 400 })
+          HttpResponse.json({ error: 'Invalid body' }, { status: 400 })
         )
       )
 
@@ -82,14 +82,29 @@ describe('list-settings adapter', () => {
       expect(result).toEqual({ ok: false, err: 'invalid-request' })
     })
 
-    it('gives unknown, not null, when leasing answers 500', async () => {
+    it('gives unknown-list when leasing does not know the list', async () => {
+      mockServer.use(
+        http.get(url, () =>
+          HttpResponse.json(
+            { error: 'Unknown list', reason: 'unknown-list' },
+            { status: 400 }
+          )
+        )
+      )
+
+      const result = await leasingAdapter.getListSettings('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'unknown-list' })
+    })
+
+    it('gives settings-unavailable, not null, when leasing answers 500', async () => {
       mockServer.use(
         http.get(url, () => new HttpResponse(null, { status: 500 }))
       )
 
       const result = await leasingAdapter.getListSettings('securitas')
 
-      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })
   })
 
@@ -115,7 +130,7 @@ describe('list-settings adapter', () => {
     it('gives invalid-request when leasing answers 400', async () => {
       mockServer.use(
         http.put(url, () =>
-          HttpResponse.json({ error: 'Unknown list' }, { status: 400 })
+          HttpResponse.json({ error: 'Invalid body' }, { status: 400 })
         )
       )
 
@@ -127,7 +142,7 @@ describe('list-settings adapter', () => {
       expect(result).toEqual({ ok: false, err: 'invalid-request' })
     })
 
-    it('gives unknown when leasing answers 500', async () => {
+    it('gives settings-unavailable when leasing answers 500', async () => {
       mockServer.use(
         http.put(url, () => new HttpResponse(null, { status: 500 }))
       )
@@ -137,7 +152,7 @@ describe('list-settings adapter', () => {
         updatedBy: null,
       })
 
-      expect(result).toEqual({ ok: false, err: 'unknown' })
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })
   })
 })

@@ -1624,13 +1624,16 @@ export interface paths {
             }
           }
         }
-        /** @description The settings could not be read (reason unknown). */
+        /**
+         * @description The settings could not be read (reason settings-unavailable), or
+         * leasing does not know the list (reason unknown-list).
+         */
         500: {
           content: {
             'application/json': {
               error: string
               /** @enum {string} */
-              reason: 'unknown'
+              reason: 'settings-unavailable' | 'unknown-list'
             }
           }
         }
@@ -1676,13 +1679,16 @@ export interface paths {
             }
           }
         }
-        /** @description The settings could not be saved (reason unknown). */
+        /**
+         * @description The settings could not be saved (reason settings-unavailable), or
+         * leasing does not know the list (reason unknown-list).
+         */
         500: {
           content: {
             'application/json': {
               error: string
               /** @enum {string} */
-              reason: 'unknown'
+              reason: 'settings-unavailable' | 'unknown-list'
             }
           }
         }
@@ -1718,7 +1724,10 @@ export interface paths {
             }
           }
         }
-        /** @description The confirmed recipient is missing (reason invalid-request). */
+        /**
+         * @description The confirmed recipient is missing, or leasing rejected reading
+         * the settings (reason invalid-request).
+         */
         400: {
           content: {
             'application/json': {
@@ -1742,8 +1751,9 @@ export interface paths {
           }
         }
         /**
-         * @description The settings or parking spaces could not be read (reason unknown
-         * or parking-spaces-unavailable), or the e-mail service answered with
+         * @description The settings could not be read (reason settings-unavailable or
+         * unknown-list), the parking spaces could not be read (reason
+         * parking-spaces-unavailable), or the e-mail service answered with
          * an error or not at all (reason send-failed). After send-failed the
          * list may still have been sent.
          */
@@ -1752,7 +1762,11 @@ export interface paths {
             'application/json': {
               error: string
               /** @enum {string} */
-              reason: 'unknown' | 'parking-spaces-unavailable' | 'send-failed'
+              reason:
+                | 'settings-unavailable'
+                | 'unknown-list'
+                | 'parking-spaces-unavailable'
+                | 'send-failed'
             }
           }
         }

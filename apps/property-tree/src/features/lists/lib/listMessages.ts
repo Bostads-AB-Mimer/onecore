@@ -23,11 +23,3 @@ export const listErrorMessage = (error: unknown): string =>
     isListErrorReason(error.code) &&
     MESSAGES[error.code]) ||
   GENERIC
-
-// sv-SE formats a date as yyyy-mm-dd.
-const swedishDay = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Stockholm',
-})
-
-/** Today's date in Sweden (yyyy-mm-dd), matching the date core puts on the list. */
-export const swedishToday = (now: Date = new Date()) => swedishDay.format(now)

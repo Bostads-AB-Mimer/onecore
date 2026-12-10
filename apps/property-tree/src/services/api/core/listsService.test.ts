@@ -64,14 +64,23 @@ describe('listsService.sendSecuritas', () => {
 })
 
 describe('listsService.downloadSecuritas', () => {
-  it('returns the file and the row count from X-Row-Count', async () => {
+  it('returns the file, its name from Content-Disposition and the row count from X-Row-Count', async () => {
     const file = new Blob(['xlsx'])
     vi.mocked(baseApi.GET).mockResolvedValue(
-      respond(200, { data: file }, { 'X-Row-Count': '12' })
+      respond(
+        200,
+        { data: file },
+        {
+          'X-Row-Count': '12',
+          'Content-Disposition':
+            'attachment; filename="securitas-2026-12-09.xlsx"',
+        }
+      )
     )
 
     await expect(listsService.downloadSecuritas()).resolves.toEqual({
       blob: file,
+      filename: 'securitas-2026-12-09.xlsx',
       rowCount: 12,
     })
     expect(baseApi.GET).toHaveBeenCalledWith('/lists/securitas', {
@@ -79,12 +88,13 @@ describe('listsService.downloadSecuritas', () => {
     })
   })
 
-  it('gives a null row count when core leaves out X-Row-Count', async () => {
+  it('gives a null name and row count when core leaves out the headers', async () => {
     vi.mocked(baseApi.GET).mockResolvedValue(
       respond(200, { data: new Blob(['xlsx']) })
     )
 
     await expect(listsService.downloadSecuritas()).resolves.toMatchObject({
+      filename: null,
       rowCount: null,
     })
   })
