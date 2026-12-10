@@ -137,8 +137,12 @@ export type GetRentalObjectDetailsQueryParams = z.infer<
  *
  * `allProperties=true` counts as a scope and means every object in the
  * operating companies, for an integration that pages through the whole stock.
- * Search only: the details lookup is cached per property, and the whole stock
- * would fill that cache with every property at once.
+ * Search only: /rental-objects/details does not take it.
+ *
+ * With `includeDetails`, the details are read from the same per-property cache
+ * /rental-objects/details uses, so an `allProperties` walk fills that cache
+ * with the whole stock. That is accepted: the values are at most 10 minutes
+ * old, and both endpoints share one source.
  */
 export const SearchRentalObjectsQueryParamsSchema =
   RentalObjectScopeParamsSchema.extend({

@@ -193,7 +193,9 @@ export const routes = (router: KoaRouter) => {
    *       paginated since a district is thousands of objects.
    *       `allProperties=true` counts as a scope and covers every object of
    *       the operating companies. `includeDetails=true` adds each row's
-   *       details (area and base rent) under `details`.
+   *       details (area and base rent) under `details`. Details come from a
+   *       cache and can be up to 10 minutes old; a row without a property code
+   *       gets no details.
    *     tags:
    *       - Rental objects
    *     parameters:
