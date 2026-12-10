@@ -57,6 +57,7 @@ const VALID_SORT_KEYS = [
   'objectType',
   'rentalObjectCode',
   'tenantName',
+  'createdAt',
 ] as const
 type ValidSortKey = (typeof VALID_SORT_KEYS)[number]
 const isValidSortKey = (v: string | null): v is ValidSortKey =>

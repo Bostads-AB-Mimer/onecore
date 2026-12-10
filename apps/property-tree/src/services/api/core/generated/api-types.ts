@@ -1949,6 +1949,7 @@ export interface paths {
             | 'objectType'
             | 'rentalObjectCode'
             | 'tenantName'
+            | 'createdAt'
           /** @description Sort direction */
           sortOrder?: 'asc' | 'desc'
         }
@@ -2126,6 +2127,7 @@ export interface paths {
             | 'objectType'
             | 'rentalObjectCode'
             | 'tenantName'
+            | 'createdAt'
           /** @description Sort direction */
           sortOrder?: 'asc' | 'desc'
         }
@@ -2430,6 +2432,7 @@ export interface paths {
             | 'objectType'
             | 'rentalObjectCode'
             | 'tenantName'
+            | 'createdAt'
           /** @description Sort direction */
           sortOrder?: 'asc' | 'desc'
         }

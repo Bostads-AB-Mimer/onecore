@@ -125,6 +125,7 @@ export const LeaseSearchQueryParamsSchema = z.object({
       'objectType',
       'rentalObjectCode',
       'tenantName',
+      'createdAt',
     ])
     .optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
