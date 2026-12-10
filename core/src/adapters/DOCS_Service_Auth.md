@@ -444,10 +444,13 @@ secret in `core-secrets`; production names each variable on the Deployment):
   value: onecore-core
 ```
 
-**A CronJob that names its variables** (a job that loads core's ConfigMap and
-Secret with `envFrom` gets them from there instead). Mark the references
-`optional: true` in the dev repo, where the same base runs in environments
-without service tokens:
+**A CronJob that names its variables**, production style (a job that loads
+core's ConfigMap and Secret with `envFrom` gets them from there instead). In the
+dev repo, reference `core-config-map` and `core-secrets` with
+`configMapKeyRef`/`secretKeyRef` and `optional: true`, since the same
+base runs in environments without service tokens: the
+`export-rental-invoice-accounting` patch in epic-dev-130's `apps.yaml` shows
+it.
 
 ```yaml
 - name: AUTH__KEYCLOAK__URL
@@ -475,9 +478,10 @@ without service tokens:
   has all of it.
 - `core-sealed-secret.yaml`: add `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET`,
   sealed with `kubeseal` the same way as the file's other keys.
-- An environment's `apps.yaml` is generated from its spec by the ops repo's
-  `creating-dev-environment` skill. Put the patches in the spec and regenerate,
-  or the next regeneration drops them.
+- Edit `apps.yaml` directly. Its header says it is generated from a spec, but
+  the spec and generator live under `.claude/` in the ops repo, which is not
+  committed: if you have them locally, put the patches in the spec as well, or
+  the next regeneration drops them.
 
 **Stage** (test cluster, `clusters/test/stage/apps.yaml`): the same patches as
 an epic environment. Stage's `core-secrets` is not in the ops repo, so find out
@@ -503,8 +507,10 @@ client secret to it.
   `AUTH__KEYCLOAK__URL` and `__REALM` and need the two `SERVICE_TOKENS`
   variables. Check each job's service URLs against core's Deployment too.
 
-Order: core and every core CronJob first, then the services in `log`, then
-`enforce`. A service in `enforce` refuses a job that has no token yet.
+Order: the client secret in core's Secret first, then core and every core
+CronJob, then the services in `log`, then `enforce`. The `secretKeyRef` above
+isn't optional, so a core pod or job started before the Secret has the key
+fails to start. A service in `enforce` refuses a job that has no token yet.
 
 ## Turning it on
 
@@ -512,7 +518,7 @@ Per environment:
 
 1. Set up Keycloak ([Keycloak setup](#keycloak-setup)) and configure core's
    service tokens ([Kubernetes config](#kubernetes-config)).
-2. Give every core CronJob the variables above.
+2. Give every core CronJob its variables ([CronJobs](#cronjobs)).
 3. Set the services to `log`. Every call still goes through.
 4. Watch the services' logs for `service-auth: request would be rejected`. Judge
    from these lines, not from the UI: in `enforce`, core turns a refusal into a
