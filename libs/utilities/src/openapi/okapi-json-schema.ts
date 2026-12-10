@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { OpenApiSchemaObject } from './zod-to-openapi'
+import { nameEnumRecordKeys, type OpenApiSchemaObject } from './zod-to-openapi'
 
 // Fields zod 3 left out of `required`: defaulted ones and any/unknown
 const notRequiredTypes = ['default', 'prefault', 'any', 'unknown']
@@ -40,18 +40,7 @@ const options = {
       delete jsonSchema.minimum
       delete jsonSchema.maximum
     }
-    // An enum-keyed record lists its keys as `required` only; name them as properties
-    if (
-      def.type === 'record' &&
-      jsonSchema.required &&
-      typeof jsonSchema.additionalProperties === 'object'
-    ) {
-      const valueSchema = jsonSchema.additionalProperties
-      jsonSchema.properties = Object.fromEntries(
-        jsonSchema.required.map((key) => [key, valueSchema])
-      )
-      jsonSchema.additionalProperties = false
-    }
+    nameEnumRecordKeys(zodSchema, jsonSchema)
     // koa-okapi-router reads `properties` on every object schema, records included
     if (jsonSchema.type === 'object' && !jsonSchema.properties) {
       jsonSchema.properties = {}

@@ -18407,7 +18407,15 @@ export interface components {
         | 'failed'
         | 'cancelled'
       statusSummary: {
-        [key: string]: number
+        pending: number
+        sent: number
+        delivered: number
+        failed: number
+        bounced: number
+        received: number
+        scheduled: number
+        sending: number
+        cancelled: number
       }
       audience: {
         type: string

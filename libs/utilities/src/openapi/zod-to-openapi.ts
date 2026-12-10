@@ -4,6 +4,24 @@ export type OpenApiSchemaObject = Record<string, unknown>
 
 const COMPONENTS_PREFIX = '#/components/schemas/'
 
+/** An enum-keyed record lists its keys as `required` only; name them as properties. */
+export const nameEnumRecordKeys = (
+  zodSchema: z.core.$ZodType,
+  jsonSchema: z.core.JSONSchema.BaseSchema
+): void => {
+  if (
+    zodSchema._zod.def.type === 'record' &&
+    jsonSchema.required &&
+    typeof jsonSchema.additionalProperties === 'object'
+  ) {
+    const valueSchema = jsonSchema.additionalProperties
+    jsonSchema.properties = Object.fromEntries(
+      jsonSchema.required.map((key) => [key, valueSchema])
+    )
+    jsonSchema.additionalProperties = false
+  }
+}
+
 const options = {
   target: 'openapi-3.0',
   io: 'input',
@@ -14,6 +32,7 @@ const options = {
       ctx.jsonSchema.type = 'string'
       ctx.jsonSchema.format = 'date-time'
     }
+    nameEnumRecordKeys(ctx.zodSchema, ctx.jsonSchema)
   },
 } satisfies z.core.ToJSONSchemaParams
 
