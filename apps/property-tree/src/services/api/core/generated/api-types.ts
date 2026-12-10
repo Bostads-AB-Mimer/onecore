@@ -1290,14 +1290,22 @@ export interface paths {
             }
           }
         }
+        /** @description The parking space was not found (error not-found). */
+        404: {
+          content: never
+        }
         /** @description Internal server error. Failed to fetch rental object. */
         500: {
           content: {
             'application/json': {
-              /** @description The error message. */
-              error?: string
+              /** @enum {string} */
+              error?: 'not-found' | 'unavailable' | 'unknown'
             }
           }
+        }
+        /** @description The rent and vacancy date could not be fetched (error unavailable). */
+        503: {
+          content: never
         }
       }
     }
@@ -1682,6 +1690,10 @@ export interface paths {
         500: {
           content: never
         }
+        /** @description The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
+        503: {
+          content: never
+        }
       }
     }
   }
@@ -1839,7 +1851,7 @@ export interface paths {
   '/leases/for-csc': {
     /**
      * Get all tenants with info required for Customer Score Card (CSC), including their leases and related entities
-     * @description Returns a list of residential leases, including contact and rental object info. Filters out protected identities, deceased tenants, and certain property types/estates. The filtering runs after paging, so a page can hold fewer rows than `limit` while more pages remain; page until `_meta.page * _meta.limit >= _meta.totalRecords`.
+     * @description Returns a list of current residential leases, including contact and rental object info. A lease under notice (including a notice waiting for signing) counts as current until its end date has passed, and contract_end_date is set only for those. On an internal move only the lease the tenant has moved into is returned; a lease under notice is left out when the tenant has another housing lease that has started later. Filters out protected identities, deceased tenants, and certain property types/estates. The filtering runs after paging, so a page can hold fewer rows than `limit` while more pages remain; page until `_meta.page * _meta.limit >= _meta.totalRecords`.
      */
     get: {
       parameters: {
@@ -2069,81 +2081,6 @@ export interface paths {
               content?: components['schemas']['Lease'][]
             }
           }
-        }
-      }
-    }
-  }
-  '/leases/export': {
-    /**
-     * Export leases to Excel
-     * @description Export lease search results to Excel file. Uses same filters as /leases/search but without pagination.
-     */
-    get: {
-      parameters: {
-        query?: {
-          /** @description Free-text search (contract ID, tenant name, PNR, contact code, address) */
-          q?: string
-          /** @description Search by tenant name */
-          name?: string
-          /** @description Search by rental object address */
-          address?: string
-          /** @description Object types (e.g., residence, parking) */
-          objectType?: string[]
-          /** @description Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended) */
-          status?: string[]
-          /** @description Lease type filter */
-          leaseType?: string[]
-          /** @description Parking space type filter */
-          parkingSpaceType?: string[]
-          /** @description Minimum start date (YYYY-MM-DD) */
-          startDateFrom?: string
-          /** @description Maximum start date (YYYY-MM-DD) */
-          startDateTo?: string
-          /** @description Minimum end date (YYYY-MM-DD) */
-          endDateFrom?: string
-          /** @description Maximum end date (YYYY-MM-DD) */
-          endDateTo?: string
-          /** @description Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
-          createdDateFrom?: string
-          /** @description Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
-          createdDateTo?: string
-          /** @description Property/estate names */
-          property?: string[]
-          /** @description Building codes */
-          buildingCodes?: string[]
-          /** @description Area codes (Område) */
-          areaCodes?: string[]
-          /** @description District names */
-          districtNames?: string[]
-          /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
-          buildingManager?: string[]
-          /** @description Sort field */
-          sortBy?:
-            | 'leaseStartDate'
-            | 'lastDebitDate'
-            | 'leaseId'
-            | 'address'
-            | 'objectType'
-            | 'rentalObjectCode'
-            | 'tenantName'
-          /** @description Sort direction */
-          sortOrder?: 'asc' | 'desc'
-        }
-      }
-      responses: {
-        /** @description Excel file download */
-        200: {
-          content: {
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
-          }
-        }
-        /** @description Invalid query parameters */
-        400: {
-          content: never
-        }
-        /** @description Internal server error */
-        500: {
-          content: never
         }
       }
     }
@@ -2800,7 +2737,7 @@ export interface paths {
   '/contacts/search': {
     /**
      * Search contacts by name, PNR, contact code, or email
-     * @description Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
+     * @description Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@". Returns at most 10 hits, each with its roles and its current invoice address from the contacts service. The address is null for a protected identity, for a contact without an address, and when the contacts service cannot be reached.
      */
     get: {
       parameters: {
@@ -2818,7 +2755,7 @@ export interface paths {
             }
           }
         }
-        /** @description Bad request. The query parameter 'q' must be a string. */
+        /** @description Bad request (error invalid-request). The query parameter 'q' must be a string and 'contactType' must be "company" or "person"; reason says which check failed. */
         400: {
           content: never
         }
@@ -2971,6 +2908,10 @@ export interface paths {
         }
         /** @description Internal server error. Failed to accept the offer. */
         500: {
+          content: never
+        }
+        /** @description The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
+        503: {
           content: never
         }
       }
@@ -3472,7 +3413,7 @@ export interface paths {
             }
           }
         }
-        /** @description The internal credit check could not be done because invoices are temporarily unavailable. error is fetch-invoices-failed. Trying again later may work. */
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable (error fetch-invoices-failed), or the parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
         503: {
           content: never
         }
@@ -3507,6 +3448,10 @@ export interface paths {
             }
           }
         }
+        /** @description The applicant may not rent a scored parking space. errorCode applicant-not-tenant when they have no current or upcoming lease, or housing-contract-terminated when they have given notice on their only housing contract and have no upcoming one. */
+        403: {
+          content: never
+        }
         /** @description Internal server error */
         500: {
           content: {
@@ -3516,7 +3461,7 @@ export interface paths {
             }
           }
         }
-        /** @description The internal credit check could not be done because invoices are temporarily unavailable (errorCode service-unavailable). Trying again later may work. */
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable, or the parking space's rent and vacancy date could not be fetched (errorCode service-unavailable). Trying again later may work. */
         503: {
           content: never
         }
@@ -3722,6 +3667,161 @@ export interface paths {
         /** @description Internal server error */
         500: {
           content: never
+        }
+      }
+    }
+  }
+  '/lease-exports': {
+    /**
+     * List the caller's lease exports
+     * @description Lists the caller's running, failed and finished lease exports, newest first. Finished exports come from file storage and are kept 7 days; older ones are deleted on this call.
+     */
+    get: {
+      responses: {
+        /** @description The caller's lease exports */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['LeaseExport'][]
+            }
+          }
+        }
+        /** @description Listing stored exports failed */
+        500: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              reason?: 'lease-export-storage-failed'
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Start a lease export to Excel in the background
+     * @description Starts exporting the leases that match the filters to an Excel file in file storage. Uses the same filters as /leases/search but without pagination. Answers at once; poll GET /lease-exports for progress. One running export per user. Stored exports older than 7 days are deleted.
+     */
+    post: {
+      parameters: {
+        query?: {
+          /** @description Free-text search (contract ID, tenant name, PNR, contact code, address) */
+          q?: string
+          /** @description Search by tenant name */
+          name?: string
+          /** @description Search by rental object address */
+          address?: string
+          /** @description Object types (e.g., residence, parking) */
+          objectType?: string[]
+          /** @description Contract status filter (0=Current, 1=Upcoming, 2=AboutToEnd, 3=Ended) */
+          status?: string[]
+          /** @description Lease type filter */
+          leaseType?: string[]
+          /** @description Parking space type filter */
+          parkingSpaceType?: string[]
+          /** @description Minimum start date (YYYY-MM-DD) */
+          startDateFrom?: string
+          /** @description Maximum start date (YYYY-MM-DD) */
+          startDateTo?: string
+          /** @description Minimum end date (YYYY-MM-DD) */
+          endDateFrom?: string
+          /** @description Maximum end date (YYYY-MM-DD) */
+          endDateTo?: string
+          /** @description Minimum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateFrom?: string
+          /** @description Maximum date the lease was created, by Swedish calendar day (YYYY-MM-DD) */
+          createdDateTo?: string
+          /** @description Property/estate names */
+          property?: string[]
+          /** @description Building codes */
+          buildingCodes?: string[]
+          /** @description Area codes (Område) */
+          areaCodes?: string[]
+          /** @description District names */
+          districtNames?: string[]
+          /** @description Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering */
+          buildingManager?: string[]
+          /** @description Sort field */
+          sortBy?:
+            | 'leaseStartDate'
+            | 'lastDebitDate'
+            | 'leaseId'
+            | 'address'
+            | 'objectType'
+            | 'rentalObjectCode'
+            | 'tenantName'
+          /** @description Sort direction */
+          sortOrder?: 'asc' | 'desc'
+        }
+      }
+      responses: {
+        /** @description Export started */
+        202: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['LeaseExport']
+            }
+          }
+        }
+        /** @description Invalid query parameters. details holds the validation issues. */
+        400: {
+          content: never
+        }
+        /** @description The caller already has an export running */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              reason?: 'lease-export-already-running'
+              /** @description Id of the export that is running */
+              exportId?: string
+            }
+          }
+        }
+      }
+    }
+  }
+  '/lease-exports/{exportId}/url': {
+    /**
+     * Get a download URL for one of the caller's finished lease exports
+     * @description Signs a download URL valid for 300 seconds. Only the caller's own finished exports can be signed.
+     */
+    get: {
+      parameters: {
+        path: {
+          /** @description Id of the export */
+          exportId: string
+        }
+      }
+      responses: {
+        /** @description Signed download URL */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                url: string
+                /** Format: date-time */
+                expiresAt: string
+              }
+            }
+          }
+        }
+        /** @description No finished export with that id for the caller */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              reason?: 'lease-export-not-found'
+            }
+          }
+        }
+        /** @description File storage failed */
+        500: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              reason?: 'lease-export-storage-failed'
+            }
+          }
         }
       }
     }
@@ -6133,7 +6233,8 @@ export interface paths {
   '/residences/rental-blocks/all': {
     /**
      * Get all rental blocks (paginated)
-     * @description Retrieves all rental blocks for residences across the system with pagination support
+     * @description Retrieves all rental blocks for residences across the system with pagination support.
+     * Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
      */
     get: {
       parameters: {
@@ -6165,6 +6266,10 @@ export interface paths {
               }[]
             }
           }
+        }
+        /** @description Invalid query parameters, e.g. limit above 1000 or page below 1. */
+        400: {
+          content: never
         }
         /** @description Internal server error. */
         500: {
@@ -6214,6 +6319,7 @@ export interface paths {
     /**
      * Get all block reasons
      * @description Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+     * Requires the realm role rental-blocks:read or api-access.
      */
     get: {
       responses: {
@@ -7969,9 +8075,35 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description AI analysis failed */
+        /** @description The AI service is rate limited (reason ai_provider_rate_limited) */
+        429: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description AI analysis failed (reason analysis_failed) */
         500: {
-          content: never
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI service did not return a usable analysis (reason invalid_ai_response) */
+        502: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI service is not available (reason ai_provider_unauthorized) */
+        503: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI service timed out (reason ai_provider_timeout) */
+        504: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
         }
       }
     }
@@ -9359,7 +9491,7 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description Guide image prefix — use the /guides routes. Guide images are also omitted from every other listing. */
+        /** @description Guide image or lease export prefix — use the /guides or /lease-exports routes. Both are also omitted from every other listing. */
         403: {
           content: never
         }
@@ -9391,8 +9523,12 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description Guide image key — use the /guides routes */
+        /** @description Guide image or lease export key — use the /guides or /lease-exports routes */
         403: {
+          content: never
+        }
+        /** @description File too large for storage */
+        413: {
           content: never
         }
         /** @description Server error */
@@ -9428,7 +9564,7 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description Guide image — use the /guides routes */
+        /** @description Guide image or lease export — use the /guides or /lease-exports routes */
         403: {
           content: never
         }
@@ -9461,7 +9597,7 @@ export interface paths {
             }
           }
         }
-        /** @description Guide image — use the /guides routes */
+        /** @description Guide image or lease export — use the /guides or /lease-exports routes */
         403: {
           content: never
         }
@@ -9490,7 +9626,7 @@ export interface paths {
         204: {
           content: never
         }
-        /** @description Guide image — use the /guides routes */
+        /** @description Guide image or lease export — use the /guides or /lease-exports routes */
         403: {
           content: never
         }
@@ -9523,7 +9659,7 @@ export interface paths {
             }
           }
         }
-        /** @description Guide image — use the /guides routes */
+        /** @description Guide image or lease export — use the /guides or /lease-exports routes */
         403: {
           content: never
         }
@@ -13413,6 +13549,92 @@ export interface paths {
       }
     }
   }
+  '/v1/invoices/{invoiceId}/send': {
+    /**
+     * Email an invoice to the tenant
+     * @description Emails a rent notice to a tenant on its lease, with the rent notice PDF attached, on behalf of an integration (e.g. Tenfast). `invoiceId` is the invoice number (the OCR number). `contactCode` picks the tenant on a lease with several tenants; it must be a tenant on the lease. Without it the first tenant is emailed. The address comes from the contacts service; a protected identity that is not revealed is not emailed (422 no-recipient). Outside production the email goes to the test inbox. Only rent notices are sent; any other invoice number answers 404. Requires `Idempotency-Key`: a retry with the same key after a 200 answers 200 without sending again. 400, 404 and 422 are not worth retrying unchanged. 409 request-in-progress means an earlier request with the key is still running: retry later. After 502 lookup-failed nothing was sent and the same key may be retried. 502 send-failed is an unknown outcome: the email may have gone out. The key is then kept, and a retry with it answers 409 outcome-unknown without sending; send again with a new key if a possible second email is acceptable. Keys are held in memory by one OneCore process for 24 hours, so these guarantees only hold while retries reach the same running process: after a restart or deploy, or on another instance, the key is unknown and a retry with it sends the email again, also after 502 send-failed. Requires `invoices:send-email` or `api-access`.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The invoice number (the OCR number), digits only */
+          invoiceId: string
+        }
+      }
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SendInvoiceEmailRequest']
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              _links?: unknown
+              content: {
+                /** @enum {boolean} */
+                sent: true
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'missing-idempotency-key' | 'invalid-request'
+              detail?: string
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'invoice-not-found' | 'pdf-not-found'
+              detail?: string
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'idempotency-conflict'
+                | 'request-in-progress'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Unprocessable Entity */
+        422: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'no-recipient' | 'no-email' | 'missing-due-date'
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'lookup-failed' | 'send-failed'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
   '/v1/tenant-notifications/lease-termination-confirmation': {
     /**
      * Send a lease termination confirmation email
@@ -14087,6 +14309,30 @@ export interface components {
             url: string
           }
       )[]
+    }
+    LeaseExport: {
+      id: string
+      /** @enum {string} */
+      status: 'running' | 'done' | 'failed'
+      /** @enum {string|null} */
+      phase:
+        | 'fetching-leases'
+        | 'fetching-contacts'
+        | 'building-file'
+        | 'saving-file'
+        | null
+      statusFilter: string[]
+      leaseCount: number | null
+      /** Format: date-time */
+      startedAt: string
+      /** Format: date-time */
+      finishedAt: string | null
+      fileName: string | null
+      sizeBytes: number | null
+      /** Format: date-time */
+      expiresAt: string | null
+      /** @enum {string|null} */
+      failureReason: 'lease-service-warming-up' | 'export-failed' | null
     }
     WorkOrder: {
       accessCaption: string
@@ -15255,9 +15501,17 @@ export interface components {
     AnalyzeComponentImageRequest: {
       image: string
       additionalImage?: string
+      /** Format: uuid */
+      categoryId?: string
     }
     AIComponentAnalysis: {
+      componentCategory: string | null
       componentType: string | null
+      /**
+       * Format: uuid
+       * @default null
+       */
+      componentTypeId?: string | null
       componentSubtype: string | null
       manufacturer: string | null
       model: string | null
@@ -15270,6 +15524,18 @@ export interface components {
       ncsCode: string | null
       additionalInformation: string | null
       confidence: number
+    }
+    AnalyzeComponentImageError: {
+      error: string
+      reason:
+        | (
+            | 'ai_provider_unauthorized'
+            | 'ai_provider_rate_limited'
+            | 'ai_provider_timeout'
+            | 'invalid_ai_response'
+            | 'analysis_failed'
+          )
+        | 'invalid_request'
     }
     ApartmentTemperaturePoint: {
       time: number
@@ -18875,6 +19141,9 @@ export interface components {
     SyncContactsToLeasingRequest: {
       /** @description Contact codes to sync, at most 50. Duplicates are synced once. */
       contactCodes: string[]
+    }
+    SendInvoiceEmailRequest: {
+      contactCode?: string
     }
     SendLeaseTerminationConfirmationRequest: {
       leaseId: string

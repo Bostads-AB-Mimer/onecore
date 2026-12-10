@@ -14,6 +14,11 @@ const useLeaseFiltersMock = vi.hoisted(() => vi.fn())
 vi.mock('@/entities/lease', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/entities/lease')>()),
   useLeaseFilters: useLeaseFiltersMock,
+  useLeaseExports: () => ({ runningExport: undefined }),
+  useStartLeaseExport: () => ({ isPending: false, mutate: vi.fn() }),
+}))
+vi.mock('@/features/lease-exports', () => ({
+  useLeaseExportsSheet: () => ({ open: vi.fn() }),
 }))
 vi.mock('@/features/properties', () => ({
   usePropertySearch: () => async () => [],
@@ -81,7 +86,6 @@ function mockFilters(
     error: null,
     failureCount: 0,
     failureReason: null,
-    exportToExcel: vi.fn(),
   })
 }
 

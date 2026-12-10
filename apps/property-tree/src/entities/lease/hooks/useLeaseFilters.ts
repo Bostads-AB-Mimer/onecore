@@ -215,7 +215,6 @@ export function useLeaseFilters() {
     error,
     failureCount,
     failureReason,
-    exportToExcel,
   } = useLeaseSearch(searchParams, filters.page, pageSize)
 
   const totalPages = meta?.totalRecords
@@ -325,7 +324,6 @@ export function useLeaseFilters() {
     error,
     failureCount,
     failureReason,
-    exportToExcel,
 
     // Search params (for bulk messaging fetchAllContacts)
     searchParams,
