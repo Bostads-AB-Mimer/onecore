@@ -48,7 +48,7 @@ sequenceDiagram
     else mode enforce and token refused
         S-->>C: 401 with x-onecore-service-auth: rejected
         C->>C: log, drop the cached token (unless under 10 s old)
-        C-->>A: 502 Bad Gateway (never 401)
+        C-->>A: an error, never 401 (502 to the adapter, often 500 from the route)
     end
 ```
 
@@ -69,7 +69,7 @@ using the cached token until it actually expires.
 
 When Keycloak gives no token and none is cached, core sends the call without
 one rather than failing in core. A service in `log` mode lets it through; one in `enforce`
-refuses it, and core turns that into a 502. Token requests time out after 3 s,
+refuses it, and core's adapter turns that into a 502. Token requests time out after 3 s,
 and after Keycloak doesn't answer at all core stops asking for 10 s, so calls
 don't each wait for the timeout.
 
@@ -182,9 +182,10 @@ it with 403 `insufficient-role` once keys is in `enforce`. Only staff can delete
 keys from then on.
 
 Calls from outside the cluster never reach a service directly: the services
-have no ingress. A webhook from an outside party, such as SimpleSign's to
-keys, has to come in through core, and core forwards it with its own token
-like any other call.
+have no ingress. A webhook from an outside party has to come in through core,
+which would forward it with its own token like any other call. keys has a
+SimpleSign webhook route, but that flow isn't built yet: core's
+`/webhooks/simplesign` only logs the call and forwards nothing.
 
 ## Configuration
 
