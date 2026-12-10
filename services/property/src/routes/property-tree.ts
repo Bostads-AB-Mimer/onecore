@@ -22,9 +22,9 @@ const GetPropertyTreeQueryParamsSchema = z
   // Prisma and surface as a 500 instead of this 400.
   .superRefine(({ groupBy, rootId }, ctx) => {
     if (groupBy !== 'costCenter') return
-    if (z.string().uuid().safeParse(rootId).success) return
+    if (z.guid().safeParse(rootId).success) return
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['rootId'],
       message: 'rootId must be a uuid when groupBy is costCenter',
     })

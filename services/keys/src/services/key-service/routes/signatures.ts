@@ -21,7 +21,7 @@ const {
 type SendSignatureRequest = keys.SendSignatureRequest
 type SimpleSignWebhookPayload = keys.SimpleSignWebhookPayload
 
-const IdParamSchema = z.object({ id: z.string().uuid() })
+const IdParamSchema = z.object({ id: z.guid() })
 
 export const routes = (router: KoaRouter) => {
   registerSchema('Signature', SignatureSchema)

@@ -9,9 +9,10 @@ import { routes } from '../index'
 import * as factory from './factories'
 
 jest.mock('@onecore/utilities', () => {
-  const { errorName, errorMessage, redactedMessage } =
+  const { errorName, errorMessage, redactedMessage, zodToOpenApiSchemas } =
     jest.requireActual('@onecore/utilities')
   return {
+    zodToOpenApiSchemas,
     errorName,
     errorMessage,
     redactedMessage,

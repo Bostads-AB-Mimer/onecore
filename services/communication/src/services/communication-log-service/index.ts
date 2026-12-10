@@ -19,7 +19,7 @@ import {
 } from '../scheduled-sends/rules'
 
 const LogOutboundResponseSchema = z.object({
-  dispatchId: z.string().uuid(),
+  dispatchId: z.guid(),
 })
 
 const ErrorResponseSchema = z.object({
@@ -80,7 +80,7 @@ export const routes = (router: OkapiRouter) => {
         'belong to it. 404 when no dispatch with that id exists.',
       tags: ['Communication log'],
       params: {
-        id: { description: 'Dispatch id (UUID)', schema: z.string().uuid() },
+        id: { description: 'Dispatch id (UUID)', schema: z.guid() },
       },
       response: {
         200: communication.DispatchWithRecipientsSchema,
@@ -121,7 +121,7 @@ export const routes = (router: OkapiRouter) => {
         'recipient has been claimed or sent.',
       tags: ['Communication log'],
       params: {
-        id: { description: 'Dispatch id (UUID)', schema: z.string().uuid() },
+        id: { description: 'Dispatch id (UUID)', schema: z.guid() },
       },
       response: {
         200: communication.CancelDispatchResponseSchema,
@@ -186,7 +186,7 @@ export const routes = (router: OkapiRouter) => {
         'overdue dispatch would reset its staleness clock.',
       tags: ['Communication log'],
       params: {
-        id: { description: 'Dispatch id (UUID)', schema: z.string().uuid() },
+        id: { description: 'Dispatch id (UUID)', schema: z.guid() },
       },
       body: z.object({
         // ISO 8601 instant with offset/Z.
@@ -428,7 +428,7 @@ export const routes = (router: OkapiRouter) => {
         'dispatch-by-id read for large bulks.',
       tags: ['Communication log'],
       params: {
-        id: { description: 'Dispatch id (UUID)', schema: z.string().uuid() },
+        id: { description: 'Dispatch id (UUID)', schema: z.guid() },
       },
       query: {
         status: {

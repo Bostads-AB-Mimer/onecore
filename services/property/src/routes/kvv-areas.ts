@@ -25,7 +25,7 @@ const QuerySchema = z.object({
     .optional(),
 })
 
-const PathParamsSchema = z.object({ id: z.string().uuid() })
+const PathParamsSchema = z.object({ id: z.guid() })
 
 const formatZodIssues = (error: z.ZodError) =>
   error.issues.map(({ message, path }) => ({ message, path }))

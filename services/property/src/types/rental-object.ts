@@ -36,7 +36,7 @@ export type GetRentalObjectsQueryParams = z.infer<
 export const { RentalObjectDetailsSchema } = property
 export type RentalObjectDetails = property.RentalObjectDetails
 
-const repeatable = <T extends z.ZodTypeAny>(schema: T) =>
+const repeatable = <T extends z.ZodType>(schema: T) =>
   z
     .union([schema, z.array(schema)])
     .transform((v) => (Array.isArray(v) ? v : [v]) as z.infer<T>[])
@@ -51,8 +51,8 @@ const repeatable = <T extends z.ZodTypeAny>(schema: T) =>
  * and must therefore resolve it identically.
  */
 export const RentalObjectScopeParamsSchema = z.object({
-  costCenterIds: repeatable(z.string().uuid()),
-  kvvAreaIds: repeatable(z.string().uuid()),
+  costCenterIds: repeatable(z.guid()),
+  kvvAreaIds: repeatable(z.guid()),
   marketAreaCodes: repeatable(z.string().min(1)),
   propertyCodes: repeatable(z.string().min(1)),
   // One KVV-area's share of a split property, as `<kvvAreaId>:<propertyCode>`:
@@ -63,7 +63,7 @@ export const RentalObjectScopeParamsSchema = z.object({
       .string()
       .regex(/^[^:]+:[^:]+$/)
       // Refined here so a bad id is a 400, not a uniqueidentifier error (500).
-      .refine((v) => z.string().uuid().safeParse(v.split(':')[0]).success, {
+      .refine((v) => z.guid().safeParse(v.split(':')[0]).success, {
         message: 'propertyShares must be <kvvAreaId uuid>:<propertyCode>',
       })
   ),

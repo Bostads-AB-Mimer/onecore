@@ -3,7 +3,12 @@ import KoaRouter from '@koa/router'
 import bodyParser from 'koa-body'
 import compress from 'koa-compress'
 import cors from '@koa/cors'
-import { etagMiddleware, logger, loggerMiddlewares } from '@onecore/utilities'
+import {
+  etagMiddleware,
+  logger,
+  loggerMiddlewares,
+  okapiZod,
+} from '@onecore/utilities'
 import { koaSwagger } from 'koa2-swagger-ui'
 import { makeOkapiRouter } from 'koa-okapi-router'
 import config from './common/config'
@@ -121,6 +126,7 @@ const apiRouter = makeOkapiRouter(new KoaRouter(), {
   openapi: {
     info: { title: `ONECore API` },
   },
+  schema: { zod: okapiZod },
 })
 
 apiRoutes(apiRouter, config)

@@ -12,6 +12,8 @@ jest.mock('@onecore/utilities', () => {
     loggedAxios: axios,
     axiosTypes: axios,
     generateRouteMetadata: jest.fn(() => ({})),
+    zodToOpenApiSchemas:
+      jest.requireActual('@onecore/utilities').zodToOpenApiSchemas,
   }
 })
 

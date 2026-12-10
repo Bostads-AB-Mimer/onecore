@@ -5,8 +5,8 @@ import { ComponentSubtypeSchema } from './component-subtype'
 
 // Query params for component models
 export const componentModelsQueryParamsSchema = z.object({
-  componentTypeId: z.string().uuid().optional(),
-  subtypeId: z.string().uuid().optional(),
+  componentTypeId: z.guid().optional(),
+  subtypeId: z.guid().optional(),
   manufacturer: z.string().optional(),
   modelName: z.string().optional(), // Search parameter
   page: z.coerce.number().int().min(1).optional().default(1),
@@ -15,9 +15,9 @@ export const componentModelsQueryParamsSchema = z.object({
 
 // Response schema
 export const ComponentModelSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   modelName: z.string(),
-  componentSubtypeId: z.string().uuid(),
+  componentSubtypeId: z.guid(),
   currentPrice: z.number().min(0),
   currentInstallPrice: z.number().min(0),
   warrantyMonths: z.number().int().min(0),
@@ -38,7 +38,7 @@ export const ComponentModelSchema = z.object({
 // Create schema
 export const CreateComponentModelSchema = z.object({
   modelName: z.string().trim().min(1, 'Model name is required'),
-  componentSubtypeId: z.string().uuid(),
+  componentSubtypeId: z.guid(),
   currentPrice: z.number().min(0).optional().default(0),
   currentInstallPrice: z.number().min(0).optional().default(0),
   warrantyMonths: z.number().int().min(0).optional().default(0),
@@ -52,7 +52,7 @@ export const CreateComponentModelSchema = z.object({
 // Update schema
 export const UpdateComponentModelSchema = z.object({
   modelName: z.string().trim().min(1).optional(),
-  componentSubtypeId: z.string().uuid().optional(),
+  componentSubtypeId: z.guid().optional(),
   currentPrice: z.number().min(0).optional(),
   currentInstallPrice: z.number().min(0).optional(),
   warrantyMonths: z.number().int().min(0).optional(),
@@ -71,8 +71,8 @@ export type UpdateComponentModel = z.infer<typeof UpdateComponentModelSchema>
 
 // Schema for component model documents
 export const ComponentModelDocumentSchema = z.object({
-  id: z.string().uuid(),
-  componentModelId: z.string().uuid(),
+  id: z.guid(),
+  componentModelId: z.guid(),
   fileName: z.string(),
   fileSize: z.number(),
   mimeType: z.string(),

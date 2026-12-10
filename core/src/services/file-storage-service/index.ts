@@ -134,7 +134,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid query parameters',
-        details: queryResult.error.errors,
+        details: queryResult.error.issues,
       }
       return
     }
@@ -201,7 +201,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid request body',
-        details: bodyResult.error.errors,
+        details: bodyResult.error.issues,
       }
       return
     }
@@ -278,7 +278,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid query parameters',
-        details: queryResult.error.errors,
+        details: queryResult.error.issues,
       }
       return
     }

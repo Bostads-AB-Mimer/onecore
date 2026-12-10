@@ -319,7 +319,7 @@ export const routes = (router: KoaRouter) => {
         .optional()
         .transform((value) => value === 'true'),
     })
-    .default({
+    .prefault({
       includeTerminatedLeases: 'false',
       includeNonTenantLeases: 'false',
     })
@@ -396,7 +396,7 @@ export const routes = (router: KoaRouter) => {
         .optional()
         .transform((value) => value === 'true'),
     })
-    .default({
+    .prefault({
       includeTerminatedLeases: 'false',
       includeNonTenantLeases: 'false',
     })
@@ -596,7 +596,7 @@ export const routes = (router: KoaRouter) => {
         .optional()
         .transform((value) => value === 'true'),
     })
-    .default({
+    .prefault({
       includeTerminatedLeases: 'false',
       includeNonTenantLeases: 'false',
     })

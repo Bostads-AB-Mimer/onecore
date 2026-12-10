@@ -235,7 +235,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.GetBuildingsQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors }
+      ctx.body = { error: params.error.issues }
       return
     }
     const { propertyCode } = params.data
@@ -717,7 +717,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.GetResidencesQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors }
+      ctx.body = { error: params.error.issues }
       return
     }
     const { buildingCode, staircaseCode } = params.data
@@ -825,7 +825,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.GetPropertiesQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors }
+      ctx.body = { error: params.error.issues }
       return
     }
     const { companyCode, tract, includeAreas } = params.data
@@ -906,7 +906,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors }
+      ctx.body = { error: params.error.issues }
       return
     }
 
@@ -1248,7 +1248,7 @@ export const routes = (router: KoaRouter) => {
         )
       if (!parsed.success) {
         ctx.status = 400
-        ctx.body = { errors: parsed.error.errors, ...metadata }
+        ctx.body = { errors: parsed.error.issues, ...metadata }
         return
       }
 
@@ -1356,7 +1356,7 @@ export const routes = (router: KoaRouter) => {
 
       if (!queryParams.success) {
         ctx.status = 400
-        ctx.body = { error: queryParams.error.errors, ...metadata }
+        ctx.body = { error: queryParams.error.issues, ...metadata }
         return
       }
 
@@ -1734,7 +1734,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!queryParams.success) {
       ctx.status = 400
-      ctx.body = { error: queryParams.error.errors, ...metadata }
+      ctx.body = { error: queryParams.error.issues, ...metadata }
       return
     }
 
@@ -1815,7 +1815,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!queryParams.success) {
       ctx.status = 400
-      ctx.body = { error: queryParams.error.errors, ...metadata }
+      ctx.body = { error: queryParams.error.issues, ...metadata }
       return
     }
 
@@ -2022,7 +2022,7 @@ export const routes = (router: KoaRouter) => {
 
       if (!params.success) {
         ctx.status = 400
-        ctx.body = { error: params.error.errors, ...metadata }
+        ctx.body = { error: params.error.issues, ...metadata }
         return
       }
 
@@ -2118,7 +2118,7 @@ export const routes = (router: KoaRouter) => {
     const queryParams = schemas.StaircasesQueryParamsSchema.safeParse(ctx.query)
     if (!queryParams.success) {
       ctx.status = 400
-      ctx.body = { errors: queryParams.error.errors }
+      ctx.body = { errors: queryParams.error.issues }
       return
     }
     const { buildingCode, staircaseCode } = queryParams.data
@@ -2189,7 +2189,7 @@ export const routes = (router: KoaRouter) => {
     const queryParams = schemas.GetRoomsQueryParamsSchema.safeParse(ctx.query)
     if (!queryParams.success) {
       ctx.status = 400
-      ctx.body = { errors: queryParams.error.errors }
+      ctx.body = { errors: queryParams.error.issues }
       return
     }
 
@@ -2262,7 +2262,7 @@ export const routes = (router: KoaRouter) => {
     const parsed = schemas.CreateRoomRequestSchema.safeParse(ctx.request.body)
     if (!parsed.success) {
       ctx.status = 400
-      ctx.body = { errors: parsed.error.errors, ...metadata }
+      ctx.body = { errors: parsed.error.issues, ...metadata }
       return
     }
 
@@ -3296,7 +3296,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 

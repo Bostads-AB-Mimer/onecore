@@ -10,7 +10,7 @@ export const componentCategoriesQueryParamsSchema = z.object({
 
 // Response schema
 export const ComponentCategorySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   categoryName: z.string(),
   description: z.string(),
   createdAt: z

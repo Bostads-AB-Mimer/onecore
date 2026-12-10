@@ -6,9 +6,8 @@ export const CreateRoomRequestSchema = z
   .object({
     rentalId: z.string().min(1, { message: 'rentalId is required.' }),
     roomTypeCode: z.enum(ALL_VALID_TYPE_CODES, {
-      errorMap: () => ({
-        message: `roomTypeCode must be one of: ${ALL_VALID_TYPE_CODES.join(', ')}`,
-      }),
+      error: () =>
+        `roomTypeCode must be one of: ${ALL_VALID_TYPE_CODES.join(', ')}`,
     }),
     code: z.string().min(1).max(30).optional(),
     caption: z.string().min(1).max(30).optional(),
@@ -35,7 +34,7 @@ export const CreateRoomRequestSchema = z
     ) {
       ctx.addIssue({
         path: ['caption'],
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `caption "${val.caption}" is not a valid option for roomTypeCode "${val.roomTypeCode}"`,
       })
     }

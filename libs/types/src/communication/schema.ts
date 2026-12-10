@@ -25,7 +25,7 @@ export const ChannelSchema = z.enum(CHANNEL)
 export const RecipientStatusSchema = z.enum(RECIPIENT_STATUS)
 
 export const DispatchSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   direction: DirectionSchema,
   channel: ChannelSchema,
   fromAddress: z.string(),
@@ -39,8 +39,8 @@ export const DispatchSchema = z.object({
   sendAt: z.coerce.date(),
   recipientCount: z.number().int().nonnegative(),
   audienceCriteria: z.string().nullable(),
-  inReplyToDispatchId: z.string().uuid().nullable(),
-  templateId: z.string().uuid().nullable(),
+  inReplyToDispatchId: z.guid().nullable(),
+  templateId: z.guid().nullable(),
   // Current name of the template the message started from (LEFT JOIN at read
   // time, so renames relabel history; the sent text in `body` never changes).
   templateName: z.string().nullable(),
@@ -52,8 +52,8 @@ export const DispatchSchema = z.object({
 })
 
 export const MessageRecipientSchema = z.object({
-  id: z.string().uuid(),
-  dispatchId: z.string().uuid(),
+  id: z.guid(),
+  dispatchId: z.guid(),
   contactCode: z.string().nullable(),
   toAddress: z.string(),
   status: RecipientStatusSchema,
@@ -64,8 +64,8 @@ export const MessageRecipientSchema = z.object({
 })
 
 export const DispatchAttachmentSchema = z.object({
-  id: z.string().uuid(),
-  dispatchId: z.string().uuid(),
+  id: z.guid(),
+  dispatchId: z.guid(),
   storageKey: z.string(),
   filename: z.string(),
   contentType: z.string(),
@@ -75,7 +75,7 @@ export const DispatchAttachmentSchema = z.object({
 // Template `channels` and `categories` are stored as comma-separated strings
 // in MSSQL but exposed here as arrays — the db adapter splits/joins.
 export const TemplateSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   channels: z.array(ChannelSchema),
   subject: z.string().nullable(),
@@ -135,7 +135,7 @@ export const LogOutboundParamsSchema = z.object({
   // passthrough() ensures the emitted JSON schema has a `properties: {}` object,
   // which koa-okapi-router's media-type linker requires (it Object.entries() it).
   audienceCriteria: z.object({}).passthrough().optional(),
-  templateId: z.string().uuid().optional(),
+  templateId: z.guid().optional(),
   workOrderCode: z.string().optional(),
   recipients: z.array(LogOutboundRecipientSchema),
 })
@@ -184,7 +184,7 @@ export const ReleaseNoteAppSchema = z.enum(RELEASE_NOTE_APP)
 
 // publishedAt null = draft, hidden from readers without release-notes:write.
 export const ReleaseNoteSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   app: ReleaseNoteAppSchema,
   title: z.string(),
   description: z.string(),
@@ -253,7 +253,7 @@ export const AudienceCriterionSchema = z.object({
 // validated against `schema`. Query strings arrive as string | string[] and
 // koa-okapi-router does not coerce, so we do it here. Passing an enum schema
 // means a typo (e.g. status=bogus) 400s instead of being silently dropped.
-const repeatableParam = <T extends z.ZodTypeAny>(schema: T) =>
+const repeatableParam = <T extends z.ZodType>(schema: T) =>
   z
     .union([schema, z.array(schema)])
     // Cast pins the output to T[]; under a generic, Array.isArray doesn't narrow
@@ -272,7 +272,7 @@ const repeatableStringParam = repeatableParam(z.string())
 const inclusiveUpperDate = z.string().transform((s, ctx) => {
   const d = new Date(s)
   if (Number.isNaN(d.getTime())) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid date' })
+    ctx.addIssue({ code: 'custom', message: 'Invalid date' })
     return z.NEVER
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) d.setUTCHours(23, 59, 59, 999)
@@ -316,13 +316,13 @@ export const DispatchListItemSchema = DispatchSchema.omit({
 // Response shapes for the scheduled-dispatch management routes, shared with
 // core's communication adapter so the shapes can't drift.
 export const CancelDispatchResponseSchema = z.object({
-  dispatchId: z.string().uuid(),
+  dispatchId: z.guid(),
   // 0 when the dispatch was already cancelled (idempotent no-op).
   cancelledRecipients: z.number().int().nonnegative(),
 })
 
 export const RescheduleDispatchResponseSchema = z.object({
-  dispatchId: z.string().uuid(),
+  dispatchId: z.guid(),
   sendAt: z.string(),
 })
 

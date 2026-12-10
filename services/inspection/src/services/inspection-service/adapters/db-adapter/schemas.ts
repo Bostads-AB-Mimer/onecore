@@ -3,57 +3,63 @@ import { inspection } from '@onecore/types'
 
 type InspectionRoom = inspection.InspectionRoom
 
+// Undefined from the error function falls back to zod's own text
+const required = (message: string) => ({
+  error: (iss: { input?: unknown }) =>
+    iss.input === undefined ? message : undefined,
+})
+
 export const CreateInspectionRemarkSchema = z.object({
-  remarkId: z.string({ required_error: 'Remark ID is required' }),
+  remarkId: z.string(required('Remark ID is required')),
   location: z.string().nullable(),
   buildingComponent: z.string().nullable(),
   notes: z.string().nullable(),
-  remarkGrade: z.number({ required_error: 'Remark grade is required' }),
+  remarkGrade: z.number(required('Remark grade is required')),
   remarkStatus: z.string().nullable(),
-  cost: z.number({ required_error: 'Cost is required' }),
-  invoice: z.boolean({ required_error: 'Invoice flag is required' }),
-  quantity: z.number({ required_error: 'Quantity is required' }),
-  isMissing: z.boolean({ required_error: 'isMissing flag is required' }),
+  cost: z.number(required('Cost is required')),
+  invoice: z.boolean(required('Invoice flag is required')),
+  quantity: z.number(required('Quantity is required')),
+  isMissing: z.boolean(required('isMissing flag is required')),
   fixedDate: z.coerce.date().nullable(),
-  workOrderCreated: z.boolean({
-    required_error: 'workOrderCreated flag is required',
-  }),
+  workOrderCreated: z.boolean(required('workOrderCreated flag is required')),
   workOrderStatus: z.number().nullable(),
 })
 
 export const CreateInspectionRoomSchema = z.object({
   room: z
-    .string({ required_error: 'Room name is required' })
+    .string(required('Room name is required'))
     .min(1, 'Room name cannot be empty'),
   remarks: z.array(CreateInspectionRemarkSchema),
 })
 
 export const CreateInspectionSchema = z.object({
-  status: z.string({ required_error: 'Status is required' }),
-  date: z.coerce.date({ required_error: 'Date is required' }),
+  status: z.string(required('Status is required')),
+  date: z.coerce.date(required('Date is required')),
   startedAt: z.coerce.date().nullable(),
   endedAt: z.coerce.date().nullable(),
-  inspector: z.string({ required_error: 'Inspector is required' }),
-  type: z.string({ required_error: 'Inspection type is required' }),
-  residenceId: z.string({ required_error: 'Residence ID is required' }),
-  address: z.string({ required_error: 'Address is required' }),
+  inspector: z.string(required('Inspector is required')),
+  type: z.string(required('Inspection type is required')),
+  residenceId: z.string(required('Residence ID is required')),
+  address: z.string(required('Address is required')),
   apartmentCode: z.string().nullable(),
-  isFurnished: z.boolean({ required_error: 'isFurnished flag is required' }),
-  leaseId: z.string({ required_error: 'Lease ID is required' }),
-  isTenantPresent: z.boolean({
-    required_error: 'isTenantPresent flag is required',
-  }),
-  isNewTenantPresent: z.boolean({
-    required_error: 'isNewTenantPresent flag is required',
-  }),
+  isFurnished: z.boolean(required('isFurnished flag is required')),
+  leaseId: z.string(required('Lease ID is required')),
+  isTenantPresent: z.boolean(required('isTenantPresent flag is required')),
+  isNewTenantPresent: z.boolean(
+    required('isNewTenantPresent flag is required')
+  ),
   masterKeyAccess: z.string().nullable(),
-  hasRemarks: z.boolean({ required_error: 'hasRemarks flag is required' }),
+  hasRemarks: z.boolean(required('hasRemarks flag is required')),
   notes: z.string().nullable(),
   totalCost: z.number().nullable(),
   rooms: z
     .array(CreateInspectionRoomSchema, {
-      required_error: 'Rooms array is required',
-      invalid_type_error: 'Rooms must be an array',
+      error: (iss) =>
+        iss.input === undefined
+          ? 'Rooms array is required'
+          : iss.code === 'invalid_type'
+            ? 'Rooms must be an array'
+            : undefined,
     })
     .min(1, 'At least one room is required for an inspection'),
 })
@@ -83,7 +89,8 @@ export const UpdateInternalInspectionSchema = z
   .object({
     status: z
       .enum(INSPECTION_STATUSES, {
-        invalid_type_error: 'Invalid status value',
+        error: (iss) =>
+          typeof iss.input !== 'string' ? 'Invalid status value' : undefined,
       })
       .optional(),
     inspector: z.string().min(1).optional(),

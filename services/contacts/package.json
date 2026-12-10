@@ -67,7 +67,7 @@
     "personnummer": "^3.2.1",
     "prettier": "^3.9.6",
     "tedious": "^18.6.2",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/compat": "^1.4.1",

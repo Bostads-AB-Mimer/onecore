@@ -86,13 +86,13 @@ export const ApartmentTemperaturesResponseSchema = z.object({
 // Management areas (förvaltningsområden): a property belongs to one KVV-area
 // (kvartersvärdsområde), which belongs to one cost center (= distrikt).
 export const KvvAreaRefSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string().nullable(),
 })
 
 export const CostCenterRefSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
 })
@@ -282,9 +282,9 @@ export const PropertyTreeGroupSchema = z.object({
   properties: z.array(PropertyTreeNodeSchema),
 })
 
-// Root → groups → property nodes. Properties hang off groups only — naming a
-// schema twice in one definition makes zod-to-json-schema emit a
-// self-reference that openapi-typescript renders as invalid TS.
+// Root → groups → property nodes. Properties hang off groups only, so the
+// tree is not recursive and the OpenAPI output holds no self-reference, which
+// openapi-typescript renders as invalid TS.
 export const PropertyTreeSchema = z.object({
   grouping: PropertyGroupingSchema,
   id: z.string(),
@@ -359,7 +359,7 @@ export type CostCenterTreeProperty = z.infer<
 
 // Keycloak ids at this layer; core expands them to user summaries.
 export const CostCenterTreeKvvAreaSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string().nullable(),
   responsibleKeycloakUserId: z.string().nullable(),
@@ -367,7 +367,7 @@ export const CostCenterTreeKvvAreaSchema = z.object({
 })
 
 export const CostCenterTreeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   leadKeycloakUserId: z.string().nullable(),
@@ -378,7 +378,7 @@ export const CostCenterTreeSchema = z.object({
 export type CostCenterTree = z.infer<typeof CostCenterTreeSchema>
 
 export const CostCenterSummarySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
 })
@@ -405,7 +405,7 @@ export const AnalyzeComponentImageRequestSchema = z.object({
   // looks up the category (selects the analysis prompt) and its component
   // types (constrains the classification). Falls back to a general prompt
   // when omitted.
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.guid().optional(),
 })
 
 // Why an analysis failed. The property service sends it as `reason` next to
@@ -429,7 +429,7 @@ export const AIComponentAnalysisSchema = z.object({
   // property service, never by the model: null when no category was selected
   // or the answer matched none of the category's types. Defaults to null so a
   // response from a service version that predates the field still parses.
-  componentTypeId: z.string().uuid().nullable().default(null),
+  componentTypeId: z.guid().nullable().default(null),
   componentSubtype: z.string().nullable(),
   manufacturer: z.string().nullable(),
   model: z.string().nullable(),

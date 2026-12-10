@@ -16,7 +16,7 @@ export type PropertyKvvAreaLookup = property.PropertyKvvAreaLookup
 export type ResolveKvvAreaQuery = property.ResolveKvvAreaQuery
 
 export const PutPropertyKvvAreaBodySchema = z.object({
-  kvvAreaId: z.string().uuid(),
+  kvvAreaId: z.guid(),
   updatedBy: z.string().max(255).optional(),
 })
 
@@ -26,7 +26,7 @@ export type PutPropertyKvvAreaBody = z.infer<
 
 export const PropertyKvvAreaLinkSchema = z.object({
   propertyCode: z.string(),
-  kvvAreaId: z.string().uuid(),
+  kvvAreaId: z.guid(),
   updatedAt: z.string(),
   updatedBy: z.string().nullable(),
 })
@@ -34,10 +34,10 @@ export const PropertyKvvAreaLinkSchema = z.object({
 export type PropertyKvvAreaLink = z.infer<typeof PropertyKvvAreaLinkSchema>
 
 export const KvvAreaSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string().nullable(),
-  costCenterId: z.string().uuid(),
+  costCenterId: z.guid(),
   responsibleKeycloakUserId: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -47,7 +47,7 @@ export const KvvAreaSchema = z.object({
 export type KvvArea = z.infer<typeof KvvAreaSchema>
 
 export const PatchKvvAreaResponsibleSchema = z.object({
-  keycloakUserId: z.string().uuid(),
+  keycloakUserId: z.guid(),
   updatedBy: z.string().min(1),
 })
 

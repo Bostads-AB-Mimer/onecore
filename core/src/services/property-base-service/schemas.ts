@@ -658,7 +658,7 @@ export const ComponentConditionEnum = z.enum([
 
 // Component Category Schema (Level 1)
 export const ComponentCategorySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   categoryName: z.string(),
   description: z.string(),
   createdAt: z.string(),
@@ -667,9 +667,9 @@ export const ComponentCategorySchema = z.object({
 
 // Component Type Schema (Level 2)
 export const ComponentTypeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   typeName: z.string(),
-  categoryId: z.string().uuid(),
+  categoryId: z.guid(),
   description: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -678,9 +678,9 @@ export const ComponentTypeSchema = z.object({
 
 // Component Subtype Schema (Level 3)
 export const ComponentSubtypeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   subTypeName: z.string(),
-  typeId: z.string().uuid(),
+  typeId: z.guid(),
   xpandCode: z.string().nullable(),
   depreciationPrice: z.number().min(0),
   technicalLifespan: z.number().min(0),
@@ -694,9 +694,9 @@ export const ComponentSubtypeSchema = z.object({
 
 // Component Model Schema (Level 4)
 export const ComponentModelSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   modelName: z.string(),
-  componentSubtypeId: z.string().uuid(),
+  componentSubtypeId: z.guid(),
   currentPrice: z.number().min(0),
   currentInstallPrice: z.number().min(0),
   warrantyMonths: z.number().int().min(0),
@@ -736,8 +736,8 @@ export const PropertyObjectSchema = z.object({
 })
 
 export const ComponentInstallationWithoutComponentSchema = z.object({
-  id: z.string().uuid(),
-  componentId: z.string().uuid(),
+  id: z.guid(),
+  componentId: z.guid(),
   spaceId: z.string().nullable(),
   spaceType: SpaceTypeEnum,
   installationDate: z.string().nullable(),
@@ -752,8 +752,8 @@ export const ComponentInstallationWithoutComponentSchema = z.object({
 // Component instance schema with installations included (Level 5)
 // The componentInstallations field uses the "WithoutComponent" version to break circular reference
 export const ComponentSchema = z.object({
-  id: z.string().uuid(),
-  modelId: z.string().uuid(),
+  id: z.guid(),
+  modelId: z.guid(),
   serialNumber: z.string().nullable(),
   specifications: z.string().nullable().optional(),
   additionalInformation: z.string().nullable().optional(),
@@ -776,8 +776,8 @@ export const ComponentSchema = z.object({
 })
 
 export const ComponentInstallationSchema = z.object({
-  id: z.string().uuid(),
-  componentId: z.string().uuid(),
+  id: z.guid(),
+  componentId: z.guid(),
   spaceId: z.string().nullable(),
   spaceType: SpaceTypeEnum,
   installationDate: z.string().nullable(),
@@ -789,7 +789,7 @@ export const ComponentInstallationSchema = z.object({
   component: ComponentSchema.optional(),
 })
 
-export const PaginatedResponseSchema = <T extends z.ZodTypeAny>(
+export const PaginatedResponseSchema = <T extends z.ZodType>(
   itemSchema: T
 ) =>
   z.object({
@@ -808,21 +808,21 @@ export const ComponentCategoriesQueryParamsSchema = z.object({
 })
 
 export const ComponentTypesQueryParamsSchema = z.object({
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.guid().optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 })
 
 export const ComponentSubtypesQueryParamsSchema = z.object({
-  typeId: z.string().uuid().optional(),
+  typeId: z.guid().optional(),
   subtypeName: z.string().optional(), // Search parameter
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 })
 
 export const ComponentModelsQueryParamsSchema = z.object({
-  componentTypeId: z.string().uuid().optional(),
-  subtypeId: z.string().uuid().optional(),
+  componentTypeId: z.guid().optional(),
+  subtypeId: z.guid().optional(),
   manufacturer: z.string().optional(),
   modelName: z.string().optional(), // Search parameter
   page: z.coerce.number().int().min(1).optional().default(1),
@@ -830,7 +830,7 @@ export const ComponentModelsQueryParamsSchema = z.object({
 })
 
 export const ComponentsQueryParamsSchema = z.object({
-  modelId: z.string().uuid().optional(),
+  modelId: z.guid().optional(),
   status: ComponentStatusEnum.optional(),
   serialNumber: z.string().optional(), // Search parameter
   page: z.coerce.number().int().min(1).optional().default(1),
@@ -838,7 +838,7 @@ export const ComponentsQueryParamsSchema = z.object({
 })
 
 export const ComponentInstallationsQueryParamsSchema = z.object({
-  componentId: z.string().uuid().optional(),
+  componentId: z.guid().optional(),
   spaceId: z.string().optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -856,19 +856,19 @@ export const UpdateComponentCategorySchema = z.object({
 
 export const CreateComponentTypeSchema = z.object({
   typeName: z.string().trim().min(1, 'Type name is required'),
-  categoryId: z.string().uuid(),
+  categoryId: z.guid(),
   description: z.string().trim().optional(),
 })
 
 export const UpdateComponentTypeSchema = z.object({
   typeName: z.string().trim().min(1).optional(),
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.guid().optional(),
   description: z.string().trim().min(1).optional(),
 })
 
 export const CreateComponentSubtypeSchema = z.object({
   subTypeName: z.string().trim().min(1, 'Subtype name is required'),
-  typeId: z.string().uuid(),
+  typeId: z.guid(),
   xpandCode: z.string().trim().optional(),
   depreciationPrice: z.number().min(0).optional().default(0),
   technicalLifespan: z.number().min(0).optional().default(0),
@@ -879,7 +879,7 @@ export const CreateComponentSubtypeSchema = z.object({
 
 export const UpdateComponentSubtypeSchema = z.object({
   subTypeName: z.string().trim().min(1).optional(),
-  typeId: z.string().uuid().optional(),
+  typeId: z.guid().optional(),
   xpandCode: z.string().trim().min(1).optional(),
   depreciationPrice: z.number().min(0).optional(),
   technicalLifespan: z.number().min(0).optional(),
@@ -890,7 +890,7 @@ export const UpdateComponentSubtypeSchema = z.object({
 
 export const CreateComponentModelSchema = z.object({
   modelName: z.string().trim().min(1, 'Model name is required'),
-  componentSubtypeId: z.string().uuid(),
+  componentSubtypeId: z.guid(),
   currentPrice: z.number().min(0).optional().default(0),
   currentInstallPrice: z.number().min(0).optional().default(0),
   warrantyMonths: z.number().int().min(0).optional().default(0),
@@ -903,7 +903,7 @@ export const CreateComponentModelSchema = z.object({
 
 export const UpdateComponentModelSchema = z.object({
   modelName: z.string().trim().min(1).optional(),
-  componentSubtypeId: z.string().uuid().optional(),
+  componentSubtypeId: z.guid().optional(),
   currentPrice: z.number().min(0).optional(),
   currentInstallPrice: z.number().min(0).optional(),
   warrantyMonths: z.number().int().min(0).optional(),
@@ -915,7 +915,7 @@ export const UpdateComponentModelSchema = z.object({
 })
 
 export const CreateComponentSchema = z.object({
-  modelId: z.string().uuid(),
+  modelId: z.guid(),
   serialNumber: z.string().trim().nullable().optional(),
   specifications: z.string().trim().optional(),
   additionalInformation: z.string().trim().optional(),
@@ -932,7 +932,7 @@ export const CreateComponentSchema = z.object({
 })
 
 export const UpdateComponentSchema = z.object({
-  modelId: z.string().uuid().optional(),
+  modelId: z.guid().optional(),
   serialNumber: z.string().trim().nullable().optional(),
   specifications: z.string().trim().optional(),
   additionalInformation: z.string().trim().optional(),
@@ -949,7 +949,7 @@ export const UpdateComponentSchema = z.object({
 })
 
 export const CreateComponentInstallationSchema = z.object({
-  componentId: z.string().uuid(),
+  componentId: z.guid(),
   spaceId: z.string().optional(),
   spaceType: SpaceTypeEnum,
   installationDate: z.coerce.date().nullable().optional(),
@@ -959,7 +959,7 @@ export const CreateComponentInstallationSchema = z.object({
 })
 
 export const UpdateComponentInstallationSchema = z.object({
-  componentId: z.string().uuid().optional(),
+  componentId: z.guid().optional(),
   spaceId: z.string().optional(),
   spaceType: SpaceTypeEnum.optional(),
   installationDate: z.coerce.date().optional(),
@@ -1083,7 +1083,7 @@ export type DocumentWithUrl = z.infer<typeof DocumentWithUrlSchema>
 export const AddComponentRequestSchema = z.object({
   // Model info (find or create)
   modelName: z.string().trim().min(1, 'Model name is required'),
-  componentSubtypeId: z.string().uuid(),
+  componentSubtypeId: z.guid(),
 
   // Model fields - REQUIRED if model doesn't exist, ignored if model exists
   manufacturer: z.string().trim().optional(),
@@ -1119,17 +1119,17 @@ export const AddComponentRequestSchema = z.object({
 export const AddComponentResponseSchema = z.object({
   modelCreated: z.boolean(),
   model: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
     modelName: z.string(),
     manufacturer: z.string(),
   }),
   component: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
     serialNumber: z.string(),
     status: z.string(),
   }),
   installation: z.object({
-    id: z.string().uuid(),
+    id: z.guid(),
     spaceId: z.string(),
     installationDate: z.string(),
   }),
@@ -1184,7 +1184,7 @@ export const CostCenterTreePropertySchema =
 // key order is preserved — the swagger generator dedups repeated shapes by
 // referencing the FIRST occurrence, which must stay a plain property path.
 export const CostCenterTreeKvvAreaSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string().nullable(),
   responsible: KeycloakUserSummarySchema.nullable(),
@@ -1196,7 +1196,7 @@ export const CostCenterTreeCapabilitiesSchema = z.object({
 })
 
 export const CostCenterTreeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string(),
   lead: KeycloakUserSummarySchema.nullable(),
@@ -1235,7 +1235,7 @@ export const { ResolveKvvAreaQuerySchema, ResolvePropertyKvvAreasQuerySchema } =
   property
 
 export const PutPropertyKvvAreaBodySchema = z.object({
-  kvvAreaId: z.string().uuid(),
+  kvvAreaId: z.guid(),
 })
 
 export type PutPropertyKvvAreaBody = z.infer<
@@ -1244,7 +1244,7 @@ export type PutPropertyKvvAreaBody = z.infer<
 
 export const PropertyKvvAreaLinkSchema = z.object({
   propertyCode: z.string(),
-  kvvAreaId: z.string().uuid(),
+  kvvAreaId: z.guid(),
   updatedAt: z.string(),
   updatedBy: z.string().nullable(),
 })
@@ -1286,11 +1286,11 @@ export const PropertyTreeSchema = z.object({
 export type PropertyTree = z.infer<typeof PropertyTreeSchema>
 
 export const PatchKvvAreaResponsibleBodySchema = z.object({
-  keycloakUserId: z.string().uuid(),
+  keycloakUserId: z.guid(),
 })
 
 export const PatchedKvvAreaSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   code: z.string(),
   name: z.string().nullable(),
   responsible: KeycloakUserSummarySchema.nullable(),

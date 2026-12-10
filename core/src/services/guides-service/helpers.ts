@@ -58,7 +58,7 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+=*$/
 export const isPlainBase64 = (value: string): boolean =>
   BASE64_PATTERN.test(value)
 
-const UuidSchema = z.string().uuid()
+const UuidSchema = z.guid()
 
 /**
  * True when a path parameter is a uuid. A value that is not one cannot name an

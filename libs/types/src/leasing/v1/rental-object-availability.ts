@@ -12,7 +12,7 @@ export const RentalObjectAvailabilityQuerySchema = z.object({
 export const RentalObjectAvailabilitiesRequestSchema = z.object({
   rentalObjectCodes: z.array(z.string()).optional(),
   // rentAt per rental object code. Codes left out get the rent of today.
-  rentAtByRentalObjectCode: z.record(RentAtSchema).optional(),
+  rentAtByRentalObjectCode: z.record(z.string(), RentAtSchema).optional(),
 })
 
 export type RentalObjectAvailabilitiesRequest = z.infer<

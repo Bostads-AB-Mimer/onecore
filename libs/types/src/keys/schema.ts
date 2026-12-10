@@ -45,13 +45,13 @@ export const KeySystemTypeSchema = z.enum([
 export const LoanTypeSchema = z.enum(['TENANT', 'MAINTENANCE'])
 
 export const KeySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   keyName: z.string(),
   keySequenceNumber: z.number().nullable().optional(),
   flexNumber: z.number().nullable().optional(),
   rentalObjectCode: z.string().nullable().optional(),
   keyType: KeyTypeSchema,
-  keySystemId: z.string().uuid().nullable().optional(),
+  keySystemId: z.guid().nullable().optional(),
   disposed: z.boolean().default(false),
   notes: z.string().nullable().optional(),
   createdAt: z.coerce.date(),
@@ -59,7 +59,7 @@ export const KeySchema = z.object({
 })
 
 export const KeyLoanSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   loanType: LoanTypeSchema,
   contact: z.string().nullable().optional(),
   contact2: z.string().nullable().optional(),
@@ -77,7 +77,7 @@ export const KeyLoanSchema = z.object({
 })
 
 export const KeySystemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   systemCode: z.string(),
   name: z.string(),
   manufacturer: z.string(),
@@ -95,7 +95,7 @@ export const KeySystemSchema = z.object({
 })
 
 export const LogSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   userName: z.string(),
   eventType: z.enum(['creation', 'update', 'delete']),
   objectType: z.enum([
@@ -108,7 +108,7 @@ export const LogSchema = z.object({
     'signature',
     'keyNote',
   ]),
-  objectId: z.string().uuid().nullable().optional(),
+  objectId: z.guid().nullable().optional(),
   eventTime: z.coerce.date(),
   description: z.string().nullable().optional(),
   eventTypeLabel: z.string().optional(),
@@ -116,13 +116,13 @@ export const LogSchema = z.object({
 })
 
 export const KeyNoteSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   rentalObjectCode: z.string(),
   description: z.string(),
 })
 
 export const KeyBundleSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   description: z.string().nullable().optional(),
   keyCount: z.number().optional(),
@@ -141,10 +141,10 @@ export const KeyEventTypeSchema = z.enum([
 export const KeyEventStatusSchema = z.enum(['ORDERED', 'RECEIVED', 'COMPLETED'])
 
 export const KeyEventSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   type: KeyEventTypeSchema,
   status: KeyEventStatusSchema,
-  workOrderId: z.string().uuid().nullable().optional(),
+  workOrderId: z.guid().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
@@ -165,7 +165,7 @@ export const KeyBundleDetailsResponseSchema = z.object({
 
 // Response schema for bundles with keys loaned to a specific contact
 export const BundleWithLoanedKeysInfoSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string(),
   description: z.string().nullable(),
   loanedKeyCount: z.number(),
@@ -179,7 +179,7 @@ export const CreateKeyRequestSchema = z.object({
   flexNumber: z.number().nullable().optional(),
   rentalObjectCode: z.string().nullable().optional(),
   keyType: KeyTypeSchema,
-  keySystemId: z.string().uuid().nullable().optional(),
+  keySystemId: z.guid().nullable().optional(),
   notes: z.string().nullable().optional(),
 })
 
@@ -189,7 +189,7 @@ export const UpdateKeyRequestSchema = z.object({
   flexNumber: z.number().nullable().optional(),
   rentalObjectCode: z.string().nullable().optional(),
   keyType: KeyTypeSchema.optional(),
-  keySystemId: z.string().uuid().nullable().optional(),
+  keySystemId: z.guid().nullable().optional(),
   disposed: z.boolean().optional(),
   notes: z.string().nullable().optional(),
 })
@@ -288,7 +288,7 @@ export const CreateLogRequestSchema = z.object({
     'signature',
     'keyNote',
   ]),
-  objectId: z.string().uuid().nullable().optional(),
+  objectId: z.guid().nullable().optional(),
   description: z.string().nullable().optional(),
   // rentalObjectCode and contactId removed - context fetched via JOINs when needed
 
@@ -305,8 +305,8 @@ export const ReceiptTypeSchema = z.enum(['LOAN', 'RETURN'])
 export const ReceiptFormatSchema = z.enum(['DIGITAL', 'PHYSICAL'])
 
 export const ReceiptSchema = z.object({
-  id: z.string().uuid(),
-  keyLoanId: z.string().uuid(),
+  id: z.guid(),
+  keyLoanId: z.guid(),
   receiptType: ReceiptTypeSchema,
   type: ReceiptFormatSchema,
   fileId: z.string().nullable().optional(),
@@ -315,7 +315,7 @@ export const ReceiptSchema = z.object({
 })
 
 export const CreateReceiptRequestSchema = z.object({
-  keyLoanId: z.string().uuid(),
+  keyLoanId: z.guid(),
   receiptType: ReceiptTypeSchema,
   type: ReceiptFormatSchema.optional(),
   fileId: z.string().optional(),
@@ -332,7 +332,7 @@ export const UpdateReceiptRequestSchema = z.object({
 export const UploadBase64RequestSchema = z.object({
   fileContent: z.string().min(1, 'File content is required'),
   fileName: z.string().optional(),
-  metadata: z.record(z.string()).optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
 })
 
 // Error response schemas (for OpenAPI/Swagger documentation)
@@ -390,14 +390,14 @@ export const CreateKeyEventRequestSchema = z.object({
   keys: z.array(z.string()),
   type: KeyEventTypeSchema,
   status: KeyEventStatusSchema,
-  workOrderId: z.string().uuid().nullable().optional(),
+  workOrderId: z.guid().nullable().optional(),
 })
 
 export const UpdateKeyEventRequestSchema = z.object({
   keys: z.array(z.string()).optional(),
   type: KeyEventTypeSchema.optional(),
   status: KeyEventStatusSchema.optional(),
-  workOrderId: z.string().uuid().nullable().optional(),
+  workOrderId: z.guid().nullable().optional(),
 })
 
 // Bulk flex update request schema
@@ -408,16 +408,16 @@ export const BulkUpdateFlexRequestSchema = z.object({
 
 // Bulk delete keys request schema
 export const BulkDeleteKeysRequestSchema = z.object({
-  keyIds: z.array(z.string().uuid()).min(1).max(100),
+  keyIds: z.array(z.guid()).min(1).max(100),
 })
 
 // Bulk update keys request schema
 export const BulkUpdateKeysRequestSchema = z.object({
-  keyIds: z.array(z.string().uuid()).min(1).max(100),
+  keyIds: z.array(z.guid()).min(1).max(100),
   updates: z.object({
     keyName: z.string().optional(),
     flexNumber: z.number().int().min(1).max(3).nullable().optional(),
-    keySystemId: z.string().uuid().nullable().optional(),
+    keySystemId: z.guid().nullable().optional(),
     rentalObjectCode: z.string().optional(),
     disposed: z.boolean().optional(),
     notes: z.string().nullable().optional(),
@@ -433,9 +433,9 @@ export const SignatureResourceTypeSchema = z.enum([
 ])
 
 export const SignatureSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   resourceType: SignatureResourceTypeSchema,
-  resourceId: z.string().uuid(),
+  resourceId: z.guid(),
   simpleSignDocumentId: z.number().int(),
   recipientEmail: z.string().email(),
   recipientName: z.string().nullable().optional(),
@@ -447,7 +447,7 @@ export const SignatureSchema = z.object({
 
 export const CreateSignatureRequestSchema = z.object({
   resourceType: SignatureResourceTypeSchema,
-  resourceId: z.string().uuid(),
+  resourceId: z.guid(),
   simpleSignDocumentId: z.number().int(),
   recipientEmail: z.string().email(),
   recipientName: z.string().nullable().optional(),
@@ -463,7 +463,7 @@ export const UpdateSignatureRequestSchema = z.object({
 // SimpleSign API request schema
 export const SendSignatureRequestSchema = z.object({
   resourceType: SignatureResourceTypeSchema,
-  resourceId: z.string().uuid(),
+  resourceId: z.guid(),
   recipientEmail: z.string().email(),
   recipientName: z.string().optional(),
   pdfBase64: z.string().min(1, 'PDF content is required'),
@@ -509,7 +509,7 @@ export const CardOwnerSchema = z.object({
   startTime: z.string().nullable().optional(),
   stopTime: z.string().nullable().optional(),
   pinCode: z.string().nullable().optional(),
-  attributes: z.record(z.string()).nullable().optional(),
+  attributes: z.record(z.string(), z.string()).nullable().optional(),
   state: z.string().nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   createTime: z.string().optional(),

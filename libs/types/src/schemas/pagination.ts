@@ -26,7 +26,7 @@ export const PaginationLinksSchema = z.object({
  * // response._links is PaginationLinks[]
  * ```
  */
-export const paginatedResponseSchema = <T extends z.ZodTypeAny>(
+export const paginatedResponseSchema = <T extends z.ZodType>(
   contentSchema: T
 ) =>
   z.object({

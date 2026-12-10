@@ -4,7 +4,10 @@ import { z } from 'zod'
 import type { DeferralError } from '@/services/api/core/economyService'
 
 export const deferralFormSchema = z.object({
-  endDate: z.date({ required_error: 'Välj ett förfallodatum' }),
+  endDate: z.date({
+    error: (iss) =>
+      iss.input === undefined ? 'Välj ett förfallodatum' : undefined,
+  }),
   reason: z.string().min(1, 'Ange en anledning'),
 })
 
