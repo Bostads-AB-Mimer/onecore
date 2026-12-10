@@ -941,6 +941,16 @@ export const routes = (router: KoaRouter) => {
    *                 reason:
    *                   type: string
    *                   example: Forbidden
+   *       409:
+   *         description: One or more of the keys are on an active loan.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: Cannot delete keys with active loans
    *       500:
    *         description: Internal server error
    *         content:
@@ -965,6 +975,14 @@ export const routes = (router: KoaRouter) => {
       if (result.err === 'forbidden') {
         ctx.status = 403
         ctx.body = { reason: 'Forbidden', ...metadata }
+        return
+      }
+      if (result.err === 'conflict') {
+        ctx.status = 409
+        ctx.body = {
+          reason: 'Cannot delete keys with active loans',
+          ...metadata,
+        }
         return
       }
 
