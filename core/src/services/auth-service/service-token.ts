@@ -16,8 +16,9 @@ import config from '../../common/config'
  *
  * Off unless `auth.keycloak.serviceTokens.clientId` is set.
  *
- * When Keycloak can't give a token, the call goes out without one rather
- * than failing in core: a service in `log` mode lets it through, and one in
+ * When Keycloak can't give a new token, a cached one is used until it
+ * expires, even once it is due for renewal. Without one, the call goes out
+ * without a token rather than failing in core:a service in `log` mode lets it through, and one in
  * `enforce` mode refuses it, which core turns into a 502.
  */
 
@@ -37,7 +38,8 @@ const TOKEN_REQUEST_TIMEOUT_MS = 3_000
 
 // After Keycloak doesn't answer at all (down, timeout), don't ask it again
 // for this long, so service calls don't each wait for the timeout. Tokens
-// already cached are still used.
+// already cached are still used until they expire, even inside the renew
+// margin.
 const UNREACHABLE_BACKOFF_MS = 10_000
 
 type TokenKind = 'exchange' | 'client-credentials'
@@ -73,6 +75,15 @@ let keycloakUnreachableUntil = 0
 
 const isFresh = (cached: CachedToken, now: number) =>
   now < cached.expiresAt - RENEW_MARGIN_MS
+
+/**
+ * The token cached under `key` if it has not expired yet, even when it is
+ * due for renewal: while a renewal can't be had, it beats sending none.
+ */
+const unexpired = (key: string, now: number): string | undefined => {
+  const cached = cache.get(key)
+  return cached && now < cached.expiresAt ? cached.value : undefined
+}
 
 const expiresAt = (token: string): number | undefined => {
   try {
@@ -130,7 +141,9 @@ const requestToken = async (
 
 /**
  * The cached token under `key` while it is fresh, else one fetched from
- * Keycloak, shared by every caller asking for the same key meanwhile.
+ * Keycloak, shared by every caller asking for the same key meanwhile. When
+ * no new token can be had (Keycloak backed off, or the request failed), the
+ * cached one is still returned until it expires.
  */
 const cachedToken = (
   key: string,
@@ -144,12 +157,17 @@ const cachedToken = (
   const pending = inFlight.get(key)
   if (pending) return pending
 
-  if (now < keycloakUnreachableUntil) return Promise.resolve(undefined)
+  if (now < keycloakUnreachableUntil) {
+    return Promise.resolve(unexpired(key, now))
+  }
 
   const request = requestToken(params, kind)
     .then((token) => {
-      if (!token) return undefined
-      for (const [k, c] of cache) if (!isFresh(c, Date.now())) cache.delete(k)
+      // Date.now() again: the request may have taken up to its timeout.
+      if (!token) return unexpired(key, Date.now())
+      // Only expired entries: one that is merely due for renewal may still
+      // be needed if its own renewal fails.
+      for (const [k, c] of cache) if (Date.now() >= c.expiresAt) cache.delete(k)
       cache.set(key, token)
       logger.info(
         { kind, durationMs: Date.now() - now, cached: cache.size },

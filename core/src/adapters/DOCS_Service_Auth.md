@@ -63,8 +63,12 @@ A failed exchange never falls back to core's own token: that would turn a staff
 call into a service call, which a route may treat more permissively. The exchange
 only happens while `AUTH__KEYCLOAK__SERVICE_TOKENS__AUDIENCE` is set.
 
-When Keycloak gives no token, core sends the call without one rather than
-failing in core. A service in `log` mode lets it through; one in `enforce`
+Core renews a cached token 30 s before it expires. If the renewal fails
+(Keycloak refuses, doesn't answer, or core is still backing off), core keeps
+using the cached token until it actually expires.
+
+When Keycloak gives no token and none is cached, core sends the call without
+one rather than failing in core. A service in `log` mode lets it through; one in `enforce`
 refuses it, and core turns that into a 502. Token requests time out after 3 s,
 and after Keycloak doesn't answer at all core stops asking for 10 s, so calls
 don't each wait for the timeout.

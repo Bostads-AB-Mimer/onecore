@@ -214,6 +214,81 @@ describe('getServiceToken', () => {
     expect(await inRequest(undefined, () => getServiceToken())).toBe(cachedOwn)
   })
 
+  describe('a cached token due for renewal', () => {
+    // Keycloak's tokens here live 300 s; renewal starts 30 s before expiry.
+    const INSIDE_RENEW_MARGIN_MS = 280_000
+    const PAST_EXPIRY_MS = 301_000
+
+    const failingKeycloak = () =>
+      mockServer.resetHandlers(
+        http.post(tokenUrl, () => {
+          requests.push({})
+          return HttpResponse.error()
+        })
+      )
+
+    it('is still used when its renewal gets no answer from Keycloak', async () => {
+      // Arrange
+      enable(true)
+      const cachedOwn = await inRequest(undefined, () => getServiceToken())
+      failingKeycloak()
+      advanceClock(INSIDE_RENEW_MARGIN_MS)
+
+      // Act
+      const result = await inRequest(undefined, () => getServiceToken())
+
+      // Assert
+      expect(result).toBe(cachedOwn)
+      expect(requests).toHaveLength(2)
+    })
+
+    it('is still used during the back-off that follows', async () => {
+      // Arrange
+      enable(true)
+      const cachedOwn = await inRequest(undefined, () => getServiceToken())
+      failingKeycloak()
+      advanceClock(INSIDE_RENEW_MARGIN_MS)
+      await inRequest(undefined, () => getServiceToken())
+
+      // Act
+      const result = await inRequest(undefined, () => getServiceToken())
+
+      // Assert
+      expect(result).toBe(cachedOwn)
+      // The second call didn't ask Keycloak: it is backed off.
+      expect(requests).toHaveLength(2)
+    })
+
+    it('is still used when Keycloak refuses the renewal', async () => {
+      // Arrange
+      enable(true)
+      const staff = token({ azp: LOGIN_CLIENT, sub: 'staff-1' })
+      const cachedExchange = await inRequest(staff, () => getServiceToken())
+      mockServer.resetHandlers(tokenEndpoint({ exchangeStatus: 400 }))
+      advanceClock(INSIDE_RENEW_MARGIN_MS)
+
+      // Act
+      const result = await inRequest(staff, () => getServiceToken())
+
+      // Assert
+      expect(result).toBe(cachedExchange)
+    })
+
+    it('is not used once it has expired', async () => {
+      // Arrange
+      enable(true)
+      await inRequest(undefined, () => getServiceToken())
+      failingKeycloak()
+      advanceClock(PAST_EXPIRY_MS)
+
+      // Act
+      const result = await inRequest(undefined, () => getServiceToken())
+
+      // Assert
+      expect(result).toBeUndefined()
+    })
+  })
+
   it('keeps asking after a refusal, which is about that request only', async () => {
     enable(true)
     mockServer.resetHandlers(tokenEndpoint({ exchangeStatus: 400 }))
