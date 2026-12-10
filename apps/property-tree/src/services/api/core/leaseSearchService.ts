@@ -46,6 +46,7 @@ export type LeaseSearchQueryParams = {
     | 'objectType'
     | 'rentalObjectCode'
     | 'tenantName'
+    | 'createdAt'
   sortOrder?: 'asc' | 'desc'
 }
 
