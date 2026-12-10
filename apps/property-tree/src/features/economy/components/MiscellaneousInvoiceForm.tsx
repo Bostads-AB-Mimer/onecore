@@ -13,7 +13,7 @@ import { CalendarIcon } from 'lucide-react'
 
 import { useLeasesByContactCode } from '@/entities/lease'
 import { useRentalProperties } from '@/entities/rental-property'
-import { useTenant } from '@/entities/tenant'
+import { formatContactSearchName, useTenant } from '@/entities/tenant'
 import { TenantSearchResult } from '@/entities/tenant/hooks/useTenantSearch'
 import { useUser } from '@/entities/user'
 
@@ -52,6 +52,10 @@ import {
 } from './MiscellaneousInvoiceReceipt'
 import { TenantSearchSection } from './TenantSearchSection'
 import { UnknownSubmitOutcomeAlert } from './UnknownSubmitOutcomeAlert'
+
+// The customer is picked in the search or comes from the URL as a full
+// tenant; the form only needs the code and the name.
+type SelectedCustomer = Pick<TenantSearchResult, 'contactCode' | 'fullName'>
 
 interface FormErrors {
   reference?: string
@@ -148,8 +152,9 @@ export function MiscellaneousInvoiceForm() {
 
   // Form state
   const [invoiceDate, setInvoiceDate] = useState<Date>(new Date())
-  const [selectedTenant, setSelectedTenant] =
-    useState<TenantSearchResult | null>(null)
+  const [selectedTenant, setSelectedTenant] = useState<SelectedCustomer | null>(
+    null
+  )
   const { data: leases } = useLeasesByContactCode(selectedTenant?.contactCode)
 
   const { data: rentalProperties } = useRentalProperties(
@@ -198,7 +203,7 @@ export function MiscellaneousInvoiceForm() {
   )
 
   const handleSelectTenant = useCallback(
-    (tenant: TenantSearchResult | null) => {
+    (tenant: SelectedCustomer | null) => {
       setSelectedTenant(tenant)
       setLeaseId(null)
       setCostCentre(undefined)
@@ -207,6 +212,19 @@ export function MiscellaneousInvoiceForm() {
       setContactCodeParam(tenant?.contactCode ?? null)
     },
     [setContactCodeParam]
+  )
+
+  // The form keeps the name to show on the receipt, so a protected identity
+  // gets its label instead of the empty name the search returns
+  const handleSelectSearchHit = useCallback(
+    (hit: TenantSearchResult | null) =>
+      handleSelectTenant(
+        hit && {
+          contactCode: hit.contactCode,
+          fullName: formatContactSearchName(hit),
+        }
+      ),
+    [handleSelectTenant]
   )
 
   const contactCodeFromUrl = searchParams.get('contactCode')
@@ -501,7 +519,8 @@ export function MiscellaneousInvoiceForm() {
                   ? 'Laddar kund...'
                   : selectedTenant?.fullName
               }
-              onSelectTenant={handleSelectTenant}
+              selectedContactCode={selectedTenant?.contactCode}
+              onSelectTenant={handleSelectSearchHit}
               error={errors.contactCode}
             />
           </div>

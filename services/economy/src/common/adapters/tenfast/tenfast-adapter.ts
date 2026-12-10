@@ -34,6 +34,7 @@ import {
   TenfastInvoiceRow,
   TenfastRentArticleSchema,
   TenfastRentArticle,
+  TenfastInvoiceState,
 } from './schemas'
 
 import {
@@ -859,13 +860,39 @@ export const setGracePeriod = async (params: {
   }
 }
 
+const TenfastErrorBodySchema = z.union([
+  z.object({ message: z.string().min(1) }).transform((body) => body.message),
+  z.object({ error: z.string().min(1) }).transform((body) => body.error),
+  z.string().min(1),
+])
+
+const MAX_TENFAST_REASON_LENGTH = 200
+
+const tenfastErrorReason = (data: unknown, status: number): string => {
+  const parsed = TenfastErrorBodySchema.safeParse(data)
+  if (!parsed.success) {
+    return `Tenfast responded with HTTP ${status}`
+  }
+  return parsed.data.length > MAX_TENFAST_REASON_LENGTH
+    ? `${parsed.data.slice(0, MAX_TENFAST_REASON_LENGTH)}…`
+    : parsed.data
+}
+
+export type RecordPaymentError =
+  'not-found' | 'payment-rejected' | 'unknown' | 'schema-error'
+
+const STATES_REFUSING_PAYMENT: ReadonlySet<TenfastInvoiceState> = new Set([
+  'krediterad',
+  'makulerad',
+])
+
 export const recordPaymentForInvoice = async (params: {
   ocr: string
   amount: number
   dateTime: Date
   // TODO: confirm valid method values with Tenfast (e.g. 'bank', 'bankgiro', 'autogiro')
   method: string
-}): Promise<AdapterResult<null, 'not-found' | 'unknown' | 'schema-error'>> => {
+}): Promise<AdapterResult<null, RecordPaymentError>> => {
   try {
     const result = await fetchTenfastInvoiceByOcr(params.ocr)
     if (!result.ok) {
@@ -878,6 +905,15 @@ export const recordPaymentForInvoice = async (params: {
       'tenfast-adapter.recordPaymentForInvoice: invoice lookup'
     )
 
+    if (STATES_REFUSING_PAYMENT.has(invoice.state)) {
+      const reason = `The invoice is ${invoice.state === 'krediterad' ? 'credited' : 'voided'} in Tenfast`
+      logger.warn(
+        { ocr: params.ocr, invoiceId: invoice._id, state: invoice.state },
+        'tenfast-adapter.recordPaymentForInvoice: invoice cannot take payments'
+      )
+      return { ok: false, err: 'payment-rejected', detail: reason }
+    }
+
     const res = await makeTenfastRequest('/v1/hyresvard/transactions', {
       method: 'POST',
       params: { hyresvard: companyId },
@@ -888,6 +924,7 @@ export const recordPaymentForInvoice = async (params: {
         method: params.method,
         hyra: invoice._id,
       },
+      validateStatus: () => true,
     })
 
     if (res.status === 200 || res.status === 201) {
@@ -898,24 +935,19 @@ export const recordPaymentForInvoice = async (params: {
     }
 
     logger.error(
-      { status: res.status },
+      {
+        ocr: params.ocr,
+        status: res.status,
+        reason: tenfastErrorReason(res.data, res.status),
+      },
       'tenfast-adapter.recordPaymentForInvoice: unexpected status'
     )
     return { ok: false, err: 'unknown' }
   } catch (err: unknown) {
-    // Tenfast explains a rejected transaction (e.g. 400) only in the body. The logger's
-    // serializer strips `error` to type/message/stack, so stringify it under its own key.
-    if (axios.isAxiosError(err) && err.response) {
-      logger.error(
-        {
-          status: err.response.status,
-          responseBody: JSON.stringify(err.response.data),
-        },
-        'tenfast-adapter.recordPaymentForInvoice'
-      )
-    } else {
-      logger.error({ err }, 'tenfast-adapter.recordPaymentForInvoice')
-    }
+    logger.error(
+      { error: errorMessage(err) },
+      'tenfast-adapter.recordPaymentForInvoice'
+    )
     return { ok: false, err: 'unknown' }
   }
 }

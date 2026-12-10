@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 
 import { formatCurrency, formatDate } from '@/entities/lease'
+import { formatContactSearchName } from '@/entities/tenant'
 
 import { debounce } from '@/shared/lib/debounce'
 import { linkToWorkOrderInOdoo } from '@/shared/lib/odooUtils'
@@ -73,7 +74,7 @@ function getResultProps(item: CombinedSearchResult) {
       return {
         icon,
         label: item.contactCode,
-        subtitle: item.fullName,
+        subtitle: formatContactSearchName(item),
         path: paths.tenant(item.contactCode),
         state: {},
       }

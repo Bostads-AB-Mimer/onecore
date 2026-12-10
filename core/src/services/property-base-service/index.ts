@@ -12,6 +12,7 @@ import { z } from 'zod'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import { registerSchema } from '../../utils/openapi'
+import { parseUpstream } from '../../utils/route-helpers'
 import * as schemas from './schemas'
 import { calculateResidenceStatus } from './calculate-residence-status'
 
@@ -57,6 +58,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('Company', schemas.CompanySchema)
   registerSchema('CompanyDetails', schemas.CompanyDetailsSchema)
   registerSchema('Property', schemas.PropertySchema)
+  registerSchema('PropertyListItem', schemas.PropertyListItemSchema)
   registerSchema('Residence', schemas.ResidenceSchema)
   registerSchema('ResidenceDetails', schemas.ResidenceDetailsSchema)
   registerSchema('ResidenceMedia', property.ResidenceMediaSchema)
@@ -133,9 +135,13 @@ export const routes = (router: KoaRouter) => {
   registerSchema('DocumentWithUrl', schemas.DocumentWithUrlSchema)
   registerSchema(
     'AnalyzeComponentImageRequest',
-    schemas.AnalyzeComponentImageRequestSchema
+    property.AnalyzeComponentImageRequestSchema
   )
-  registerSchema('AIComponentAnalysis', schemas.AIComponentAnalysisSchema)
+  registerSchema('AIComponentAnalysis', property.AIComponentAnalysisSchema)
+  registerSchema(
+    'AnalyzeComponentImageError',
+    schemas.AnalyzeComponentImageErrorSchema
+  )
   registerSchema(
     'ApartmentTemperaturePoint',
     schemas.ApartmentTemperaturePointSchema
@@ -768,6 +774,20 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *         description: Optional filter to get properties in a specific tract.
+   *       - in: query
+   *         name: includeAreas
+   *         required: false
+   *         schema:
+   *           type: boolean
+   *         description: |
+   *           When true, each property includes an areas object with its cost
+   *           center (distrikt), KVV-area, market area and city district
+   *           (stadsdel); a level without a link is null. Match areas on code:
+   *           ids differ between environments. A KVV-area's name can be
+   *           null: then use its code as the name. A split property (some
+   *           buildings excepted into another KVV-area) gets the property's own
+   *           KVV-area and cost center; the excepted buildings are not
+   *           reflected. Only true or false is accepted.
    *     responses:
    *       200:
    *         description: Successfully retrieved properties
@@ -779,7 +799,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Property'
+   *                     $ref: '#/components/schemas/PropertyListItem'
    *       400:
    *         description: Missing company code or invalid query parameters
    *         content:
@@ -810,10 +830,14 @@ export const routes = (router: KoaRouter) => {
       ctx.body = { error: params.error.errors }
       return
     }
-    const { companyCode, tract } = params.data
+    const { companyCode, tract, includeAreas } = params.data
 
     try {
-      const result = await propertyBaseAdapter.getProperties(companyCode, tract)
+      const result = await propertyBaseAdapter.getProperties(
+        companyCode,
+        tract,
+        includeAreas
+      )
 
       if (!result.ok) {
         logger.error(
@@ -828,10 +852,15 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      ctx.body = {
-        content: result.data satisfies schemas.Property[],
-        ...metadata,
-      }
+      // Parsed at core's boundary: integrations read this list directly.
+      const content = parseUpstream(
+        ctx,
+        schemas.PropertyListItemSchema.array(),
+        result.data,
+        metadata
+      )
+      if (!content) return
+      ctx.body = { content, ...metadata }
     } catch (error) {
       logger.error({ error, metadata }, 'Internal server error')
       ctx.status = 500
@@ -1624,7 +1653,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get all rental blocks (paginated)
    *     tags:
    *       - Property base Service
-   *     description: Retrieves all rental blocks for residences across the system with pagination support
+   *     description: |
+   *       Retrieves all rental blocks for residences across the system with pagination support.
+   *       Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
    *     parameters:
    *       - in: query
    *         name: active
@@ -1646,7 +1677,7 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: integer
    *           minimum: 1
-   *           maximum: 100
+   *           maximum: 1000
    *           default: 20
    *         description: Number of items per page
    *     responses:
@@ -1682,6 +1713,8 @@ export const routes = (router: KoaRouter) => {
    *                       rel:
    *                         type: string
    *                         enum: [self, first, last, prev, next]
+   *       '400':
+   *         description: Invalid query parameters, e.g. limit above 1000 or page below 1.
    *       '500':
    *         description: Internal server error.
    *         content:
@@ -1816,7 +1849,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get all block reasons
    *     tags:
    *       - Property base Service
-   *     description: Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *     description: |
+   *       Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *       Requires the realm role rental-blocks:read or api-access.
    *     responses:
    *       200:
    *         description: Successfully retrieved block reasons

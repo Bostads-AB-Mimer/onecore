@@ -16,6 +16,13 @@ Tenfast is the parking/lease management REST API integrated via
 several non-obvious behaviors that have caused real bugs — check this before
 writing a new query or debugging a weird result.
 
+## Testing against Tenfast
+
+Tenfast's test environment holds data other teams and Tenfast themselves use.
+Agents only read from it (GET, and batch-get POSTs that only read). Never call
+createLease, import-contact or any other write to try something out — test
+writes with mocks, or ask a person to do it in the Tenfast UI.
+
 ## Pagination is capped (now 500) and sequential
 
 Every paginated endpoint defaults to **100 records per page**, but accepts
@@ -93,7 +100,15 @@ group as "probably real, unconfirmed," not settled fact.
 `terminationScheduled`, `archived`, `terminated`, `preTermination`,
 `terminationSigningInProgress`, `signingInProgress`, `draft`. Unconfirmed (no switch case, mapping, or test
 references them — if Tenfast sends these, current code silently falls
-through to `default`/"Unknown Tenfast stage"): `voided`, `rejected`.
+through to `default`/"Unknown Tenfast stage"): `rejected`.
+
+**Voided (makulerade) leases** are not archived in Tenfast, so
+`filter[isArchived]` does not exclude them. The lease search cache
+(`adapters/tenfast/tenfast-lease-search-adapter.ts:isOutOfCache`) drops them
+client-side in both the full and the delta sync: stage `voided`, or a lease
+number with Xpand's void suffix (`/02M`, `/02M2`) whatever the stage.
+`voided` has no case in `calculateLeaseStatus`, so elsewhere it still falls
+through to `default`.
 
 **Rental object (hyresobjekt) `states`** — confirmed directly by Tenfast's
 own developer (2026-09), so treat this as authoritative rather than

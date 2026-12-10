@@ -1615,6 +1615,15 @@ export interface paths {
      * @description Retrieves a list of all real estate properties belonging to a specific company.
      * Can be filtered by tract if provided. Returns basic property information
      * including property ID, code, tract, and designation.
+     *
+     * With includeAreas=true each property also gets an `areas` object with
+     * its cost center (distrikt), KVV-area, market area and city district
+     * (stadsdel). A level the property has no link to is null. Use the
+     * codes to match areas across environments; the ids differ between them.
+     * A KVV-area's name can be null: then use its code as the name.
+     * A split property (some buildings excepted into another KVV-area) gets
+     * the property's own KVV-area and cost center; the excepted buildings
+     * are not reflected.
      */
     get: {
       parameters: {
@@ -1623,6 +1632,8 @@ export interface paths {
           companyCode: string
           /** @description Optional filter to get properties in a specific tract. */
           tract?: string
+          /** @description When true, each property includes its areas. Only true or false is accepted. */
+          includeAreas?: boolean
         }
       }
       responses: {
@@ -1630,7 +1641,9 @@ export interface paths {
         200: {
           content: {
             'application/json': {
-              content?: components['schemas']['Property'][]
+              content?: (components['schemas']['Property'] & {
+                areas?: components['schemas']['PropertyAreas']
+              })[]
             }
           }
         }
@@ -2582,6 +2595,42 @@ export interface paths {
       }
     }
   }
+  '/kvv-areas/resolve-property': {
+    /**
+     * Resolve every KVV-area (förvaltningsområde) of a property
+     * @description Returns the distinct KVV-areas a property is covered by: the
+     * property's `onecore_property_kvv_area` link first, then the areas of
+     * its buildings' rows in `onecore_kvv_area_exception` (split
+     * properties), ordered by area code. An empty list when nothing
+     * resolves.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description Property code (Xpand `Property.code`). */
+          propertyCode: string
+        }
+      }
+      responses: {
+        /** @description The property's KVV-areas, default first. */
+        200: {
+          content: {
+            'application/json': {
+              content?: components['schemas']['PropertyKvvAreaLookup'][]
+            }
+          }
+        }
+        /** @description propertyCode is missing or blank. */
+        400: {
+          content: never
+        }
+        /** @description Internal server error. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/kvv-areas/{id}/responsible': {
     /**
      * Update the responsible kvartersvärd for a KVV area
@@ -2892,6 +2941,11 @@ export interface paths {
             image: string
             /** @description Optional additional base64 encoded image (max 10MB) - combine typeplate + product photo for best results */
             additionalImage?: string
+            /**
+             * Format: uuid
+             * @description Optional component category id from the component library - the service uses it to select the analysis prompt and to constrain the classification to the component types under that category (falls back to a general prompt when omitted or unknown)
+             */
+            categoryId?: string
           }
         }
       }
@@ -2905,6 +2959,11 @@ export interface paths {
                 componentCategory?: string | null
                 /** @description Component type (e.g., Kylskåp, Diskmaskin, Tvättmaskin) */
                 componentType?: string | null
+                /**
+                 * Format: uuid
+                 * @description Id of the component library type that componentType matched - null when no categoryId was sent or the type is not in the category
+                 */
+                componentTypeId?: string | null
                 /** @description Specific variant (e.g., 60cm integrerad, Fristående 190-215 liter) */
                 componentSubtype?: string | null
                 /** @description Brand/manufacturer name */
@@ -2937,9 +2996,35 @@ export interface paths {
         400: {
           content: never
         }
-        /** @description AI analysis failed */
+        /** @description The AI provider rate limit is exceeded (reason ai_provider_rate_limited) */
+        429: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description AI analysis failed (reason analysis_failed) */
         500: {
-          content: never
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider did not return a usable analysis (reason invalid_ai_response) */
+        502: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider rejected the service's credentials (reason ai_provider_unauthorized) */
+        503: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
+        }
+        /** @description The AI provider timed out (reason ai_provider_timeout) */
+        504: {
+          content: {
+            'application/json': components['schemas']['AnalyzeComponentImageError']
+          }
         }
       }
     }
@@ -3275,6 +3360,30 @@ export interface components {
       /** Format: date-time */
       toDate: string
       timestamp: string
+    }
+    PropertyAreas: {
+      costCenter: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string
+      } | null
+      kvvArea: {
+        /** Format: uuid */
+        id: string
+        code: string
+        name: string | null
+      } | null
+      marketArea: {
+        id: string
+        code: string
+        name: string | null
+      } | null
+      cityDistrict: {
+        id: string
+        code: string
+        name: string | null
+      } | null
     }
     PropertyDetails: {
       id: string
@@ -4578,10 +4687,27 @@ export interface components {
     AnalyzeComponentImageRequest: {
       image: string
       additionalImage?: string
+      /** Format: uuid */
+      categoryId?: string
+    }
+    AnalyzeComponentImageError: {
+      error: string
+      /** @enum {string} */
+      reason:
+        | 'ai_provider_unauthorized'
+        | 'ai_provider_rate_limited'
+        | 'ai_provider_timeout'
+        | 'invalid_ai_response'
+        | 'analysis_failed'
     }
     AIComponentAnalysis: {
       componentCategory: string | null
       componentType: string | null
+      /**
+       * Format: uuid
+       * @default null
+       */
+      componentTypeId?: string | null
       componentSubtype: string | null
       manufacturer: string | null
       model: string | null

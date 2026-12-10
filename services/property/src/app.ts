@@ -66,10 +66,25 @@ const koaBodyMiddleware = bodyParser({
   urlencoded: true,
 })
 
+// /components/analyze-image accepts up to two base64 images of 14M chars each
+// (~28MB of JSON). Matches core's jsonLimit so bodies forwarded by the proxy
+// aren't rejected here with 413. Every other route keeps koa-body's 1mb
+// default.
+const ANALYZE_IMAGE_PATH = '/components/analyze-image'
+const largeJsonBodyMiddleware = bodyParser({
+  multipart: false,
+  urlencoded: true,
+  jsonLimit: '50mb',
+})
+
 app.use(async (ctx, next) => {
   const contentType = ctx.request.headers['content-type'] || ''
   if (contentType.includes('multipart/form-data')) {
     return await next()
+  }
+
+  if (ctx.path.endsWith(ANALYZE_IMAGE_PATH)) {
+    return await largeJsonBodyMiddleware(ctx, next)
   }
 
   return await koaBodyMiddleware(ctx, next)

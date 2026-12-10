@@ -464,27 +464,85 @@ describe('lease-service', () => {
       expect(res.status).toBe(400)
     })
 
-    it('returns 200 and a list of contact data', async () => {
-      const contacts = factory.contact
-        .buildList(1)
-        .map(({ fullName, contactCode, nationalRegistrationNumber }) => ({
-          fullName,
-          contactCode,
-          nationalRegistrationNumber,
-        }))
+    const hit = {
+      contactCode: 'P1',
+      fullName: 'Test Testsson',
+      protectedIdentity: false,
+      isTenant: true,
+      isParkingSpaceApplicant: false,
+    }
 
+    it('returns 200 and the hits with roles and address', async () => {
       const getContactsDataBySearchQuery = jest
         .spyOn(tenantLeaseAdapter, 'getContactsDataBySearchQuery')
+        .mockResolvedValueOnce({ ok: true, data: [hit] })
+      jest
+        .spyOn(contactsAdapter, 'getByContactCodeBatch')
         .mockResolvedValueOnce({
           ok: true,
-          data: contacts,
+          data: [factory.contactsServiceContact.build({ contactCode: 'P1' })],
         })
 
       const res = await request(app.callback()).get(`/contacts/search?q=foo`)
 
       expect(res.status).toBe(200)
-      expect(getContactsDataBySearchQuery).toHaveBeenCalled()
-      expect(res.body.content).toEqual(contacts)
+      expect(getContactsDataBySearchQuery).toHaveBeenCalledWith(
+        'foo',
+        undefined
+      )
+      expect(res.body.content).toEqual([
+        {
+          ...hit,
+          address: {
+            street: 'Testgatan 1',
+            postalCode: '72345',
+            city: 'Västerås',
+          },
+        },
+      ])
+    })
+
+    it('returns 200 and the hits without address when the contacts service fails', async () => {
+      jest
+        .spyOn(tenantLeaseAdapter, 'getContactsDataBySearchQuery')
+        .mockResolvedValueOnce({ ok: true, data: [hit] })
+      jest
+        .spyOn(contactsAdapter, 'getByContactCodeBatch')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown', statusCode: 503 })
+
+      const res = await request(app.callback()).get(`/contacts/search?q=foo`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual([{ ...hit, address: null }])
+    })
+
+    it('returns 400 with the reason when leasing rejects the query', async () => {
+      jest
+        .spyOn(tenantLeaseAdapter, 'getContactsDataBySearchQuery')
+        .mockResolvedValueOnce({
+          ok: false,
+          err: 'invalid-request',
+          statusCode: 400,
+          detail: 'Invalid contactType parameter',
+        })
+
+      const res = await request(app.callback()).get(`/contacts/search?q=foo`)
+
+      expect(res.status).toBe(400)
+      expect(res.body).toMatchObject({
+        error: 'invalid-request',
+        reason: 'Invalid contactType parameter',
+      })
+    })
+
+    it('returns 500 when the leasing search fails', async () => {
+      jest
+        .spyOn(tenantLeaseAdapter, 'getContactsDataBySearchQuery')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+
+      const res = await request(app.callback()).get(`/contacts/search?q=foo`)
+
+      expect(res.status).toBe(500)
     })
   })
 

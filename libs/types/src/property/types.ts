@@ -6,10 +6,12 @@ import {
   ApartmentTemperaturePointSchema,
   ApartmentTemperatureSeriesSchema,
   ApartmentTemperaturesResponseSchema,
+  CityDistrictRefSchema,
   CostCenterRefSchema,
   KvvAreaRefSchema,
   KvvAreaWithCostCenterSchema,
   MarketAreaSchema,
+  PropertyAreasSchema,
   PropertyKvvAreaLookupSchema,
   PropertyShareKindSchema,
   ResidenceMediaImageLevelSchema,
@@ -17,11 +19,16 @@ import {
   ResolveKvvAreaQuerySchema,
   UpdateMalarEnergiFacilityIdRequestSchema,
   UpdateMalarEnergiFacilityIdResponseSchema,
+  AnalyzeComponentImageRequestSchema,
+  AIComponentAnalysisSchema,
+  AnalyzeComponentImageErrorCodeSchema,
 } from './schema'
 
 export type MarketArea = z.infer<typeof MarketAreaSchema>
 export type KvvAreaRef = z.infer<typeof KvvAreaRefSchema>
 export type CostCenterRef = z.infer<typeof CostCenterRefSchema>
+export type CityDistrictRef = z.infer<typeof CityDistrictRefSchema>
+export type PropertyAreas = z.infer<typeof PropertyAreasSchema>
 export type PropertyKvvAreaLookup = z.infer<typeof PropertyKvvAreaLookupSchema>
 export type ResolveKvvAreaQuery = z.infer<typeof ResolveKvvAreaQuerySchema>
 export type PropertyShareKind = z.infer<typeof PropertyShareKindSchema>
@@ -54,4 +61,11 @@ export type ApartmentTemperatureSeries = z.infer<
 >
 export type ApartmentTemperaturesResponse = z.infer<
   typeof ApartmentTemperaturesResponseSchema
+>
+export type AnalyzeComponentImageRequest = z.infer<
+  typeof AnalyzeComponentImageRequestSchema
+>
+export type AIComponentAnalysis = z.infer<typeof AIComponentAnalysisSchema>
+export type AnalyzeComponentImageErrorCode = z.infer<
+  typeof AnalyzeComponentImageErrorCodeSchema
 >

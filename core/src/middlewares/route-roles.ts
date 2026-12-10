@@ -35,6 +35,26 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['invoices:send-email', 'api-access']
   }
 
+  // Lets an integration (Homepal) read every rental block, active and
+  // historical, and the block reasons without the broad api-access role.
+  // Exact match: the routes are declared as '(.*)/residences/...', so a
+  // prefix rule would also open every route nested under them. The optional
+  // trailing slash mirrors the router, which is not strict about it.
+  if (
+    /^\/residences\/(rental-blocks\/all|block-reasons)\/?$/.test(path) &&
+    method === 'GET'
+  ) {
+    return ['rental-blocks:read', 'api-access']
+  }
+
+  // Lets an integration (Homepal) list properties without the broad
+  // api-access role. Exact match: the route is declared as '(.*)/properties',
+  // so a prefix rule would also open /properties/search and
+  // /properties/:propertyCode and everything nested under them.
+  if (/^\/properties\/?$/.test(path) && method === 'GET') {
+    return ['properties:read', 'api-access']
+  }
+
   // Infobip email delivery-report webhook — authenticated via a Keycloak
   // service account (client_credentials) holding the infobip-webhook role.
   if (path.startsWith('/webhooks/infobip')) return ['infobip-webhook']

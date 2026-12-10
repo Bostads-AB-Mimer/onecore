@@ -5,7 +5,12 @@ export { TenantLeaseCard } from './ui/TenantLeaseCard'
 export { TenantPersonalInfo } from './ui/TenantPersonalInfo'
 
 // Formatting utilities
-export { formatTenantAddress, formatTenantName } from './lib/formatting'
+export {
+  formatContactSearchAddress,
+  formatContactSearchName,
+  formatTenantAddress,
+  formatTenantName,
+} from './lib/formatting'
 
 // Lease contact utilities
 export {
@@ -20,7 +25,11 @@ export {
 export { findMainPhoneNumber } from './lib/phoneNumbers'
 
 // Classification utilities
-export { getTenantRoles, isOrganization } from './lib/classification'
+export {
+  getContactSearchRoles,
+  getTenantRoles,
+  isOrganization,
+} from './lib/classification'
 export {
   getContactRoleTitle,
   getIncomingRelationSummary,

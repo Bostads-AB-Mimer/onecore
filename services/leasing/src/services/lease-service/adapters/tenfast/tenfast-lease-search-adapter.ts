@@ -389,6 +389,17 @@ export async function fetchContactsForLeaseSearch(
   return [...contactsByCode.values()]
 }
 
+// Xpand marks a voided lease number with an M after the sequence, optionally
+// numbered: 209-910-00-0004/02M, .../02M2.
+const VOIDED_LEASE_NUMBER = /\/\d+M\d*$/i
+
+// Leases the cache never holds. Voided (makulerat) is not archived in Tenfast,
+// so filter[isArchived] does not exclude it and we drop it client-side.
+const isOutOfCache = (lease: TenfastLease): boolean =>
+  lease.stage === 'archived' ||
+  lease.stage === 'voided' ||
+  VOIDED_LEASE_NUMBER.test(lease.externalId.trim())
+
 /**
  * Fetches all leases for the in-memory cache using full cursor pagination.
  * Uses getAllLeases() which follows the `next` cursor across all pages.
@@ -402,7 +413,9 @@ export async function fetchAllLeasesForCache(): Promise<
       `fetchAllLeasesForCache: failed to fetch leases — ${result.err}`
     )
   }
-  return result.data.map((l) => mapTenfastLeaseToSearchResult(l))
+  return result.data
+    .filter((l) => !isOutOfCache(l))
+    .map((l) => mapTenfastLeaseToSearchResult(l))
 }
 
 /**
@@ -421,14 +434,14 @@ export async function fetchLeasesUpdatedSinceForCache(
   }
 
   // The list endpoint (unlike search) can't filter isArchived, so a lease
-  // that got archived since the last sync comes back here rather than
-  // being excluded like it would be from a full sync — remove it instead.
-  const archived = result.data.filter((l) => l.stage === 'archived')
-  const rest = result.data.filter((l) => l.stage !== 'archived')
+  // that got archived or voided since the last sync comes back here rather
+  // than being excluded like it would be from a full sync — remove it instead.
+  const removed = result.data.filter(isOutOfCache)
+  const rest = result.data.filter((l) => !isOutOfCache(l))
 
   return {
     changed: rest.map((l) => mapTenfastLeaseToSearchResult(l)),
-    removedLeaseIds: archived.map((l) => l.externalId),
+    removedLeaseIds: removed.map((l) => l.externalId),
   }
 }
 

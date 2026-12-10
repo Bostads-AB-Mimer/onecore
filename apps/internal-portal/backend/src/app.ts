@@ -32,22 +32,6 @@ const CONFIG: Partial<session.opts<DefaultState, DefaultContext, unknown>> = {
 
 app.use(session(CONFIG, app))
 
-app.use(async (ctx, next) => {
-  if (process.env.DISABLE_AUTHENTICATION) {
-    return next()
-  }
-
-  if (ctx.request.path.match('(.*)/auth/')) {
-    return next()
-  } else {
-    if (!ctx.session?.isAuthenticated) {
-      ctx.status = 401
-    } else {
-      return next()
-    }
-  }
-})
-
 app.use(cors({ credentials: true }))
 
 app.on('error', (err) => {
@@ -62,8 +46,19 @@ const publicRouter = new KoaRouter()
 app.use(loggerMiddlewares.pre)
 app.use(loggerMiddlewares.post)
 
+// Public routes (login, auth callbacks), mounted before the session gate.
 authRoutes(publicRouter)
 app.use(publicRouter.routes())
+
+app.use(async (ctx, next) => {
+  if (!ctx.session?.isAuthenticated) {
+    ctx.status = 401
+    return
+  }
+
+  return next()
+})
+
 app.use(api.routes())
 
 export default app

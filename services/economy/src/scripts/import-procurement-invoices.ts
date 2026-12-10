@@ -27,6 +27,15 @@ const sendNotification = async (notification: string[]) => {
   }
 }
 
+const failedFilesLine = (failedFiles: Record<string, string>) =>
+  `Filer som inte kunde läsas (fakturan är inte importerad): ${
+    Object.keys(failedFiles).length > 0
+      ? Object.entries(failedFiles)
+          .map(([filename, reason]) => `${filename}: ${reason}`)
+          .join(', ')
+      : 'Inga'
+  }`
+
 const importProcurementInvoicesScript = async () => {
   const notification: string[] = [`Körning startad: ${timestamp()}\n`]
   logger.info('Checking for new procurement invoice files')
@@ -45,9 +54,15 @@ const importProcurementInvoicesScript = async () => {
     // No invoice rows could be read from the files. Leave them on the sftp
     // server so they are retried in the next run.
     logger.error(
-      { filenames: result.filenames },
+      { filenames: result.filenames, failedFiles: result.failedFiles },
       'No invoice rows could be read from the files'
     )
+    notification.push(
+      `Inga fakturor kunde läsas från ${result.filenames.length} filer. Filerna ligger kvar och läses igen nästa körning.`
+    )
+    notification.push(failedFilesLine(result.failedFiles))
+    notification.push(`Körning avslutad: ${timestamp()}\n---\n`)
+    await sendNotification(notification)
     return
   }
 
@@ -89,6 +104,7 @@ const importProcurementInvoicesScript = async () => {
   notification.push(
     `Redan exporterade fakturor (hoppades över): ${result.alreadyExported.length > 0 ? result.alreadyExported.join(', ') : 'Inga'}`
   )
+  notification.push(failedFilesLine(result.failedFiles))
   notification.push(
     `Fakturor med fel: ${result.errors && Object.keys(result.errors).length > 0 ? JSON.stringify(result.errors) : 'Inga'}`
   )

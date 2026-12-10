@@ -1,6 +1,10 @@
 import KoaRouter from '@koa/router'
 import { Middleware } from 'koa'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  generateRouteMetadata,
+  logger,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import { requireRole } from '../../middlewares/keycloak-auth'
@@ -12,6 +16,7 @@ import {
   type PutPropertyKvvAreaBody,
   PutPropertyKvvAreaBodySchema,
   ResolveKvvAreaQuerySchema,
+  ResolvePropertyKvvAreasQuerySchema,
 } from './schemas'
 
 // Same realm role guarded by GET /cost-centers/:id/tree (capabilities.canEdit).
@@ -218,6 +223,119 @@ export const routes = (router: KoaRouter) => {
       }),
       ...metadata,
     }
+  })
+
+  /**
+   * @swagger
+   * /kvv-areas/resolve-property:
+   *   get:
+   *     summary: Resolve every KVV-area (förvaltningsområde) of a property
+   *     description: |
+   *       Returns the distinct KVV-areas a property is covered by: its default
+   *       area first, then the areas of its buildings' KVV-area exceptions
+   *       (split properties), ordered by area code. An empty list when nothing
+   *       resolves. Each responsible kvartersvärd is hydrated from Keycloak
+   *       (`null` if unset or unreachable). Replaces one
+   *       `GET /kvv-areas/resolve` per building on the property page.
+   *     tags:
+   *       - Property KVV Area
+   *     parameters:
+   *       - in: query
+   *         name: propertyCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Property code.
+   *     responses:
+   *       200:
+   *         description: The property's KVV-areas, default first
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/PropertyKvvAreaLookup'
+   *       400:
+   *         description: propertyCode is missing or blank
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   description: |
+   *                     The property service's own explanation, when it
+   *                     rejected the request. Advisory only.
+   *       500:
+   *         description: Internal server error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('(.*)/kvv-areas/resolve-property', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, ['propertyCode'])
+    const parsed = ResolvePropertyKvvAreasQuerySchema.safeParse(ctx.query)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = { error: 'propertyCode is required', ...metadata }
+      return
+    }
+
+    const result = await propertyBaseAdapter.resolvePropertyKvvAreas(
+      parsed.data.propertyCode
+    )
+
+    if (!result.ok) {
+      if (result.err === 'bad-request') {
+        ctx.status = 400
+        ctx.body = {
+          error: 'Invalid propertyCode',
+          reason: result.detail,
+          ...metadata,
+        }
+        return
+      }
+      logger.error(
+        { err: result.err, metadata },
+        'GET /kvv-areas/resolve-property failed'
+      )
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+      return
+    }
+
+    // One Keycloak lookup per distinct responsible: a kvartersvärd often
+    // covers several areas of the same property.
+    const userIds = [
+      ...new Set(
+        result.data.flatMap((area) =>
+          area.responsibleKeycloakUserId ? [area.responsibleKeycloakUserId] : []
+        )
+      ),
+    ]
+    const users = new Map(
+      await Promise.all(
+        userIds.map(async (id) => [id, await resolveUserById(id)] as const)
+      )
+    )
+
+    ctx.body = makeSuccessResponseBody(
+      result.data.map(({ kvvArea, costCenter, responsibleKeycloakUserId }) =>
+        PropertyKvvAreaLookupSchema.parse({
+          kvvArea,
+          costCenter,
+          responsible: responsibleKeycloakUserId
+            ? (users.get(responsibleKeycloakUserId) ?? null)
+            : null,
+        })
+      ),
+      metadata
+    )
   })
 
   /**

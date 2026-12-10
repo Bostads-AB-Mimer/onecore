@@ -9,14 +9,17 @@ import { z } from 'zod'
 
 import {
   getProperties,
+  getPropertiesWithAreaRefs,
   getPropertyByCode,
   getPropertyValuesByPropertyObjectId,
   searchProperties,
 } from '../adapters/property-adapter'
 import {
   getKvvAreaByPropertyCode,
+  getKvvAreasByPropertyCodes,
   upsertPropertyKvvArea,
 } from '../adapters/kvv-area-adapter'
+import { withAreas } from '../utils/property-areas'
 import {
   propertiesQueryParamsSchema,
   PropertyDetailsSchema,
@@ -46,6 +49,15 @@ export const routes = (router: KoaRouter) => {
    *       Retrieves a list of all real estate properties belonging to a specific company.
    *       Can be filtered by tract if provided. Returns basic property information
    *       including property ID, code, tract, and designation.
+   *
+   *       With includeAreas=true each property also gets an `areas` object with
+   *       its cost center (distrikt), KVV-area, market area and city district
+   *       (stadsdel). A level the property has no link to is null. Use the
+   *       codes to match areas across environments; the ids differ between them.
+   *       A KVV-area's name can be null: then use its code as the name.
+   *       A split property (some buildings excepted into another KVV-area) gets
+   *       the property's own KVV-area and cost center; the excepted buildings
+   *       are not reflected.
    *     tags:
    *       - Properties
    *     parameters:
@@ -60,6 +72,11 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *         description: Optional filter to get properties in a specific tract.
+   *       - in: query
+   *         name: includeAreas
+   *         schema:
+   *           type: boolean
+   *         description: When true, each property includes its areas. Only true or false is accepted.
    *     responses:
    *       200:
    *         description: Successfully retrieved list of properties.
@@ -71,7 +88,12 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Property'
+   *                     allOf:
+   *                       - $ref: '#/components/schemas/Property'
+   *                       - type: object
+   *                         properties:
+   *                           areas:
+   *                             $ref: '#/components/schemas/PropertyAreas'
    *       400:
    *         description: Invalid query parameters.
    *       500:
@@ -81,17 +103,21 @@ export const routes = (router: KoaRouter) => {
     '(.*)/properties',
     parseRequest({ query: propertiesQueryParamsSchema }),
     async (ctx) => {
-      const { companyCode, tract } = ctx.request.parsedQuery
+      const { companyCode, tract, includeAreas } = ctx.request.parsedQuery
 
       const metadata = generateRouteMetadata(ctx)
 
       try {
-        const properties = await getProperties(companyCode, tract)
-
-        const responseContent = properties
-        ctx.body = {
-          content: responseContent,
+        if (!includeAreas) {
+          ctx.body = { content: await getProperties(companyCode, tract) }
+          return
         }
+
+        const rows = await getPropertiesWithAreaRefs(companyCode, tract)
+        const kvvAreasByCode = await getKvvAreasByPropertyCodes(
+          rows.map((row) => row.code)
+        )
+        ctx.body = { content: withAreas(rows, kvvAreasByCode) }
       } catch (err) {
         ctx.status = 500
         const errorMessage =

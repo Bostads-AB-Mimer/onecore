@@ -122,6 +122,11 @@ export const PropertySchema = z.object({
   timestamp: z.string(),
 })
 
+// One item of GET /properties: areas is present only with includeAreas=true.
+export const PropertyListItemSchema = PropertySchema.extend({
+  areas: property.PropertyAreasSchema.optional(),
+})
+
 export const PropertyDetailsSchema = z.object({
   id: z.string().trim(),
   propertyObjectId: z.string().trim(),
@@ -485,8 +490,11 @@ export const GetResidencesQueryParamsSchema = z.object({
 })
 
 export const GetPropertiesQueryParamsSchema = z.object({
-  companyCode: z.string(),
+  // Same minimum as the property service, so a short code gets 400 here
+  // instead of a 400 upstream that core would report as 500.
+  companyCode: z.string().min(3),
   tract: z.string().optional(),
+  includeAreas: property.BooleanQueryParamSchema.optional(),
 })
 
 export const StaircasesQueryParamsSchema = z.object({
@@ -500,13 +508,8 @@ export const ResidenceSummaryQueryParamsSchema = z.object({
   staircaseCode: z.string().optional(),
 })
 
-// Boolean schema for rental block active filtering
-const booleanStringSchema = z
-  .union([z.boolean(), z.enum(['true', 'false'])])
-  .transform((val) => val === true || val === 'true')
-
 export const GetResidenceDetailsQueryParamsSchema = z.object({
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
 })
 
 export const ResidenceSummarySchema = z.object({
@@ -555,7 +558,7 @@ export const RentalBlockSchema = z.object({
 })
 
 export const GetRentalBlocksByRentalIdQueryParamsSchema = z.object({
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
 })
 
 export const RentalBlockWithRentalObjectSchema = z.object({
@@ -588,9 +591,9 @@ export const RentalBlockWithRentalObjectSchema = z.object({
 })
 
 export const GetAllRentalBlocksQueryParamsSchema = z.object({
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
-  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  limit: z.coerce.number().int().min(1).max(1000).optional().default(20),
 })
 
 // Koa parses a single repeated query param as a string, an array only from the
@@ -601,7 +604,7 @@ const arrayQueryParam = z
 
 export const GetRentalIdsWithBlockQueryParamsSchema = z.object({
   blockReason: arrayQueryParam,
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
 })
 
 export const RentalIdsWithBlockResponseSchema = z.object({
@@ -996,35 +999,13 @@ export type UpdateComponentInstallation = z.infer<
   typeof UpdateComponentInstallationSchema
 >
 
-// AI Component Analysis schemas
-export const AnalyzeComponentImageRequestSchema = z.object({
-  image: z.string().max(10 * 1024 * 1024), // 10MB max base64 string
-  additionalImage: z
-    .string()
-    .max(10 * 1024 * 1024)
-    .optional(),
+export const AnalyzeComponentImageErrorSchema = z.object({
+  error: z.string(),
+  reason: z.union([
+    property.AnalyzeComponentImageErrorCodeSchema,
+    z.literal('invalid_request'),
+  ]),
 })
-
-export const AIComponentAnalysisSchema = z.object({
-  componentType: z.string().nullable(),
-  componentSubtype: z.string().nullable(),
-  manufacturer: z.string().nullable(),
-  model: z.string().nullable(),
-  serialNumber: z.string().nullable(),
-  estimatedAge: z.string().nullable(),
-  condition: z.string().nullable(),
-  specifications: z.string().nullable(),
-  dimensions: z.string().nullable(),
-  warrantyMonths: z.number().nullable(),
-  ncsCode: z.string().nullable(),
-  additionalInformation: z.string().nullable(),
-  confidence: z.number(),
-})
-
-export type AnalyzeComponentImageRequest = z.infer<
-  typeof AnalyzeComponentImageRequestSchema
->
-export type AIComponentAnalysis = z.infer<typeof AIComponentAnalysisSchema>
 
 export const FacilitySearchResultSchema = z.object({
   id: z.string(),
@@ -1250,7 +1231,8 @@ export const PropertyKvvAreaLookupSchema = z.object({
 
 export type PropertyKvvAreaLookup = z.infer<typeof PropertyKvvAreaLookupSchema>
 
-export const { ResolveKvvAreaQuerySchema } = property
+export const { ResolveKvvAreaQuerySchema, ResolvePropertyKvvAreasQuerySchema } =
+  property
 
 export const PutPropertyKvvAreaBodySchema = z.object({
   kvvAreaId: z.string().uuid(),

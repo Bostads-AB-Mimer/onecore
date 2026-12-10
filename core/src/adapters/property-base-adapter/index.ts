@@ -235,15 +235,18 @@ export async function getCompanyByOrganizationNumber(
   }
 }
 
-type GetPropertiesResponse = components['schemas']['Property'][]
+type GetPropertiesResponse = NonNullable<
+  paths['/properties']['get']['responses'][200]['content']['application/json']['content']
+>
 
 export async function getProperties(
   companyCode: string,
-  tract?: string
+  tract?: string,
+  includeAreas?: boolean
 ): Promise<AdapterResult<GetPropertiesResponse, 'unknown'>> {
   try {
     const fetchResponse = await client().GET('/properties', {
-      params: { query: { companyCode, tract } },
+      params: { query: { companyCode, tract, includeAreas } },
     })
 
     if (fetchResponse.data?.content) {
@@ -1424,6 +1427,44 @@ export async function resolveKvvArea(
   }
 }
 
+// The property service's error bodies carry a human-readable `reason`; the
+// generated types leave error bodies untyped, hence the runtime check.
+const reasonOf = (body: unknown): string | undefined =>
+  typeof body === 'object' &&
+  body !== null &&
+  'reason' in body &&
+  typeof body.reason === 'string'
+    ? body.reason
+    : undefined
+
+/** Every KVV-area of a property (default plus split-property exceptions). */
+export async function resolvePropertyKvvAreas(
+  propertyCode: string
+): Promise<AdapterResult<PropertyKvvAreaLookup[], 'bad-request' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode } },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad-request',
+        detail: reasonOf(fetchResponse.error),
+      }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolvePropertyKvvAreas')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type UpdateKvvAreaResponsibleResponse = components['schemas']['KvvArea']
 
 export async function updateKvvAreaResponsible(
@@ -1509,4 +1550,5 @@ export {
   createDocument,
   // AI Analysis
   analyzeComponentImage,
+  type AnalyzeComponentImageError,
 } from './components'
