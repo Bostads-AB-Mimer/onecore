@@ -47,7 +47,10 @@
   "pnpm": {
     "overrides": {
       "is-generator-function": "1.1.0",
-      "@types/koa__router": "12.0.4"
+      "@types/koa__router": "12.0.4",
+      "@elastic/transport@8>undici": "^6.29.1",
+      "tedious@18>@azure/identity": "^4.14.1",
+      "uuid@<11": "^11.1.1"
     },
     "ignoredBuiltDependencies": [
       "core-js"
