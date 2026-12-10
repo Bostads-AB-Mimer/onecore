@@ -274,7 +274,7 @@ export const routes = (router: KoaRouter) => {
    * /auth/profile:
    *   get:
    *     summary: Get user profile
-   *     description: Returns the authenticated user's profile information
+   *     description: Returns the authenticated user's profile information, including `signature`, the signature the user signs notes with (the signature user attribute, otherwise abbreviated from the name)
    *     tags:
    *       - Auth
    *     security:

@@ -7,6 +7,9 @@ export type User = {
   id: string
   name: string
   email: string
+  // What the user signs notes with, resolved by core: the signature user
+  // attribute, otherwise abbreviated from the name. Absent when neither exists.
+  signature?: string
   roles: string[]
 }
 
