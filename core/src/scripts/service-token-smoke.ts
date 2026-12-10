@@ -1,5 +1,10 @@
 import createClient from 'openapi-fetch'
-import { errorMessage, logger } from '@onecore/utilities'
+import {
+  errorMessage,
+  logger,
+  SERVICE_AUTH_HEADER,
+  SERVICE_AUTH_REJECTED,
+} from '@onecore/utilities'
 
 import {
   serviceAxios,
@@ -28,7 +33,6 @@ import { getServiceToken } from '../services/auth-service/service-token'
  */
 
 const SMOKE_PATH = '/service-token-smoke'
-const REJECTION_HEADER = 'x-onecore-service-auth'
 
 // openapi-fetch needs a paths type; this one path exists on no service.
 type SmokePaths = {
@@ -69,7 +73,7 @@ const callWithoutToken = async (
     )
     const refused =
       response.status === 401 &&
-      response.headers.get(REJECTION_HEADER) === 'rejected'
+      response.headers.get(SERVICE_AUTH_HEADER) === SERVICE_AUTH_REJECTED
     return { service, call: 'no-token', ok: refused, status: response.status }
   } catch (err: unknown) {
     return failed(service, 'no-token', err)

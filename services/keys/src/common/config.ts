@@ -1,4 +1,5 @@
 import configPackage from '@iteam/config'
+import type { ServiceAuthSettings } from '@onecore/utilities'
 import 'dotenv/config'
 
 export interface Config {
@@ -26,16 +27,7 @@ export interface Config {
     owningInstanceId: string
   }
   /** Check of the Keycloak token core attaches to calls. Off by default. */
-  serviceAuth: {
-    mode: string
-    issuer: string
-    jwksUrl: string
-    audience: string
-    /** Comma-separated `azp` values of exchanged staff tokens. */
-    userClients: string
-    /** Comma-separated `azp` values of core's own client-credentials tokens. */
-    serviceClients: string
-  }
+  serviceAuth: ServiceAuthSettings
 }
 
 const config = configPackage({
