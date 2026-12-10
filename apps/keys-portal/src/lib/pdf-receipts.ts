@@ -6,6 +6,10 @@ import QRCode from 'qrcode'
 import type { ReceiptData, Card, KeyDetails } from '@/services/types'
 import { KeyTypeLabels } from '@/services/types'
 import { sortKeys } from '@/utils/sortKeys'
+import {
+  formatKeySystemLabel,
+  type KeySystemNameAndCode,
+} from '@/utils/formatKeySystem'
 
 import { registerCustomFonts, FONT_BISON, FONT_GRAPHIK } from './pdf-fonts'
 import logoUrl from '../../assets/MimerLogo_RGB_blk-blue.png'
@@ -200,21 +204,29 @@ const addTenantInfo = (
  */
 const KEYS_COLS_TENANT = {
   namn: MARGIN_X,
+  namnMax: 50 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
   lassystem: 50,
+  lassystemMax: 90 - 50 - 2, // up to Löp.nr, with a 2mm gap
   lopnr: 90,
   flexnr: 115,
   typ: 145,
+  // 1mm gap (not 2mm) so Förrådsnyckel still fits on one line
+  typMax: 175 - 145 - 1,
   status: 175,
 } as const
 
 const KEYS_COLS_MAINTENANCE = {
   namn: MARGIN_X,
+  namnMax: 42 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
   lassystem: 42,
+  lassystemMax: 62 - 42 - 2, // up to Löp.nr, with a 2mm gap
   lopnr: 62,
   scope: 78,
   scopeMax: 136 - 78, // 58mm available before Flex.nr
   flexnr: 136,
   typ: 150,
+  // 1mm gap (not 2mm) so Förrådsnyckel still fits on one line
+  typMax: 175 - 150 - 1,
   status: 175,
 } as const
 
@@ -270,48 +282,137 @@ const renderCardsTableHeader = (doc: jsPDF, y: number): void => {
 }
 
 /**
- * Renders a single key row. Returns the height used (lets the caller advance
- * correctly when a long Tillhörighet value wraps to a second line on the
- * maintenance variant).
+ * Låssystem cell text: the key system's code, or its name when the code is
+ * blank, wrapped to the column width so a long value can't run into Löp.nr.
+ */
+export const keySystemCellLines = (
+  doc: jsPDF,
+  keySystem: KeySystemNameAndCode | null | undefined,
+  maxWidth: number
+): string[] => {
+  const label = formatKeySystemLabel(keySystem)
+  return doc.splitTextToSize(label || '-', maxWidth) as string[]
+}
+
+/**
+ * Typ cell text, wrapped to the column width. A label ending in "nyckel" that
+ * doesn't fit breaks before "nyckel" with a hyphen (Motorvärmar- / nyckel)
+ * instead of mid-word, since splitTextToSize only breaks at spaces otherwise.
+ */
+export const keyTypeCellLines = (
+  doc: jsPDF,
+  label: string,
+  maxWidth: number
+): string[] => {
+  const text =
+    doc.getTextWidth(label) > maxWidth
+      ? label.replace(/(\p{L})nyckel$/u, '$1- nyckel')
+      : label
+  return doc.splitTextToSize(text, maxWidth) as string[]
+}
+
+type KeyRowLayout = {
+  nameLines: string[]
+  systemLines: string[]
+  typeLines: string[]
+  /** Tillhörighet lines; only on the maintenance variant. */
+  scopeLines?: string[]
+  height: number
+}
+
+/**
+ * Wraps a key row's Namn, Låssystem, Tillhörighet and Typ cells and works out the row
+ * height, so the caller can check for a page break before drawing the row.
+ * The maintenance variant is the one with a Tillhörighet value (scope).
+ */
+export const layoutKeyRow = (
+  doc: jsPDF,
+  k: KeyDetails,
+  scope?: string
+): KeyRowLayout => {
+  // Text width depends on the font, so measure in the font the row is drawn in.
+  doc.setFont(FONT_GRAPHIK, 'normal')
+  doc.setFontSize(FONT_SIZE.BODY)
+
+  // Casts: the API can send a key type code missing from KeyTypeLabels, so look
+  // it up as a plain string and fall back to the raw code.
+  const labelForType =
+    (KeyTypeLabels as Record<string, string>)[k.keyType as unknown as string] ||
+    (k.keyType as string)
+
+  if (scope !== undefined) {
+    const c = KEYS_COLS_MAINTENANCE
+    const nameLines = doc.splitTextToSize(k.keyName, c.namnMax) as string[]
+    const scopeLines = doc.splitTextToSize(scope, c.scopeMax) as string[]
+    const systemLines = keySystemCellLines(doc, k.keySystem, c.lassystemMax)
+    const typeLines = keyTypeCellLines(doc, labelForType, c.typMax)
+    const lineCount = Math.max(
+      nameLines.length,
+      scopeLines.length,
+      systemLines.length,
+      typeLines.length
+    )
+    return {
+      nameLines,
+      systemLines,
+      typeLines,
+      scopeLines,
+      height: Math.max(6, lineCount * 5),
+    }
+  }
+
+  const c = KEYS_COLS_TENANT
+  const nameLines = doc.splitTextToSize(k.keyName, c.namnMax) as string[]
+  const systemLines = keySystemCellLines(doc, k.keySystem, c.lassystemMax)
+  const typeLines = keyTypeCellLines(doc, labelForType, c.typMax)
+  const lineCount = Math.max(
+    nameLines.length,
+    systemLines.length,
+    typeLines.length
+  )
+  return {
+    nameLines,
+    systemLines,
+    typeLines,
+    height: Math.max(6, lineCount * 5),
+  }
+}
+
+/**
+ * Draws a single key row from its layout (see layoutKeyRow).
  */
 const renderKeyRow = (
   doc: jsPDF,
   k: KeyDetails,
   y: number,
-  scope?: string
-): number => {
+  layout: KeyRowLayout
+): void => {
   doc.setFont(FONT_GRAPHIK, 'normal')
   doc.setFontSize(FONT_SIZE.BODY)
 
-  const labelForType =
-    (KeyTypeLabels as Record<string, string>)[k.keyType as unknown as string] ||
-    (k.keyType as string)
-  const systemCode = k.keySystem?.systemCode || '-'
   const status = k.disposed ? 'Kasserad' : 'Aktiv'
   const lopnr = k.keySequenceNumber ? String(k.keySequenceNumber) : '-'
   const flexnr = k.flexNumber ? String(k.flexNumber) : '-'
 
-  if (scope !== undefined) {
+  if (layout.scopeLines) {
     const c = KEYS_COLS_MAINTENANCE
-    const lines = doc.splitTextToSize(scope, c.scopeMax) as string[]
-    doc.text(k.keyName, c.namn, y)
-    doc.text(systemCode, c.lassystem, y)
+    doc.text(layout.nameLines, c.namn, y)
+    doc.text(layout.systemLines, c.lassystem, y)
     doc.text(lopnr, c.lopnr, y)
-    doc.text(lines, c.scope, y)
+    doc.text(layout.scopeLines, c.scope, y)
     doc.text(flexnr, c.flexnr, y)
-    doc.text(labelForType, c.typ, y)
+    doc.text(layout.typeLines, c.typ, y)
     doc.text(status, c.status, y)
-    return Math.max(6, lines.length * 5)
+    return
   }
 
   const c = KEYS_COLS_TENANT
-  doc.text(k.keyName, c.namn, y)
-  doc.text(systemCode, c.lassystem, y)
+  doc.text(layout.nameLines, c.namn, y)
+  doc.text(layout.systemLines, c.lassystem, y)
   doc.text(lopnr, c.lopnr, y)
   doc.text(flexnr, c.flexnr, y)
-  doc.text(labelForType, c.typ, y)
+  doc.text(layout.typeLines, c.typ, y)
   doc.text(status, c.status, y)
-  return 6
 }
 
 /**
@@ -373,7 +474,8 @@ const renderItemsTableSection = (
     cy += 9
 
     keys.forEach((key) => {
-      if (cy + defaultRowH + 5 > bottom) {
+      const layout = layoutKeyRow(doc, key, scopeByKeyId?.[key.id])
+      if (cy + layout.height + 5 > bottom) {
         doc.setDrawColor(BLUE.r, BLUE.g, BLUE.b)
         doc.line(MARGIN_X, cy, PAGE_W - MARGIN_X, cy)
         doc.addPage()
@@ -390,13 +492,8 @@ const renderItemsTableSection = (
         cy += 9
       }
 
-      const defaultRowHeight = renderKeyRow(
-        doc,
-        key,
-        cy,
-        scopeByKeyId?.[key.id]
-      )
-      cy += defaultRowHeight
+      renderKeyRow(doc, key, cy, layout)
+      cy += layout.height
     })
 
     // Bottom line for keys table

@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import type { KeyDetails, Contact } from '@/services/types'
 import { KeyTypeLabels } from '@/services/types'
 import { cn } from '@/lib/utils'
+import { formatKeySystemLabel } from '@/utils/formatKeySystem'
 import { CommentInput } from '@/components/shared/CommentInput'
 import { useCommentWithSignature } from '@/hooks/useCommentWithSignature'
 import { useToast } from '@/hooks/use-toast'
@@ -168,6 +169,7 @@ export function LoanMaintenanceKeysDialog({
       {keys.map((key) => {
         const isLoaned = loanedKeyIds.has(key.id)
         const isChecked = checkedKeyIds.has(key.id)
+        const keySystemLabel = formatKeySystemLabel(key.keySystem)
         return (
           <label
             key={key.id}
@@ -198,7 +200,7 @@ export function LoanMaintenanceKeysDialog({
               </div>
               <div className="text-muted-foreground">
                 {KeyTypeLabels[key.keyType]}
-                {key.keySystem?.systemCode && ` • ${key.keySystem.systemCode}`}
+                {keySystemLabel && ` • ${keySystemLabel}`}
                 {key.flexNumber !== undefined && ` • Flex: ${key.flexNumber}`}
                 {key.keySequenceNumber !== undefined &&
                   ` • Löpnr: ${key.keySequenceNumber}`}
