@@ -42,7 +42,6 @@ function render(categoryId: string) {
         MemoryRouter,
         {
           initialEntries: [paths.guideCategory(categoryId)],
-          future: { v7_startTransition: true, v7_relativeSplatPath: true },
         },
         createElement(
           Routes,

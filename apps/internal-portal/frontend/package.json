@@ -40,7 +40,7 @@
     "react-dom": "^18.3.1",
     "react-error-boundary": "^4.1.2",
     "react-hook-form": "^7.87.0",
-    "react-router-dom": "^6.30.6",
+    "react-router-dom": "^7.18.7",
     "react-snap-carousel": "^0.3.2",
     "react-toastify": "^10.0.6",
     "react-transition-group": "^4.4.5",

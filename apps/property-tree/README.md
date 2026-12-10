@@ -7,7 +7,7 @@ Property management portal for Bostads AB Mimer. Part of the [ONECore](https://g
 - **Framework:** React 18 + TypeScript
 - **Build:** Vite
 - **Styling:** Tailwind CSS + Radix UI primitives (via shadcn/ui)
-- **Routing:** React Router v6
+- **Routing:** React Router v7
 - **Data fetching:** TanStack React Query
 - **Package manager:** pnpm (monorepo)
 
