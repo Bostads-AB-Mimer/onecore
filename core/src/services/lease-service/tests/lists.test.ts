@@ -401,6 +401,8 @@ describe('POST /lists/securitas/send', () => {
         '',
         'Med vänlig hälsning,',
         'Bostads AB Mimer',
+        'E-post: uthyrning@mimer.nu',
+        'Telefon: 021-39 70 00',
       ].join('\n')
     )
     expect(email.attachments).toHaveLength(1)
