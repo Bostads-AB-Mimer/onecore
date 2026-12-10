@@ -105,7 +105,7 @@ What the module does on each call:
   cached token so the next call fetches a new one (unless the token is under
   10 s old: a fresh one would be refused the same way), and answers 502, because a
   frontend reads 401 as "logged out". On axios clients the 502 then settles like
-  any other 502: it rejects unless the request's own `validateStatus` accepts 502. A 401 without that header is the route's own answer and is left alone.
+  any other 502: it rejects unless the request's own `validateStatus` accepts 502. The route then decides what the caller sees: most core routes answer 500 for an error they don't map, 502 included. A 401 without that header is the route's own answer and is left alone.
 
 In core, `axios` and `loggedAxios` are the same object, so the interceptor sits
 on the process-wide axios. Code that still imports plain `axios` also gets a
@@ -172,6 +172,19 @@ Only keys uses this so far. Outcomes:
 - 500 `service-auth-not-wired` when the route is mounted before `serviceAuth`
   (in every mode, `off` included) or, in `enforce`, sits on an open path. A
   wiring mistake fails closed.
+
+Such a route also refuses partner and device clients. Core sends core's own
+token for any token not issued to the login client, so the staff member's
+roles never reach the service. Deleting keys (`DELETE /keys/:id`,
+`POST /keys/bulk-delete`) requires `keys-admin` this way. A Basic-auth client
+holding `keys-admin` in Keycloak passes core's `requireRole`, but keys refuses
+it with 403 `insufficient-role` once keys is in `enforce`. Only staff can delete
+keys from then on.
+
+Calls from outside the cluster never reach a service directly: the services
+have no ingress. A webhook from an outside party, such as SimpleSign's to
+keys, has to come in through core, and core forwards it with its own token
+like any other call.
 
 ## Configuration
 
@@ -523,9 +536,11 @@ Per environment:
 2. Give every core CronJob its variables ([CronJobs](#cronjobs)).
 3. Set the services to `log`. Every call still goes through.
 4. Watch the services' logs for `service-auth: request would be rejected`. Judge
-   from these lines, not from the UI: in `enforce`, core turns a refusal into a
-   502, which a frontend may show as a generic error or as missing data, so the
-   UI rarely tells you which service refused.
+   from these lines, not from the UI or the status: in `enforce`, core's
+   adapter gets a 502 for a refusal, but most core routes answer 500 for any
+   error they don't map, so the caller usually sees a 500. A frontend may show
+   it as a generic error or as missing data, so the UI rarely tells you which
+   service refused.
 5. When no call would be rejected, set `enforce`.
 
 Environments, in this order. Move on only when the previous one passes:
@@ -539,7 +554,7 @@ In each, once the services are in `enforce`, check:
 - **Without a token**, each service answers 401 from inside the cluster, and
   `/health` stays open.
 - **Every core GET route** answers once with no `request rejected` line in any
-  service's log and no 502 from core.
+  service's log and no 500 or 502 from core.
 - **Staff click through** the staff portals. The services log
   `service-auth: caller` with `serviceCaller.kind: user`.
 - **One core CronJob runs**, and the services it calls log
@@ -562,7 +577,7 @@ In each, once the services are in `enforce`, check:
 | --------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
 | `service-auth: request rejected` / `would be rejected`                | service             | The token was missing or refused; `reason` says why                                        |
 | `service-auth: signing keys unavailable`                              | service             | The service can't reach Keycloak's key set URL                                             |
-| `service-token: service rejected the service token`                   | core                | A service refused core's token; core answered 502                                          |
+| `service-token: service rejected the service token`                   | core                | A service refused core's token. The adapter got a 502; the route often answers 500         |
 | `service-token: service rejected a call sent without a service token` | core                | Core had no token to send: service tokens aren't configured in core, or Keycloak gave none |
 | `service-token: sending the call without a token`                     | core                | Keycloak gave no token (down, or refused core's client)                                    |
 | `service-token: token request to Keycloak failed`                     | core                | The token request failed; `status` and `error` say why                                     |
