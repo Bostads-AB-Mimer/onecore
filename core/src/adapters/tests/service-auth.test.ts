@@ -384,6 +384,54 @@ describe('serviceClient', () => {
     expect(seen).toEqual(['Bearer svc-token'])
   })
 
+  // A paths type for the open paths, which no generated type lists.
+  type OpenPaths = {
+    [P in '/health' | '/swagger.json']: {
+      get: { responses: { 200: { content: never } } }
+    }
+  }
+
+  it.each(['/health', '/swagger.json'] as const)(
+    'sends no token to %s and does not ask for one',
+    async (path) => {
+      // Arrange
+      const getToken = jest
+        .spyOn(serviceToken, 'getServiceToken')
+        .mockResolvedValue('svc-token')
+      const seen: (string | null)[] = []
+      mockServer.use(
+        recordAuthorization(`${config.inspectionService.url}${path}`, seen)
+      )
+
+      // Act
+      await serviceClient<OpenPaths>('inspection', {
+        baseUrl: config.inspectionService.url,
+      }).GET(path)
+
+      // Assert
+      expect(seen).toEqual([null])
+      expect(getToken).not.toHaveBeenCalled()
+    }
+  )
+
+  it('keeps an Authorization header the caller set', async () => {
+    // Arrange
+    jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')
+    const seen: (string | null)[] = []
+    mockServer.use(recordAuthorization(inspectionUrl, seen))
+
+    // Act
+    await serviceClient<InspectionPaths>('inspection', {
+      baseUrl: config.inspectionService.url,
+    }).GET('/inspections/xpand/{inspectionId}', {
+      params: { path: { inspectionId: '1' } },
+      headers: { Authorization: 'Bearer own' },
+    })
+
+    // Assert
+    expect(seen).toEqual(['Bearer own'])
+  })
+
   it('maps a rejection to 502', async () => {
     // Arrange
     jest.spyOn(serviceToken, 'getServiceToken').mockResolvedValue('svc-token')

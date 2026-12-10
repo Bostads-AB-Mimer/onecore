@@ -94,13 +94,11 @@ What the module does on each call:
   configured service base URLs (same origin, on a path boundary). Core uses the
   same axios instance for Keycloak, Microsoft Graph and the APIM documents API,
   which must never see the token.
-- **No token on the open paths** (axios clients). `/health`, `/swagger`,
-  `/swagger.json` and `/openapi.json` need none (see `isServiceAuthExemptPath`).
-  Skipping them keeps core's health checks from waiting on Keycloak. The
-  openapi-fetch clients never call these paths.
-- **On axios clients, an `Authorization` header the call already sets is
-  kept.** An openapi-fetch client from `serviceClient` is bound to one service,
-  so it attaches the token to every call and overwrites such a header.
+- **No token on the open paths.** `/health`, `/swagger`, `/swagger.json` and
+  `/openapi.json` need none (see `isServiceAuthExemptPath`). Skipping them keeps
+  core's health checks from waiting on Keycloak. The path is the one below the
+  service's configured base URL.
+- **An `Authorization` header the call already sets is kept.**
 - **A refusal becomes a 502.** A 401 that carries
   `x-onecore-service-auth: rejected` means the service refused core's token: a
   fault between core and the service, not the caller's. Core logs it, drops the

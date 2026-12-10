@@ -219,7 +219,9 @@ export const withServiceAuth = <T extends AxiosInstance>(instance: T): T => {
 export const serviceAxios = withServiceAuth(loggedAxios)
 
 /**
- * openapi-fetch middleware attaching the service token. A refused token comes
+ * openapi-fetch middleware attaching the service token, with the same skips
+ * as the axios interceptor: no token on the open paths, and an
+ * `Authorization` header the call already sets is kept. A refused token comes
  * back as 502: a fault between core and the service, not the caller's, and
  * never a 401, which a frontend would take as "logged out".
  */
@@ -227,6 +229,14 @@ export const serviceAuthFetchMiddleware = (
   service: ServiceName
 ): Middleware => ({
   async onRequest({ request }) {
+    // The path below the service's configured base URL. A client built with
+    // another base URL falls back to the whole path, which is never exempt,
+    // so it still gets a token.
+    const url = new URL(request.url)
+    const base = parseUrl(SERVICE_BASE_URLS[service]())
+    const path = (base && pathUnder(url, base)) ?? url.pathname
+    if (isServiceAuthExemptPath(path)) return request
+    if (request.headers.has('Authorization')) return request
     const token = await getServiceToken()
     if (token) request.headers.set('Authorization', `Bearer ${token}`)
     return request
