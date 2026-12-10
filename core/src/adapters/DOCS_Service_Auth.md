@@ -387,12 +387,131 @@ while testing:
 | `Standard token exchange is not enabled …` | Step 4: Standard Token Exchange on `onecore`                                                |
 | `Requested audience not available`         | The scope isn't available to the exchange: step 4's Optional scope, or core's `SCOPE` unset |
 
+## Kubernetes config
+
+The code is the same in every environment; turning this on is only
+configuration in the ops repos (`mimer-onecore-operations` for the dev and test
+clusters, `mimer-onecore-operations-production` for production). Three kinds of
+workload get new variables. Nothing else changes.
+
+### What each workload gets
+
+| Workload                                                                                                                                                                     | New variables                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| core's Deployment                                                                                                                                                            | `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID`, `__CLIENT_SECRET`, `__AUDIENCE`, `__SCOPE`. `AUTH__KEYCLOAK__URL` and `__REALM` are already there                                     |
+| The ten services' Deployments: `communication`, `contacts`, `economy`, `file-storage`, `inspection`, `keys`, `leasing`, `property-base`, `property-management`, `work-order` | `SERVICE_AUTH__MODE`, `__ISSUER`, `__JWKS_URL`, `__AUDIENCE`, `__USER_CLIENTS`, `__SERVICE_CLIENTS`                                                                                |
+| Every CronJob that runs core's image                                                                                                                                         | `AUTH__KEYCLOAK__URL`, `AUTH__KEYCLOAK__REALM`, `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID`, `__CLIENT_SECRET`, and the URL of every service the job calls ([CronJobs](#cronjobs)) |
+
+Nothing to add for keys-portal, property-tree, internal-portal (frontend and
+backend), the .NET API, Odoo, or the CronJobs that run economy's or leasing's
+own image: they call core, or no onecore service at all.
+
+The values are in [Values for this realm](#values-for-this-realm). The client
+secret is the only secret: it goes in core's Secret, never in plain text in a
+manifest.
+
+**core** (the dev repo puts the plain values in `core-config-map` and the
+secret in `core-secrets`; production names each variable on the Deployment):
+
+```yaml
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID
+  value: onecore-core
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__AUDIENCE
+  value: onecore-services
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__SCOPE
+  value: onecore-services-aud
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: <core's Secret> # core-secrets in dev and stage, core-config in production
+      key: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET
+```
+
+**Each of the ten services**, on its container's `env`:
+
+```yaml
+- name: SERVICE_AUTH__MODE
+  value: log # enforce once no call would be rejected
+- name: SERVICE_AUTH__ISSUER
+  value: https://<keycloak host>/realms/onecore
+- name: SERVICE_AUTH__JWKS_URL
+  value: https://<keycloak host>/realms/onecore/protocol/openid-connect/certs
+- name: SERVICE_AUTH__AUDIENCE
+  value: onecore-services
+- name: SERVICE_AUTH__USER_CLIENTS
+  value: onecore
+- name: SERVICE_AUTH__SERVICE_CLIENTS
+  value: onecore-core
+```
+
+**A CronJob that names its variables** (a job that loads core's ConfigMap and
+Secret with `envFrom` gets them from there instead). Mark the references
+`optional: true` in the dev repo, where the same base runs in environments
+without service tokens:
+
+```yaml
+- name: AUTH__KEYCLOAK__URL
+  value: https://<keycloak host>
+- name: AUTH__KEYCLOAK__REALM
+  value: onecore
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_ID
+  value: onecore-core
+- name: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: <core's Secret>
+      key: AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET
+```
+
+### Where it goes
+
+**An epic environment** (dev cluster, `clusters/dev/environments/<env>/`):
+
+- `apps.yaml`: a patch on `core-config-map` with the three plain core values,
+  one Deployment patch per service, and a patch on
+  `export-rental-invoice-accounting`. The other core CronJobs in the dev base
+  load `core-config-map` and `core-secrets` with `envFrom`, so they get the
+  values without a patch. `clusters/dev/environments/epic-dev-130/apps.yaml`
+  has all of it.
+- `core-sealed-secret.yaml`: add `AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET`,
+  sealed with `kubeseal` the same way as the file's other keys.
+- An environment's `apps.yaml` is generated from its spec by the ops repo's
+  `creating-dev-environment` skill. Put the patches in the spec and regenerate,
+  or the next regeneration drops them.
+
+**Stage** (test cluster, `clusters/test/stage/apps.yaml`): the same patches as
+an epic environment. Stage's `core-secrets` is not in the ops repo, so find out
+how it is managed (sealed elsewhere or created by hand) before adding the
+client secret to it.
+
+**Production** (`mimer-onecore-operations-production`):
+
+- **Secret:** the production repo holds no Secret manifests; `core-config` is
+  created and changed by hand, as its `README.md` describes. Add the key with
+  `kubectl -n production patch secret core-config --type=merge -p '{"stringData":{"AUTH__KEYCLOAK__SERVICE_TOKENS__CLIENT_SECRET":"<secret>"}}'`
+  and add it to the README's `core-config` recipe in the same change.
+- **core:** the four variables on the `core` container in
+  `apps/base/platform/core/Deployment.yaml` (or the production overlay
+  `apps/production/platform/core/Deployment.yaml`).
+- **Services:** the six variables in each service's
+  `apps/production/platform/<service>/Deployment.yaml`.
+- **CronJobs:** all eleven core CronJobs in `apps/base/platform/core/`
+  (`*CronJob.yaml`) name each variable, so every one needs the variables added
+  by hand. Bosociala, ExportRentalInvoiceAccounting, HandleExpiredOffers,
+  StartOfferBatches and UnpaidInvoicePaymentSummaries have no Keycloak
+  variables at all and need all four. The other six already have
+  `AUTH__KEYCLOAK__URL` and `__REALM` and need the two `SERVICE_TOKENS`
+  variables. Check each job's service URLs against core's Deployment too.
+
+Order: core and every core CronJob first, then the services in `log`, then
+`enforce`. A service in `enforce` refuses a job that has no token yet.
+
 ## Turning it on
 
 Per environment:
 
 1. Set up Keycloak ([Keycloak setup](#keycloak-setup)) and configure core's
-   service tokens.
+   service tokens ([Kubernetes config](#kubernetes-config)).
 2. Give every core CronJob the variables above.
 3. Set the services to `log`. Every call still goes through.
 4. Watch the services' logs for `service-auth: request would be rejected`. Judge
