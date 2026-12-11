@@ -144,6 +144,7 @@ export const leaseColumns = [
     key: 'createdAt',
     label: 'Skapad',
     className: 'px-2',
+    sortKey: 'createdAt',
     render: (lease: LeaseSearchResult) => formatDate(lease.createdAt),
     hideOnMobile: true,
   },

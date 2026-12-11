@@ -53,8 +53,7 @@
     "pino-elasticsearch": "^8.1.0",
     "pino-multi-stream": "^6.0.0",
     "pino-pretty": "^11.3.0",
-    "prettier": "^3.9.6",
-    "release-please": "^16.18.0"
+    "prettier": "^3.9.6"
   },
   "devDependencies": {
     "@eslint/js": "9.32.0",

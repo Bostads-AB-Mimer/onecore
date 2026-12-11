@@ -49,9 +49,10 @@ export function useUser() {
           throw 'unknown'
         }
 
-        // /auth/profile returns the raw JWT payload. Keycloak puts realm
-        // roles under realm_access.roles, not in a flat roles claim — fall
-        // back to it so role gating works without a custom token mapper.
+        // /auth/profile returns the user core builds from the token
+        // (core/src/middlewares/keycloak-auth.ts), with the realm roles under
+        // realm_access.roles, not in a flat roles field — fall back to it so
+        // role gating works without a custom token mapper.
         const profile = await res.json()
         return {
           ...profile,

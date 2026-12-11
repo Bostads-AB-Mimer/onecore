@@ -135,7 +135,7 @@ const generateXpandKey = async (): Promise<string> => {
  *
  * @param contactCode - Contact code (e.g., "P000047")
  * @param content - Plain text content of the note
- * @param author - 6-letter uppercase author code
+ * @param author - The author's signature (1-50 characters, no whitespace)
  * @param commentType - Type of comment: 'Standard' or 'Sökande' (default: 'Standard')
  * @returns Result with operation type and updated comment
  */

@@ -273,7 +273,7 @@ export const routes = (router: KoaRouter) => {
    *         name: sortBy
    *         schema:
    *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName, createdAt]
    *         description: Sort field
    *       - in: query
    *         name: sortOrder
@@ -682,7 +682,7 @@ export const routes = (router: KoaRouter) => {
    *                               description: Time in HH:MM format
    *                             author:
    *                               type: string
-   *                               description: Author initials (6 letters) or "Notering utan signatur"
+   *                               description: The author's signature (1-50 characters, no whitespace) or "Notering utan signatur"
    *                             text:
    *                               type: string
    *                               description: Note content (plain text)
