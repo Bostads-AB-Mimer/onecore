@@ -140,6 +140,30 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it.each([
+    '/rental-objects/search',
+    '/Rental-Objects/SEARCH',
+    // The router also serves the path with a trailing slash.
+    '/rental-objects/search/',
+  ])('gates the rental-object search on its role or api-access: %s', (path) => {
+    expect(requiredRolesFor(path, 'GET')).toEqual([
+      'rental-objects:read',
+      'api-access',
+    ])
+  })
+
+  it.each([
+    ['/rental-objects/search', 'POST'],
+    // Only the search: the role opens nothing nested under or beside it,
+    // the Excel export included.
+    ['/rental-objects/search/export', 'GET'],
+    ['/rental-objects', 'GET'],
+    ['/rental-objects/details', 'GET'],
+    ['/x/rental-objects/search', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    expect(requiredRolesFor(path, method)).toEqual(['api-access'])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',

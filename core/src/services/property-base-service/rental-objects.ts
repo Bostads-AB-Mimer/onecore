@@ -1,6 +1,7 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
 import { generateRouteMetadata } from '@onecore/utilities'
+import { property } from '@onecore/types'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import {
@@ -11,6 +12,7 @@ import {
 import {
   RentalObjectSubtypeSchema,
   RentalObjectDetailsSchema,
+  RentalObjectSearchResultSchema,
   RentalObjectSummarySchema,
   RentalObjectTypeSchema,
 } from './schemas'
@@ -51,26 +53,51 @@ const GetRentalObjectDetailsQuerySchema = z
   .object(RentalObjectScopeShape)
   .refine(hasAnyScope, { message: 'Provide at least one scope.' })
 
+const NO_SCOPE = { message: 'Provide at least one scope to search within.' }
+
+// Scopes and filters, shared by the search and its Excel export.
+const SearchFilterShape = {
+  ...RentalObjectScopeShape,
+  types: z
+    .union([RentalObjectTypeSchema, z.array(RentalObjectTypeSchema)])
+    .transform((v) => (Array.isArray(v) ? v : [v]))
+    .optional(),
+  subtypes: repeatable,
+  // Trim-or-drop, mirroring the property service: a cleared search box
+  // sends q= and must not turn into an upstream 400.
+  q: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().max(500).optional(),
+}
+
 export const SearchRentalObjectsQuerySchema = z
   .object({
-    ...RentalObjectScopeShape,
-    types: z
-      .union([RentalObjectTypeSchema, z.array(RentalObjectTypeSchema)])
-      .transform((v) => (Array.isArray(v) ? v : [v]))
-      .optional(),
-    subtypes: repeatable,
-    // Trim-or-drop, mirroring the property service: a cleared search box
-    // sends q= and must not turn into an upstream 400.
-    q: z
-      .string()
-      .optional()
-      .transform((v) => v?.trim() || undefined),
-    page: z.coerce.number().int().positive().optional(),
-    limit: z.coerce.number().int().positive().max(500).optional(),
+    ...SearchFilterShape,
+    // Every object of the operating companies, for an integration that pages
+    // through the whole stock. Counts as a scope.
+    allProperties: property.BooleanQueryParamSchema.optional(),
+    // Adds each row's details (area and base rent) under `details`.
+    includeDetails: property.BooleanQueryParamSchema.optional(),
   })
-  .refine(hasAnyScope, {
-    message: 'Provide at least one scope to search within.',
+  .refine(
+    (query) => query.allProperties === true || hasAnyScope(query),
+    NO_SCOPE
+  )
+  // Scopes are OR-ed, so another scope beside allProperties would be
+  // silently swallowed by the whole stock; reject it rather than surprise.
+  .refine((query) => !(query.allProperties === true && hasAnyScope(query)), {
+    message: 'allProperties cannot be combined with other scopes.',
   })
+
+// The export takes neither flag: it looks the details up itself, and a
+// whole-stock Excel export was decided against. Zod drops unknown keys, so a
+// stray allProperties is ignored and leaves the export scopeless (400).
+export const ExportRentalObjectsQuerySchema = z
+  .object(SearchFilterShape)
+  .refine(hasAnyScope, NO_SCOPE)
 
 const GetRentalObjectsQuerySchema = z
   .object({
@@ -164,6 +191,12 @@ export const routes = (router: KoaRouter) => {
    *       narrowed by type, subtype and a free-text match on rental id, address
    *       or property name. At least one scope is required, and results are
    *       paginated since a district is thousands of objects.
+   *       `allProperties=true` counts as a scope and covers every object of
+   *       the operating companies. `includeDetails=true` adds each row's
+   *       details (area and base rent) under `details`. Details come from a
+   *       cache and can be up to 10 minutes old; a row without a property code
+   *       gets no details. Requires the realm role rental-objects:read or
+   *       api-access.
    *     tags:
    *       - Rental objects
    *     parameters:
@@ -176,11 +209,13 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: staircaseCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
+   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies. Counts as a scope and cannot be combined with other scopes.' }
+   *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: q, schema: { type: string } }
    *       - { in: query, name: page, schema: { type: integer } }
-   *       - { in: query, name: limit, schema: { type: integer } }
+   *       - { in: query, name: limit, schema: { type: integer, maximum: 500 } }
    *     responses:
    *       200:
    *         description: Matching rental objects
@@ -193,7 +228,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/RentalObjectSummary'
+   *                     $ref: '#/components/schemas/RentalObjectSearchResult'
    *                 totalCount:
    *                   type: integer
    *       400:
@@ -218,7 +253,7 @@ export const routes = (router: KoaRouter) => {
 
     const content = parseUpstream(
       ctx,
-      RentalObjectSummarySchema.array(),
+      RentalObjectSearchResultSchema.array(),
       result.data.content,
       metadata
     )
