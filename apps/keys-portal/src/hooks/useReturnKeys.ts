@@ -8,10 +8,12 @@ import type {
 import { resolveActiveLoansForItems } from '@/services/loans/resolveActiveLoans'
 import { useToast } from '@/hooks/use-toast'
 import {
+  isReturnFailure,
   partialReturnLoan,
   returnLoan,
   type ReturnOpts,
 } from '@/services/loans/returnFlow'
+import { summarizeFailures } from '@/utils/summarizeFailures'
 
 export type KeyForReturn = KeyDetails & { isOrphan: boolean }
 export type CardForReturn = CardDetails & { isOrphan: boolean }
@@ -194,7 +196,7 @@ export function useReturnKeys({
       if (failures.length > 0) {
         toast({
           title: labels.failure,
-          description: failures.join('\n'),
+          description: summarizeFailures(failures),
           variant: 'destructive',
         })
         return
@@ -225,7 +227,7 @@ export function useReturnKeys({
           { selectedKeyIds, selectedCardIds },
           opts
         )
-        return r.success ? null : { message: r.message ?? 'Okänt fel' }
+        return isReturnFailure(r) ? { message: r.message } : null
       },
       {
         success: 'Nycklar/taggar återlämnade',
@@ -243,10 +245,10 @@ export function useReturnKeys({
         if (selected === 0) return null
         if (selected === total) {
           const r = await returnLoan(loan, selection, opts)
-          return r.success ? null : { message: r.message ?? 'Okänt fel' }
+          return isReturnFailure(r) ? { message: r.message } : null
         }
         const r = await partialReturnLoan(loan, selection, opts)
-        if (!r.success) return { message: r.message ?? 'Okänt fel' }
+        if (isReturnFailure(r)) return { message: r.message }
         return { warning: !!r.fellBackToReturnOnly }
       },
       {

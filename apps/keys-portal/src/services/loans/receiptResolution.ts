@@ -12,6 +12,7 @@ import {
   rentalObjectFromLeaseId,
 } from '../api/leaseSearchService'
 import { rentalObjectSearchService } from '../api/rentalObjectSearchService'
+import { ReceiptBlockedError } from './receiptErrors'
 import type {
   Card,
   KeyDetails,
@@ -77,7 +78,7 @@ export async function resolveBorrowers(
   const uniqueCodes = [...new Set(codes.map((code) => code.toUpperCase()))]
 
   if (uniqueCodes.length === 0) {
-    throw new Error(
+    throw new ReceiptBlockedError(
       'Lånet saknar en registrerad låntagare och kan därför inte hanteras.'
     )
   }
@@ -97,7 +98,7 @@ export async function resolveBorrowers(
     }
     const contact = await fetchContactByContactCode(code)
     if (!contact) {
-      throw new Error(
+      throw new ReceiptBlockedError(
         `Kunde inte verifiera låntagaren (${code}) — försök igen om en stund.`
       )
     }

@@ -10,6 +10,7 @@ import {
   pickAutoContract,
   resolveScopeByKeyId,
 } from '../loans/receiptResolution'
+import { ReceiptBlockedError } from '../loans/receiptErrors'
 import { fetchContactByContactCode } from '../api/contactService'
 import { fetchLeasesByRentalPropertyId } from '../api/leaseSearchService'
 import { rentalObjectSearchService } from '../api/rentalObjectSearchService'
@@ -147,13 +148,15 @@ describe('resolveBorrowers', () => {
   it('throws (blocks printing) when a contact code cannot be resolved', async () => {
     vi.mocked(fetchContactByContactCode).mockResolvedValue(null)
 
-    await expect(resolveBorrowers({ contact: 'P404' })).rejects.toThrow()
+    await expect(resolveBorrowers({ contact: 'P404' })).rejects.toBeInstanceOf(
+      ReceiptBlockedError
+    )
   })
 
   it('throws when the loan has no contact codes', async () => {
     await expect(
       resolveBorrowers({ contact: null, contact2: null })
-    ).rejects.toThrow()
+    ).rejects.toBeInstanceOf(ReceiptBlockedError)
   })
 })
 
