@@ -11,15 +11,26 @@ jest.mock('@onecore/utilities', () => {
     },
     loggedAxios: axios,
     axiosTypes: axios,
+    // service-auth.ts compares response headers against these.
+    SERVICE_AUTH_HEADER:
+      jest.requireActual('@onecore/utilities').SERVICE_AUTH_HEADER,
+    SERVICE_AUTH_REJECTED:
+      jest.requireActual('@onecore/utilities').SERVICE_AUTH_REJECTED,
+    isServiceAuthExemptPath:
+      jest.requireActual('@onecore/utilities').isServiceAuthExemptPath,
     generateRouteMetadata: jest.fn(() => ({})),
+    errorMessage: jest.requireActual('@onecore/utilities').errorMessage,
   }
 })
 
 import request from 'supertest'
+import { inspect } from 'node:util'
+import { AxiosError, AxiosHeaders } from 'axios'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
 import { MaintenanceUnitInfo } from '@onecore/types'
+import { logger } from '@onecore/utilities'
 
 import { routes } from '../index'
 import * as propertyManagementAdapter from '../../../adapters/property-management-adapter'
@@ -167,6 +178,56 @@ describe('rental-property-service index', () => {
       expect(getLeasesForContactCodeSpy).toHaveBeenCalledWith('P965339', {
         status: ['current', 'upcoming'],
       })
+    })
+  })
+  describe('GET /maintenance-units/by-contact-code/:contactCode when leasing fails', () => {
+    it('returns 500 without printing the request headers', async () => {
+      // Arrange
+      const token = 'secret-service-token'
+      const requestConfig = {
+        headers: new AxiosHeaders({ Authorization: `Bearer ${token}` }),
+      }
+      const leasingError = new AxiosError(
+        'Request failed with status code 503',
+        'ERR_BAD_RESPONSE',
+        requestConfig,
+        undefined,
+        {
+          status: 503,
+          statusText: 'Service Unavailable',
+          data: {},
+          headers: {},
+          config: requestConfig,
+        }
+      )
+      jest
+        .spyOn(leasingAdapter, 'getLeasesByContactCode')
+        .mockRejectedValue(leasingError)
+      const consoleErrorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined)
+      const loggerErrorSpy = jest.spyOn(logger, 'error')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/maintenance-units/by-contact-code/P965339'
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
+      const printed = consoleErrorSpy.mock.calls
+        .map((args) => inspect(args, { depth: 10 }))
+        .join('\n')
+      expect(printed).not.toContain(token)
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        { status: 503, error: 'Request failed with status code 503' },
+        expect.any(String)
+      )
+      const logged = loggerErrorSpy.mock.calls
+        .map((args) => inspect(args, { depth: 10 }))
+        .join('\n')
+      expect(logged).not.toContain(token)
+      consoleErrorSpy.mockRestore()
     })
   })
 })

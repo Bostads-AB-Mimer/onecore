@@ -37,6 +37,7 @@ Apart from the core orchestration service, packages belong to one of three categ
 ### Documentation
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — system architecture overview: apps, services, internal structure
+- [Service tokens](./core/src/adapters/DOCS_Service_Auth.md) — how core attaches a Keycloak token to service calls, how the services check it, and how to turn the check on
 - For external integrations and incident troubleshooting, see `ONECORE-INTEGRATIONS.md` and `ONECORE-TROUBLESHOOTING.md` in the private `mimer-onecore-operations` repo
 
 ### Getting started

@@ -14,6 +14,7 @@ import { routes as healthRoutes } from './services/health-service'
 import { routes as infobipSmsWebhookRoutes } from './services/communication-service/infobip-sms-webhook'
 
 import { requireAuth, requireRole } from './middlewares/keycloak-auth'
+import { rememberUserToken } from './services/auth-service/service-token'
 import { GUIDES_ADMIN_ROLE } from './services/guides-service/constants'
 import { routes as apiRoutes } from './api/index'
 import { routes as swaggerRoutes } from './services/swagger'
@@ -76,6 +77,15 @@ app.use(extractToken)
 
 // Authentication — verifies the extracted token
 app.use(requireAuth)
+
+// Lets service calls made for this request carry the staff member (see
+// service-token.ts). Only Keycloak tokens; legacy tokens carry no one.
+app.use(async (ctx, next) => {
+  if (ctx.state.user?.source === 'keycloak' && ctx.state.accessToken) {
+    rememberUserToken(ctx.state.accessToken)
+  }
+  return next()
+})
 
 // Role-based authorization. Path/method → roles lives in route-roles.ts so
 // it can be unit-tested.

@@ -1,5 +1,8 @@
 import configPackage from '@iteam/config'
-import { type KnexConnectionParameters } from '@onecore/utilities'
+import {
+  type KnexConnectionParameters,
+  type ServiceAuthSettings,
+} from '@onecore/utilities'
 import dotenv from 'dotenv'
 import { projectRoot } from './dirname'
 
@@ -14,6 +17,7 @@ export interface Config {
   logging: {
     enabled: boolean
   }
+  serviceAuth: ServiceAuthSettings
 }
 
 /**
@@ -71,6 +75,14 @@ const config = configPackage({
     logging: {
       enabled: true,
     },
+    serviceAuth: {
+      mode: 'off',
+      issuer: '',
+      jwksUrl: '',
+      audience: '',
+      userClients: '',
+      serviceClients: '',
+    },
   },
 })
 
@@ -81,4 +93,5 @@ export default {
   xpandDatabase: config.get('xpandDatabase'),
   contactsDatabase: config.get('contactsDatabase'),
   xpandSoap: config.get('xpandSoap'),
+  serviceAuth: config.get('serviceAuth'),
 } satisfies Config

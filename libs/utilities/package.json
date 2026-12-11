@@ -47,6 +47,7 @@
   },
   "dependencies": {
     "axios": "^1.20.0",
+    "jose": "^5.10.0",
     "koa": "^2.16.4",
     "pino": "^9.14.0",
     "pino-elasticsearch": "^8.1.0",

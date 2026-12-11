@@ -1,4 +1,5 @@
 import configPackage from '@iteam/config'
+import type { ServiceAuthSettings } from '@onecore/utilities'
 import 'dotenv/config'
 
 export interface Config {
@@ -25,6 +26,8 @@ export interface Config {
     partnerId: string
     owningInstanceId: string
   }
+  /** Check of the Keycloak token core attaches to calls. Off by default. */
+  serviceAuth: ServiceAuthSettings
 }
 
 const config = configPackage({
@@ -52,6 +55,14 @@ const config = configPackage({
       partnerId: '',
       owningInstanceId: '',
     },
+    serviceAuth: {
+      mode: 'off',
+      issuer: '',
+      jwksUrl: '',
+      audience: '',
+      userClients: '',
+      serviceClients: '',
+    },
   },
 })
 
@@ -60,4 +71,5 @@ export default {
   keysDatabase: config.get('keysDatabase'),
   simpleSign: config.get('simplesign'),
   alliera: config.get('alliera'),
+  serviceAuth: config.get('serviceAuth'),
 } as Config

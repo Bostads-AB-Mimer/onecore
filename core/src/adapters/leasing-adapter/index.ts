@@ -1,8 +1,5 @@
-import {
-  loggedAxios as axios,
-  logger,
-  PaginatedResponse,
-} from '@onecore/utilities'
+import { logger, PaginatedResponse } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import { AxiosError } from 'axios'
 import {
   ConsumerReport,

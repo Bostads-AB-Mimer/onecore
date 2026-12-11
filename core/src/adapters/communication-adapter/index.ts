@@ -1,4 +1,4 @@
-import { loggedAxios as axios } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import config from '../../common/config'
 import {
   Contact,

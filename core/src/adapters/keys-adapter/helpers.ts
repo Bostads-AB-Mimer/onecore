@@ -1,6 +1,6 @@
-import createClient from 'openapi-fetch'
 import { z } from 'zod'
 import Config from '../../common/config'
+import { serviceClient } from '../service-auth'
 import { paths } from './generated/api-types'
 import {
   CommonErr,
@@ -11,7 +11,7 @@ import {
 } from './types'
 
 export const client = () =>
-  createClient<paths>({
+  serviceClient<paths>('keys', {
     baseUrl: Config.keysService.url,
     headers: { 'Content-Type': 'application/json' },
   })

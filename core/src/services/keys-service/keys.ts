@@ -737,6 +737,19 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       200:
    *         description: Deleted
+   *       403:
+   *         description: >-
+   *           The keys service refused: the staff member may not delete keys,
+   *           or a key is of type Huvudnyckel or Fastighetsnyckel, which can
+   *           never be deleted.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: Forbidden
    *       404:
    *         description: Not found
    *         content:
@@ -777,6 +790,11 @@ export const routes = (router: KoaRouter) => {
       if (result.err === 'not-found') {
         ctx.status = 404
         ctx.body = { reason: 'Key not found', ...metadata }
+        return
+      }
+      if (result.err === 'forbidden') {
+        ctx.status = 403
+        ctx.body = { reason: 'Forbidden', ...metadata }
         return
       }
 
@@ -910,6 +928,29 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               $ref: '#/components/schemas/ErrorResponse'
+   *       403:
+   *         description: >-
+   *           The keys service refused: the staff member may not delete keys,
+   *           or a key is of type Huvudnyckel or Fastighetsnyckel, which can
+   *           never be deleted.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: Forbidden
+   *       409:
+   *         description: One or more of the keys are on an active loan.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: Cannot delete keys with active loans
    *       500:
    *         description: Internal server error
    *         content:
@@ -929,6 +970,19 @@ export const routes = (router: KoaRouter) => {
       if (result.err === 'bad-request') {
         ctx.status = 400
         ctx.body = { error: 'Invalid request data', ...metadata }
+        return
+      }
+      if (result.err === 'forbidden') {
+        ctx.status = 403
+        ctx.body = { reason: 'Forbidden', ...metadata }
+        return
+      }
+      if (result.err === 'conflict') {
+        ctx.status = 409
+        ctx.body = {
+          reason: 'Cannot delete keys with active loans',
+          ...metadata,
+        }
         return
       }
 

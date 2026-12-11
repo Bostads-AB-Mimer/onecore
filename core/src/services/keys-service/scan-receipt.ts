@@ -1,9 +1,6 @@
 import KoaRouter from '@koa/router'
-import {
-  generateRouteMetadata,
-  logger,
-  loggedAxios as axios,
-} from '@onecore/utilities'
+import { generateRouteMetadata, logger } from '@onecore/utilities'
+import { serviceAxios as axios } from '../../adapters/service-auth'
 import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as fileStorageAdapter from '../../adapters/file-storage-adapter'
 import { ReceiptsApi, KeyLoansApi } from '../../adapters/keys-adapter'
@@ -109,6 +106,8 @@ export const routes = (router: KoaRouter) => {
       unprocessedPdf?: string
     }
 
+    // Not through the keys adapter: serviceAxios attaches the service token
+    // and logs a refused one; the refusal ends as a 502 below.
     try {
       const response = await axios.post(
         `${config.keysService.url}/scan-receipt`,

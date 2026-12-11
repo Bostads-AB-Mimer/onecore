@@ -1,4 +1,5 @@
 import configPackage from '@iteam/config'
+import type { ServiceAuthSettings } from '@onecore/utilities'
 import dotenv from 'dotenv'
 import { MimerCompany } from './types/typesv2'
 dotenv.config()
@@ -16,6 +17,8 @@ type SftpConfig = {
 }
 
 export interface Config {
+  /** Check of the token core attaches to calls. Off by default. */
+  serviceAuth: ServiceAuthSettings
   port: number
   scriptNotificationEmailAddresses: string
   xpandDatabase: {
@@ -113,6 +116,14 @@ export interface Config {
 const config = configPackage({
   file: `${__dirname}/../config.json`,
   defaults: {
+    serviceAuth: {
+      mode: 'off',
+      issuer: '',
+      jwksUrl: '',
+      audience: '',
+      userClients: '',
+      serviceClients: '',
+    },
     port: 5080,
     scriptNotificationEmailAddresses: '',
     rentalInvoices: {
@@ -235,6 +246,7 @@ const config = configPackage({
 
 const resolvedConfig = {
   port: config.get('port'),
+  serviceAuth: config.get('serviceAuth'),
   xpandDatabase: config.get('xpandDatabase'),
   economyDatabase: config.get('economyDatabase'),
   xledger: config.get('xledger'),
