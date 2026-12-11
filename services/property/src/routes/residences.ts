@@ -21,6 +21,7 @@ import {
   searchRentalBlocks,
   getDistinctBlockReasons,
   getRentalIdsWithBlock,
+  getRentalBlocksForRentalIds,
   upsertMalarEnergiFacilityId,
 } from '../adapters/residence-adapter'
 import { getResidenceMedia } from '../adapters/residence-media-adapter'
@@ -36,6 +37,7 @@ import {
   searchRentalBlocksQueryParamsSchema,
   exportRentalBlocksQueryParamsSchema,
   rentalIdsWithBlockQueryParamsSchema,
+  rentalBlocksForRentalIdsQueryParamsSchema,
 } from '../types/residence'
 import { parseRequest } from '../middleware/parse-request'
 import { property } from '@onecore/types'
@@ -1175,6 +1177,89 @@ export const routes = (router: KoaRouter) => {
         const errorMessage =
           err instanceof Error ? err.message : 'unknown error'
         ctx.body = { reason: errorMessage, ...metadata }
+      }
+    }
+  )
+
+  /**
+   * @swagger
+   * /residences/rental-blocks/for-rental-ids:
+   *   get:
+   *     summary: Rental blocks of the given rental ids ending on or after a day
+   *     description: >
+   *       Rental blocks on the given rental objects that end on or after
+   *       endedOnOrAfter, or have no end, with dates and reason. Lean: no
+   *       count or enrichment. For lists that already know their objects and
+   *       also need blocks that ended after a lease did.
+   *     tags:
+   *       - Residences
+   *     parameters:
+   *       - in: query
+   *         name: rentalId
+   *         required: true
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         style: form
+   *         explode: true
+   *         description: Rental ids (1 to 500).
+   *       - in: query
+   *         name: endedOnOrAfter
+   *         required: true
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: Leave out blocks that ended before this day.
+   *     responses:
+   *       200:
+   *         description: The blocks.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       rentalId:
+   *                         type: string
+   *                       fromDate:
+   *                         type: string
+   *                         format: date-time
+   *                       toDate:
+   *                         type: string
+   *                         format: date-time
+   *                         nullable: true
+   *                       blockReason:
+   *                         type: string
+   *                         nullable: true
+   *       400:
+   *         description: No or too many rental ids, or no valid day.
+   *       500:
+   *         description: Internal server error
+   */
+  router.get(
+    '(.*)/residences/rental-blocks/for-rental-ids',
+    parseRequest({ query: rentalBlocksForRentalIdsQueryParamsSchema }),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      try {
+        const { rentalId, endedOnOrAfter } = ctx.request.parsedQuery
+        const blocks = await getRentalBlocksForRentalIds(
+          rentalId,
+          endedOnOrAfter
+        )
+
+        ctx.status = 200
+        ctx.body = { content: blocks, ...metadata }
+      } catch (err) {
+        logger.error({ err }, 'residences.rental-blocks.for-rental-ids')
+        ctx.status = 500
+        ctx.body = { reason: 'Internal server error', ...metadata }
       }
     }
   )

@@ -4,12 +4,16 @@ import { leasing } from '@onecore/types'
 import {
   createExcelExport,
   generateRouteMetadata,
+  logger,
   makeSuccessResponseBody,
 } from '@onecore/utilities'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
+import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
+import type { ApartmentListItem } from '../../adapters/leasing-adapter'
 import type { ListSettingsError } from '../../adapters/leasing-adapter/list-settings'
+import type { ParkingSpaceListItem } from '../../adapters/leasing-adapter/rental-objects'
 
 // Compared trimmed and in lower case, so a stray space or capital in the
 // type's name in Tenfast doesn't put these on the list.
@@ -39,7 +43,7 @@ const RecipientRequestSchema = z.object({
 })
 
 // A request leasing rejects is the caller's fault (400). The rest is ours
-// (500): unknown-list too, since core, not the caller, picks the list.
+// (500): unknown-list too, since core checked the list id before asking.
 const statusFor = (err: ListSettingsError) =>
   err === 'invalid-request' ? 400 : 500
 
@@ -53,13 +57,205 @@ export const securitasRows = (spaces: leasing.VacantParkingSpaceListItem[]) =>
       )
   )
 
+// Student lists: vacant (no new lease signed), also those vacant later on.
+const STUDENT_APARTMENT_CATEGORY = 'STUD'
+const STANDARD_CATEGORY = 'STD'
+// Parking types left out of Bostads Västerås' student list, as agreed with
+// the business.
+const STUDENT_PARKING_EXCLUDED_TYPES = [
+  'Besöksparkering',
+  'Motorcykelgarage',
+  'Parkeringsplats för rörelsehindrade',
+]
+// KVV area (kvartersvärdsområde) of Mimer Student: the student area.
+const STUDENT_KVV_AREA_CODE = '61150'
+
+const byRentalId = <T extends { rentalObjectCode: string }>(a: T, b: T) =>
+  a.rentalObjectCode.localeCompare(b.rentalObjectCode)
+
+/** A rental block (uthyrningsspärr) on a rental object, dates yyyy-mm-dd. */
+export type StudentBlock = {
+  rentalId: string
+  fromDate: string
+  toDate: string | null
+  reason: string
+}
+
+// What the student lists show of an apartment or a parking space.
+type VacancyItem = Pick<
+  ApartmentListItem,
+  | 'rentalObjectCode'
+  | 'address'
+  | 'type'
+  | 'estate'
+  | 'area'
+  | 'vacantFrom'
+  | 'lastLeaseEnd'
+  | 'preferredMoveOut'
+>
+
+const nextDay = (day: string) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + 1)
+  return date.toISOString().split('T')[0]
+}
+
+// The day after the last lease ended, also when that is in the past.
+const vacancyStart = (item: VacancyItem) =>
+  item.lastLeaseEnd ? nextDay(item.lastLeaseEnd) : (item.vacantFrom ?? '')
+
+// Like Xpand: vacant from the vacancy start, but never before a block over it
+// is over, also one that has already ended: Xpand gives 2026-12-01 for a lease
+// ending 2026-09-30 with a block from 2026-10-06 to 2026-11-30. Objects with
+// a block without an end never get here.
+const studentVacantFrom = (
+  item: VacancyItem,
+  blocks: StudentBlock[]
+): string => {
+  let day = vacancyStart(item)
+  for (const block of blocks) {
+    if (block.toDate && block.toDate >= day) day = nextDay(block.toDate)
+  }
+  return day
+}
+
+// Swedish decimal comma with two decimals, as Xpand shows BOA.
+const areaCell = (area: number | null) =>
+  area === null ? '' : area.toFixed(2).replace('.', ',')
+
+// Active rental blocks per rental id, earliest first.
+const groupBlocks = (blocks: StudentBlock[]) => {
+  const byRentalId = new Map<string, StudentBlock[]>()
+  for (const block of [...blocks].sort((a, b) =>
+    a.fromDate.localeCompare(b.fromDate)
+  )) {
+    const list = byRentalId.get(block.rentalId) ?? []
+    list.push(block)
+    byRentalId.set(block.rentalId, list)
+  }
+  return byRentalId
+}
+
+/**
+ * Rows with the columns of Bostads Västerås' lists from Xpand, sorted by
+ * rental id. Of an object's blocks, those ending on or after its vacancy
+ * start count, and the earliest is shown. An object with a block without an
+ * end can never be let, so it is left out.
+ */
+const xpandVacancyRows = (items: VacancyItem[], blocks: StudentBlock[]) => {
+  const blocksByRentalId = groupBlocks(blocks)
+  const blockedForGood = new Set(
+    blocks.filter((block) => block.toDate === null).map((b) => b.rentalId)
+  )
+  const lettable = items.filter(
+    (item) => !blockedForGood.has(item.rentalObjectCode)
+  )
+  return lettable.sort(byRentalId).map((item) => {
+    const start = vacancyStart(item)
+    const own = (blocksByRentalId.get(item.rentalObjectCode) ?? []).filter(
+      (block) => block.toDate === null || block.toDate >= start
+    )
+    const shown = own[0]
+    return [
+      item.rentalObjectCode,
+      item.address,
+      item.type,
+      studentVacantFrom(item, own),
+      item.preferredMoveOut ?? '',
+      shown?.fromDate ?? '',
+      shown?.toDate ?? '',
+      shown?.reason ?? '',
+      item.estate,
+      areaCell(item.area),
+    ]
+  })
+}
+
+// The columns of Bostads Västerås' lists from Xpand.
+const XPAND_VACANCY_HEADER = [
+  'Hyresid',
+  'Benämning',
+  'Typ',
+  'Ledig fr.o.m',
+  'Önskad avflyttning',
+  'Uthyrningsspärr fr.o.m.',
+  'Uthyrningsspärr t.o.m.',
+  'Spärranledning',
+  'Fastighet, Fastighetsbeteckning',
+  'Bostad.BOA',
+]
+
+// Vacant student apartments, also those vacant from a later date.
+const vacantStudentApartments = (apartments: ApartmentListItem[]) =>
+  apartments.filter(
+    (apartment) =>
+      apartment.category === STUDENT_APARTMENT_CATEGORY &&
+      apartment.vacantFrom !== null
+  )
+
+/** Rows of the vacant student apartments. */
+export const studentApartmentRows = (
+  apartments: ApartmentListItem[],
+  blocks: StudentBlock[]
+) => xpandVacancyRows(vacantStudentApartments(apartments), blocks)
+
+/**
+ * The rental blocks of the given objects that end on or after the earliest
+ * vacancy start, or never, dates yyyy-mm-dd, or null if they cannot be read.
+ */
+const getStudentBlocks = async (
+  items: VacancyItem[]
+): Promise<StudentBlock[] | null> => {
+  if (items.length === 0) return []
+  const earliestStart = items
+    .map(vacancyStart)
+    .reduce((a, b) => (b < a ? b : a))
+  const result = await propertyBaseAdapter.getRentalBlocksForRentalIds(
+    items.map((item) => item.rentalObjectCode),
+    earliestStart
+  )
+  if (!result.ok) return null
+
+  return result.data.flatMap((block) => {
+    const rentalId = block.rentalId?.trim()
+    if (!rentalId || !block.fromDate) return []
+    return [
+      {
+        rentalId,
+        fromDate: block.fromDate.slice(0, 10),
+        toDate: block.toDate ? block.toDate.slice(0, 10) : null,
+        reason: block.blockReason?.trim() ?? '',
+      },
+    ]
+  })
+}
+
+// Vacant standard parking spaces among the given rental ids (the student
+// area), also those vacant from a later date.
+const vacantStudentParkingSpaces = (
+  spaces: ParkingSpaceListItem[],
+  rentalIdsInArea: string[]
+) => {
+  const inArea = new Set(rentalIdsInArea)
+  return spaces.filter(
+    (space) =>
+      space.category === STANDARD_CATEGORY &&
+      !STUDENT_PARKING_EXCLUDED_TYPES.includes(space.type) &&
+      space.vacantFrom !== null &&
+      inArea.has(space.rentalObjectCode)
+  )
+}
+
+/** Rows of the vacant parking spaces in the student area. */
+export const studentParkingRows = (
+  spaces: ParkingSpaceListItem[],
+  rentalIdsInArea: string[],
+  blocks: StudentBlock[]
+) =>
+  xpandVacancyRows(vacantStudentParkingSpaces(spaces, rentalIdsInArea), blocks)
+
 const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const SECURITAS_COLUMNS = [
-  { header: 'Hyres-ID', key: 'rentalObjectCode' },
-  { header: 'Adress', key: 'address' },
-  { header: 'Typ', key: 'type' },
-] as const
 
 // Email text agreed with the business; Swedish because Securitas reads it.
 const SECURITAS_EMAIL_BODY = [
@@ -78,34 +274,122 @@ const SECURITAS_EMAIL_BODY = [
   'Telefon: 021-39 70 00',
 ].join('\n')
 
-/** The Securitas list for the given day, as the xlsx file that is downloaded and sent. */
-export const buildSecuritasFile = async (
+// Swedish because Bostads Västerås reads it.
+const studentEmailBody = (what: string) =>
+  [
+    'Hej!',
+    '',
+    `Här kommer listan på Mimers ${what}.`,
+    '',
+    'Önskar er en fin dag!',
+    '',
+    'Med vänlig hälsning,',
+    'Bostads AB Mimer',
+  ].join('\n')
+
+type ListDefinition = {
+  sheetName: string
+  header: string[]
+  fileStem: string
+  subject: (date: string) => string
+  body: string
+  // The reason given when the list's data cannot be read.
+  unavailableReason: 'parking-spaces-unavailable' | 'list-unavailable'
+  // The rows for the given day, or null if a source could not be read.
+  rows: (date: string) => Promise<string[][] | null>
+}
+
+const LISTS: Record<string, ListDefinition> = {
+  securitas: {
+    sheetName: 'Securitas',
+    header: ['Hyres-ID', 'Adress', 'Typ'],
+    fileStem: 'Lediga bilplatser',
+    subject: (date) => `Securitas – lediga bilplatser ${date}`,
+    body: SECURITAS_EMAIL_BODY,
+    unavailableReason: 'parking-spaces-unavailable',
+    rows: async (date) => {
+      // Leasing sorts them by address.
+      const spaces = await leasingAdapter.getVacantParkingSpaceList(date)
+      if (!spaces.ok) return null
+      return securitasRows(spaces.data).map((space) => [
+        space.rentalObjectCode,
+        space.address,
+        space.type,
+      ])
+    },
+  },
+  'student-apartments': {
+    sheetName: 'Studentlägenheter',
+    header: XPAND_VACANCY_HEADER,
+    fileStem: 'studentlagenheter',
+    subject: (date) => `Lediga studentlägenheter ${date}`,
+    body: studentEmailBody('lediga studentlägenheter'),
+    unavailableReason: 'list-unavailable',
+    rows: async () => {
+      const apartments = await leasingAdapter.getApartmentList()
+      if (!apartments.ok) return null
+      // Blocks only for the few vacant ones: reading every block is slow.
+      const vacant = vacantStudentApartments(apartments.data)
+      const blocks = await getStudentBlocks(vacant)
+      // Never a partial list: without blocks the vacancy dates could be wrong.
+      return blocks ? xpandVacancyRows(vacant, blocks) : null
+    },
+  },
+  'student-parking': {
+    sheetName: 'Studentbilplatser',
+    header: XPAND_VACANCY_HEADER,
+    fileStem: 'studentbilplatser',
+    subject: (date) => `Lediga bilplatser studentområde ${date}`,
+    body: studentEmailBody('lediga bilplatser i studentområdet'),
+    unavailableReason: 'list-unavailable',
+    rows: async () => {
+      const [spaces, area] = await Promise.all([
+        leasingAdapter.getParkingSpaceList(),
+        propertyBaseAdapter.getRentalIdsInKvvArea(STUDENT_KVV_AREA_CODE),
+      ])
+      // The student area is expected to exist: a missing one is our fault.
+      if (!area.ok)
+        logger.error(
+          { kvvAreaCode: STUDENT_KVV_AREA_CODE, err: area.err },
+          'lists.student-parking: could not read the student area'
+        )
+      // Never a partial list: without the area every space would drop out.
+      if (!spaces.ok || !area.ok) return null
+      const vacant = vacantStudentParkingSpaces(spaces.data, area.data)
+      const blocks = await getStudentBlocks(vacant)
+      return blocks ? xpandVacancyRows(vacant, blocks) : null
+    },
+  },
+}
+
+/** A list for the given day, as the xlsx file that is downloaded and sent. */
+const buildListFile = async (
+  list: ListDefinition,
   date: string
 ): Promise<
   | { ok: true; data: { buffer: Buffer; filename: string; rowCount: number } }
   | { ok: false }
 > => {
-  const result = await leasingAdapter.getVacantParkingSpaceList(date)
-  if (!result.ok) return { ok: false }
+  const rows = await list.rows(date)
+  if (!rows) return { ok: false }
 
-  const rows = securitasRows(result.data)
   const buffer = await createExcelExport({
-    sheetName: 'Securitas',
+    sheetName: list.sheetName,
     // Every cell is text ('@'), so Excel never reads a rental id like
     // 102-003-99-0001 as a number or a date. Each column is as wide as its
     // longest value, between 12 and 50 characters.
-    columns: SECURITAS_COLUMNS.map(({ header, key }) => ({
+    columns: list.header.map((header, i) => ({
       header,
-      key,
+      key: String(i),
       width:
         Math.min(
           50,
-          Math.max(12, header.length, ...rows.map((row) => row[key].length))
+          Math.max(12, header.length, ...rows.map((row) => row[i].length))
         ) + 2,
       style: { numFmt: '@' },
     })),
     data: rows,
-    rowMapper: (row) => row,
+    rowMapper: (row) => Object.fromEntries(row.map((cell, i) => [i, cell])),
     freezeHeaderRow: true,
   })
 
@@ -113,11 +397,32 @@ export const buildSecuritasFile = async (
     ok: true,
     data: {
       buffer,
-      filename: `securitas-${date}.xlsx`,
+      filename: `${list.fileStem}-${date}.xlsx`,
       rowCount: rows.length,
     },
   }
 }
+
+// The list the route names, or null after answering 404.
+const findList = (
+  ctx: KoaRouter.RouterContext,
+  metadata: object
+): { id: string; definition: ListDefinition } | null => {
+  const id = ctx.params.listId
+  const definition = Object.hasOwn(LISTS, id) ? LISTS[id] : undefined
+  if (!definition) {
+    ctx.status = 404
+    ctx.body = { error: 'Unknown list', reason: 'unknown-list', ...metadata }
+    return null
+  }
+  return { id, definition }
+}
+
+const unavailable = (list: ListDefinition, metadata: object) => ({
+  error: 'Could not read the list',
+  reason: list.unavailableReason,
+  ...metadata,
+})
 
 // Who is logged in, as shown next to a changed setting.
 const currentUserName = (ctx: KoaRouter.RouterContext): string | null =>
@@ -128,21 +433,42 @@ const currentUserName = (ctx: KoaRouter.RouterContext): string | null =>
 export const routes = (router: KoaRouter) => {
   /**
    * @swagger
-   * /lists/securitas:
+   * /lists/{listId}:
    *   get:
-   *     summary: Download the Securitas list
+   *     summary: Download a list
    *     description: |
-   *       Parking spaces vacant (free for a new lease) on or before today,
-   *       picked the same way as the list of vacant parking spaces: a space a
-   *       next tenant has a lease on, signed or not, is left out, and blocks
-   *       are not checked. Without Besöksparkering, Parkering
-   *       Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
-   *       ignoring case and surrounding spaces) and test objects (rental ids
-   *       starting with 000-). An xlsx file (sheet Securitas) with the columns
-   *       Hyres-ID, Adress and Typ, sorted by address. X-Row-Count gives the
-   *       number of rows below the header.
+   *       An xlsx file with today's list. X-Row-Count gives the number of rows
+   *       below the header.
+   *       - securitas: parking spaces vacant (free for a new lease) on or
+   *         before today, picked the same way as the list of vacant parking
+   *         spaces: a space a next tenant has a lease on, signed or not, is
+   *         left out, and blocks are not checked. Without Besöksparkering,
+   *         Parkering Centrumanläggning, Parkeringsplats för rörelsehindrade
+   *         (compared ignoring case and surrounding spaces) and test objects
+   *         (rental ids starting with 000-). Columns Hyres-ID, Adress and Typ,
+   *         sorted by address.
+   *       - student-apartments: vacant student apartments (category STUD), also
+   *         those vacant from a later date, with the columns of Bostads
+   *         Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
+   *         Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
+   *         Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
+   *         day after the last lease ended, or after a rental block that
+   *         ends later, also one that has already ended, which is shown.
+   *         Objects with a rental block without an end are left out.
+   *       - student-parking: vacant standard parking spaces (category STD) in
+   *         the student KVV area 61150, without Besöksparkering,
+   *         Motorcykelgarage and Parkeringsplats för rörelsehindrade, also
+   *         those vacant from a later date, with the same columns, Ledig
+   *         fr.o.m and block rule as student-apartments.
    *     tags:
    *       - Lease service
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
    *     responses:
    *       '200':
    *         description: The list as an xlsx file.
@@ -150,14 +476,17 @@ export const routes = (router: KoaRouter) => {
    *           X-Row-Count:
    *             schema:
    *               type: integer
+   *           Content-Disposition:
+   *             description: attachment; filename="{name}-yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas)
+   *             schema:
+   *               type: string
    *         content:
    *           application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
    *             schema:
    *               type: string
    *               format: binary
-   *       '500':
-   *         description: |
-   *           The vacant parking spaces could not be read (reason parking-spaces-unavailable).
+   *       '404':
+   *         description: Unknown list (reason unknown-list).
    *         content:
    *           application/json:
    *             schema:
@@ -168,21 +497,35 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                 reason:
    *                   type: string
-   *                   enum: [parking-spaces-unavailable]
+   *                   enum: [unknown-list]
+   *       '500':
+   *         description: |
+   *           The list's data could not be read (reason
+   *           parking-spaces-unavailable for securitas, otherwise
+   *           list-unavailable).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [parking-spaces-unavailable, list-unavailable]
    *     security:
    *       - bearerAuth: []
    */
-  router.get('/lists/securitas', async (ctx) => {
+  router.get('/lists/:listId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const file = await buildSecuritasFile(swedishToday())
+    const list = findList(ctx, metadata)
+    if (!list) return
 
+    const file = await buildListFile(list.definition, swedishToday())
     if (!file.ok) {
       ctx.status = 500
-      ctx.body = {
-        error: 'Could not read parking spaces',
-        reason: 'parking-spaces-unavailable',
-        ...metadata,
-      }
+      ctx.body = unavailable(list.definition, metadata)
       return
     }
 
@@ -198,14 +541,21 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /lists/securitas/settings:
+   * /lists/{listId}/settings:
    *   get:
-   *     summary: Who the Securitas list is sent to
+   *     summary: Who a list is sent to
    *     description: |
    *       The saved recipient, and who changed it last and when. All three
    *       are null when no recipient has been saved yet.
    *     tags:
    *       - Lease service
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
    *     responses:
    *       '200':
    *         description: The settings.
@@ -243,6 +593,19 @@ export const routes = (router: KoaRouter) => {
    *                 reason:
    *                   type: string
    *                   enum: [invalid-request]
+   *       '404':
+   *         description: Unknown list (reason unknown-list).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown-list]
    *       '500':
    *         description: |
    *           The settings could not be read (reason settings-unavailable), or
@@ -261,9 +624,12 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('/lists/securitas/settings', async (ctx) => {
+  router.get('/lists/:listId/settings', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const result = await leasingAdapter.getListSettings('securitas')
+    const list = findList(ctx, metadata)
+    if (!list) return
+
+    const result = await leasingAdapter.getListSettings(list.id)
 
     if (!result.ok) {
       ctx.status = statusFor(result.err)
@@ -288,14 +654,21 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /lists/securitas/settings:
+   * /lists/{listId}/settings:
    *   put:
-   *     summary: Change who the Securitas list is sent to
+   *     summary: Change who a list is sent to
    *     description: |
    *       Saves the recipient (trimmed, lower case) with the logged-in user
    *       as the one who changed it.
    *     tags:
    *       - Lease service
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
    *     requestBody:
    *       required: true
    *       content:
@@ -344,6 +717,19 @@ export const routes = (router: KoaRouter) => {
    *                 reason:
    *                   type: string
    *                   enum: [invalid-email, invalid-request]
+   *       '404':
+   *         description: Unknown list (reason unknown-list).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown-list]
    *       '500':
    *         description: |
    *           The settings could not be saved (reason settings-unavailable), or
@@ -362,8 +748,11 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.put('/lists/securitas/settings', async (ctx) => {
+  router.put('/lists/:listId/settings', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
+    const list = findList(ctx, metadata)
+    if (!list) return
+
     const body = RecipientRequestSchema.safeParse(ctx.request.body)
 
     if (!body.success) {
@@ -376,7 +765,7 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const result = await leasingAdapter.updateListSettings('securitas', {
+    const result = await leasingAdapter.updateListSettings(list.id, {
       recipient: body.data.recipient,
       updatedBy: currentUserName(ctx),
     })
@@ -404,16 +793,23 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /lists/securitas/send:
+   * /lists/{listId}/send:
    *   post:
-   *     summary: Send the Securitas list by e-mail
+   *     summary: Send a list by e-mail
    *     description: |
-   *       Mails today's Securitas list as an xlsx file to the saved recipient.
+   *       Mails today's list as an xlsx file to the saved recipient.
    *       The request names the recipient the user confirmed; if a colleague
    *       has saved another one since, nothing is sent (409 recipient-changed).
    *       The list only ever goes to the saved recipient.
    *     tags:
    *       - Lease service
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
    *     requestBody:
    *       required: true
    *       content:
@@ -458,6 +854,19 @@ export const routes = (router: KoaRouter) => {
    *                 reason:
    *                   type: string
    *                   enum: [invalid-request]
+   *       '404':
+   *         description: Unknown list (reason unknown-list).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown-list]
    *       '409':
    *         description: |
    *           No recipient is saved (reason no-recipient), or the saved one is
@@ -476,10 +885,11 @@ export const routes = (router: KoaRouter) => {
    *       '500':
    *         description: |
    *           The settings could not be read (reason settings-unavailable or
-   *           unknown-list), the parking spaces could not be read (reason
-   *           parking-spaces-unavailable), or the e-mail service answered with
-   *           an error or not at all (reason send-failed). After send-failed the
-   *           list may still have been sent.
+   *           unknown-list), the list's data could not be read (reason
+   *           parking-spaces-unavailable for securitas, otherwise
+   *           list-unavailable), or the e-mail service answered with an error
+   *           or not at all (reason send-failed). After send-failed the list
+   *           may still have been sent.
    *         content:
    *           application/json:
    *             schema:
@@ -494,12 +904,15 @@ export const routes = (router: KoaRouter) => {
    *                     - settings-unavailable
    *                     - unknown-list
    *                     - parking-spaces-unavailable
+   *                     - list-unavailable
    *                     - send-failed
    *     security:
    *       - bearerAuth: []
    */
-  router.post('/lists/securitas/send', async (ctx) => {
+  router.post('/lists/:listId/send', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
+    const list = findList(ctx, metadata)
+    if (!list) return
 
     const body = z.object({ recipient: z.string() }).safeParse(ctx.request.body)
     if (!body.success) {
@@ -512,7 +925,7 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const settings = await leasingAdapter.getListSettings('securitas')
+    const settings = await leasingAdapter.getListSettings(list.id)
     if (!settings.ok) {
       ctx.status = statusFor(settings.err)
       ctx.body = {
@@ -544,22 +957,18 @@ export const routes = (router: KoaRouter) => {
     }
 
     const date = swedishToday()
-    const file = await buildSecuritasFile(date)
+    const file = await buildListFile(list.definition, date)
     if (!file.ok) {
       ctx.status = 500
-      ctx.body = {
-        error: 'Could not read parking spaces',
-        reason: 'parking-spaces-unavailable',
-        ...metadata,
-      }
+      ctx.body = unavailable(list.definition, metadata)
       return
     }
 
     const recipient = settings.data.recipient
     const sent = await communicationAdapter.sendEmail({
       to: recipient,
-      subject: `Securitas – lediga bilplatser ${date}`,
-      body: SECURITAS_EMAIL_BODY,
+      subject: list.definition.subject(date),
+      body: list.definition.body,
       attachments: [{ data: file.data.buffer, name: file.data.filename }],
     })
     if (!sent.ok) {

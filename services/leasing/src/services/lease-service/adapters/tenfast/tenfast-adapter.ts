@@ -17,6 +17,8 @@ import {
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
   TenfastRentalObjectByRentalObjectCodeResponseSchema,
+  TenfastApartmentListResponseSchema,
+  TenfastParkingSpaceListResponseSchema,
   TenfastTagSchema,
   TenfastTag,
   TenfastArticleSchema,
@@ -70,6 +72,10 @@ export class TenfastHttpError extends Error {
  * @throws         - TenfastHttpError on non-200/201 responses, ZodError on
  *                   schema parse failures.
  */
+// Tenfast's page size: 100 unless limit is given, at most 500 (tested
+// 2026-12-09; 1000 gave 500). Bigger pages cut the round trips of full lists.
+const TENFAST_MAX_PAGE_SIZE = 500
+
 const fetchAllPages = async <
   S extends z.ZodType<{
     records: unknown[]
@@ -728,6 +734,172 @@ type VacantRentalObjectsError =
   | 'could-not-find-claimed-leases'
 
 type VacantRentalObjectRecord = z.output<typeof TenfastRentalObjectSchema>
+
+// A lease as the list endpoints read it (stage, end and cancellation).
+type ListLease = NonNullable<
+  z.infer<
+    typeof TenfastParkingSpaceListResponseSchema
+  >['records'][number]['avtal']
+>[number]
+
+// Signed leases still in force, and ones that have ended. Voided, rejected
+// and unsigned leases never held the object.
+const IN_FORCE_LEASE_STAGES = new Set([
+  'active',
+  'terminationScheduled',
+  'preTermination',
+  'terminationSigningInProgress',
+  'upcoming',
+])
+const ENDED_LEASE_STAGES = new Set(['terminated', 'archived'])
+
+const toDay = (value: Date | string) =>
+  new Date(value).toISOString().split('T')[0]
+
+// When the lease ends, if it does. For a lease in force a withdrawn notice
+// (requested and cancelled) means no end, as in getVacantFrom; an ended lease
+// keeps its end whatever its cancellation says.
+const leaseEnd = (lease: ListLease): Date | null => {
+  if (!lease.stage || !lease.endDate) return null
+  if (ENDED_LEASE_STAGES.has(lease.stage)) return new Date(lease.endDate)
+  if (!IN_FORCE_LEASE_STAGES.has(lease.stage)) return null
+  const withdrawn =
+    lease.cancellation?.requested && lease.cancellation?.cancelled
+  return withdrawn ? null : new Date(lease.endDate)
+}
+
+/** The lease that ends last, with its end; null if none has an end. */
+const getLastEndingLease = (
+  leases: ListLease[]
+): { lease: ListLease; end: Date } | null =>
+  leases.reduce<{ lease: ListLease; end: Date } | null>((last, lease) => {
+    const end = leaseEnd(lease)
+    return end && (!last || end > last.end) ? { lease, end } : last
+  }, null)
+
+/** End and wished move-out (yyyy-mm-dd) of the lease that ends last. */
+const getLastLeaseDays = (
+  leases: ListLease[]
+): { lastLeaseEnd: string | null; preferredMoveOut: string | null } => {
+  const last = getLastEndingLease(leases)
+  const preferredMoveOut = last?.lease.cancellation?.preferredMoveOutDate
+  return {
+    lastLeaseEnd: last ? toDay(last.end) : null,
+    preferredMoveOut: preferredMoveOut ? toDay(preferredMoveOut) : null,
+  }
+}
+
+export type ParkingSpaceListItem = {
+  rentalObjectCode: string
+  address: string
+  type: string
+  district: string
+  states: string[]
+  // Tenfast's category code (e.g. STD), '' if missing.
+  category: string
+  // Property designation (fastighetsbeteckning), '' if missing.
+  estate: string
+  // Area in square metres, often 0 for a parking space.
+  area: number | null
+  // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
+  vacantFrom: string | null
+  // End (yyyy-mm-dd) of the lease that ends last, also one already ended.
+  lastLeaseEnd: string | null
+  // The day that lease's tenant asked to move out (yyyy-mm-dd).
+  preferredMoveOut: string | null
+}
+
+export const getParkingSpaceList = async (): Promise<
+  AdapterResult<ParkingSpaceListItem[], 'could-not-get-parking-space-list'>
+> => {
+  try {
+    const records = await fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
+      TenfastParkingSpaceListResponseSchema
+    )
+
+    return {
+      ok: true,
+      data: records.map((record) => {
+        const leases = record.avtal ?? []
+        const vacantFrom = getVacantFrom(leases)
+        return {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          type: record.subType ?? '',
+          district: record.stadsdel || record.fastighet?.stadsdel || '',
+          states: record.states ?? [],
+          category: record.category?.code ?? '',
+          estate: record.fastighet?.fastighetsbeteckning ?? '',
+          area: record.kvm ?? null,
+          vacantFrom: vacantFrom ? toDay(vacantFrom) : null,
+          ...getLastLeaseDays(leases),
+        }
+      }),
+    }
+  } catch (err) {
+    return handleTenfastError(err, 'could-not-get-parking-space-list')
+  }
+}
+
+export type ApartmentListItem = {
+  rentalObjectCode: string
+  address: string
+  // Tenfast's subType, e.g. "1 rum-och-kokvrå".
+  type: string
+  // Property designation (fastighetsbeteckning), '' if missing.
+  estate: string
+  // Living area in square metres (BOA).
+  area: number | null
+  // Tenfast's category code (e.g. STUD for student apartments), '' if missing.
+  category: string
+  // First day free for a new lease (yyyy-mm-dd), null if not vacant at all.
+  vacantFrom: string | null
+  // End (yyyy-mm-dd) of the lease that ends last, also one already ended.
+  lastLeaseEnd: string | null
+  // The day that lease's tenant asked to move out (yyyy-mm-dd).
+  preferredMoveOut: string | null
+}
+
+/**
+ * Every apartment straight from Tenfast, with when each is vacant
+ * (getVacantFrom), like getParkingSpaceList, and the end and wished move-out
+ * of its last lease. Only an object's 10 latest leases come with includeAvtal.
+ */
+export const getApartmentList = async (): Promise<
+  AdapterResult<ApartmentListItem[], 'could-not-get-apartment-list'>
+> => {
+  try {
+    // Tenfast's type for apartments here is 'bostad': this endpoint answers
+    // 400 to RentalObjectType.Apartment ('lägenhet').
+    const records = await fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
+      TenfastApartmentListResponseSchema
+    )
+
+    return {
+      ok: true,
+      data: records.map((record) => {
+        const leases = record.avtal ?? []
+        const vacantFrom = getVacantFrom(leases)
+        return {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          type: record.subType ?? '',
+          estate: record.fastighet?.fastighetsbeteckning ?? '',
+          area: record.kvm ?? null,
+          category: record.category?.code ?? '',
+          vacantFrom: vacantFrom ? toDay(vacantFrom) : null,
+          ...getLastLeaseDays(leases),
+        }
+      }),
+    }
+  } catch (err) {
+    return handleTenfastError(err, 'could-not-get-apartment-list')
+  }
+}
 
 /**
  * The rental objects of a type that are vacant or soon vacant, each with the

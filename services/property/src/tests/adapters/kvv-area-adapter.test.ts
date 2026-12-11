@@ -1,7 +1,7 @@
 jest.mock('../../adapters/db', () => ({
   prisma: {
     onecorePropertyKvvArea: { findUnique: jest.fn() },
-    onecoreKvvArea: { findMany: jest.fn() },
+    onecoreKvvArea: { findMany: jest.fn(), findUnique: jest.fn() },
     onecoreKvvAreaException: { findUnique: jest.fn() },
     $queryRaw: jest.fn(),
   },
@@ -11,12 +11,13 @@ import { prisma } from '../../adapters/db'
 import {
   getKvvAreaByPropertyCode,
   listKvvAreas,
+  listRentalIdsInKvvArea,
   resolveKvvArea,
 } from '../../adapters/kvv-area-adapter'
 
 type MockedPrisma = {
   onecorePropertyKvvArea: { findUnique: jest.Mock }
-  onecoreKvvArea: { findMany: jest.Mock }
+  onecoreKvvArea: { findMany: jest.Mock; findUnique: jest.Mock }
   onecoreKvvAreaException: { findUnique: jest.Mock }
   $queryRaw: jest.Mock
 }
@@ -359,5 +360,46 @@ describe('kvv-area-adapter.getKvvAreaByPropertyCode (responsible mapping)', () =
 
     expect(result?.kvvArea.name).toBeNull()
     expect(result?.responsibleKeycloakUserId).toBeNull()
+  })
+})
+
+describe('kvv-area-adapter.listRentalIdsInKvvArea', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('returns null without querying Xpand when the area code is unknown', async () => {
+    mockPrisma.onecoreKvvArea.findUnique.mockResolvedValue(null)
+
+    const result = await listRentalIdsInKvvArea('99999', 'parking-space')
+
+    expect(result).toBeNull()
+    expect(mockPrisma.$queryRaw).not.toHaveBeenCalled()
+  })
+
+  it('looks the area up by its trimmed code and returns the rental ids in it', async () => {
+    mockPrisma.onecoreKvvArea.findUnique.mockResolvedValue({
+      id: KVV_AREA_ID,
+      code: '61150',
+    })
+    mockPrisma.$queryRaw.mockResolvedValue([
+      { rentalId: '211-901-00-0005' },
+      { rentalId: '211-901-00-0006' },
+    ])
+
+    const result = await listRentalIdsInKvvArea(' 61150 ', 'parking-space')
+
+    expect(mockPrisma.onecoreKvvArea.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { code: '61150' } })
+    )
+    expect(result).toEqual(['211-901-00-0005', '211-901-00-0006'])
+  })
+
+  it('throws when the database fails', async () => {
+    mockPrisma.onecoreKvvArea.findUnique.mockRejectedValue(new Error('db'))
+
+    await expect(
+      listRentalIdsInKvvArea('61150', 'parking-space')
+    ).rejects.toThrow('db')
   })
 })

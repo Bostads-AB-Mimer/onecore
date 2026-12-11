@@ -8,7 +8,7 @@ import listSettingsAdapter, {
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
 
 // The company's fixed lists (Listor in property-tree) that have settings.
-const KNOWN_LIST_IDS = ['securitas']
+const KNOWN_LIST_IDS = ['securitas', 'student-apartments', 'student-parking']
 
 const knownListOnly: KoaRouter.Middleware = async (ctx, next) => {
   if (!KNOWN_LIST_IDS.includes(ctx.params.listId)) {

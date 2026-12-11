@@ -20,21 +20,22 @@ const respond = (
 
 afterEach(() => vi.resetAllMocks())
 
-describe('listsService.sendSecuritas', () => {
+describe('listsService.send', () => {
   it('sends the confirmed recipient and returns what core sent', async () => {
     const sent = {
       recipient: 'securitas@exempel.se',
       rowCount: 2,
-      filename: 'securitas-2026-12-09.xlsx',
+      filename: 'Lediga bilplatser-2026-12-09.xlsx',
     }
     vi.mocked(baseApi.POST).mockResolvedValue(
       respond(200, { data: { content: sent } })
     )
 
     await expect(
-      listsService.sendSecuritas('securitas@exempel.se')
+      listsService.send('securitas', 'securitas@exempel.se')
     ).resolves.toEqual(sent)
-    expect(baseApi.POST).toHaveBeenCalledWith('/lists/securitas/send', {
+    expect(baseApi.POST).toHaveBeenCalledWith('/lists/{listId}/send', {
+      params: { path: { listId: 'securitas' } },
       body: { recipient: 'securitas@exempel.se' },
     })
   })
@@ -47,7 +48,7 @@ describe('listsService.sendSecuritas', () => {
     )
 
     const error = await listsService
-      .sendSecuritas('gammal@exempel.se')
+      .send('securitas', 'gammal@exempel.se')
       .catch((err: unknown) => err)
 
     expect(error).toBeInstanceOf(ApiError)
@@ -58,12 +59,12 @@ describe('listsService.sendSecuritas', () => {
     vi.mocked(baseApi.POST).mockResolvedValue(respond(502, { error: '' }))
 
     await expect(
-      listsService.sendSecuritas('securitas@exempel.se')
+      listsService.send('securitas', 'securitas@exempel.se')
     ).rejects.toMatchObject({ status: 502, code: undefined })
   })
 })
 
-describe('listsService.downloadSecuritas', () => {
+describe('listsService.download', () => {
   it('returns the file, its name from Content-Disposition and the row count from X-Row-Count', async () => {
     const file = new Blob(['xlsx'])
     vi.mocked(baseApi.GET).mockResolvedValue(
@@ -73,17 +74,18 @@ describe('listsService.downloadSecuritas', () => {
         {
           'X-Row-Count': '12',
           'Content-Disposition':
-            'attachment; filename="securitas-2026-12-09.xlsx"',
+            'attachment; filename="Lediga bilplatser-2026-12-09.xlsx"',
         }
       )
     )
 
-    await expect(listsService.downloadSecuritas()).resolves.toEqual({
+    await expect(listsService.download('securitas')).resolves.toEqual({
       blob: file,
-      filename: 'securitas-2026-12-09.xlsx',
+      filename: 'Lediga bilplatser-2026-12-09.xlsx',
       rowCount: 12,
     })
-    expect(baseApi.GET).toHaveBeenCalledWith('/lists/securitas', {
+    expect(baseApi.GET).toHaveBeenCalledWith('/lists/{listId}', {
+      params: { path: { listId: 'securitas' } },
       parseAs: 'blob',
     })
   })
@@ -93,7 +95,7 @@ describe('listsService.downloadSecuritas', () => {
       respond(200, { data: new Blob(['xlsx']) })
     )
 
-    await expect(listsService.downloadSecuritas()).resolves.toMatchObject({
+    await expect(listsService.download('securitas')).resolves.toMatchObject({
       filename: null,
       rowCount: null,
     })
@@ -106,7 +108,7 @@ describe('listsService.downloadSecuritas', () => {
       })
     )
 
-    await expect(listsService.downloadSecuritas()).rejects.toMatchObject({
+    await expect(listsService.download('securitas')).rejects.toMatchObject({
       status: 500,
       code: 'parking-spaces-unavailable',
     })

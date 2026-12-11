@@ -1662,6 +1662,59 @@ export const getRentalIdsWithBlock = async (
   }
 }
 
+export type RentalBlockOfRentalId = {
+  rentalId: string
+  fromDate: Date
+  toDate: Date | null
+  blockReason: string | null
+}
+
+/**
+ * Rental blocks on the given rental ids that end on or after the given day,
+ * or never. Lean: one query, no count or enrichment, for lists that already
+ * know their objects and also need blocks that ended after a lease did.
+ */
+export const getRentalBlocksForRentalIds = async (
+  rentalIds: string[],
+  endedOnOrAfter: Date
+): Promise<RentalBlockOfRentalId[]> => {
+  if (rentalIds.length === 0) return []
+  try {
+    const rows = await prisma.rentalBlock.findMany({
+      where: {
+        // SQL Server compares the padded Xpand codes ignoring trailing blanks.
+        propertyStructure: { rentalId: { in: rentalIds } },
+        OR: [{ toDate: { gte: endedOnOrAfter } }, { toDate: null }],
+      },
+      select: {
+        fromDate: true,
+        toDate: true,
+        blockReason: { select: { caption: true } },
+        propertyStructure: { select: { rentalId: true } },
+      },
+    })
+
+    return rows.flatMap((row) => {
+      const rentalId = row.propertyStructure?.rentalId?.trim()
+      if (!rentalId) return []
+      return [
+        {
+          rentalId,
+          fromDate: row.fromDate,
+          toDate: row.toDate,
+          blockReason: row.blockReason?.caption?.trim() || null,
+        },
+      ]
+    })
+  } catch (err) {
+    logger.error(
+      { err, count: rentalIds.length },
+      'residence-adapter.getRentalBlocksForRentalIds'
+    )
+    throw err
+  }
+}
+
 export const getAllBlockReasons = async () => {
   try {
     const blockReasons = await prisma.blockReason.findMany({

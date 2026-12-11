@@ -153,3 +153,53 @@ describe('PATCH /kvv-areas/:id/responsible', () => {
     expect(res.body.reason).toBe('Internal server error')
   })
 })
+
+describe('GET /kvv-areas/:code/rental-objects', () => {
+  it('returns the rental ids of the parking spaces in the area', async () => {
+    const spy = jest
+      .spyOn(kvvAreaAdapter, 'listRentalIdsInKvvArea')
+      .mockResolvedValue(['211-901-00-0005'])
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/61150/rental-objects?type=parking-space'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual(['211-901-00-0005'])
+    expect(spy).toHaveBeenCalledWith('61150', 'parking-space')
+  })
+
+  it('answers 404 when the area code is unknown', async () => {
+    jest.spyOn(kvvAreaAdapter, 'listRentalIdsInKvvArea').mockResolvedValue(null)
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/99999/rental-objects?type=parking-space'
+    )
+
+    expect(res.status).toBe(404)
+    expect(res.body.code).toBe('KVV_AREA_NOT_FOUND')
+  })
+
+  it('answers 400 for a type other than parking-space', async () => {
+    const spy = jest.spyOn(kvvAreaAdapter, 'listRentalIdsInKvvArea')
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/61150/rental-objects?type=residence'
+    )
+
+    expect(res.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('answers 500 when the lookup fails', async () => {
+    jest
+      .spyOn(kvvAreaAdapter, 'listRentalIdsInKvvArea')
+      .mockRejectedValue(new Error('db'))
+
+    const res = await request(app.callback()).get(
+      '/kvv-areas/61150/rental-objects?type=parking-space'
+    )
+
+    expect(res.status).toBe(500)
+  })
+})

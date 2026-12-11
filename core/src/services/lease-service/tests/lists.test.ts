@@ -15,11 +15,21 @@ import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
 import * as utilities from '@onecore/utilities'
+import { logger } from '@onecore/utilities'
 import type { leasing } from '@onecore/types'
 
-import { routes, swedishToday } from '../lists'
+import {
+  routes,
+  type StudentBlock,
+  studentApartmentRows,
+  studentParkingRows,
+  swedishToday,
+} from '../lists'
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
+import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
+import type { ApartmentListItem } from '../../../adapters/leasing-adapter'
+import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter/rental-objects'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -46,10 +56,8 @@ const exported = () => {
   return options as {
     sheetName: string
     columns: { header: string; key: string; style?: { numFmt?: string } }[]
-    data: leasing.VacantParkingSpaceListItem[]
-    rowMapper: (
-      row: leasing.VacantParkingSpaceListItem
-    ) => Record<string, unknown>
+    data: string[][]
+    rowMapper: (row: string[]) => Record<string, unknown>
     freezeHeaderRow?: boolean
   }
 }
@@ -71,6 +79,24 @@ const space = (
   address: 'Stångjärnsgatan 76',
   type: 'Kallgarage med el',
   vacantFrom: today,
+  ...overrides,
+})
+
+// A parking space as the student parking list reads it.
+const parkingSpace = (
+  overrides: Partial<ParkingSpaceListItem>
+): ParkingSpaceListItem => ({
+  rentalObjectCode: '211-901-00-0005',
+  address: 'Stångjärnsgatan 76',
+  type: 'Kallgarage med el',
+  district: 'Bäckby',
+  states: ['vacant'],
+  category: 'STD',
+  estate: 'HANEN 6',
+  area: 0,
+  vacantFrom: today,
+  lastLeaseEnd: null,
+  preferredMoveOut: null,
   ...overrides,
 })
 
@@ -110,7 +136,7 @@ describe('GET /lists/securitas', () => {
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toContain(XLSX_TYPE)
     expect(res.headers['content-disposition']).toContain(
-      `securitas-${today}.xlsx`
+      `Lediga bilplatser-${today}.xlsx`
     )
     expect(res.headers['x-row-count']).toBe('2')
     expect(exported().sheetName).toBe('Securitas')
@@ -397,7 +423,7 @@ describe('POST /lists/securitas/send', () => {
     expect(res.body.content).toEqual({
       recipient: 'securitas@exempel.se',
       rowCount: 2,
-      filename: `securitas-${today}.xlsx`,
+      filename: `Lediga bilplatser-${today}.xlsx`,
     })
     expect(send).toHaveBeenCalledTimes(1)
     const [email] = send.mock.calls[0]
@@ -421,7 +447,7 @@ describe('POST /lists/securitas/send', () => {
       ].join('\n')
     )
     expect(email.attachments).toHaveLength(1)
-    expect(email.attachments![0].name).toBe(`securitas-${today}.xlsx`)
+    expect(email.attachments![0].name).toBe(`Lediga bilplatser-${today}.xlsx`)
     expect(email.attachments![0].data).toBe(FILE)
   })
 
@@ -535,5 +561,502 @@ describe('POST /lists/securitas/send', () => {
 
     expect(res.status).toBe(500)
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+const apartment = (
+  overrides: Partial<ApartmentListItem>
+): ApartmentListItem => ({
+  rentalObjectCode: '104-012-01-0301',
+  address: 'Brahegatan 4 B',
+  type: '1 rum-och-kokvrå',
+  estate: 'FOLKE 2',
+  area: 28,
+  category: 'STUD',
+  vacantFrom: '2027-02-01',
+  lastLeaseEnd: '2027-01-31',
+  preferredMoveOut: '2027-01-31',
+  ...overrides,
+})
+
+const block = (overrides: Partial<StudentBlock>): StudentBlock => ({
+  rentalId: '104-014-01-0305',
+  fromDate: '2026-10-06',
+  toDate: '2026-11-30',
+  reason: 'REPARATION, RENOVERAS INNAN INFLYTT, LGH',
+  ...overrides,
+})
+
+describe(studentApartmentRows, () => {
+  it('gives the Xpand columns for a vacant student apartment', () => {
+    expect(studentApartmentRows([apartment({})], [])).toEqual([
+      [
+        '104-012-01-0301',
+        'Brahegatan 4 B',
+        '1 rum-och-kokvrå',
+        '2027-02-01',
+        '2027-01-31',
+        '',
+        '',
+        '',
+        'FOLKE 2',
+        '28,00',
+      ],
+    ])
+  })
+
+  it('keeps only vacant student apartments, sorted by rental id', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({ rentalObjectCode: '605-002-01-1001' }),
+        apartment({ rentalObjectCode: '104-012-01-0208' }),
+        apartment({ rentalObjectCode: '100-001-01-0001', category: 'STD' }),
+        apartment({ rentalObjectCode: '200-001-01-0001', vacantFrom: null }),
+      ],
+      []
+    )
+
+    expect(rows.map((row) => row[0])).toEqual([
+      '104-012-01-0208',
+      '605-002-01-1001',
+    ])
+  })
+
+  it('shows a vacancy that began in the past from the day after the last lease ended', () => {
+    const rows = studentApartmentRows(
+      [apartment({ vacantFrom: today, lastLeaseEnd: '2026-07-31' })],
+      []
+    )
+
+    expect(rows[0][3]).toBe('2026-08-01')
+  })
+
+  it('falls back to vacantFrom when no earlier lease is known', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({
+          vacantFrom: today,
+          lastLeaseEnd: null,
+          preferredMoveOut: null,
+        }),
+      ],
+      []
+    )
+
+    expect(rows[0][3]).toBe(today)
+    expect(rows[0][4]).toBe('')
+  })
+
+  it('makes a blocked apartment vacant the day after the block ends and shows the block', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({
+          rentalObjectCode: '104-014-01-0305',
+          vacantFrom: today,
+          lastLeaseEnd: '2026-09-30',
+          preferredMoveOut: '2026-09-22',
+        }),
+      ],
+      [block({})]
+    )
+
+    expect(rows[0].slice(3, 8)).toEqual([
+      '2026-12-01',
+      '2026-09-22',
+      '2026-10-06',
+      '2026-11-30',
+      'REPARATION, RENOVERAS INNAN INFLYTT, LGH',
+    ])
+  })
+
+  it('neither moves the vacancy for nor shows a block that ended before it', () => {
+    const rows = studentApartmentRows(
+      [apartment({})],
+      [
+        block({
+          rentalId: '104-012-01-0301',
+          fromDate: '2026-12-01',
+          toDate: '2027-01-15',
+        }),
+      ]
+    )
+
+    expect(rows[0].slice(3, 8)).toEqual([
+      '2027-02-01',
+      '2027-01-31',
+      '',
+      '',
+      '',
+    ])
+  })
+
+  it('moves the vacancy past a block that ended after the last lease, and shows it', () => {
+    const rows = studentApartmentRows(
+      [
+        apartment({
+          rentalObjectCode: '706-010-01-0101',
+          vacantFrom: today,
+          lastLeaseEnd: '2026-09-17',
+          preferredMoveOut: null,
+        }),
+      ],
+      [
+        block({
+          rentalId: '706-010-01-0101',
+          fromDate: '2026-09-18',
+          toDate: '2026-11-13',
+        }),
+      ]
+    )
+
+    expect(rows[0].slice(3, 8)).toEqual([
+      '2026-11-14',
+      '',
+      '2026-09-18',
+      '2026-11-13',
+      'REPARATION, RENOVERAS INNAN INFLYTT, LGH',
+    ])
+  })
+
+  it('leaves out an apartment with a block without an end, as it can never be let', () => {
+    const rows = studentApartmentRows(
+      [apartment({}), apartment({ rentalObjectCode: '104-012-01-0309' })],
+      [
+        block({
+          rentalId: '104-012-01-0301',
+          fromDate: '2027-01-01',
+          toDate: null,
+        }),
+      ]
+    )
+
+    expect(rows.map((row) => row[0])).toEqual(['104-012-01-0309'])
+  })
+
+  it('leaves the area empty when it is missing', () => {
+    expect(studentApartmentRows([apartment({ area: null })], [])[0][9]).toBe('')
+  })
+})
+
+describe(studentParkingRows, () => {
+  it('keeps vacant standard spaces in the student area, without visitor, motorcycle or disabled parking', () => {
+    const rows = studentParkingRows(
+      [
+        parkingSpace({ rentalObjectCode: '211-901-00-0006' }),
+        parkingSpace({ rentalObjectCode: '211-901-00-0005', type: 'Carport' }),
+        parkingSpace({
+          rentalObjectCode: '211-901-00-0009',
+          type: 'Besöksparkering',
+        }),
+        parkingSpace({
+          rentalObjectCode: '211-901-00-0010',
+          type: 'Motorcykelgarage',
+        }),
+        parkingSpace({
+          rentalObjectCode: '211-901-00-0011',
+          type: 'Parkeringsplats för rörelsehindrade',
+        }),
+        parkingSpace({ rentalObjectCode: '999-001-00-0001' }),
+        parkingSpace({
+          rentalObjectCode: '211-901-00-0007',
+          category: 'ANPASSAD',
+        }),
+        parkingSpace({ rentalObjectCode: '211-901-00-0008', vacantFrom: null }),
+      ],
+      [
+        '211-901-00-0005',
+        '211-901-00-0006',
+        '211-901-00-0007',
+        '211-901-00-0008',
+        '211-901-00-0009',
+        '211-901-00-0010',
+        '211-901-00-0011',
+      ],
+      []
+    )
+
+    expect(rows.map((row) => row[0])).toEqual([
+      '211-901-00-0005',
+      '211-901-00-0006',
+    ])
+  })
+
+  it('gives the same Xpand columns as the student apartments', () => {
+    const rows = studentParkingRows(
+      [
+        parkingSpace({
+          rentalObjectCode: '706-706-00-0014',
+          address: 'Åkarhagsgatan 1',
+          type: 'Parkeringsplats utan el',
+          vacantFrom: '2027-01-01',
+          lastLeaseEnd: '2026-12-31',
+          preferredMoveOut: '2026-09-30',
+        }),
+      ],
+      ['706-706-00-0014'],
+      []
+    )
+
+    expect(rows).toEqual([
+      [
+        '706-706-00-0014',
+        'Åkarhagsgatan 1',
+        'Parkeringsplats utan el',
+        '2027-01-01',
+        '2026-09-30',
+        '',
+        '',
+        '',
+        'HANEN 6',
+        '0,00',
+      ],
+    ])
+  })
+
+  it('moves the vacancy past an active block, as for apartments', () => {
+    const rows = studentParkingRows(
+      [parkingSpace({ vacantFrom: today, lastLeaseEnd: '2026-09-30' })],
+      ['211-901-00-0005'],
+      [block({ rentalId: '211-901-00-0005' })]
+    )
+
+    expect(rows[0][3]).toBe('2026-12-01')
+    expect(rows[0][7]).toBe('REPARATION, RENOVERAS INNAN INFLYTT, LGH')
+  })
+
+  it('leaves out a space with a block without an end', () => {
+    const rows = studentParkingRows(
+      [parkingSpace({})],
+      ['211-901-00-0005'],
+      [block({ rentalId: '211-901-00-0005', toDate: null })]
+    )
+
+    expect(rows).toEqual([])
+  })
+})
+
+describe('student lists', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  const noBlocks = () =>
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+      .mockResolvedValue({ ok: true, data: [] })
+
+  const studentArea = () =>
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
+      .mockResolvedValue({ ok: true, data: ['211-901-00-0005'] })
+
+  it('downloads the student parking list for KVV area 61150', async () => {
+    const area = studentArea()
+    noBlocks()
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [parkingSpace({})] })
+
+    const res = await request(app.callback()).get('/lists/student-parking')
+
+    expect(res.status).toBe(200)
+    expect(area).toHaveBeenCalledWith('61150')
+    expect(res.headers['content-type']).toBe(XLSX_TYPE)
+    expect(res.headers['x-row-count']).toBe('1')
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="studentbilplatser-${today}.xlsx"`
+    )
+    expect(exported().sheetName).toBe('Studentbilplatser')
+    const headers = exported().columns.map(({ header }) => header)
+    expect(headers[0]).toBe('Hyresid')
+    expect(headers[9]).toBe('Bostad.BOA')
+    expect(exported().freezeHeaderRow).toBe(true)
+  })
+
+  it('answers 500 list-unavailable when the student area cannot be read', async () => {
+    noBlocks()
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [parkingSpace({})] })
+
+    const res = await request(app.callback()).get('/lists/student-parking')
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('list-unavailable')
+  })
+
+  it('logs an error when the student area is missing', async () => {
+    noBlocks()
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
+      .mockResolvedValue({ ok: false, err: 'kvv-area-not-found' })
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [parkingSpace({})] })
+    const error = jest
+      .spyOn(logger, 'error')
+      .mockImplementation(() => undefined)
+
+    await request(app.callback()).get('/lists/student-parking')
+
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kvvAreaCode: '61150',
+        err: 'kvv-area-not-found',
+      }),
+      expect.any(String)
+    )
+  })
+
+  it('sends the student apartment list with its own subject and text', async () => {
+    jest.spyOn(leasingAdapter, 'getListSettings').mockResolvedValue({
+      ok: true,
+      data: { ...savedSettings, listId: 'student-apartments' },
+    })
+    const list = jest
+      .spyOn(leasingAdapter, 'getApartmentList')
+      .mockResolvedValue({ ok: true, data: [apartment({})] })
+    noBlocks()
+    const send = jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: true, data: {} })
+
+    const res = await request(app.callback())
+      .post('/lists/student-apartments/send')
+      .send({ recipient: savedSettings.recipient })
+
+    expect(res.status).toBe(200)
+    expect(list).toHaveBeenCalled()
+    expect(leasingAdapter.getListSettings).toHaveBeenCalledWith(
+      'student-apartments'
+    )
+    expect(res.body.content.filename).toBe(`studentlagenheter-${today}.xlsx`)
+    const [email] = send.mock.calls[0]
+    expect(email.subject).toBe(`Lediga studentlägenheter ${today}`)
+    expect(email.body).toBe(
+      [
+        'Hej!',
+        '',
+        'Här kommer listan på Mimers lediga studentlägenheter.',
+        '',
+        'Önskar er en fin dag!',
+        '',
+        'Med vänlig hälsning,',
+        'Bostads AB Mimer',
+      ].join('\n')
+    )
+  })
+
+  it('sends nothing when the student area cannot be read', async () => {
+    noBlocks()
+    jest.spyOn(leasingAdapter, 'getListSettings').mockResolvedValue({
+      ok: true,
+      data: { ...savedSettings, listId: 'student-parking' },
+    })
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalIdsInKvvArea')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+    jest
+      .spyOn(leasingAdapter, 'getParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [parkingSpace({})] })
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+
+    const res = await request(app.callback())
+      .post('/lists/student-parking/send')
+      .send({ recipient: savedSettings.recipient })
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('list-unavailable')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('reads blocks only for the vacant student apartments and shows them', async () => {
+    jest.spyOn(leasingAdapter, 'getApartmentList').mockResolvedValue({
+      ok: true,
+      data: [
+        apartment({
+          rentalObjectCode: '104-014-01-0305',
+          vacantFrom: today,
+          lastLeaseEnd: '2026-09-30',
+        }),
+        apartment({ rentalObjectCode: '104-012-01-0208', vacantFrom: null }),
+        apartment({ rentalObjectCode: '100-001-01-0001', category: 'STD' }),
+      ],
+    })
+    const blocks = jest
+      .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+      .mockResolvedValue({
+        ok: true,
+        data: [
+          {
+            rentalId: '104-014-01-0305',
+            fromDate: '2026-10-06T00:00:00.000Z',
+            toDate: '2026-11-30T00:00:00.000Z',
+            blockReason: 'REPARATION',
+          },
+        ],
+      })
+
+    const res = await request(app.callback()).get('/lists/student-apartments')
+
+    expect(res.status).toBe(200)
+    expect(blocks).toHaveBeenCalledTimes(1)
+    expect(blocks).toHaveBeenCalledWith(['104-014-01-0305'], '2026-10-01')
+    expect(exported().sheetName).toBe('Studentlägenheter')
+    expect(exported().columns[3].header).toBe('Ledig fr.o.m')
+    const [row] = exportedRows()
+    expect(row[3]).toBe('2026-12-01')
+    expect(row[5]).toBe('2026-10-06')
+    expect(row[7]).toBe('REPARATION')
+  })
+
+  it('reads blocks only for the vacant spaces in the student area', async () => {
+    studentArea()
+    const blocks = noBlocks()
+    jest.spyOn(leasingAdapter, 'getParkingSpaceList').mockResolvedValue({
+      ok: true,
+      data: [
+        parkingSpace({}),
+        parkingSpace({ rentalObjectCode: '999-001-00-0001' }),
+      ],
+    })
+
+    const res = await request(app.callback()).get('/lists/student-parking')
+
+    expect(res.status).toBe(200)
+    expect(blocks).toHaveBeenCalledWith(['211-901-00-0005'], expect.any(String))
+  })
+
+  it('answers 500 list-unavailable when the rental blocks cannot be read', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getApartmentList')
+      .mockResolvedValue({ ok: true, data: [apartment({})] })
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await request(app.callback()).get('/lists/student-apartments')
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('list-unavailable')
+  })
+
+  it('answers 404 unknown-list for a list that does not exist', async () => {
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+    const settings = jest.spyOn(leasingAdapter, 'getListSettings')
+
+    const download = await request(app.callback()).get('/lists/okand')
+    const sent = await request(app.callback())
+      .post('/lists/okand/send')
+      .send({ recipient: 'a@b.se' })
+    const read = await request(app.callback()).get('/lists/okand/settings')
+
+    expect(download.status).toBe(404)
+    expect(download.body.reason).toBe('unknown-list')
+    expect(sent.status).toBe(404)
+    expect(read.status).toBe(404)
+    expect(send).not.toHaveBeenCalled()
+    expect(settings).not.toHaveBeenCalled()
   })
 })

@@ -53,6 +53,19 @@ describe('list settings routes', () => {
       expect(get).not.toHaveBeenCalled()
     })
 
+    it.each(['student-apartments', 'student-parking'])(
+      'knows the student list %s',
+      async (listId) => {
+        jest.spyOn(listSettingsAdapter, 'get').mockResolvedValueOnce(undefined)
+
+        const res = await request(app.callback()).get(
+          `/lists/${listId}/settings`
+        )
+
+        expect(res.status).toBe(404)
+      }
+    )
+
     it('responds with 500 when the database fails', async () => {
       jest
         .spyOn(listSettingsAdapter, 'get')

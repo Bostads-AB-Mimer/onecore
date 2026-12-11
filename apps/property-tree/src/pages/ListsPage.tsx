@@ -9,11 +9,13 @@ import {
 } from 'lucide-react'
 
 import {
+  LIST_CARDS,
   listErrorMessage,
-  useDownloadSecuritas,
-  useSaveSecuritasRecipient,
-  useSecuritasSettings,
-  useSendSecuritas,
+  useDownloadList,
+  useListSettings,
+  useSaveListRecipient,
+  useSendList,
+  type ListCardDefinition,
 } from '@/features/lists'
 
 import { useToast } from '@/shared/hooks/useToast'
@@ -36,10 +38,7 @@ import { ViewLayout } from '@/shared/ui/layout'
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
-const description =
-  'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).'
-
-function SecuritasCard() {
+function ListCard({ list }: { list: ListCardDefinition }) {
   const { toast } = useToast()
   const [draft, setDraft] = useState('')
   const [isEditing, setIsEditing] = useState(false)
@@ -50,10 +49,10 @@ function SecuritasCard() {
   // refetch can't swap it while the dialog is open. Null when closed.
   const [confirming, setConfirming] = useState<string | null>(null)
 
-  const settings = useSecuritasSettings()
-  const saveRecipient = useSaveSecuritasRecipient()
-  const send = useSendSecuritas()
-  const download = useDownloadSecuritas()
+  const settings = useListSettings(list.id)
+  const saveRecipient = useSaveListRecipient(list.id)
+  const send = useSendList(list.id)
+  const download = useDownloadList(list)
 
   const recipient = settings.data?.recipient ?? null
   const changedBy = settings.data
@@ -85,14 +84,14 @@ function SecuritasCard() {
       onSuccess: (sent) => {
         setConfirming(null)
         toast({
-          title: `Securitas skickad till ${sent.recipient}`,
+          title: `${list.title} skickad till ${sent.recipient}`,
           description: `${sent.rowCount} rader`,
         })
       },
       onError: (error) => {
         setConfirming(null)
         toast({
-          title: 'Kunde inte skicka Securitas',
+          title: `Kunde inte skicka ${list.title}`,
           description: listErrorMessage(error),
           variant: 'destructive',
         })
@@ -103,13 +102,13 @@ function SecuritasCard() {
     download.mutate(undefined, {
       onSuccess: ({ filename, rowCount }) =>
         toast({
-          title: 'Securitas hämtad',
+          title: `${list.title} hämtad`,
           description:
             rowCount === null ? filename : `${rowCount} rader i ${filename}`,
         }),
       onError: (error) =>
         toast({
-          title: 'Kunde inte hämta Securitas',
+          title: `Kunde inte hämta ${list.title}`,
           description: listErrorMessage(error),
           variant: 'destructive',
         }),
@@ -121,8 +120,8 @@ function SecuritasCard() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <FileSpreadsheet className="h-8 w-8 shrink-0 text-primary" />
           <div className="flex-1 space-y-1">
-            <h2 className="text-lg font-semibold">Securitas</h2>
-            <p className="text-sm text-muted-foreground">{description}</p>
+            <h2 className="text-lg font-semibold">{list.title}</h2>
+            <p className="text-sm text-muted-foreground">{list.description}</p>
           </div>
           <div className="flex gap-2">
             <Button
@@ -160,9 +159,9 @@ function SecuritasCard() {
               }}
             >
               <div className="flex-1 space-y-1">
-                <Label htmlFor="recipient-securitas">E-post</Label>
+                <Label htmlFor={`recipient-${list.id}`}>E-post</Label>
                 <Input
-                  id="recipient-securitas"
+                  id={`recipient-${list.id}`}
                   type="email"
                   value={draft}
                   onChange={(event) => {
@@ -243,9 +242,9 @@ function SecuritasCard() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Skicka Securitas-listan</AlertDialogTitle>
+            <AlertDialogTitle>Skicka listan</AlertDialogTitle>
             <AlertDialogDescription>
-              Skicka Securitas-listan till {confirming}?
+              Skicka listan "{list.title}" till {confirming}?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -282,7 +281,9 @@ export function ListsPage() {
       </div>
 
       <div className="space-y-3">
-        <SecuritasCard />
+        {LIST_CARDS.map((list) => (
+          <ListCard key={list.id} list={list} />
+        ))}
       </div>
     </ViewLayout>
   )

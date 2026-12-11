@@ -341,9 +341,64 @@ const TenfastLeaseStageSchema = z.object({
     .object({
       requested: z.boolean().optional().nullable(),
       cancelled: z.boolean().optional(),
+      // The day the tenant asked to move out (Önskad avflyttning).
+      preferredMoveOutDate: z.string().nullish().catch(null),
     })
     .optional()
     .catch(undefined),
+})
+
+// Every parking space with what a list of them shows: code, street address,
+// type (subType, e.g. Besöksparkering), stadsdel and Tenfast's states, plus
+// the leases that decide when it is vacant. Lenient: one odd record must not
+// fail the whole list.
+export const TenfastParkingSpaceListResponseSchema = z.object({
+  records: z.array(
+    z.object({
+      externalId: z.string(),
+      postadress: z.string().nullish(),
+      subType: z.string().nullish(),
+      stadsdel: z.string().nullish(),
+      states: z.array(z.string()).nullish().catch(null),
+      // An object when populate=fastighet resolves it, otherwise an id.
+      fastighet: z
+        .object({
+          stadsdel: z.string().nullish(),
+          fastighetsbeteckning: z.string().nullish(),
+        })
+        .nullish()
+        .catch(null),
+      kvm: z.number().nullish().catch(null),
+      // Only the code is used; lenient so an odd category can't fail the list.
+      category: z.object({ code: z.string() }).nullish().catch(null),
+      avtal: z.array(TenfastLeaseStageSchema).nullish(),
+    })
+  ),
+  next: z.string().nullable(),
+  totalCount: z.number(),
+})
+
+// Every apartment with what a list of them shows: code, street address, type
+// (subType), property designation, area and category (e.g. STUD), plus the
+// leases that decide when it is vacant. Lenient like the parking space list.
+export const TenfastApartmentListResponseSchema = z.object({
+  records: z.array(
+    z.object({
+      externalId: z.string(),
+      postadress: z.string().nullish(),
+      subType: z.string().nullish(),
+      // An object when populate=fastighet resolves it, otherwise an id.
+      fastighet: z
+        .object({ fastighetsbeteckning: z.string().nullish() })
+        .nullish()
+        .catch(null),
+      kvm: z.number().nullish().catch(null),
+      category: z.object({ code: z.string() }).nullish().catch(null),
+      avtal: z.array(TenfastLeaseStageSchema).nullish(),
+    })
+  ),
+  next: z.string().nullable(),
+  totalCount: z.number(),
 })
 
 // Leases with their stage and end, and which rental objects each is on.

@@ -1556,50 +1556,90 @@ export interface paths {
       }
     }
   }
-  '/lists/securitas': {
+  '/lists/{listId}': {
     /**
-     * Download the Securitas list
-     * @description Parking spaces vacant (free for a new lease) on or before today,
-     * picked the same way as the list of vacant parking spaces: a space a
-     * next tenant has a lease on, signed or not, is left out, and blocks
-     * are not checked. Without Besöksparkering, Parkering
-     * Centrumanläggning, Parkeringsplats för rörelsehindrade (compared
-     * ignoring case and surrounding spaces) and test objects (rental ids
-     * starting with 000-). An xlsx file (sheet Securitas) with the columns
-     * Hyres-ID, Adress and Typ, sorted by address. X-Row-Count gives the
-     * number of rows below the header.
+     * Download a list
+     * @description An xlsx file with today's list. X-Row-Count gives the number of rows
+     * below the header.
+     * - securitas: parking spaces vacant (free for a new lease) on or
+     *   before today, picked the same way as the list of vacant parking
+     *   spaces: a space a next tenant has a lease on, signed or not, is
+     *   left out, and blocks are not checked. Without Besöksparkering,
+     *   Parkering Centrumanläggning, Parkeringsplats för rörelsehindrade
+     *   (compared ignoring case and surrounding spaces) and test objects
+     *   (rental ids starting with 000-). Columns Hyres-ID, Adress and Typ,
+     *   sorted by address.
+     * - student-apartments: vacant student apartments (category STUD), also
+     *   those vacant from a later date, with the columns of Bostads
+     *   Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
+     *   Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
+     *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
+     *   day after the last lease ended, or after a rental block that
+     *   ends later, also one that has already ended, which is shown.
+     *   Objects with a rental block without an end are left out.
+     * - student-parking: vacant standard parking spaces (category STD) in
+     *   the student KVV area 61150, without Besöksparkering,
+     *   Motorcykelgarage and Parkeringsplats för rörelsehindrade, also
+     *   those vacant from a later date, with the same columns, Ledig
+     *   fr.o.m and block rule as student-apartments.
      */
     get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
       responses: {
         /** @description The list as an xlsx file. */
         200: {
           headers: {
             'X-Row-Count'?: number
+            /** @description attachment; filename="{name}-yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas) */
+            'Content-Disposition'?: string
           }
           content: {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
           }
         }
-        /** @description The vacant parking spaces could not be read (reason parking-spaces-unavailable). */
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The list's data could not be read (reason
+         * parking-spaces-unavailable for securitas, otherwise
+         * list-unavailable).
+         */
         500: {
           content: {
             'application/json': {
               error: string
               /** @enum {string} */
-              reason: 'parking-spaces-unavailable'
+              reason: 'parking-spaces-unavailable' | 'list-unavailable'
             }
           }
         }
       }
     }
   }
-  '/lists/securitas/settings': {
+  '/lists/{listId}/settings': {
     /**
-     * Who the Securitas list is sent to
+     * Who a list is sent to
      * @description The saved recipient, and who changed it last and when. All three
      * are null when no recipient has been saved yet.
      */
     get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
       responses: {
         /** @description The settings. */
         200: {
@@ -1624,6 +1664,16 @@ export interface paths {
             }
           }
         }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
         /**
          * @description The settings could not be read (reason settings-unavailable), or
          * leasing does not know the list (reason unknown-list).
@@ -1640,11 +1690,16 @@ export interface paths {
       }
     }
     /**
-     * Change who the Securitas list is sent to
+     * Change who a list is sent to
      * @description Saves the recipient (trimmed, lower case) with the logged-in user
      * as the one who changed it.
      */
     put: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
       requestBody: {
         content: {
           'application/json': {
@@ -1679,6 +1734,16 @@ export interface paths {
             }
           }
         }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
         /**
          * @description The settings could not be saved (reason settings-unavailable), or
          * leasing does not know the list (reason unknown-list).
@@ -1695,15 +1760,20 @@ export interface paths {
       }
     }
   }
-  '/lists/securitas/send': {
+  '/lists/{listId}/send': {
     /**
-     * Send the Securitas list by e-mail
-     * @description Mails today's Securitas list as an xlsx file to the saved recipient.
+     * Send a list by e-mail
+     * @description Mails today's list as an xlsx file to the saved recipient.
      * The request names the recipient the user confirmed; if a colleague
      * has saved another one since, nothing is sent (409 recipient-changed).
      * The list only ever goes to the saved recipient.
      */
     post: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
       requestBody: {
         content: {
           'application/json': {
@@ -1737,6 +1807,16 @@ export interface paths {
             }
           }
         }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
         /**
          * @description No recipient is saved (reason no-recipient), or the saved one is
          * not the confirmed one (reason recipient-changed).
@@ -1752,10 +1832,11 @@ export interface paths {
         }
         /**
          * @description The settings could not be read (reason settings-unavailable or
-         * unknown-list), the parking spaces could not be read (reason
-         * parking-spaces-unavailable), or the e-mail service answered with
-         * an error or not at all (reason send-failed). After send-failed the
-         * list may still have been sent.
+         * unknown-list), the list's data could not be read (reason
+         * parking-spaces-unavailable for securitas, otherwise
+         * list-unavailable), or the e-mail service answered with an error
+         * or not at all (reason send-failed). After send-failed the list
+         * may still have been sent.
          */
         500: {
           content: {
@@ -1766,6 +1847,7 @@ export interface paths {
                 | 'settings-unavailable'
                 | 'unknown-list'
                 | 'parking-spaces-unavailable'
+                | 'list-unavailable'
                 | 'send-failed'
             }
           }

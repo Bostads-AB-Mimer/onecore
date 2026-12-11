@@ -259,6 +259,20 @@ const arrayQueryParam = z
   .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.string()))
   .optional()
 
+// Rental ids whose blocks a list needs (capped to keep the URL short), and
+// the day the blocks must end on or after (yyyy-mm-dd).
+export const rentalBlocksForRentalIdsQueryParamsSchema = z.object({
+  rentalId: z.preprocess(
+    (v) => (typeof v === 'string' ? [v] : v),
+    z.array(z.string().min(1)).min(1).max(500)
+  ),
+  endedOnOrAfter: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .transform((day) => new Date(`${day}T00:00:00.000Z`))
+    .refine((date) => !Number.isNaN(date.getTime())),
+})
+
 // Base filter schema (shared between search and export)
 const rentalBlocksFilterSchema = z.object({
   q: z.string().optional(),

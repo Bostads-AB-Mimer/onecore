@@ -26,6 +26,15 @@ describe('listErrorMessage', () => {
     )
   })
 
+  it.each(['list-unavailable', 'parking-spaces-unavailable'])(
+    'says the list could not be read (%s)',
+    (reason) => {
+      expect(listErrorMessage(failure(500, reason))).toBe(
+        'Listan kunde inte hämtas just nu. Försök igen om en stund.'
+      )
+    }
+  )
+
   it('says it is unclear whether the list was sent when sending failed', () => {
     expect(listErrorMessage(failure(500, 'send-failed'))).toBe(
       'Det är oklart om listan skickades. Kontrollera med mottagaren innan du skickar igen.'
@@ -33,9 +42,9 @@ describe('listErrorMessage', () => {
   })
 
   it('never shows the server text for anything else', () => {
-    expect(
-      listErrorMessage(failure(500, 'parking-spaces-unavailable', 'Boom'))
-    ).toBe('Något gick fel. Försök igen om en stund.')
+    expect(listErrorMessage(failure(500, 'settings-unavailable', 'Boom'))).toBe(
+      'Något gick fel. Försök igen om en stund.'
+    )
     expect(listErrorMessage(failure(500, undefined, 'Boom'))).toBe(
       'Något gick fel. Försök igen om en stund.'
     )
