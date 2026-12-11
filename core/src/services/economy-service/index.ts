@@ -12,6 +12,7 @@ import {
 } from '@onecore/types'
 import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as economyAdapter from '../../adapters/economy-adapter'
+import { requireRole } from '../../middlewares/keycloak-auth'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import config from '../../common/config'
 import { filenameFromContentDisposition } from '../../utils/content-disposition'
@@ -332,6 +333,8 @@ export const routes = (router: KoaRouter) => {
    *                       type: boolean
    *       '400':
    *         description: Invalid request body
+   *       '403':
+   *         description: The user lacks the invoice-deferral role
    *       '422':
    *         description: Invoice not eligible for deferral
    *         content:
@@ -368,6 +371,10 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
+  // Registered on its own so the role is checked before the body is parsed,
+  // and so the typed body from parseRequestBody still reaches the handler.
+  router.put('/invoices/:invoiceId/deferral', requireRole('invoice-deferral'))
+
   router.put(
     '/invoices/:invoiceId/deferral',
     parseRequestBody(economy.DeferralRequestSchema),

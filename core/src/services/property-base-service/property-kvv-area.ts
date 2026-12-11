@@ -77,7 +77,7 @@ export const routes = (router: KoaRouter) => {
    */
   // Deprecated: property default only, blind to split-property exceptions.
   // Remove once Odoo calls GET /kvv-areas/resolve (its only caller).
-  router.get('(.*)/properties/:propertyCode/kvv-area', async (ctx) => {
+  router.get('/properties/:propertyCode/kvv-area', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { propertyCode } = ctx.params
 
@@ -175,7 +175,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/kvv-areas/resolve', async (ctx) => {
+  router.get('/kvv-areas/resolve', async (ctx) => {
     const metadata = generateRouteMetadata(ctx, [
       'rentalId',
       'propertyCode',
@@ -277,7 +277,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/kvv-areas/resolve-property', async (ctx) => {
+  router.get('/kvv-areas/resolve-property', async (ctx) => {
     const metadata = generateRouteMetadata(ctx, ['propertyCode'])
     const parsed = ResolvePropertyKvvAreasQuerySchema.safeParse(ctx.query)
     if (!parsed.success) {
@@ -383,7 +383,7 @@ export const routes = (router: KoaRouter) => {
    *       - bearerAuth: []
    */
   router.put(
-    '(.*)/properties/:propertyCode/kvv-area',
+    '/properties/:propertyCode/kvv-area',
     requireRole(PROPERTY_AREA_WRITE_ROLE),
     parseRequestBody(PutPropertyKvvAreaBodySchema) as Middleware,
     async (ctx) => {

@@ -54,7 +54,7 @@ export const logReadRoutes = (router: KoaRouter) => {
    *       - bearerAuth: []
    */
   router.get(
-    '(.*)/communication-log/customers/:contactCode/messages',
+    '/communication-log/customers/:contactCode/messages',
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const result = await communicationAdapter.getCustomerMessages(
@@ -122,7 +122,7 @@ export const logReadRoutes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/communication-log/dispatches', async (ctx) => {
+  router.get('/communication-log/dispatches', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.searchDispatches(
       ctx.query as Record<string, string | string[] | undefined>
@@ -194,24 +194,21 @@ export const logReadRoutes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get(
-    '(.*)/communication-log/dispatches/:id/recipients',
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-      const result = await communicationAdapter.getDispatchRecipients(
-        ctx.params.id,
-        ctx.query as Record<string, string | string[] | undefined>
-      )
+  router.get('/communication-log/dispatches/:id/recipients', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const result = await communicationAdapter.getDispatchRecipients(
+      ctx.params.id,
+      ctx.query as Record<string, string | string[] | undefined>
+    )
 
-      if (result.ok) {
-        ctx.status = 200
-        ctx.body = result.data
-      } else {
-        ctx.status = result.statusCode ?? 500
-        ctx.body = { error: result.err, ...metadata }
-      }
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = result.data
+    } else {
+      ctx.status = result.statusCode ?? 500
+      ctx.body = { error: result.err, ...metadata }
     }
-  )
+  })
 
   /**
    * @swagger
@@ -244,7 +241,7 @@ export const logReadRoutes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/communication-log/dispatches/:id', async (ctx) => {
+  router.get('/communication-log/dispatches/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.getDispatchById(ctx.params.id)
 

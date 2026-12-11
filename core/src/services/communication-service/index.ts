@@ -137,7 +137,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/sendBulkSms', async (ctx) => {
+  router.post('/sendBulkSms', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const body = ctx.request.body as BulkSms
     const triggeredByUser = getActingUserName(ctx)
@@ -236,7 +236,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/sendBulkEmail', async (ctx) => {
+  router.post('/sendBulkEmail', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const body = ctx.request.body as BulkEmail
     const triggeredByUser = getActingUserName(ctx)
@@ -347,7 +347,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/communication-log/dispatches/:id/cancel', async (ctx) => {
+  router.post('/communication-log/dispatches/:id/cancel', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.cancelDispatch(ctx.params.id)
 
@@ -414,32 +414,29 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post(
-    '(.*)/communication-log/dispatches/:id/reschedule',
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-      const body = ctx.request.body as { sendAt?: string }
+  router.post('/communication-log/dispatches/:id/reschedule', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const body = ctx.request.body as { sendAt?: string }
 
-      if (!body?.sendAt || typeof body.sendAt !== 'string') {
-        ctx.status = 400
-        ctx.body = { error: 'sendAt is required', ...metadata }
-        return
-      }
-
-      const result = await communicationAdapter.rescheduleDispatch(
-        ctx.params.id,
-        body.sendAt
-      )
-
-      if (result.ok) {
-        ctx.status = 200
-        ctx.body = { content: result.data, ...metadata }
-      } else {
-        ctx.status = result.statusCode ?? 500
-        ctx.body = { error: result.err, ...metadata }
-      }
+    if (!body?.sendAt || typeof body.sendAt !== 'string') {
+      ctx.status = 400
+      ctx.body = { error: 'sendAt is required', ...metadata }
+      return
     }
-  )
+
+    const result = await communicationAdapter.rescheduleDispatch(
+      ctx.params.id,
+      body.sendAt
+    )
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = { content: result.data, ...metadata }
+    } else {
+      ctx.status = result.statusCode ?? 500
+      ctx.body = { error: result.err, ...metadata }
+    }
+  })
 
   /**
    * @swagger
@@ -464,7 +461,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/communication-log/schedule-config', async (ctx) => {
+  router.get('/communication-log/schedule-config', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.getScheduleConfig()
 
@@ -505,7 +502,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/getLinearTickets', async (ctx) => {
+  router.get('/getLinearTickets', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const firstParam = ctx.query.first
     const afterParam = ctx.query.after
@@ -566,7 +563,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/createLinearErrand', async (ctx) => {
+  router.post('/createLinearErrand', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.createLinearErrand(
       ctx.request.body
@@ -597,7 +594,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/getLinearLabels', async (ctx) => {
+  router.get('/getLinearLabels', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await communicationAdapter.getLinearLabels()
 

@@ -9,6 +9,7 @@ import {
   deleteStorageFiles,
   isGuidesAdmin,
   isUuidParam,
+  requireGuidesAdmin,
   upstreamErrorBody,
   withImageUrls,
 } from './helpers'
@@ -346,7 +347,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('/guides', async (ctx) => {
+  router.post('/guides', requireGuidesAdmin, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     const parsed = guides.CreateGuideRequestSchema.safeParse(ctx.request.body)
@@ -454,7 +455,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.put('/guides/:id', async (ctx) => {
+  router.put('/guides/:id', requireGuidesAdmin, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     if (!isUuidParam(ctx.params.id)) {
@@ -548,7 +549,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.delete('/guides/:id', async (ctx) => {
+  router.delete('/guides/:id', requireGuidesAdmin, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     if (!isUuidParam(ctx.params.id)) {

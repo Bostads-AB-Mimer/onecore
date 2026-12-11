@@ -2,6 +2,9 @@ import KoaRouter from '@koa/router'
 import { generateRouteMetadata, logger } from '@onecore/utilities'
 import { KeysApi, CardsApi } from '../../adapters/keys-adapter'
 import { createLogEntry, enrichWithContacts } from './helpers'
+import { requireRole } from '../../middlewares/keycloak-auth'
+
+const adminOnly = requireRole('keys-admin')
 
 export const routes = (router: KoaRouter) => {
   /**
@@ -726,6 +729,7 @@ export const routes = (router: KoaRouter) => {
    * /keys/{id}:
    *   delete:
    *     summary: Delete a key
+   *     description: Requires the keys-admin role.
    *     tags: [Keys Service]
    *     parameters:
    *       - in: path
@@ -737,6 +741,8 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       200:
    *         description: Deleted
+   *       403:
+   *         description: The user lacks the keys-admin role
    *       404:
    *         description: Not found
    *         content:
@@ -752,7 +758,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.delete('/keys/:id', async (ctx) => {
+  router.delete('/keys/:id', adminOnly, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     const getResult = await KeysApi.get(ctx.params.id)
@@ -875,7 +881,7 @@ export const routes = (router: KoaRouter) => {
    * /keys/bulk-delete:
    *   post:
    *     summary: Bulk delete keys
-   *     description: Delete multiple keys by their IDs. Maximum 100 keys per request.
+   *     description: Delete multiple keys by their IDs. Maximum 100 keys per request. Requires the keys-admin role.
    *     tags: [Keys Service]
    *     requestBody:
    *       required: true
@@ -910,6 +916,8 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               $ref: '#/components/schemas/ErrorResponse'
+   *       403:
+   *         description: The user lacks the keys-admin role
    *       500:
    *         description: Internal server error
    *         content:
@@ -919,7 +927,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('/keys/bulk-delete', async (ctx) => {
+  router.post('/keys/bulk-delete', adminOnly, async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const payload = ctx.request.body as { keyIds: string[] }
 
