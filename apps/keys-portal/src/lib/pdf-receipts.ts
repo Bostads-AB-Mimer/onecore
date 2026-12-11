@@ -204,11 +204,13 @@ const addTenantInfo = (
  */
 const KEYS_COLS_TENANT = {
   namn: MARGIN_X,
-  namnMax: 50 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
-  lassystem: 50,
-  lassystemMax: 90 - 50 - 2, // up to Löp.nr, with a 2mm gap
-  lopnr: 90,
-  flexnr: 115,
+  namnMax: 64 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
+  lassystem: 64,
+  lassystemMax: 112 - 64 - 2, // up to Löp.nr, with a 2mm gap
+  // Löp.nr and Flex.nr values are short, so these columns are only as wide
+  // as their headers need, leaving the space to Namn and Låssystem.
+  lopnr: 112,
+  flexnr: 127,
   typ: 145,
   // 1mm gap (not 2mm) so Förrådsnyckel still fits on one line
   typMax: 175 - 145 - 1,
@@ -217,12 +219,14 @@ const KEYS_COLS_TENANT = {
 
 const KEYS_COLS_MAINTENANCE = {
   namn: MARGIN_X,
-  namnMax: 42 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
-  lassystem: 42,
-  lassystemMax: 62 - 42 - 2, // up to Löp.nr, with a 2mm gap
-  lopnr: 62,
-  scope: 78,
-  scopeMax: 136 - 78, // 58mm available before Flex.nr
+  namnMax: 50 - MARGIN_X - 2, // up to Låssystem, with a 2mm gap
+  lassystem: 50,
+  lassystemMax: 70 - 50 - 2, // up to Löp.nr, with a 2mm gap
+  // Löp.nr is only as wide as its header needs. Flex.nr already is, so the
+  // rest of the space for Namn comes from Tillhörighet, which wraps.
+  lopnr: 70,
+  scope: 84,
+  scopeMax: 136 - 84, // 52mm available before Flex.nr
   flexnr: 136,
   typ: 150,
   // 1mm gap (not 2mm) so Förrådsnyckel still fits on one line

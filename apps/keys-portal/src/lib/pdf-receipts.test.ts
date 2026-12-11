@@ -131,10 +131,10 @@ describe('layoutKeyRow', () => {
     }
   )
 
-  // Name column widths: up to Låssystem with a 2mm gap (42mm and 50mm, from 20mm).
+  // Name column widths: up to Låssystem with a 2mm gap (50mm and 64mm, from 20mm).
   it.each([
-    ['maintenance', 'Storgatan 5', 20],
-    ['tenant', undefined, 28],
+    ['maintenance', 'Storgatan 5', 28],
+    ['tenant', undefined, 42],
   ])(
     'wraps a long key name on a %s row so it stays out of Låssystem',
     (_, scope, nameColumnWidth) => {
@@ -151,6 +151,26 @@ describe('layoutKeyRow', () => {
         expect(doc.getTextWidth(line)).toBeLessThanOrEqual(nameColumnWidth)
       }
       expect(layout.height).toBe(layout.nameLines.length * 5)
+    }
+  )
+
+  // splitTextToSize breaks a word that doesn't fit mid-word without a hyphen,
+  // so the Namn column must fit common single-word key names.
+  it.each([
+    ['maintenance', 'Storgatan 5', 'Lägenhetsnyckel'],
+    ['tenant', undefined, 'Motorvärmarnyckel'],
+  ])(
+    'keeps a single-word key name on one line on a %s row',
+    (_, scope, keyName) => {
+      // Arrange
+      const doc = newDoc()
+
+      // Act
+      const layout = layoutKeyRow(doc, key('A12', keyName), scope)
+
+      // Assert
+      expect(layout.nameLines).toEqual([keyName])
+      expect(layout.height).toBe(6)
     }
   )
 
