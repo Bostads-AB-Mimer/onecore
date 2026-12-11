@@ -1,4 +1,4 @@
-import { Home, Mail, MessageSquare } from 'lucide-react'
+import { Home, Mail, MessageSquare, Phone } from 'lucide-react'
 
 import type {
   DispatchListItem,
@@ -12,6 +12,7 @@ import {
   channelLabel,
   DISPATCH_STATUS_META,
   RECIPIENT_STATUS_META,
+  recipientStatusLabel,
 } from './communicationLabels'
 
 type Channel = DispatchListItem['channel']
@@ -22,6 +23,7 @@ const CHANNEL_ICON: Record<Channel, typeof MessageSquare> = {
   sms: MessageSquare,
   email: Mail,
   'my-pages': Home,
+  call: Phone,
 }
 
 export function ChannelBadge({ channel }: { channel: Channel }) {
@@ -37,11 +39,17 @@ export function ChannelBadge({ channel }: { channel: Channel }) {
   )
 }
 
-export function RecipientStatusBadge({ status }: { status: RecipientStatus }) {
+export function RecipientStatusBadge({
+  status,
+  channel,
+}: {
+  status: RecipientStatus
+  channel: Channel
+}) {
   const meta = RECIPIENT_STATUS_META[status]
   return (
     <Badge variant="outline" className={`px-2 py-0.5 ${meta.className}`}>
-      {meta.label}
+      {recipientStatusLabel(status, channel)}
     </Badge>
   )
 }

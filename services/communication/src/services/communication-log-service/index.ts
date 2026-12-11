@@ -333,7 +333,7 @@ export const routes = (router: OkapiRouter) => {
           schema: z.string().optional(),
         },
         channel: {
-          description: "'sms' | 'email' | 'my-pages' (repeatable)",
+          description: "'sms' | 'email' | 'my-pages' | 'call' (repeatable)",
           schema: z.optional(z.array(z.string())),
         },
         messageType: {

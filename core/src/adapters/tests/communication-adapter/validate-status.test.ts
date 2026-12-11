@@ -13,6 +13,7 @@ import {
   searchDispatches,
   sendBulkSms,
 } from '../../communication-adapter'
+import { logOutboundDispatch } from '../../communication-adapter/log-writes'
 
 // leasing-adapter sets this process-wide; the adapters must still treat 4xx
 // as errors instead of resolving them as ok: true.
@@ -61,6 +62,26 @@ describe('communication adapters with the global <500 validateStatus', () => {
 
     const result = await searchDispatches({ status: 'bogus' })
 
+    expect(result).toEqual({ ok: false, err: 'error', statusCode: 400 })
+  })
+
+  it('logOutboundDispatch returns ok: false on 400', async () => {
+    // Arrange
+    nock(config.communicationService.url)
+      .post('/communication-log/outbound')
+      .reply(400, { error: 'Invalid payload' })
+
+    // Act
+    const result = await logOutboundDispatch({
+      channel: 'call',
+      fromAddress: 'Mimer',
+      body: 'Telefonsamtal gällande ärende od-12345',
+      messageType: 'work_order_tenant_call',
+      provider: 'odoo',
+      recipients: [{ toAddress: '46701234567', status: 'delivered' }],
+    })
+
+    // Assert
     expect(result).toEqual({ ok: false, err: 'error', statusCode: 400 })
   })
 })

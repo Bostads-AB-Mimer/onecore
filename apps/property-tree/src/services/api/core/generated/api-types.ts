@@ -1290,14 +1290,22 @@ export interface paths {
             }
           }
         }
+        /** @description The parking space was not found (error not-found). */
+        404: {
+          content: never
+        }
         /** @description Internal server error. Failed to fetch rental object. */
         500: {
           content: {
             'application/json': {
-              /** @description The error message. */
-              error?: string
+              /** @enum {string} */
+              error?: 'not-found' | 'unavailable' | 'unknown'
             }
           }
+        }
+        /** @description The rent and vacancy date could not be fetched (error unavailable). */
+        503: {
+          content: never
         }
       }
     }
@@ -1682,6 +1690,10 @@ export interface paths {
         500: {
           content: never
         }
+        /** @description The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
+        503: {
+          content: never
+        }
       }
     }
   }
@@ -1839,7 +1851,7 @@ export interface paths {
   '/leases/for-csc': {
     /**
      * Get all tenants with info required for Customer Score Card (CSC), including their leases and related entities
-     * @description Returns a list of residential leases, including contact and rental object info. Filters out protected identities, deceased tenants, and certain property types/estates. The filtering runs after paging, so a page can hold fewer rows than `limit` while more pages remain; page until `_meta.page * _meta.limit >= _meta.totalRecords`.
+     * @description Returns a list of current residential leases, including contact and rental object info. A lease under notice (including a notice waiting for signing) counts as current until its end date has passed, and contract_end_date is set only for those. On an internal move only the lease the tenant has moved into is returned; a lease under notice is left out when the tenant has another housing lease that has started later. Filters out protected identities, deceased tenants, and certain property types/estates. The filtering runs after paging, so a page can hold fewer rows than `limit` while more pages remain; page until `_meta.page * _meta.limit >= _meta.totalRecords`.
      */
     get: {
       parameters: {
@@ -2139,7 +2151,7 @@ export interface paths {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
           }
         }
-        /** @description Invalid query parameters */
+        /** @description Invalid query parameters. details holds the validation issues when core rejects the query; detail holds the leasing service's reason when it rejects it. */
         400: {
           content: never
         }
@@ -2803,7 +2815,7 @@ export interface paths {
   '/contacts/search': {
     /**
      * Search contacts by name, PNR, contact code, or email
-     * @description Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@".
+     * @description Search contacts by contact code, personal registration number, name, or email. Supports searching by full name or partial name (e.g., "john smith" or "smith"). Multiple search terms are matched with AND logic. Email search is triggered when query contains "@". Returns at most 10 hits, each with its roles and its current invoice address from the contacts service. The address is null for a protected identity, for a contact without an address, and when the contacts service cannot be reached.
      */
     get: {
       parameters: {
@@ -2821,7 +2833,7 @@ export interface paths {
             }
           }
         }
-        /** @description Bad request. The query parameter 'q' must be a string. */
+        /** @description Bad request (error invalid-request). The query parameter 'q' must be a string and 'contactType' must be "company" or "person"; reason says which check failed. */
         400: {
           content: never
         }
@@ -2974,6 +2986,10 @@ export interface paths {
         }
         /** @description Internal server error. Failed to accept the offer. */
         500: {
+          content: never
+        }
+        /** @description The parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
+        503: {
           content: never
         }
       }
@@ -3475,7 +3491,7 @@ export interface paths {
             }
           }
         }
-        /** @description The internal credit check could not be done because invoices are temporarily unavailable. error is fetch-invoices-failed. Trying again later may work. */
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable (error fetch-invoices-failed), or the parking space's rent and vacancy date could not be fetched (error service-unavailable). Trying again later may work. */
         503: {
           content: never
         }
@@ -3510,6 +3526,10 @@ export interface paths {
             }
           }
         }
+        /** @description The applicant may not rent a scored parking space. errorCode applicant-not-tenant when they have no current or upcoming lease, or housing-contract-terminated when they have given notice on their only housing contract and have no upcoming one. */
+        403: {
+          content: never
+        }
         /** @description Internal server error */
         500: {
           content: {
@@ -3519,7 +3539,7 @@ export interface paths {
             }
           }
         }
-        /** @description The internal credit check could not be done because invoices are temporarily unavailable (errorCode service-unavailable). Trying again later may work. */
+        /** @description The internal credit check could not be done because invoices are temporarily unavailable, or the parking space's rent and vacancy date could not be fetched (errorCode service-unavailable). Trying again later may work. */
         503: {
           content: never
         }
@@ -4935,6 +4955,40 @@ export interface paths {
       }
     }
   }
+  '/work-orders/log-call': {
+    /**
+     * Log a phone call to a tenant about a work order
+     * @description Records that an employee phoned a tenant about a work order. The call has already been made in the source system (e.g. Odoo); this only writes the communication log entry. Only an attempt is known, not whether the tenant answered.
+     */
+    post: {
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['LogCallRequest']
+        }
+      }
+      responses: {
+        /** @description Log entry written. */
+        200: {
+          content: {
+            'application/json': {
+              content?: {
+                /** Format: uuid */
+                dispatchId?: string
+              }
+            }
+          }
+        }
+        /** @description Bad request. Missing or invalid parameters. */
+        400: {
+          content: never
+        }
+        /** @description Failed to write the log entry. */
+        500: {
+          content: never
+        }
+      }
+    }
+  }
   '/rental-objects': {
     /**
      * List rental objects of a property or building
@@ -6136,7 +6190,8 @@ export interface paths {
   '/residences/rental-blocks/all': {
     /**
      * Get all rental blocks (paginated)
-     * @description Retrieves all rental blocks for residences across the system with pagination support
+     * @description Retrieves all rental blocks for residences across the system with pagination support.
+     * Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
      */
     get: {
       parameters: {
@@ -6168,6 +6223,10 @@ export interface paths {
               }[]
             }
           }
+        }
+        /** @description Invalid query parameters, e.g. limit above 1000 or page below 1. */
+        400: {
+          content: never
         }
         /** @description Internal server error. */
         500: {
@@ -6217,6 +6276,7 @@ export interface paths {
     /**
      * Get all block reasons
      * @description Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+     * Requires the realm role rental-blocks:read or api-access.
      */
     get: {
       responses: {
@@ -13416,6 +13476,92 @@ export interface paths {
       }
     }
   }
+  '/v1/invoices/{invoiceId}/send': {
+    /**
+     * Email an invoice to the tenant
+     * @description Emails a rent notice to a tenant on its lease, with the rent notice PDF attached, on behalf of an integration (e.g. Tenfast). `invoiceId` is the invoice number (the OCR number). `contactCode` picks the tenant on a lease with several tenants; it must be a tenant on the lease. Without it the first tenant is emailed. The address comes from the contacts service; a protected identity that is not revealed is not emailed (422 no-recipient). Outside production the email goes to the test inbox. Only rent notices are sent; any other invoice number answers 404. Requires `Idempotency-Key`: a retry with the same key after a 200 answers 200 without sending again. 400, 404 and 422 are not worth retrying unchanged. 409 request-in-progress means an earlier request with the key is still running: retry later. After 502 lookup-failed nothing was sent and the same key may be retried. 502 send-failed is an unknown outcome: the email may have gone out. The key is then kept, and a retry with it answers 409 outcome-unknown without sending; send again with a new key if a possible second email is acceptable. Keys are held in memory by one OneCore process for 24 hours, so these guarantees only hold while retries reach the same running process: after a restart or deploy, or on another instance, the key is unknown and a retry with it sends the email again, also after 502 send-failed. Requires `invoices:send-email` or `api-access`.
+     */
+    post: {
+      parameters: {
+        path: {
+          /** @description The invoice number (the OCR number), digits only */
+          invoiceId: string
+        }
+      }
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SendInvoiceEmailRequest']
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              _links?: unknown
+              content: {
+                /** @enum {boolean} */
+                sent: true
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'missing-idempotency-key' | 'invalid-request'
+              detail?: string
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'invoice-not-found' | 'pdf-not-found'
+              detail?: string
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error:
+                | 'idempotency-conflict'
+                | 'request-in-progress'
+                | 'outcome-unknown'
+              detail?: string
+            }
+          }
+        }
+        /** @description Unprocessable Entity */
+        422: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'no-recipient' | 'no-email' | 'missing-due-date'
+              detail?: string
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              /** @enum {string} */
+              error: 'lookup-failed' | 'send-failed'
+              detail?: string
+            }
+          }
+        }
+      }
+    }
+  }
   '/v1/tenant-notifications/lease-termination-confirmation': {
     /**
      * Send a lease termination confirmation email
@@ -14144,6 +14290,13 @@ export interface components {
     MaintenanceTeam: {
       id: number
       name: string
+    }
+    LogCallRequest: {
+      workOrderCode: string
+      contactCode: string
+      phoneNumber: string
+      triggeredByUser?: string
+      source?: string
     }
     CreateInspectionWorkOrdersRequest: {
       rentalObjectCode: string
@@ -18239,7 +18392,7 @@ export interface components {
         /** @enum {string} */
         direction: 'outbound' | 'inbound'
         /** @enum {string} */
-        channel: 'sms' | 'email' | 'my-pages'
+        channel: 'sms' | 'email' | 'my-pages' | 'call'
         fromAddress: string
         subject: string | null
         body: string
@@ -18292,7 +18445,7 @@ export interface components {
         /** @enum {string} */
         direction: 'outbound' | 'inbound'
         /** @enum {string} */
-        channel: 'sms' | 'email' | 'my-pages'
+        channel: 'sms' | 'email' | 'my-pages' | 'call'
         fromAddress: string
         subject: string | null
         body: string
@@ -18344,7 +18497,7 @@ export interface components {
       /** @enum {string} */
       direction: 'outbound' | 'inbound'
       /** @enum {string} */
-      channel: 'sms' | 'email' | 'my-pages'
+      channel: 'sms' | 'email' | 'my-pages' | 'call'
       fromAddress: string
       subject: string | null
       body: string
@@ -18506,7 +18659,7 @@ export interface components {
       /** Format: uuid */
       id: string
       name: string
-      channels: ('sms' | 'email' | 'my-pages')[]
+      channels: ('sms' | 'email' | 'my-pages' | 'call')[]
       subject: string | null
       body: string
       categories: string[]
@@ -18878,6 +19031,9 @@ export interface components {
     SyncContactsToLeasingRequest: {
       /** @description Contact codes to sync, at most 50. Duplicates are synced once. */
       contactCodes: string[]
+    }
+    SendInvoiceEmailRequest: {
+      contactCode?: string
     }
     SendLeaseTerminationConfirmationRequest: {
       leaseId: string
