@@ -631,6 +631,26 @@ describe(studentApartmentRows, () => {
     expect(rows[0][3]).toBe('2026-08-01')
   })
 
+  it('shows a later vacantFrom when a next tenant has the apartment after the last own lease', () => {
+    // The object's own leases end 2999-01-31, but leasing found an upcoming
+    // lease to 2999-05-31 in the lease search, so vacantFrom is 2999-06-01.
+    const rows = studentApartmentRows(
+      [apartment({ vacantFrom: '2999-06-01', lastLeaseEnd: '2999-01-31' })],
+      []
+    )
+
+    expect(rows[0][3]).toBe('2999-06-01')
+  })
+
+  it('keeps the day after the last lease when vacantFrom is earlier', () => {
+    const rows = studentApartmentRows(
+      [apartment({ vacantFrom: '2999-01-15', lastLeaseEnd: '2999-01-31' })],
+      []
+    )
+
+    expect(rows[0][3]).toBe('2999-02-01')
+  })
+
   it('falls back to vacantFrom when no earlier lease is known', () => {
     const rows = studentApartmentRows(
       [

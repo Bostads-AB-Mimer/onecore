@@ -101,9 +101,20 @@ const nextDay = (day: string) => {
   return date.toISOString().split('T')[0]
 }
 
-// The day after the last lease ended, also when that is in the past.
-const vacancyStart = (item: VacancyItem) =>
-  item.lastLeaseEnd ? nextDay(item.lastLeaseEnd) : (item.vacantFrom ?? '')
+// The day after the last lease ended, also when that is in the past. A later
+// vacantFrom still wins when it is in the future: leasing also counts a next
+// tenant's lease with an end that is missing from the object's own leases
+// (and so from lastLeaseEnd). vacantFrom is never before today, so a past
+// vacancy keeps its real start.
+const vacancyStart = (item: VacancyItem) => {
+  if (!item.lastLeaseEnd) return item.vacantFrom ?? ''
+  const afterLastLease = nextDay(item.lastLeaseEnd)
+  return item.vacantFrom &&
+    item.vacantFrom > swedishToday() &&
+    item.vacantFrom > afterLastLease
+    ? item.vacantFrom
+    : afterLastLease
+}
 
 // Like Xpand: vacant from the vacancy start, but never before a block over it
 // is over, also one that has already ended: Xpand gives 2026-12-01 for a lease
