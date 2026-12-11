@@ -35,7 +35,7 @@ export function fail<E extends CommonErr>(err: E): AdapterResult<never, E> {
   return { ok: false, err }
 }
 
-export function parsePaginated<S extends z.ZodTypeAny>(
+export function parsePaginated<S extends z.ZodType>(
   itemSchema: S,
   data: unknown
 ): PaginatedResponse<z.output<S>> {

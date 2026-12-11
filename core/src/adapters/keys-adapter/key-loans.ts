@@ -127,8 +127,12 @@ export const KeyLoansApi = {
       )
       if (error || !response.ok) return fail(mapFetchError(response))
       return ok({
-        loans: z.record(z.array(KeyLoanWithDetailsSchema)).parse(data.content),
-        cards: z.record(z.array(CardSchema)).parse(data.cards ?? {}),
+        loans: z
+          .record(z.string(), z.array(KeyLoanWithDetailsSchema))
+          .parse(data.content),
+        cards: z
+          .record(z.string(), z.array(CardSchema))
+          .parse(data.cards ?? {}),
         cardsUnresolved: z.array(z.string()).parse(data.cardsUnresolved ?? []),
       })
     } catch (e) {

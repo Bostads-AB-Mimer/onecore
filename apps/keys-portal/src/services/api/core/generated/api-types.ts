@@ -14025,7 +14025,7 @@ export interface components {
       priority: string
       /** Format: date-time */
       registered: string
-      dueDate: ('null' | null) | string
+      dueDate: null | string
       rentalObjectCode: string
       status: string
       maintenanceTeam?: string | null
@@ -14057,7 +14057,7 @@ export interface components {
       priority: string | null
       /** Format: date-time */
       registered: string
-      dueDate: ('null' | null) | string
+      dueDate: null | string
       rentalObjectCode: string
       status: string
     }
@@ -14985,7 +14985,8 @@ export interface components {
           /** Format: uuid */
           componentId: string
           spaceId: string | null
-          spaceType: components['schemas']['ComponentInstallation']['spaceType']
+          /** @enum {string} */
+          spaceType: 'OBJECT' | 'PropertyObject'
           installationDate: string | null
           deinstallationDate: string | null
           orderNumber?: string | null
@@ -15385,7 +15386,15 @@ export interface components {
         mobilePhone?: string
         employeeId?: string
       } | null
-      deputy: components['schemas']['CostCenterTree']['lead'] | null
+      deputy: {
+        id: string
+        username: string
+        firstName?: string
+        lastName?: string
+        email?: string
+        mobilePhone?: string
+        employeeId?: string
+      } | null
       capabilities: {
         canEdit: boolean
       }
@@ -15394,7 +15403,15 @@ export interface components {
         id: string
         code: string
         name: string | null
-        responsible: components['schemas']['CostCenterTree']['lead'] | null
+        responsible: {
+          id: string
+          username: string
+          firstName?: string
+          lastName?: string
+          email?: string
+          mobilePhone?: string
+          employeeId?: string
+        } | null
         properties: {
           code: string
           designation: string | null
@@ -15920,21 +15937,28 @@ export interface components {
         } | null
         loans?:
           | {
-              id: components['schemas']['KeyLoanWithDetails']['id']
-              loanType: components['schemas']['KeyLoanWithDetails']['loanType']
-              contact?: components['schemas']['KeyLoanWithDetails']['contact']
-              contact2?: components['schemas']['KeyLoanWithDetails']['contact2']
-              contactPerson?: components['schemas']['KeyLoanWithDetails']['contactPerson']
-              notes?: components['schemas']['KeyLoanWithDetails']['notes']
-              returnedAt?: components['schemas']['KeyLoanWithDetails']['returnedAt']
-              availableToNextTenantFrom?: components['schemas']['KeyLoanWithDetails']['availableToNextTenantFrom']
-              pickedUpAt?: components['schemas']['KeyLoanWithDetails']['pickedUpAt']
-              createdAt: components['schemas']['KeyLoanWithDetails']['createdAt']
-              updatedAt: components['schemas']['KeyLoanWithDetails']['updatedAt']
-              createdBy?: components['schemas']['KeyLoanWithDetails']['createdBy']
-              updatedBy?: components['schemas']['KeyLoanWithDetails']['updatedBy']
-              keyCount?: components['schemas']['KeyLoanWithDetails']['keyCount']
-              cardCount?: components['schemas']['KeyLoanWithDetails']['cardCount']
+              /** Format: uuid */
+              id: string
+              /** @enum {string} */
+              loanType: 'TENANT' | 'MAINTENANCE'
+              contact?: string | null
+              contact2?: string | null
+              contactPerson?: string | null
+              notes?: string | null
+              /** Format: date-time */
+              returnedAt?: string | null
+              /** Format: date-time */
+              availableToNextTenantFrom?: string | null
+              /** Format: date-time */
+              pickedUpAt?: string | null
+              /** Format: date-time */
+              createdAt: string
+              /** Format: date-time */
+              updatedAt: string
+              createdBy?: string | null
+              updatedBy?: string | null
+              keyCount?: number
+              cardCount?: number
             }[]
           | null
         events?:
@@ -16545,7 +16569,15 @@ export interface components {
         /** Format: date-time */
         lastDebitDate: string | null
       } | null
-      incoming: components['schemas']['MoveInOutRow']['outgoing'] | null
+      incoming: {
+        leaseId: string
+        names: string[]
+        contactCodes: string[]
+        /** Format: date-time */
+        leaseStartDate: string | null
+        /** Format: date-time */
+        lastDebitDate: string | null
+      } | null
       keyCount: number
       cardCount: number
       outgoingAllReturned: boolean | null
@@ -17554,7 +17586,14 @@ export interface components {
         }[]
         contractId: string
       }
-      tenant?: components['schemas']['TenantContactsResponse']['new_tenant']
+      tenant?: {
+        contacts: {
+          fullName: string
+          emailAddress: string
+          contactCode: string
+        }[]
+        contractId: string
+      }
     }
     SendProtocolRequest: {
       /** @enum {string} */
@@ -18292,14 +18331,14 @@ export interface components {
         | 'cancelled'
       statusSummary: {
         pending: number
-        sent: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        delivered: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        failed: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        bounced: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        received: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        scheduled: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        sending: components['schemas']['DispatchListItem']['statusSummary']['pending']
-        cancelled: components['schemas']['DispatchListItem']['statusSummary']['pending']
+        sent: number
+        delivered: number
+        failed: number
+        bounced: number
+        received: number
+        scheduled: number
+        sending: number
+        cancelled: number
       }
       audience: {
         type: string

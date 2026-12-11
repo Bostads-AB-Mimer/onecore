@@ -33,7 +33,7 @@ export const SendLeaseTerminationConfirmationErrorCodes = {
   502: z.enum(['lease-lookup-failed', 'contact-lookup-failed', 'send-failed']),
 }
 
-const errorResponseBody = <T extends z.ZodTypeAny>(error: T) =>
+const errorResponseBody = <T extends z.ZodType>(error: T) =>
   z.object({
     error,
     detail: z.string().optional(),

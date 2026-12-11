@@ -1061,7 +1061,7 @@ export interface components {
         leaseNumber: string
         type: string
         leaseStartDate: string
-        leaseEndDate?: unknown
+        leaseEndDate?: string | null
         contractDate?: string
         approvalDate?: string
       }
@@ -1080,8 +1080,8 @@ export interface components {
           LocationCode: string
           PartOfBuildingCode: string
           Description: string
-          MaintenanceUnitCode?: unknown
-          MaintenanceUnitCaption?: unknown
+          MaintenanceUnitCode?: string | null
+          MaintenanceUnitCaption?: string | null
         }[]
         Images: {
           Filename: string
@@ -1105,8 +1105,8 @@ export interface components {
         LocationCode: string
         PartOfBuildingCode: string
         Description: string
-        MaintenanceUnitCode?: unknown
-        MaintenanceUnitCaption?: unknown
+        MaintenanceUnitCode?: string | null
+        MaintenanceUnitCaption?: string | null
       }[]
       Images: {
         Filename: string
@@ -1119,7 +1119,7 @@ export interface components {
       leaseNumber: string
       type: string
       leaseStartDate: string
-      leaseEndDate?: unknown
+      leaseEndDate?: string | null
       contractDate?: string
       approvalDate?: string
     }

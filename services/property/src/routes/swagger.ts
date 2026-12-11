@@ -1,7 +1,7 @@
 import KoaRouter from '@koa/router'
 import swaggerJsdoc from 'swagger-jsdoc'
-import zodToJsonSchema from 'zod-to-json-schema'
 import { property } from '@onecore/types'
+import { zodToOpenApiSchemas } from '@onecore/utilities'
 import { z } from 'zod'
 
 import * as types from '@src/types'
@@ -9,299 +9,162 @@ import * as types from '@src/types'
 import { swaggerSpec } from '../swagger'
 
 const schemas = {
-  ...zodToJsonSchema(types.ResidenceSchema, {
-    name: 'Residence',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ResidenceDetailedSchema, {
-    name: 'ResidenceDetails',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(property.ResidenceMediaSchema, {
-    name: 'ResidenceMedia',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ResidenceSearchResultSchema, {
-    name: 'ResidenceSearchResult',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.BuildingSchema, {
-    name: 'Building',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.PropertySchema, {
-    name: 'Property',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(property.PropertyAreasSchema, {
-    name: 'PropertyAreas',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.PropertyDetailsSchema, {
-    name: 'PropertyDetails',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.StaircaseSchema, {
-    name: 'Staircase',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.RoomSchema, {
-    name: 'Room',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateRoomRequestSchema, {
-    name: 'CreateRoomRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CompanySchema, {
-    name: 'Company',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.CompanyDetailsSchema, {
-    name: 'CompanyDetails',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.MaintenanceUnitSchema, {
-    name: 'MaintenanceUnit',
-  }).definitions,
-  ...zodToJsonSchema(types.ResidenceDetailedSchema, {
-    name: 'ResidenceDetailed',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ResidenceSummarySchema, {
-    name: 'ResidenceSummary',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.GetResidenceByRentalIdResponseSchema, {
-    name: 'GetResidenceByRentalIdResponse',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ParkingSpaceSchema, {
-    name: 'ParkingSpace',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ParkingSpaceSearchResultSchema, {
-    name: 'ParkingSpaceSearchResult',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.FacilityDetailsSchema, {
-    name: 'FacilityDetails',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.FacilitySearchResultSchema, {
-    name: 'FacilitySearchResult',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.GetFacilityByRentalIdResponseSchema, {
-    name: 'GetFacilityByRentalIdResponse',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.GetFacilitiesByPropertyCodeResponseSchema, {
-    name: 'GetFacilitiesByPropertyCodeResponse',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.GetFacilitiesByBuildingCodeResponseSchema, {
-    name: 'GetFacilitiesByBuildingCodeResponse',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.RentalBlockSchema, {
-    name: 'RentalBlock',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.RentalBlockWithRentalObjectSchema, {
-    name: 'RentalBlockWithRentalObject',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.BlockReasonSchema, {
-    name: 'BlockReason',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.GetRentalIdsWithBlockResponseSchema, {
-    name: 'GetRentalIdsWithBlockResponse',
-    target: 'openApi3',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentCategorySchema, {
-    name: 'ComponentCategory',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentCategorySchema, {
-    name: 'CreateComponentCategoryRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentCategorySchema, {
-    name: 'UpdateComponentCategoryRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentTypeSchema, {
-    name: 'ComponentType',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentSubtypeSchema, {
-    name: 'ComponentSubtype',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentModelSchema, {
-    name: 'ComponentModel',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentSchema, {
-    name: 'Component',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.ComponentInstallationSchema, {
-    name: 'ComponentInstallation',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentTypeSchema, {
-    name: 'CreateComponentTypeRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentTypeSchema, {
-    name: 'UpdateComponentTypeRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentSubtypeSchema, {
-    name: 'CreateComponentSubtypeRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentSubtypeSchema, {
-    name: 'UpdateComponentSubtypeRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentModelSchema, {
-    name: 'CreateComponentModelRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentModelSchema, {
-    name: 'UpdateComponentModelRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentSchema, {
-    name: 'CreateComponentRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentSchema, {
-    name: 'UpdateComponentRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CreateComponentInstallationSchema, {
-    name: 'CreateComponentInstallationRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.UpdateComponentInstallationSchema, {
-    name: 'UpdateComponentInstallationRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.DocumentSchema, {
-    name: 'Document',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.DocumentWithUrlSchema, {
-    name: 'DocumentWithUrl',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(property.AnalyzeComponentImageRequestSchema, {
-    name: 'AnalyzeComponentImageRequest',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(
+  ...zodToOpenApiSchemas('Residence', types.ResidenceSchema),
+  ...zodToOpenApiSchemas('ResidenceDetails', types.ResidenceDetailedSchema),
+  ...zodToOpenApiSchemas('ResidenceMedia', property.ResidenceMediaSchema),
+  ...zodToOpenApiSchemas(
+    'ResidenceSearchResult',
+    types.ResidenceSearchResultSchema
+  ),
+  ...zodToOpenApiSchemas('Building', types.BuildingSchema),
+  ...zodToOpenApiSchemas('Property', types.PropertySchema),
+  ...zodToOpenApiSchemas('PropertyAreas', property.PropertyAreasSchema),
+  ...zodToOpenApiSchemas('PropertyDetails', types.PropertyDetailsSchema),
+  ...zodToOpenApiSchemas('Staircase', types.StaircaseSchema),
+  ...zodToOpenApiSchemas('Room', types.RoomSchema),
+  ...zodToOpenApiSchemas('CreateRoomRequest', types.CreateRoomRequestSchema),
+  ...zodToOpenApiSchemas('Company', types.CompanySchema),
+  ...zodToOpenApiSchemas('CompanyDetails', types.CompanyDetailsSchema),
+  ...zodToOpenApiSchemas('MaintenanceUnit', types.MaintenanceUnitSchema),
+  ...zodToOpenApiSchemas('ResidenceDetailed', types.ResidenceDetailedSchema),
+  ...zodToOpenApiSchemas('ResidenceSummary', types.ResidenceSummarySchema),
+  ...zodToOpenApiSchemas(
+    'GetResidenceByRentalIdResponse',
+    types.GetResidenceByRentalIdResponseSchema
+  ),
+  ...zodToOpenApiSchemas('ParkingSpace', types.ParkingSpaceSchema),
+  ...zodToOpenApiSchemas(
+    'ParkingSpaceSearchResult',
+    types.ParkingSpaceSearchResultSchema
+  ),
+  ...zodToOpenApiSchemas('FacilityDetails', types.FacilityDetailsSchema),
+  ...zodToOpenApiSchemas(
+    'FacilitySearchResult',
+    types.FacilitySearchResultSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'GetFacilityByRentalIdResponse',
+    types.GetFacilityByRentalIdResponseSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'GetFacilitiesByPropertyCodeResponse',
+    types.GetFacilitiesByPropertyCodeResponseSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'GetFacilitiesByBuildingCodeResponse',
+    types.GetFacilitiesByBuildingCodeResponseSchema
+  ),
+  ...zodToOpenApiSchemas('RentalBlock', types.RentalBlockSchema),
+  ...zodToOpenApiSchemas(
+    'RentalBlockWithRentalObject',
+    types.RentalBlockWithRentalObjectSchema
+  ),
+  ...zodToOpenApiSchemas('BlockReason', types.BlockReasonSchema),
+  ...zodToOpenApiSchemas(
+    'GetRentalIdsWithBlockResponse',
+    types.GetRentalIdsWithBlockResponseSchema
+  ),
+  ...zodToOpenApiSchemas('ComponentCategory', types.ComponentCategorySchema),
+  ...zodToOpenApiSchemas(
+    'CreateComponentCategoryRequest',
+    types.CreateComponentCategorySchema
+  ),
+  ...zodToOpenApiSchemas(
+    'UpdateComponentCategoryRequest',
+    types.UpdateComponentCategorySchema
+  ),
+  ...zodToOpenApiSchemas('ComponentType', types.ComponentTypeSchema),
+  ...zodToOpenApiSchemas('ComponentSubtype', types.ComponentSubtypeSchema),
+  ...zodToOpenApiSchemas('ComponentModel', types.ComponentModelSchema),
+  ...zodToOpenApiSchemas('Component', types.ComponentSchema),
+  ...zodToOpenApiSchemas(
+    'ComponentInstallation',
+    types.ComponentInstallationSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'CreateComponentTypeRequest',
+    types.CreateComponentTypeSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'UpdateComponentTypeRequest',
+    types.UpdateComponentTypeSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'CreateComponentSubtypeRequest',
+    types.CreateComponentSubtypeSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'UpdateComponentSubtypeRequest',
+    types.UpdateComponentSubtypeSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'CreateComponentModelRequest',
+    types.CreateComponentModelSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'UpdateComponentModelRequest',
+    types.UpdateComponentModelSchema
+  ),
+  ...zodToOpenApiSchemas('CreateComponentRequest', types.CreateComponentSchema),
+  ...zodToOpenApiSchemas('UpdateComponentRequest', types.UpdateComponentSchema),
+  ...zodToOpenApiSchemas(
+    'CreateComponentInstallationRequest',
+    types.CreateComponentInstallationSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'UpdateComponentInstallationRequest',
+    types.UpdateComponentInstallationSchema
+  ),
+  ...zodToOpenApiSchemas('Document', types.DocumentSchema),
+  ...zodToOpenApiSchemas('DocumentWithUrl', types.DocumentWithUrlSchema),
+  ...zodToOpenApiSchemas(
+    'AnalyzeComponentImageRequest',
+    property.AnalyzeComponentImageRequestSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'AnalyzeComponentImageError',
     z.object({
       error: z.string(),
       reason: property.AnalyzeComponentImageErrorCodeSchema,
-    }),
-    {
-      name: 'AnalyzeComponentImageError',
-      target: 'openApi3',
-      $refStrategy: 'none',
-    }
-  ).definitions,
-  ...zodToJsonSchema(property.AIComponentAnalysisSchema, {
-    name: 'AIComponentAnalysis',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CostCenterTreeSchema, {
-    name: 'CostCenterTree',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.CostCenterSummarySchema, {
-    name: 'CostCenterSummary',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.KvvAreaWithCostCenterSchema, {
-    name: 'KvvAreaWithCostCenter',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.PropertyKvvAreaLookupSchema, {
-    name: 'PropertyKvvAreaLookup',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.PropertyTreeSchema, {
-    name: 'PropertyTree',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.RentalObjectSubtypeSchema, {
-    name: 'RentalObjectSubtype',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.PutPropertyKvvAreaBodySchema, {
-    name: 'PutPropertyKvvAreaBody',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.PropertyKvvAreaLinkSchema, {
-    name: 'PropertyKvvAreaLink',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.KvvAreaSchema, {
-    name: 'KvvArea',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.MarketAreaSchema, {
-    name: 'MarketArea',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.RentalObjectSummarySchema, {
-    name: 'RentalObjectSummary',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
-  ...zodToJsonSchema(types.RentalObjectDetailsSchema, {
-    name: 'RentalObjectDetails',
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }).definitions,
+    })
+  ),
+  ...zodToOpenApiSchemas(
+    'AIComponentAnalysis',
+    property.AIComponentAnalysisSchema
+  ),
+  ...zodToOpenApiSchemas('CostCenterTree', types.CostCenterTreeSchema),
+  ...zodToOpenApiSchemas('CostCenterSummary', types.CostCenterSummarySchema),
+  ...zodToOpenApiSchemas(
+    'KvvAreaWithCostCenter',
+    types.KvvAreaWithCostCenterSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'PropertyKvvAreaLookup',
+    types.PropertyKvvAreaLookupSchema
+  ),
+  ...zodToOpenApiSchemas('PropertyTree', types.PropertyTreeSchema),
+  ...zodToOpenApiSchemas(
+    'RentalObjectSubtype',
+    types.RentalObjectSubtypeSchema
+  ),
+  ...zodToOpenApiSchemas(
+    'PutPropertyKvvAreaBody',
+    types.PutPropertyKvvAreaBodySchema
+  ),
+  ...zodToOpenApiSchemas(
+    'PropertyKvvAreaLink',
+    types.PropertyKvvAreaLinkSchema
+  ),
+  ...zodToOpenApiSchemas('KvvArea', types.KvvAreaSchema),
+  ...zodToOpenApiSchemas('MarketArea', types.MarketAreaSchema),
+  ...zodToOpenApiSchemas(
+    'RentalObjectSummary',
+    types.RentalObjectSummarySchema
+  ),
+  ...zodToOpenApiSchemas(
+    'RentalObjectDetails',
+    types.RentalObjectDetailsSchema
+  ),
 }
 
 swaggerSpec.definition.components = {

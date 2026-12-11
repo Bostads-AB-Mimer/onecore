@@ -718,7 +718,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid request body',
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
         ...metadata,
       }
       return
@@ -960,7 +960,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid request body',
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
         ...metadata,
       }
       return
@@ -1050,7 +1050,7 @@ export const routes = (router: KoaRouter) => {
       const parsed = AddedRoomRequestSchema.safeParse(ctx.request.body)
       if (!parsed.success) {
         ctx.status = 400
-        ctx.body = { errors: parsed.error.errors, ...metadata }
+        ctx.body = { errors: parsed.error.issues, ...metadata }
         return
       }
 
@@ -1165,7 +1165,7 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 400
       ctx.body = {
         error: 'Invalid request body',
-        details: validationResult.error.errors,
+        details: validationResult.error.issues,
         ...metadata,
       }
       return

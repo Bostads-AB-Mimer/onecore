@@ -44,8 +44,8 @@ describe(leasingAdapter.getLeasesForExport, () => {
       .reply(400, {
         error: 'Invalid query parameters',
         details: [
-          { path: ['createdDateFrom'], message: 'Invalid date' },
-          { path: [], message: 'Unrecognized key' },
+          { path: ['createdDateFrom'], message: 'Invalid ISO date' },
+          { path: [], message: 'Unrecognized key: "sortBy"' },
         ],
       })
 
@@ -57,7 +57,7 @@ describe(leasingAdapter.getLeasesForExport, () => {
       ok: false,
       err: 'invalid-request',
       statusCode: 400,
-      detail: 'createdDateFrom: Invalid date; Unrecognized key',
+      detail: 'createdDateFrom: Invalid ISO date; Unrecognized key: "sortBy"',
     })
   })
 

@@ -196,7 +196,7 @@ export const routes = (router: KoaRouter) => {
       .object({
         triggeredByUser: z.string().optional(),
         audienceCriteria: z.object({}).passthrough().optional(),
-        templateId: z.string().uuid().optional(),
+        templateId: z.guid().optional(),
       })
       .optional(),
   })

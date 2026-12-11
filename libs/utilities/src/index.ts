@@ -21,6 +21,11 @@ export {
 } from './logging/error-fields'
 export * from './concurrency'
 export * from './contact-details'
+export {
+  zodToOpenApiSchemas,
+  type OpenApiSchemaObject,
+} from './openapi/zod-to-openapi'
+export { okapiToJSONSchema, okapiZod } from './openapi/okapi-json-schema'
 
 export {
   logger,

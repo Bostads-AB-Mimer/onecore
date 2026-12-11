@@ -5,7 +5,7 @@ import { ComponentSchema, SpaceTypeEnum } from './component-instance'
 
 // Query params for component installations
 export const componentInstallationsQueryParamsSchema = z.object({
-  componentId: z.string().uuid().optional(),
+  componentId: z.guid().optional(),
   spaceId: z.string().optional(), // Char(15) keycmobj format, not UUID
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -15,8 +15,8 @@ export const componentInstallationsQueryParamsSchema = z.object({
 // Used for direct ComponentInstallation queries where the full component details are needed
 // Can include the component field because it references ComponentSchema (not circular at this level)
 export const ComponentInstallationSchema = z.object({
-  id: z.string().uuid(),
-  componentId: z.string().uuid(),
+  id: z.guid(),
+  componentId: z.guid(),
   spaceId: z.string().nullable(),
   spaceType: SpaceTypeEnum,
   installationDate: z
@@ -40,7 +40,7 @@ export const ComponentInstallationSchema = z.object({
 
 // Create schema
 export const CreateComponentInstallationSchema = z.object({
-  componentId: z.string().uuid(),
+  componentId: z.guid(),
   spaceId: z.string().nullable().optional(),
   spaceType: SpaceTypeEnum,
   installationDate: z
@@ -58,7 +58,7 @@ export const CreateComponentInstallationSchema = z.object({
 
 // Update schema
 export const UpdateComponentInstallationSchema = z.object({
-  componentId: z.string().uuid().optional(),
+  componentId: z.guid().optional(),
   spaceId: z.string().nullable().optional(),
   spaceType: SpaceTypeEnum.optional(),
   installationDate: z

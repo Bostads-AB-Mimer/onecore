@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import KoaRouter from '@koa/router'
 import { makeOkapiRouter } from 'koa-okapi-router'
+import { okapiZod } from '@onecore/utilities'
 
 import { transformContact } from '@/api/v1/contacts/transform'
 import { routes as attachContactsV1Routes } from '@/api/v1/contacts/index'
@@ -42,6 +43,7 @@ describe('Contracts', () => {
         openapi: {
           info: { title: `ONECore API` },
         },
+        schema: { zod: okapiZod },
       })
 
       const config = {

@@ -19,8 +19,8 @@ type CreateReceiptRequest = keys.CreateReceiptRequest
 type UpdateReceiptRequest = keys.UpdateReceiptRequest
 type Receipt = keys.Receipt
 
-const IdParamSchema = z.object({ id: z.string().uuid() })
-const KeyLoanParamSchema = z.object({ keyLoanId: z.string().uuid() })
+const IdParamSchema = z.object({ id: z.guid() })
+const KeyLoanParamSchema = z.object({ keyLoanId: z.guid() })
 
 export const routes = (router: KoaRouter) => {
   registerSchema('CreateReceiptRequest', CreateReceiptRequestSchema)

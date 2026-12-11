@@ -34,7 +34,7 @@ export const TenfastTenantSchema = z.object({
   moms: z.number(),
   alternatePhones: z.array(z.any()),
   comments: z.array(z.any()),
-  onlineInboxes: z.record(z.any()).optional(),
+  onlineInboxes: z.record(z.string(), z.any()).optional(),
   signeringsMetod: z.string(),
   _id: z.string(),
   hyresvard: z.string(),
@@ -50,6 +50,14 @@ export const TenfastTenantSchema = z.object({
   displayName: z.string().optional(),
   invoiceEmail: z.string().optional().nullable(),
 })
+
+// Spelled out instead of inferred: the lease and rental object schemas refer to each other
+type TenfastNestedLease = {
+  externalId?: string
+  stage?: string
+  endDate?: Date | null
+  cancellation?: { cancelled?: boolean; requested?: boolean | null }
+}
 
 export const TenfastRentalObjectSchema = z.object({
   _id: z.string(),
@@ -74,7 +82,7 @@ export const TenfastRentalObjectSchema = z.object({
   roomCount: z.number().nullish(),
   avtal: z
     .array(
-      z.lazy((): z.ZodTypeAny =>
+      z.lazy((): z.ZodType<TenfastNestedLease> =>
         TenfastLeaseSchema.partial().omit({
           hyresgaster: true,
           hyresobjekt: true,
@@ -147,8 +155,7 @@ export const TenfastContactRelationsSchema = z.object({
         .optional()
         .default([]),
     })
-    .optional()
-    .default({}),
+    .prefault({}),
 })
 
 // TODO byt namn
@@ -207,7 +214,7 @@ const optionalDateField = z
     if (!val || val === '') return null
     return val
   })
-  .pipe(z.coerce.date().nullable())
+  .pipe(z.coerce.date<string | Date>().nullable())
 
 /**
  * This schema is a combination of what was found here:

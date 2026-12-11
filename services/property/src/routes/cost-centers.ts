@@ -11,7 +11,7 @@ import {
   CostCenterTreeSchema,
 } from '../types/cost-center'
 
-const PathParamsSchema = z.object({ id: z.string().uuid() })
+const PathParamsSchema = z.object({ id: z.guid() })
 
 /**
  * @swagger

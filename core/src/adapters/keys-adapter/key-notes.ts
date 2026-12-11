@@ -15,7 +15,9 @@ export const KeyNotesApi = {
         { params: { query: { rentalObjectCodes } } }
       )
       if (error || !response.ok) return fail(mapFetchError(response))
-      return ok(z.record(z.array(KeyNoteSchema)).parse(data.content))
+      return ok(
+        z.record(z.string(), z.array(KeyNoteSchema)).parse(data.content)
+      )
     } catch (e) {
       logger.error(
         { err: e },

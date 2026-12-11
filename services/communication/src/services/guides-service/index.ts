@@ -38,7 +38,7 @@ const ErrorResponseSchema = z.object({
 
 // Single definition of the uuid shape, shared by the swagger-doc parameters
 // and the runtime param schemas so the two cannot drift apart.
-const UuidSchema = z.string().uuid()
+const UuidSchema = z.guid()
 
 const uuidParam = (description: string) => ({
   description,

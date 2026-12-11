@@ -247,7 +247,7 @@ export const routes = (router: KoaRouter) => {
   router.get('(.*)/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const idResult = z.string().uuid().safeParse(ctx.params.id)
+    const idResult = z.guid().safeParse(ctx.params.id)
     if (!idResult.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid UUID format', ...metadata }
@@ -376,7 +376,7 @@ export const routes = (router: KoaRouter) => {
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
 
-      const idResult = z.string().uuid().safeParse(ctx.params.id)
+      const idResult = z.guid().safeParse(ctx.params.id)
       if (!idResult.success) {
         ctx.status = 400
         ctx.body = { error: 'Invalid UUID format', ...metadata }
@@ -429,7 +429,7 @@ export const routes = (router: KoaRouter) => {
   router.delete('(.*)/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const idResult = z.string().uuid().safeParse(ctx.params.id)
+    const idResult = z.guid().safeParse(ctx.params.id)
     if (!idResult.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid UUID format', ...metadata }

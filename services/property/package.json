@@ -52,9 +52,8 @@
     "tsc-alias": "^1.9.4",
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.23.13",
-    "zod": "^3.25.76",
-    "zod-prisma-types": "^3.3.11",
-    "zod-to-json-schema": "^3.25.2"
+    "zod": "^4.6.7",
+    "zod-prisma-types": "^3.3.11"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

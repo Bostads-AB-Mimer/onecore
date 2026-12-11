@@ -1,5 +1,6 @@
 import KoaRouter from '@koa/router'
 import { makeOkapiRouter } from 'koa-okapi-router'
+import { okapiZod } from '@onecore/utilities'
 
 import { routes as infobipRoutes } from './services/infobip-service'
 import { routes as healthRoutes } from './services/health-service'
@@ -22,6 +23,7 @@ const okapi = makeOkapiRouter(new KoaRouter(), {
   openapi: {
     info: { title: 'ONECore communication' },
   },
+  schema: { zod: okapiZod },
 })
 communicationLogRoutes(okapi)
 guidesRoutes(okapi)

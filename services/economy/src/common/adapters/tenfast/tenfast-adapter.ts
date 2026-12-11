@@ -216,11 +216,7 @@ export type TenfastPagesError =
 const fetchAllTenfastPages = async <T>(
   url: string,
   params: Record<string, string | number | undefined>,
-  schema: z.ZodType<
-    { records: T[]; next: string | null },
-    z.ZodTypeDef,
-    unknown
-  >,
+  schema: z.ZodType<{ records: T[]; next: string | null }, unknown>,
   logContext: Record<string, string>
 ): Promise<AdapterResult<T[], TenfastPagesError>> => {
   const records: T[] = []

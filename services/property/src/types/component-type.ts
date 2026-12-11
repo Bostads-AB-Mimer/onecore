@@ -5,16 +5,16 @@ import { ComponentCategorySchema } from './component-category'
 
 // Query params for component types
 export const componentTypesQueryParamsSchema = z.object({
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.guid().optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
 })
 
 // Response schema
 export const ComponentTypeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   typeName: z.string(),
-  categoryId: z.string().uuid(),
+  categoryId: z.guid(),
   description: z.string().nullable(),
   createdAt: z
     .union([z.string(), z.date()])
@@ -28,14 +28,14 @@ export const ComponentTypeSchema = z.object({
 // Create schema
 export const CreateComponentTypeSchema = z.object({
   typeName: z.string().trim().min(1, 'Type name is required'),
-  categoryId: z.string().uuid(),
+  categoryId: z.guid(),
   description: z.string().trim().optional(),
 })
 
 // Update schema
 export const UpdateComponentTypeSchema = z.object({
   typeName: z.string().trim().min(1).optional(),
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.guid().optional(),
   description: z.string().trim().min(1).optional(),
 })
 

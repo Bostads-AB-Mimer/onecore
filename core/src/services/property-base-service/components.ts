@@ -160,7 +160,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -219,7 +219,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/component-categories/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -286,7 +286,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -348,7 +348,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/component-categories/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -360,7 +360,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -416,7 +416,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/component-categories/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -505,7 +505,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.ComponentTypesQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -565,7 +565,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/component-types/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -630,7 +630,7 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.CreateComponentTypeSchema.safeParse(ctx.request.body)
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -690,7 +690,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/component-types/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -700,7 +700,7 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.UpdateComponentTypeSchema.safeParse(ctx.request.body)
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -756,7 +756,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/component-types/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -866,7 +866,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -927,7 +927,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/component-subtypes/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -994,7 +994,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1056,7 +1056,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/component-subtypes/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1068,7 +1068,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1126,7 +1126,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/component-subtypes/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1242,7 +1242,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.ComponentModelsQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -1307,7 +1307,7 @@ export const routes = (router: KoaRouter) => {
   router.get('(.*)/documents/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1425,7 +1425,7 @@ export const routes = (router: KoaRouter) => {
 
   router.get('(.*)/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1490,7 +1490,7 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.CreateComponentModelSchema.safeParse(ctx.request.body)
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1552,7 +1552,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1562,7 +1562,7 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.UpdateComponentModelSchema.safeParse(ctx.request.body)
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1620,7 +1620,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/component-models/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1727,7 +1727,7 @@ export const routes = (router: KoaRouter) => {
     const params = schemas.ComponentsQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -1789,7 +1789,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/components/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1854,7 +1854,7 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.CreateComponentSchema.safeParse(ctx.request.body)
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1920,7 +1920,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/components/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -1930,11 +1930,11 @@ export const routes = (router: KoaRouter) => {
     const body = schemas.UpdateComponentSchema.safeParse(ctx.request.body)
     if (!body.success) {
       logger.warn(
-        { errors: body.error.errors, requestBody: ctx.request.body },
+        { errors: body.error.issues, requestBody: ctx.request.body },
         'component.update.validationFailed'
       )
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -1992,7 +1992,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/components/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2085,7 +2085,7 @@ export const routes = (router: KoaRouter) => {
     const metadata = generateRouteMetadata(ctx)
     const { id } = ctx.params
 
-    const idValidation = z.string().uuid().safeParse(id)
+    const idValidation = z.guid().safeParse(id)
     if (!idValidation.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid UUID format', ...metadata }
@@ -2098,7 +2098,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -2200,7 +2200,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!params.success) {
       ctx.status = 400
-      ctx.body = { error: params.error.errors, ...metadata }
+      ctx.body = { error: params.error.issues, ...metadata }
       return
     }
 
@@ -2262,7 +2262,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('(.*)/component-installations/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2331,7 +2331,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -2417,7 +2417,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.put('(.*)/component-installations/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2429,7 +2429,7 @@ export const routes = (router: KoaRouter) => {
     )
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -2491,7 +2491,7 @@ export const routes = (router: KoaRouter) => {
    */
   router.delete('(.*)/component-installations/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2577,7 +2577,7 @@ export const routes = (router: KoaRouter) => {
   router.post('(.*)/components/:id/upload', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2659,7 +2659,7 @@ export const routes = (router: KoaRouter) => {
   router.get('(.*)/documents/component-instances/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2717,7 +2717,7 @@ export const routes = (router: KoaRouter) => {
   router.delete('(.*)/documents/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid document ID format', ...metadata }
@@ -2798,7 +2798,7 @@ export const routes = (router: KoaRouter) => {
   router.post('(.*)/component-models/:id/upload', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
-    const id = z.string().uuid().safeParse(ctx.params.id)
+    const id = z.guid().safeParse(ctx.params.id)
     if (!id.success) {
       ctx.status = 400
       ctx.body = { error: 'Invalid ID format', ...metadata }
@@ -2928,7 +2928,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 
@@ -3111,7 +3111,7 @@ export const routes = (router: KoaRouter) => {
 
     if (!body.success) {
       ctx.status = 400
-      ctx.body = { error: body.error.errors, ...metadata }
+      ctx.body = { error: body.error.issues, ...metadata }
       return
     }
 

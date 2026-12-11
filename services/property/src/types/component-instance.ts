@@ -24,7 +24,7 @@ export const ComponentConditionEnum = z.enum([
 
 // Query params for components
 export const componentsQueryParamsSchema = z.object({
-  modelId: z.string().uuid().optional(),
+  modelId: z.guid().optional(),
   status: ComponentStatusEnum.optional(),
   serialNumber: z.string().optional(), // Trimming handled in adapter
   page: z.coerce.number().int().min(1).optional().default(1),
@@ -61,8 +61,8 @@ export const PropertyObjectSchema = z.object({
 // This is used when ComponentInstallations are included in Component responses
 // For direct ComponentInstallation queries, use ComponentInstallationSchema in component-installation.ts
 export const ComponentInstallationWithoutComponentSchema = z.object({
-  id: z.string().uuid(),
-  componentId: z.string().uuid(),
+  id: z.guid(),
+  componentId: z.guid(),
   spaceId: z.string().nullable(),
   spaceType: SpaceTypeEnum,
   installationDate: z
@@ -88,8 +88,8 @@ export const ComponentInstallationWithoutComponentSchema = z.object({
 // The componentInstallations field uses the "WithoutComponent" version to break circular reference
 // This prevents infinite loops: Component -> Installation -> Component -> Installation -> ...
 export const ComponentSchema = z.object({
-  id: z.string().uuid(),
-  modelId: z.string().uuid(),
+  id: z.guid(),
+  modelId: z.guid(),
   serialNumber: z.string().nullable(),
   specifications: z.string().nullable().optional(),
   additionalInformation: z.string().nullable().optional(),
@@ -124,7 +124,7 @@ export const ComponentSchema = z.object({
 
 // Create schema
 export const CreateComponentSchema = z.object({
-  modelId: z.string().uuid(),
+  modelId: z.guid(),
   serialNumber: z.string().trim().nullable().optional(),
   specifications: z.string().trim().optional(),
   additionalInformation: z.string().trim().optional(),
@@ -144,7 +144,7 @@ export const CreateComponentSchema = z.object({
 
 // Update schema
 export const UpdateComponentSchema = z.object({
-  modelId: z.string().uuid().optional(),
+  modelId: z.guid().optional(),
   serialNumber: z.string().trim().nullable().optional(),
   specifications: z.string().trim().optional(),
   additionalInformation: z.string().trim().optional(),
@@ -170,8 +170,8 @@ export type UpdateComponent = z.infer<typeof UpdateComponentSchema>
 
 // Schema for component files (images)
 export const ComponentFileSchema = z.object({
-  id: z.string().uuid(),
-  componentId: z.string().uuid(),
+  id: z.guid(),
+  componentId: z.guid(),
   fileName: z.string(),
   fileSize: z.number(),
   mimeType: z.string(),

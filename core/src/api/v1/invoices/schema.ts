@@ -32,7 +32,7 @@ export const SendInvoiceEmailErrorCodes_APIv1 = {
   502: z.enum(['lookup-failed', 'send-failed']),
 }
 
-const errorResponseBody = <T extends z.ZodTypeAny>(error: T) =>
+const errorResponseBody = <T extends z.ZodType>(error: T) =>
   z.object({
     error,
     detail: z.string().optional(),

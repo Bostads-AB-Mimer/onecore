@@ -1,10 +1,13 @@
 import { ExtendableContext, Next, Request } from 'koa'
 import { z } from 'zod'
 
-type ContextWithParsedRequestBody<T, Q> = ExtendableContext & {
+type ContextWithParsedRequestBody<
+  T extends z.ZodType,
+  Q extends z.ZodType,
+> = ExtendableContext & {
   request: Request & {
-    parsedBody: T extends z.ZodType ? z.infer<T> : never
-    parsedQuery: Q extends z.ZodType ? z.infer<Q> : never
+    parsedBody: z.infer<T>
+    parsedQuery: z.infer<Q>
   }
 }
 
