@@ -14,3 +14,15 @@ export function summarizeFailures(messages: string[]): string {
     )
     .join('\n')
 }
+
+/**
+ * Title for a batch where at least one loan failed. "For some loans" only when another
+ * loan actually went through, so the user knows whether anything was returned.
+ */
+export function failureTitle(
+  failed: number,
+  attempted: number,
+  labels: { someFailed: string; allFailed: string }
+): string {
+  return failed < attempted ? labels.someFailed : labels.allFailed
+}

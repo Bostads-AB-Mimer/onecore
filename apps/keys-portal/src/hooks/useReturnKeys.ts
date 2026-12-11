@@ -13,7 +13,7 @@ import {
   returnLoan,
   type ReturnOpts,
 } from '@/services/loans/returnFlow'
-import { summarizeFailures } from '@/utils/summarizeFailures'
+import { failureTitle, summarizeFailures } from '@/utils/summarizeFailures'
 
 export type KeyForReturn = KeyDetails & { isOrphan: boolean }
 export type CardForReturn = CardDetails & { isOrphan: boolean }
@@ -172,30 +172,38 @@ export function useReturnKeys({
   )
 
   // One executor for both submit paths: run a per-loan action, aggregate
-  // failures/warnings, then toast and close. `perLoan` returns null to skip/succeed.
-  type LoanOutcome = { message?: string; warning?: boolean } | null
+  // failures/warnings, then toast and close. `perLoan` returns null on success and
+  // `{ skipped: true }` for a loan it didn't touch, so it doesn't count as attempted.
+  type LoanOutcome = {
+    message?: string
+    warning?: boolean
+    skipped?: boolean
+  } | null
   const execute = async (
     perLoan: (
       loan: KeyLoanWithDetails,
       group: ReturnLoanGroup
     ) => Promise<LoanOutcome>,
-    labels: { success: string; failure: string }
+    labels: { success: string; someFailed: string; allFailed: string }
   ) => {
     setIsProcessing(true)
     try {
       const failures: string[] = []
       let warnings = 0
+      let attempted = 0
       for (const loan of loans) {
         const group = loanGroups.find((g) => g.loanId === loan.id)
         if (!group) continue
         const outcome = await perLoan(loan, group)
+        if (outcome?.skipped) continue
+        attempted++
         if (outcome?.message) failures.push(outcome.message)
         else if (outcome?.warning) warnings++
       }
 
       if (failures.length > 0) {
         toast({
-          title: labels.failure,
+          title: failureTitle(failures.length, attempted, labels),
           description: summarizeFailures(failures),
           variant: 'destructive',
         })
@@ -231,7 +239,8 @@ export function useReturnKeys({
       },
       {
         success: 'Nycklar/taggar återlämnade',
-        failure: 'Återlämning misslyckades för vissa lån',
+        someFailed: 'Återlämning misslyckades för vissa lån',
+        allFailed: 'Återlämning misslyckades',
       }
     )
 
@@ -242,7 +251,7 @@ export function useReturnKeys({
       async (loan, group) => {
         const selection = { selectedKeyIds, selectedCardIds }
         const { total, selected } = loanSelectableCount(group)
-        if (selected === 0) return null
+        if (selected === 0) return { skipped: true }
         if (selected === total) {
           const r = await returnLoan(loan, selection, opts)
           return isReturnFailure(r) ? { message: r.message } : null
@@ -253,7 +262,8 @@ export function useReturnKeys({
       },
       {
         success: 'Partiell retur klar',
-        failure: 'Partiell retur misslyckades för vissa lån',
+        someFailed: 'Partiell retur misslyckades för vissa lån',
+        allFailed: 'Partiell retur misslyckades',
       }
     )
 

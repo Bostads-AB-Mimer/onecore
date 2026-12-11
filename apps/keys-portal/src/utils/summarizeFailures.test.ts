@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { summarizeFailures } from '@/utils/summarizeFailures'
+import { failureTitle, summarizeFailures } from '@/utils/summarizeFailures'
 
 describe('summarizeFailures', () => {
   it('shows a message shared by several loans once, with the number of loans', () => {
@@ -40,5 +40,28 @@ describe('summarizeFailures', () => {
     expect(summary).toBe(
       '2 lån: Kvittensen kunde inte sparas.\nLånet kunde inte stängas.'
     )
+  })
+})
+
+describe('failureTitle', () => {
+  const labels = {
+    someFailed: 'Återlämning misslyckades för vissa lån',
+    allFailed: 'Återlämning misslyckades',
+  }
+
+  it('says "some loans" when another loan went through', () => {
+    // Act
+    const title = failureTitle(1, 3, labels)
+
+    // Assert
+    expect(title).toBe('Återlämning misslyckades för vissa lån')
+  })
+
+  it('does not say "some loans" when every attempted loan failed', () => {
+    // Act
+    const title = failureTitle(2, 2, labels)
+
+    // Assert
+    expect(title).toBe('Återlämning misslyckades')
   })
 })
