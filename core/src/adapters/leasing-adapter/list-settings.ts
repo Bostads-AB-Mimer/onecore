@@ -33,7 +33,7 @@ type paths = {
   }
 }
 
-// unknown-list: leasing has no settings for this list id. invalid-request:
+// unknown-list: leasing does not know this list id. invalid-request:
 // leasing rejected the request otherwise. settings-unavailable: anything else.
 export type ListSettingsError =
   'unknown-list' | 'invalid-request' | 'settings-unavailable'
