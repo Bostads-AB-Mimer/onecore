@@ -57,7 +57,8 @@ export const securitasRows = (spaces: leasing.VacantParkingSpaceListItem[]) =>
       )
   )
 
-// Student lists: vacant (no new lease signed), also those vacant later on.
+// Student lists: vacant (not claimed by a next tenant, signed or not), also
+// those vacant later on.
 const STUDENT_APARTMENT_CATEGORY = 'STUD'
 const STANDARD_CATEGORY = 'STD'
 // Parking types left out of Bostads Västerås' student list, as agreed with

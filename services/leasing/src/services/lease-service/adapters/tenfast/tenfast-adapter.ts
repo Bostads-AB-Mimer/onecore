@@ -809,21 +809,101 @@ export type ParkingSpaceListItem = {
   preferredMoveOut: string | null
 }
 
+type NextLeases = {
+  claimedIds: Set<string>
+  endingLeasesByRentalObjectId: Map<string, LeaseStageInfo[]>
+}
+
+/**
+ * The leases a next tenant has for a rental object (CLAIMING_STAGES: signed
+ * and upcoming, or still a draft or out for signing), split in two. Those
+ * that claim the object (isClaimingLease) give the objects which must not be
+ * offered as vacant. An upcoming lease that already has an end doesn't claim
+ * the object but moves its vacantFrom, so those are kept per object.
+ * Searched for directly rather than read from each object's own leases: a
+ * terminationScheduled lease's record has no visibility into other leases on
+ * the object, and includeAvtal only returns an object's 10 latest. Tenfast's
+ * `reserved` state isn't used: it isn't always recomputed when a lease
+ * changes, and voided leases count as reserved (both confirmed by Tenfast as
+ * bugs, 2026-11). Without a type, the leases on every type of object.
+ */
+const fetchNextLeases = async (
+  type?: RentalObjectType
+): Promise<AdapterResult<NextLeases, 'could-not-find-claimed-leases'>> => {
+  try {
+    // filter[stage] takes a comma-separated list.
+    const typeFilter = type ? `&filter[hyresobjekt][typ]=${type}` : ''
+    const leases = await fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&filter[stage]=${CLAIMING_STAGES.join(',')}${typeFilter}&populate=hyresobjekt&paginate=${paginate}`,
+      TenfastPaginatedLeaseRentalObjectsResponseSchema
+    )
+    const claimedIds = new Set<string>()
+    const endingLeasesByRentalObjectId = new Map<string, LeaseStageInfo[]>()
+    for (const { hyresobjekt, ...lease } of leases) {
+      const claiming = isClaimingLease(lease)
+      for (const { externalId } of hyresobjekt ?? []) {
+        if (!externalId) continue
+        if (claiming) {
+          claimedIds.add(externalId)
+          continue
+        }
+        const endingLeases = endingLeasesByRentalObjectId.get(externalId)
+        if (endingLeases) endingLeases.push(lease)
+        else endingLeasesByRentalObjectId.set(externalId, [lease])
+      }
+    }
+    return { ok: true, data: { claimedIds, endingLeasesByRentalObjectId } }
+  } catch (err) {
+    return handleTenfastError(err, 'could-not-find-claimed-leases')
+  }
+}
+
+/**
+ * When an object on a list is vacant (yyyy-mm-dd), null if not at all.
+ * Decided as the vacant list does: an object a next tenant has claimed is not
+ * vacant, also when that lease isn't among the object's own, and an upcoming
+ * lease that already has an end moves the day.
+ */
+const listVacantFrom = (
+  rentalObjectCode: string,
+  leases: LeaseStageInfo[],
+  nextLeases: NextLeases
+): string | null => {
+  if (nextLeases.claimedIds.has(rentalObjectCode)) return null
+  const vacantFrom = getVacantFrom([
+    ...leases,
+    ...(nextLeases.endingLeasesByRentalObjectId.get(rentalObjectCode) ?? []),
+  ])
+  return vacantFrom ? toDay(vacantFrom) : null
+}
+
+/**
+ * Every parking space straight from Tenfast, vacant or not, with when each
+ * is vacant (listVacantFrom, the vacant list's rule, next tenants included)
+ * and the end and wished move-out of its last lease. Nothing is left out for
+ * blocks: a list takes what it needs.
+ */
 export const getParkingSpaceList = async (): Promise<
   AdapterResult<ParkingSpaceListItem[], 'could-not-get-parking-space-list'>
 > => {
   try {
-    const records = await fetchAllPages(
-      (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
-      TenfastParkingSpaceListResponseSchema
-    )
+    const [records, nextLeases] = await Promise.all([
+      fetchAllPages(
+        (paginate) =>
+          `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
+        TenfastParkingSpaceListResponseSchema
+      ),
+      fetchNextLeases(RentalObjectType.ParkingSpace),
+    ])
+    // Already logged; without it a claimed space could be listed as vacant.
+    if (!nextLeases.ok)
+      return { ok: false, err: 'could-not-get-parking-space-list' }
 
     return {
       ok: true,
       data: records.map((record) => {
         const leases = record.avtal ?? []
-        const vacantFrom = getVacantFrom(leases)
         return {
           rentalObjectCode: record.externalId,
           address: record.postadress ?? '',
@@ -833,7 +913,11 @@ export const getParkingSpaceList = async (): Promise<
           category: record.category?.code ?? '',
           estate: record.fastighet?.fastighetsbeteckning ?? '',
           area: record.kvm ?? null,
-          vacantFrom: vacantFrom ? toDay(vacantFrom) : null,
+          vacantFrom: listVacantFrom(
+            record.externalId,
+            leases,
+            nextLeases.data
+          ),
           ...getLastLeaseDays(leases),
         }
       }),
@@ -864,8 +948,9 @@ export type ApartmentListItem = {
 
 /**
  * Every apartment straight from Tenfast, with when each is vacant
- * (getVacantFrom), like getParkingSpaceList, and the end and wished move-out
- * of its last lease. Only an object's 10 latest leases come with includeAvtal.
+ * (listVacantFrom), like getParkingSpaceList, and the end and wished move-out
+ * of its last lease. That end comes from the object's own leases, of which
+ * includeAvtal gives only the 10 latest.
  */
 export const getApartmentList = async (): Promise<
   AdapterResult<ApartmentListItem[], 'could-not-get-apartment-list'>
@@ -873,17 +958,25 @@ export const getApartmentList = async (): Promise<
   try {
     // Tenfast's type for apartments here is 'bostad': this endpoint answers
     // 400 to RentalObjectType.Apartment ('lägenhet').
-    const records = await fetchAllPages(
-      (paginate) =>
-        `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
-      TenfastApartmentListResponseSchema
-    )
+    const [records, nextLeases] = await Promise.all([
+      fetchAllPages(
+        (paginate) =>
+          `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
+        TenfastApartmentListResponseSchema
+      ),
+      // No type filter: which type the lease search takes for apartments
+      // ('lägenhet' or 'bostad') is not known, and leases on other objects
+      // only add codes no apartment has.
+      fetchNextLeases(),
+    ])
+    // Already logged; without it a claimed apartment could be listed as vacant.
+    if (!nextLeases.ok)
+      return { ok: false, err: 'could-not-get-apartment-list' }
 
     return {
       ok: true,
       data: records.map((record) => {
         const leases = record.avtal ?? []
-        const vacantFrom = getVacantFrom(leases)
         return {
           rentalObjectCode: record.externalId,
           address: record.postadress ?? '',
@@ -891,7 +984,11 @@ export const getApartmentList = async (): Promise<
           estate: record.fastighet?.fastighetsbeteckning ?? '',
           area: record.kvm ?? null,
           category: record.category?.code ?? '',
-          vacantFrom: vacantFrom ? toDay(vacantFrom) : null,
+          vacantFrom: listVacantFrom(
+            record.externalId,
+            leases,
+            nextLeases.data
+          ),
           ...getLastLeaseDays(leases),
         }
       }),
@@ -1013,54 +1110,6 @@ const getVacantRentalObjectRecords = async (
     }
   }
 
-  type NextLeasesResult =
-    | {
-        ok: true
-        claimedIds: Set<string>
-        endingLeasesByRentalObjectId: Map<string, LeaseStageInfo[]>
-      }
-    | { ok: false; err: 'could-not-find-claimed-leases' }
-
-  // The leases a next tenant has for a rental object (CLAIMING_STAGES: signed
-  // and upcoming, or still a draft or out for signing), split in two. Those
-  // that claim the object (isClaimingLease) give the objects which must not be
-  // published as available. An upcoming lease that already has an end doesn't
-  // claim the object but moves its vacantFrom, so those are kept per object.
-  // Searched for directly rather than read from each object's own leases: a
-  // terminationScheduled lease's record has no visibility into other leases on
-  // the object, and includeAvtal only returns an object's 10 latest. Tenfast's
-  // `reserved` state isn't used: it isn't always recomputed when a lease
-  // changes, and voided leases count as reserved (both confirmed by Tenfast as
-  // bugs, 2026-11).
-  // filter[stage] takes a comma-separated list.
-  const fetchNextLeases = async (): Promise<NextLeasesResult> => {
-    try {
-      const leases = await fetchAllPages(
-        (paginate) =>
-          `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&filter[stage]=${CLAIMING_STAGES.join(',')}&filter[hyresobjekt][typ]=${type}&populate=hyresobjekt&paginate=${paginate}`,
-        TenfastPaginatedLeaseRentalObjectsResponseSchema
-      )
-      const claimedIds = new Set<string>()
-      const endingLeasesByRentalObjectId = new Map<string, LeaseStageInfo[]>()
-      for (const { hyresobjekt, ...lease } of leases) {
-        const claiming = isClaimingLease(lease)
-        for (const { externalId } of hyresobjekt ?? []) {
-          if (!externalId) continue
-          if (claiming) {
-            claimedIds.add(externalId)
-            continue
-          }
-          const endingLeases = endingLeasesByRentalObjectId.get(externalId)
-          if (endingLeases) endingLeases.push(lease)
-          else endingLeasesByRentalObjectId.set(externalId, [lease])
-        }
-      }
-      return { ok: true, claimedIds, endingLeasesByRentalObjectId }
-    } catch (err) {
-      return handleTenfastError(err, 'could-not-find-claimed-leases')
-    }
-  }
-
   try {
     const [
       tagsById,
@@ -1071,13 +1120,13 @@ const getVacantRentalObjectRecords = async (
       getTags(),
       fetchVacantOrSoonVacant(),
       fetchTerminatingLeases(),
-      fetchNextLeases(),
+      fetchNextLeases(type),
     ])
 
     if (!vacantOrSoonVacantResult.ok) return vacantOrSoonVacantResult
     if (!terminatingLeasesResult.ok) return terminatingLeasesResult
     if (!nextLeasesResult.ok) return nextLeasesResult
-    const { claimedIds, endingLeasesByRentalObjectId } = nextLeasesResult
+    const { claimedIds, endingLeasesByRentalObjectId } = nextLeasesResult.data
 
     // Exclude records already claimed by a next tenant. Hidden rather than
     // flagged, as decided with the product owner (AVTAL-215): leasing watches
