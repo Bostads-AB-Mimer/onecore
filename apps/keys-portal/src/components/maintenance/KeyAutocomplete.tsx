@@ -141,7 +141,7 @@ export function KeyAutocomplete({
               primaryText: key.keyName,
               secondaryText: [
                 KeyTypeLabels[key.keyType],
-                key.keySystem ? formatKeySystemLabel(key.keySystem) : null,
+                formatKeySystemLabel(key.keySystem),
                 key.rentalObjectCode,
                 key.keySequenceNumber
                   ? `Löpnr: ${key.keySequenceNumber}`
