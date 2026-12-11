@@ -46,6 +46,13 @@ const tenfastCompanyId = config.tenfast.companyId
 const NEW_LEASE_NOTIFICATION_TYPE: z.infer<typeof NotificationTypeSchema> =
   'stralfors'
 
+// How far ahead Tenfast creates the rent invoice: a number and d (days), v (weeks)
+// or m (months). Parsed at startup so a bad override stops the pod instead of every lease.
+const NEW_LEASE_ADVANCE_NOTICE = z
+  .string()
+  .regex(/^\d+[dvm]$/)
+  .parse(config.tenfast.leaseInvoicing.advanceNotice)
+
 type SchemaError = { tag: 'schema-error'; error: z.ZodError }
 
 /** A non-2xx Tenfast response, keeping the status and Tenfast's error body for logging. */
@@ -402,7 +409,7 @@ export const importLease = async (
       avtalsbyggare: false,
       aviseringsTyp: NEW_LEASE_NOTIFICATION_TYPE,
       aviseringsFrekvens: '1m',
-      forskottAvisering: '12d',
+      forskottAvisering: NEW_LEASE_ADVANCE_NOTICE,
       betalningsOffset: '1d',
       betalasForskott: true,
       // this might be changed later to just pass entire rentalObject.hyror
@@ -1404,7 +1411,7 @@ function buildLeaseRequestData(
     aviseringsTyp: NEW_LEASE_NOTIFICATION_TYPE,
     uppsagningstid: '3m',
     aviseringsFrekvens: '1m',
-    forskottAvisering: '12d', //specifies how far in advance the rent invoice should be created
+    forskottAvisering: NEW_LEASE_ADVANCE_NOTICE, //specifies how far in advance the rent invoice should be created
     betalningsOffset: '1d', //specifies the due date for the rent in relation to the start date of the rental period
     betalasForskott: true, //specifies whether the rent should be paid in advance or arrears
     vatEnabled: includeVAT,

@@ -43,6 +43,9 @@ export interface Config {
         articleId: string
       }
     }
+    leaseInvoicing: {
+      advanceNotice: string // forskottAvisering on new leases, e.g. '12d' or '2v'
+    }
   }
   health: {
     leasingDatabase: {
@@ -107,6 +110,9 @@ const config = configPackage({
       companyId: '',
       leaseTemplates: {
         parkingSpace: '123456',
+      },
+      leaseInvoicing: {
+        advanceNotice: '2v',
       },
     },
     health: {
