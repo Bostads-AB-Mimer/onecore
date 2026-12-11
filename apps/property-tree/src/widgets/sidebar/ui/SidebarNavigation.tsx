@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ClipboardList,
   Contact,
+  FileSpreadsheet,
   FileText,
   Gauge,
   Home,
@@ -64,10 +65,11 @@ function SidebarNavigationContent() {
 
   const isPropertiesActive = location.pathname === routes.properties
 
-  // Utskick group: open while on either of its pages, collapsible otherwise.
+  // Utskick group: open while on any of its pages, collapsible otherwise.
   const isOnUtskickPage =
     location.pathname === routes.dispatchCentre ||
-    location.pathname === routes.messageTemplates
+    location.pathname === routes.messageTemplates ||
+    location.pathname === routes.lists
   const [isUtskickExpanded, setIsUtskickExpanded] =
     React.useState(isOnUtskickPage)
   React.useEffect(() => {
@@ -180,7 +182,7 @@ function SidebarNavigationContent() {
             label="Avtalsrader"
           />
         </RequireRole>
-        {/* UTSKICK - collapsible with Mallar nested under it */}
+        {/* UTSKICK - collapsible with Mallar and Listor nested under it */}
         <Collapsible
           open={isUtskickExpanded}
           onOpenChange={setIsUtskickExpanded}
@@ -217,6 +219,18 @@ function SidebarNavigationContent() {
                           <Link to={routes.messageTemplates}>
                             <LayoutTemplate />
                             <span>Mallar</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={location.pathname === routes.lists}
+                          tooltip="Listor"
+                        >
+                          <Link to={routes.lists}>
+                            <FileSpreadsheet />
+                            <span>Listor</span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>

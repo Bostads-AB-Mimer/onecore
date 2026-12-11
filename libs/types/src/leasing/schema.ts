@@ -44,3 +44,38 @@ export const HomeInsuranceErrorCodeSchema = z.enum([
 // The status a home insurance gets in the Länsförsäkringar file: G in force,
 // K on a lease to come, * the row has an end date.
 export const HomeInsuranceLfStatusSchema = z.enum(['G', 'K', '*'])
+
+// Settings for one of the company's fixed lists (Listor in property-tree),
+// such as who the list is sent to.
+export const ListSettingsSchema = z.object({
+  listId: z.string(),
+  recipient: z.string(),
+  updatedBy: z.string().nullable(),
+  // ISO date-time.
+  updatedAt: z.string(),
+})
+
+export const UpdateListSettingsRequestSchema = z.object({
+  recipient: z.string().min(1),
+  updatedBy: z.string().nullable(),
+})
+
+// Error codes the list settings routes answer with in `reason`.
+export const ListSettingsErrorCodeSchema = z.enum([
+  // The list is known but no settings are saved for it yet.
+  'list-settings-not-found',
+  'unknown-list',
+  // The database could not be read or written.
+  'get-list-settings-failed',
+  'save-list-settings-failed',
+])
+
+// A parking space that is vacant (free for a new lease) by a given day.
+export const VacantParkingSpaceListItemSchema = z.object({
+  rentalObjectCode: z.string(),
+  address: z.string(),
+  // Tenant-facing type, e.g. Besöksparkering.
+  type: z.string(),
+  // First day free for a new lease, yyyy-mm-dd.
+  vacantFrom: z.string(),
+})

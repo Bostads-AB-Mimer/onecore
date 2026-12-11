@@ -1024,6 +1024,9 @@ export {
   deleteListingAreaTextContent,
 } from './listing-area-text-content'
 
+export { getListSettings, updateListSettings } from './list-settings'
+export { getVacantParkingSpaceList } from './vacant-parking-space-list'
+
 export {
   getListingTextContentByRentalObjectCode,
   createListingTextContent,

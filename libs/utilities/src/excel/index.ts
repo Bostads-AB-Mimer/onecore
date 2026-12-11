@@ -33,6 +33,8 @@ export interface ExcelExportOptions<T> {
   headerStyle?: {
     bold?: boolean
   }
+  /** Keep the header row in view when scrolling (default: false) */
+  freezeHeaderRow?: boolean
 }
 
 /**
@@ -68,12 +70,16 @@ export async function createExcelExport<T>(
     data,
     rowMapper,
     headerStyle = { bold: true },
+    freezeHeaderRow = false,
   } = options
 
   // Dynamic import to avoid loading ExcelJS on every request
   const ExcelJS = await import('exceljs')
   const workbook: Workbook = new ExcelJS.default.Workbook()
-  const worksheet = workbook.addWorksheet(sheetName)
+  const worksheet = workbook.addWorksheet(
+    sheetName,
+    freezeHeaderRow ? { views: [{ state: 'frozen', ySplit: 1 }] } : undefined
+  )
 
   // Set up columns with defaults
   worksheet.columns = columns.map((col) => ({

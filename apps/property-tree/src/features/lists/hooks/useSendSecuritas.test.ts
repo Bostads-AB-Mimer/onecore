@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ApiError } from '@/services/api/core/apiError'
+
+import { securitasSettingsKey } from './useSecuritasSettings'
+import { useSendSecuritas } from './useSendSecuritas'
+
+const serviceMock = vi.hoisted(() => ({ sendSecuritas: vi.fn() }))
+
+vi.mock('@/services/api/core/listsService', () => ({
+  listsService: serviceMock,
+}))
+
+;(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true
+
+let container: HTMLDivElement
+let root: Root
+let queryClient: QueryClient
+let send: (recipient: string) => Promise<unknown>
+
+function renderHook() {
+  const Harness = () => {
+    send = useSendSecuritas().mutateAsync
+    return null
+  }
+  act(() => {
+    root.render(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(Harness)
+      )
+    )
+  })
+}
+
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+  })
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const sendTo = async (recipient: string) => {
+  await act(async () => {
+    await send(recipient).catch(() => undefined)
+  })
+}
+
+describe('useSendSecuritas', () => {
+  it('sends the confirmed recipient', async () => {
+    serviceMock.sendSecuritas.mockResolvedValue({
+      recipient: 'securitas@exempel.se',
+      rowCount: 2,
+      filename: 'securitas-2026-12-09.xlsx',
+    })
+    renderHook()
+
+    await sendTo('securitas@exempel.se')
+
+    expect(serviceMock.sendSecuritas).toHaveBeenCalledWith(
+      'securitas@exempel.se'
+    )
+  })
+
+  it('refetches the settings when a colleague changed the recipient', async () => {
+    serviceMock.sendSecuritas.mockRejectedValue(
+      new ApiError(409, 'Changed', 'recipient-changed')
+    )
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderHook()
+
+    await sendTo('gammal@exempel.se')
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: securitasSettingsKey,
+    })
+  })
+
+  it.each([
+    ['no-recipient', 409],
+    ['send-failed', 500],
+  ])('leaves the settings alone for %s', async (reason, status) => {
+    serviceMock.sendSecuritas.mockRejectedValue(
+      new ApiError(status, 'x', reason)
+    )
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderHook()
+
+    await sendTo('securitas@exempel.se')
+
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+})

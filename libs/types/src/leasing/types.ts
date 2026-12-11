@@ -6,6 +6,10 @@ import {
   UpdateHomeInsuranceRowResponseSchema,
   HomeInsuranceErrorCodeSchema,
   HomeInsuranceLfStatusSchema,
+  ListSettingsSchema,
+  UpdateListSettingsRequestSchema,
+  ListSettingsErrorCodeSchema,
+  VacantParkingSpaceListItemSchema,
 } from './schema'
 
 export type HomeInsuranceRow = z.infer<typeof HomeInsuranceRowSchema>
@@ -22,3 +26,11 @@ export type HomeInsuranceErrorCode = z.infer<
   typeof HomeInsuranceErrorCodeSchema
 >
 export type HomeInsuranceLfStatus = z.infer<typeof HomeInsuranceLfStatusSchema>
+export type ListSettings = z.infer<typeof ListSettingsSchema>
+export type UpdateListSettingsRequest = z.infer<
+  typeof UpdateListSettingsRequestSchema
+>
+export type ListSettingsErrorCode = z.infer<typeof ListSettingsErrorCodeSchema>
+export type VacantParkingSpaceListItem = z.infer<
+  typeof VacantParkingSpaceListItemSchema
+>

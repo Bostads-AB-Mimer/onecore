@@ -15,6 +15,7 @@ import { ImdPage } from '@/pages/ImdPage'
 import InspectionsView from '@/pages/InspectionsPage'
 import LeaseRentRowsPage from '@/pages/LeaseRentRowsPage'
 import LeasesPage from '@/pages/LeasesPage'
+import { ListsPage } from '@/pages/ListsPage'
 import { MaintenanceUnitPage } from '@/pages/MaintenanceUnitPage'
 import { MessageTemplatesPage } from '@/pages/MessageTemplatesPage'
 import { MiscellaneousInvoicesPage } from '@/pages/MiscellaneousInvoicesPage'
@@ -176,6 +177,11 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             path: routes.imd,
             element: <ImdPage />,
             handle: { title: 'IMD' },
+          },
+          {
+            path: routes.lists,
+            element: <ListsPage />,
+            handle: { title: 'Listor' },
           },
           {
             path: routes.miscellaneousInvoices,

@@ -1,13 +1,12 @@
 import { logger } from '@onecore/utilities'
 import { decodeTenfastQueryString } from './tenfast-helpers'
-import { Contact, RentalObjectAvailabilityInfo } from '@onecore/types'
+import { Contact, RentalObjectAvailabilityInfo, leasing } from '@onecore/types'
 import { isAxiosError } from 'axios'
 import z from 'zod'
 
 import {
   TenfastTenant,
   TenfastRentalObject,
-  TenfastRentalObjectByRentalObjectCodeResponseSchema,
   TenfastTenantSchema,
   PreliminaryTerminationResponse,
   TenfastLease,
@@ -17,6 +16,7 @@ import {
   TenfastPaginatedLeaseResponseSchema,
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
+  TenfastRentalObjectByRentalObjectCodeResponseSchema,
   TenfastTagSchema,
   TenfastTag,
   TenfastArticleSchema,
@@ -720,20 +720,34 @@ function applyVatToRentRows(
   })
 }
 
-export const getAvailabilityForVacantRentalObjects = async (
+type VacantRentalObjectsError =
+  | 'could-not-find-rental-object'
+  | 'could-not-parse-rental-object'
+  | 'get-rental-object-bad-request'
+  | 'could-not-find-terminating-leases'
+  | 'could-not-find-claimed-leases'
+
+type VacantRentalObjectRecord = z.output<typeof TenfastRentalObjectSchema>
+
+/**
+ * The rental objects of a type that are vacant or soon vacant, each with the
+ * leases that decide its vacantFrom (see getVacantFrom), and Tenfast's tags.
+ * Objects claimed by a next tenant are left out. Shared by the vacant list
+ * and the lists of vacant objects, so both pick the same objects.
+ */
+const getVacantRentalObjectRecords = async (
   type: RentalObjectType
 ): Promise<
   AdapterResult<
-    RentalObjectAvailabilityInfo[] | null,
-    | 'could-not-find-rental-object'
-    | 'could-not-parse-rental-object'
-    | 'get-rental-object-bad-request'
-    | 'could-not-find-terminating-leases'
-    | 'could-not-find-claimed-leases'
+    {
+      records: VacantRentalObjectRecord[]
+      tagsById: Map<string, TenfastTag>
+    },
+    VacantRentalObjectsError
   >
 > => {
   type VacantOrSoonVacantResult =
-    | { ok: true; records: any[] }
+    | { ok: true; records: VacantRentalObjectRecord[] }
     | {
         ok: false
         err:
@@ -753,7 +767,7 @@ export const getAvailabilityForVacantRentalObjects = async (
   const fetchVacantOrSoonVacant =
     async (): Promise<VacantOrSoonVacantResult> => {
       let page = ''
-      let allRecords: any[] = []
+      let allRecords: VacantRentalObjectRecord[] = []
       let totalCount = 0
       let first = true
 
@@ -931,22 +945,74 @@ export const getAvailabilityForVacantRentalObjects = async (
     // may be there already from includeAvtal, which doesn't change the date.
     return {
       ok: true,
-      data: combinedRecords.map((record) =>
-        mapTenfastRentalObjectToAvailabilityInfo(
-          false,
-          {
-            ...record,
-            avtal: [
-              ...(record.avtal ?? []),
-              ...(endingLeasesByRentalObjectId.get(record.externalId) ?? []),
-            ],
-          },
-          tagsById
-        )
-      ),
+      data: {
+        records: combinedRecords.map((record) => ({
+          ...record,
+          avtal: [
+            ...(record.avtal ?? []),
+            ...(endingLeasesByRentalObjectId.get(record.externalId) ?? []),
+          ],
+        })),
+        tagsById,
+      },
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     return handleTenfastError(err, 'could-not-find-rental-object')
+  }
+}
+
+export const getAvailabilityForVacantRentalObjects = async (
+  type: RentalObjectType
+): Promise<
+  AdapterResult<RentalObjectAvailabilityInfo[] | null, VacantRentalObjectsError>
+> => {
+  const result = await getVacantRentalObjectRecords(type)
+  if (!result.ok) return result
+
+  const { records, tagsById } = result.data
+  return {
+    ok: true,
+    data: records.map((record) =>
+      mapTenfastRentalObjectToAvailabilityInfo(false, record, tagsById)
+    ),
+  }
+}
+
+/**
+ * The parking spaces vacant on or before the given day (yyyy-mm-dd), with
+ * street address and type (Tenfast subType). Picked the same way as
+ * the vacant list (getAvailabilityForVacantRentalObjects). Blocks are not
+ * checked.
+ */
+export const getVacantParkingSpaceList = async (
+  vacantBy: string
+): Promise<
+  AdapterResult<leasing.VacantParkingSpaceListItem[], VacantRentalObjectsError>
+> => {
+  const result = await getVacantRentalObjectRecords(
+    RentalObjectType.ParkingSpace
+  )
+  if (!result.ok) return result
+
+  return {
+    ok: true,
+    data: result.data.records.flatMap((record) => {
+      const vacantFrom = getVacantFrom(record.avtal ?? [])
+      if (!vacantFrom) return []
+
+      // getVacantFrom gives UTC midnight, so the ISO date is that day.
+      const vacantFromDay = vacantFrom.toISOString().split('T')[0]
+      if (vacantFromDay > vacantBy) return []
+
+      return [
+        {
+          rentalObjectCode: record.externalId,
+          address: record.postadress ?? '',
+          type: record.subType ?? '',
+          vacantFrom: vacantFromDay,
+        },
+      ]
+    }),
   }
 }
 
