@@ -55,6 +55,16 @@ export const ListSettingsSchema = z.object({
   updatedAt: z.string(),
 })
 
+// One change of who a list is sent to.
+export const ListSettingsLogEntrySchema = z.object({
+  // null when the list had no recipient before.
+  previousRecipient: z.string().nullable(),
+  recipient: z.string(),
+  changedBy: z.string().nullable(),
+  // ISO date-time.
+  changedAt: z.string(),
+})
+
 export const UpdateListSettingsRequestSchema = z.object({
   recipient: z.string().min(1),
   updatedBy: z.string().nullable(),
@@ -68,6 +78,7 @@ export const ListSettingsErrorCodeSchema = z.enum([
   // The database could not be read or written.
   'get-list-settings-failed',
   'save-list-settings-failed',
+  'get-list-settings-log-failed',
 ])
 
 // A parking space that is vacant (free for a new lease) by a given day.

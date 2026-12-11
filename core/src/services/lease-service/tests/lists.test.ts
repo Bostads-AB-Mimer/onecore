@@ -256,6 +256,54 @@ describe('GET /lists/securitas/settings', () => {
   })
 })
 
+describe('GET /lists/:listId/settings/log', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  const entry = {
+    previousRecipient: 'a@exempel.se',
+    recipient: 'b@exempel.se',
+    changedBy: 'Adam Z',
+    changedAt: '2026-12-09T13:02:00.000Z',
+  }
+
+  it('responds with the changes', async () => {
+    const getLog = jest
+      .spyOn(leasingAdapter, 'getListSettingsLog')
+      .mockResolvedValue({ ok: true, data: [entry] })
+
+    const res = await request(app.callback()).get(
+      '/lists/student-parking/settings/log'
+    )
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toEqual([entry])
+    expect(getLog).toHaveBeenCalledWith('student-parking')
+  })
+
+  it('responds with 404 for an unknown list without asking leasing', async () => {
+    const getLog = jest.spyOn(leasingAdapter, 'getListSettingsLog')
+
+    const res = await request(app.callback()).get('/lists/okand/settings/log')
+
+    expect(res.status).toBe(404)
+    expect(res.body.reason).toBe('unknown-list')
+    expect(getLog).not.toHaveBeenCalled()
+  })
+
+  it('responds with 500 settings-unavailable when leasing fails', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettingsLog')
+      .mockResolvedValue({ ok: false, err: 'settings-unavailable' })
+
+    const res = await request(app.callback()).get(
+      '/lists/securitas/settings/log'
+    )
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('settings-unavailable')
+  })
+})
+
 describe('PUT /lists/securitas/settings', () => {
   afterEach(() => {
     jest.restoreAllMocks()

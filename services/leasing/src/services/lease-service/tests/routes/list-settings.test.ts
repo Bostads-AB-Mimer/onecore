@@ -132,4 +132,53 @@ describe('list settings routes', () => {
       expect(res.body.reason).toBe('save-list-settings-failed')
     })
   })
+  describe('GET /lists/:listId/settings/log', () => {
+    it('responds with the changes, dates as ISO strings', async () => {
+      jest.spyOn(listSettingsAdapter, 'getLog').mockResolvedValueOnce([
+        {
+          previousRecipient: 'a@mimer.nu',
+          recipient: 'b@mimer.nu',
+          changedBy: 'Adam Z',
+          changedAt: new Date('2026-12-09T13:02:00Z'),
+        },
+      ])
+
+      const res = await request(app.callback()).get(
+        '/lists/securitas/settings/log'
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual([
+        {
+          previousRecipient: 'a@mimer.nu',
+          recipient: 'b@mimer.nu',
+          changedBy: 'Adam Z',
+          changedAt: '2026-12-09T13:02:00.000Z',
+        },
+      ])
+    })
+
+    it('responds with 400 for an unknown list without reading it', async () => {
+      const getLog = jest.spyOn(listSettingsAdapter, 'getLog')
+
+      const res = await request(app.callback()).get('/lists/okand/settings/log')
+
+      expect(res.status).toBe(400)
+      expect(res.body.reason).toBe('unknown-list')
+      expect(getLog).not.toHaveBeenCalled()
+    })
+
+    it('responds with 500 when the log cannot be read', async () => {
+      jest
+        .spyOn(listSettingsAdapter, 'getLog')
+        .mockRejectedValueOnce(new Error('db down'))
+
+      const res = await request(app.callback()).get(
+        '/lists/securitas/settings/log'
+      )
+
+      expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('get-list-settings-log-failed')
+    })
+  })
 })

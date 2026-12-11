@@ -155,4 +155,61 @@ describe('list-settings adapter', () => {
       expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })
   })
+  describe(leasingAdapter.getListSettingsLog, () => {
+    const logUrl = `${url}/log`
+    const entry = {
+      previousRecipient: 'a@mimer.nu',
+      recipient: 'b@mimer.nu',
+      changedBy: 'Adam Z',
+      changedAt: '2026-12-09T13:02:00.000Z',
+    }
+
+    it('returns the changes', async () => {
+      mockServer.use(
+        http.get(logUrl, () => HttpResponse.json({ content: [entry] }))
+      )
+
+      const result = await leasingAdapter.getListSettingsLog('securitas')
+
+      expect(result).toEqual({ ok: true, data: [entry] })
+    })
+
+    it('gives unknown-list when leasing does not know the list', async () => {
+      mockServer.use(
+        http.get(logUrl, () =>
+          HttpResponse.json(
+            { error: 'Unknown list', reason: 'unknown-list' },
+            { status: 400 }
+          )
+        )
+      )
+
+      const result = await leasingAdapter.getListSettingsLog('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'unknown-list' })
+    })
+
+    it('gives settings-unavailable when leasing fails', async () => {
+      mockServer.use(
+        http.get(logUrl, () => new HttpResponse(null, { status: 500 }))
+      )
+
+      const result = await leasingAdapter.getListSettingsLog('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
+    })
+
+    it('gives settings-unavailable when a field is missing', async () => {
+      const { recipient: _recipient, ...withoutRecipient } = entry
+      mockServer.use(
+        http.get(logUrl, () =>
+          HttpResponse.json({ content: [withoutRecipient] })
+        )
+      )
+
+      const result = await leasingAdapter.getListSettingsLog('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
+    })
+  })
 })

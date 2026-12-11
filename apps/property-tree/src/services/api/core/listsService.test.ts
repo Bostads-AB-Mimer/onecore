@@ -114,3 +114,36 @@ describe('listsService.download', () => {
     })
   })
 })
+
+describe('listsService.getLog', () => {
+  it('returns the changes core gave', async () => {
+    const entry = {
+      previousRecipient: null,
+      recipient: 'a@exempel.se',
+      changedBy: 'Adam Z',
+      changedAt: '2026-12-09T13:02:00.000Z',
+    }
+    vi.mocked(baseApi.GET).mockResolvedValue(
+      respond(200, { data: { content: [entry] } })
+    )
+
+    await expect(listsService.getLog('securitas')).resolves.toEqual([entry])
+    expect(baseApi.GET).toHaveBeenCalledWith('/lists/{listId}/settings/log', {
+      params: { path: { listId: 'securitas' } },
+    })
+  })
+
+  it('rejects with an ApiError when core fails', async () => {
+    vi.mocked(baseApi.GET).mockResolvedValue(
+      respond(500, {
+        error: { error: 'Failed', reason: 'settings-unavailable' },
+      })
+    )
+
+    const error = await listsService
+      .getLog('securitas')
+      .catch((err: unknown) => err)
+
+    expect(error).toMatchObject({ status: 500, code: 'settings-unavailable' })
+  })
+})

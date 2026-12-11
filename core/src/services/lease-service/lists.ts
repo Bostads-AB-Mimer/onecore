@@ -805,6 +805,103 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
+   * /lists/{listId}/settings/log:
+   *   get:
+   *     summary: Get a list's change log
+   *     description: Every change of who the list is sent to, newest first.
+   *     tags:
+   *       - Lease service
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
+   *     responses:
+   *       '200':
+   *         description: The changes, an empty array if there are none.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [content]
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     required: [previousRecipient, recipient, changedBy, changedAt]
+   *                     properties:
+   *                       previousRecipient:
+   *                         type: string
+   *                         nullable: true
+   *                       recipient:
+   *                         type: string
+   *                       changedBy:
+   *                         type: string
+   *                         nullable: true
+   *                       changedAt:
+   *                         type: string
+   *                         format: date-time
+   *       '404':
+   *         description: Unknown list (reason unknown-list).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [unknown-list]
+   *       '500':
+   *         description: |
+   *           The log could not be read (reason settings-unavailable), or
+   *           leasing does not know the list (reason unknown-list).
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required: [error, reason]
+   *               properties:
+   *                 error:
+   *                   type: string
+   *                 reason:
+   *                   type: string
+   *                   enum: [settings-unavailable, unknown-list]
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/lists/:listId/settings/log', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const list = findList(ctx, metadata)
+    if (!list) return
+
+    const result = await leasingAdapter.getListSettingsLog(list.id)
+
+    if (!result.ok) {
+      // invalid-request can't come from a GET without a body: treated as ours.
+      ctx.status = 500
+      ctx.body = {
+        error: 'Could not read the list change log',
+        reason:
+          result.err === 'unknown-list'
+            ? 'unknown-list'
+            : 'settings-unavailable',
+        ...metadata,
+      }
+      return
+    }
+
+    ctx.status = 200
+    ctx.body = makeSuccessResponseBody(result.data, metadata)
+  })
+
+  /**
+   * @swagger
    * /lists/{listId}/send:
    *   post:
    *     summary: Send a list by e-mail

@@ -56,4 +56,63 @@ describe('list-settings-adapter', () => {
         )
       }))
   })
+  describe(listSettingsAdapter.getLog, () => {
+    it('logs each new recipient with the one before, newest first', () =>
+      withContext(async (ctx) => {
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Adam Z' },
+          ctx.db
+        )
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'b@mimer.nu', updatedBy: 'Lisa B' },
+          ctx.db
+        )
+
+        const log = await listSettingsAdapter.getLog('securitas', ctx.db)
+
+        expect(log).toEqual([
+          {
+            previousRecipient: 'a@mimer.nu',
+            recipient: 'b@mimer.nu',
+            changedBy: 'Lisa B',
+            changedAt: expect.any(Date),
+          },
+          {
+            previousRecipient: null,
+            recipient: 'a@mimer.nu',
+            changedBy: 'Adam Z',
+            changedAt: expect.any(Date),
+          },
+        ])
+      }))
+
+    it('logs nothing when the same recipient is saved again', () =>
+      withContext(async (ctx) => {
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Adam Z' },
+          ctx.db
+        )
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Lisa B' },
+          ctx.db
+        )
+
+        const log = await listSettingsAdapter.getLog('securitas', ctx.db)
+
+        expect(log).toHaveLength(1)
+      }))
+
+    it('gives only the changes of the list asked for', () =>
+      withContext(async (ctx) => {
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: null },
+          ctx.db
+        )
+
+        const log = await listSettingsAdapter.getLog('student-parking', ctx.db)
+
+        expect(log).toEqual([])
+      }))
+  })
 })

@@ -4,6 +4,7 @@ import { generateRouteMetadata } from '@onecore/utilities'
 
 import listSettingsAdapter, {
   ListSettings,
+  ListSettingsLogEntry,
 } from '../adapters/list-settings-adapter'
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
 
@@ -26,6 +27,13 @@ const knownListOnly: KoaRouter.Middleware = async (ctx, next) => {
 const toResponse = (settings: ListSettings): leasing.ListSettings => ({
   ...settings,
   updatedAt: settings.updatedAt.toISOString(),
+})
+
+const toLogResponse = (
+  entry: ListSettingsLogEntry
+): leasing.ListSettingsLogEntry => ({
+  ...entry,
+  changedAt: entry.changedAt.toISOString(),
 })
 
 /**
@@ -174,4 +182,64 @@ export const routes = (router: KoaRouter) => {
       }
     }
   )
+  /**
+   * @swagger
+   * /lists/{listId}/settings/log:
+   *   get:
+   *     summary: Get a list's change log
+   *     description: Every change of who the list is sent to, newest first.
+   *     tags: [ListSettings]
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
+   *     responses:
+   *       200:
+   *         description: The changes, an empty array if there are none.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       previousRecipient:
+   *                         type: string
+   *                         nullable: true
+   *                       recipient:
+   *                         type: string
+   *                       changedBy:
+   *                         type: string
+   *                         nullable: true
+   *                       changedAt:
+   *                         type: string
+   *                         format: date-time
+   *       400:
+   *         description: Unknown list (reason unknown-list).
+   *       500:
+   *         description: The log could not be read (reason get-list-settings-log-failed).
+   */
+  router.get('(.*)/lists/:listId/settings/log', knownListOnly, async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    try {
+      const log = await listSettingsAdapter.getLog(ctx.params.listId)
+      ctx.body = { content: log.map(toLogResponse), ...metadata }
+    } catch {
+      // The adapter has logged the error.
+      ctx.status = 500
+      ctx.body = {
+        error: 'Failed to get list settings log',
+        reason:
+          'get-list-settings-log-failed' satisfies leasing.ListSettingsErrorCode,
+        ...metadata,
+      }
+    }
+  })
 }

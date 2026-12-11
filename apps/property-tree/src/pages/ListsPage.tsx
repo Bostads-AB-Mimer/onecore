@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import {
+  ChevronDown,
+  ChevronUp,
   Download,
   FileSpreadsheet,
+  History,
   Loader2,
   Mail,
   Pencil,
@@ -10,8 +13,11 @@ import {
 
 import {
   LIST_CARDS,
+  describeChange,
+  formatLogDate,
   listErrorMessage,
   useDownloadList,
+  useListLog,
   useListSettings,
   useSaveListRecipient,
   useSendList,
@@ -33,10 +39,65 @@ import { Button } from '@/shared/ui/Button'
 import { Card, CardContent } from '@/shared/ui/Card'
 import { Input } from '@/shared/ui/Input'
 import { Label } from '@/shared/ui/Label'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/ui/Table'
 import { ViewLayout } from '@/shared/ui/layout'
 
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+
+// The list's change log. Mounted only while open, so it is fetched then.
+function ListLog({ list }: { list: ListCardDefinition }) {
+  const log = useListLog(list.id)
+
+  if (log.isLoading)
+    return <p className="text-sm text-muted-foreground">Hämtar händelselogg…</p>
+  if (log.isError)
+    return (
+      <p className="text-sm text-destructive">
+        Kunde inte hämta händelseloggen. Försök igen om en stund.
+      </p>
+    )
+  if (!log.data?.length)
+    return <p className="text-sm text-muted-foreground">Inga ändringar ännu</p>
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-[22%]">Datum</TableHead>
+          <TableHead>Ändring</TableHead>
+          <TableHead className="w-[20%]">Användare</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {log.data.map((entry) => {
+          const change = describeChange(entry)
+          return (
+            <TableRow key={`${entry.changedAt}-${entry.recipient}`}>
+              <TableCell className="whitespace-nowrap align-top text-muted-foreground">
+                {formatLogDate(entry.changedAt)}
+              </TableCell>
+              <TableCell className="align-top">
+                <div className="font-medium">{change.title}</div>
+                <div className="text-muted-foreground">{change.detail}</div>
+              </TableCell>
+              <TableCell className="align-top">
+                {entry.changedBy ?? '–'}
+              </TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
+  )
+}
 
 function ListCard({ list }: { list: ListCardDefinition }) {
   const { toast } = useToast()
@@ -48,6 +109,8 @@ function ListCard({ list }: { list: ListCardDefinition }) {
   // The recipient shown in the confirmation, fixed when it opens so a
   // refetch can't swap it while the dialog is open. Null when closed.
   const [confirming, setConfirming] = useState<string | null>(null)
+  // The change log always starts hidden.
+  const [showLog, setShowLog] = useState(false)
 
   const settings = useListSettings(list.id)
   const saveRecipient = useSaveListRecipient(list.id)
@@ -233,6 +296,25 @@ function ListCard({ list }: { list: ListCardDefinition }) {
               )}
             </div>
           )}
+        </div>
+
+        <div className="space-y-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 gap-1"
+            aria-expanded={showLog}
+            onClick={() => setShowLog((shown) => !shown)}
+          >
+            <History className="h-3.5 w-3.5" />
+            {showLog ? 'Dölj händelselogg' : 'Visa händelselogg'}
+            {showLog ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </Button>
+          {showLog && <ListLog list={list} />}
         </div>
       </CardContent>
 

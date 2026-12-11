@@ -1760,6 +1760,58 @@ export interface paths {
       }
     }
   }
+  '/lists/{listId}/settings/log': {
+    /**
+     * Get a list's change log
+     * @description Every change of who the list is sent to, newest first.
+     */
+    get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      responses: {
+        /** @description The changes, an empty array if there are none. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                previousRecipient: string | null
+                recipient: string
+                changedBy: string | null
+                /** Format: date-time */
+                changedAt: string
+              }[]
+            }
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The log could not be read (reason settings-unavailable), or
+         * leasing does not know the list (reason unknown-list).
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'settings-unavailable' | 'unknown-list'
+            }
+          }
+        }
+      }
+    }
+  }
   '/lists/{listId}/send': {
     /**
      * Send a list by e-mail

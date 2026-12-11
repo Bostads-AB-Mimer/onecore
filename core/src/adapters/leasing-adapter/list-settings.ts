@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch'
+import { z } from 'zod'
 import { leasing } from '@onecore/types'
 import { logger } from '@onecore/utilities'
 
@@ -8,7 +9,7 @@ import { AdapterResult } from '../types'
 type ErrorBody = { error?: string; reason?: string }
 
 // Leasing's list settings endpoints. Core has no generated leasing types, so
-// only the two endpoints used here are described. Bodies are parsed with the
+// only the endpoints used here are described. Bodies are parsed with the
 // shared schemas below.
 type paths = {
   '/lists/{listId}/settings': {
@@ -28,6 +29,16 @@ type paths = {
       responses: {
         200: { content: { 'application/json': { content: unknown } } }
         400: { content: { 'application/json': ErrorBody } }
+      }
+    }
+  }
+  '/lists/{listId}/settings/log': {
+    get: {
+      parameters: { path: { listId: string } }
+      responses: {
+        200: { content: { 'application/json': { content: unknown } } }
+        400: { content: { 'application/json': ErrorBody } }
+        500: { content: { 'application/json': ErrorBody } }
       }
     }
   }
@@ -113,4 +124,33 @@ const updateListSettings = async (
   }
 }
 
-export { getListSettings, updateListSettings }
+/** Every change of who the list is sent to, newest first. */
+const getListSettingsLog = async (
+  listId: string
+): Promise<
+  AdapterResult<leasing.ListSettingsLogEntry[], ListSettingsError>
+> => {
+  try {
+    const { data, error, response } = await client().GET(
+      '/lists/{listId}/settings/log',
+      { params: { path: { listId } } }
+    )
+
+    if (!response.ok || !data) {
+      logger.error(
+        { listId, status: response.status, error },
+        'leasingAdapter.getListSettingsLog'
+      )
+      return { ok: false, err: toError(response.status, error) }
+    }
+    return {
+      ok: true,
+      data: z.array(leasing.ListSettingsLogEntrySchema).parse(data.content),
+    }
+  } catch (err: unknown) {
+    logger.error({ err, listId }, 'leasingAdapter.getListSettingsLog')
+    return { ok: false, err: 'settings-unavailable' }
+  }
+}
+
+export { getListSettings, getListSettingsLog, updateListSettings }
