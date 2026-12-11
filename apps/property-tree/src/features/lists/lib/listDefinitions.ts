@@ -20,14 +20,14 @@ export const LIST_CARDS: ListCardDefinition[] = [
   },
   {
     id: 'student-apartments',
-    title: 'Bostads Västerås – studentlägenheter',
+    title: 'Bostads Västerås – Vakanta studentlägenheter',
     description:
       'Lediga studentlägenheter utan nytt avtal, även de som blir lediga framåt. Lägenheter med spärr utan slutdatum ingår inte.',
     fileStem: 'studentlagenheter',
   },
   {
     id: 'student-parking',
-    title: 'Bostads Västerås – bilplatser studentområde',
+    title: 'Bostads Västerås – Vakanta bilplatser studentområde',
     description:
       'Lediga bilplatser i studentområdet (kvartersvärdsområde 61150) utan nytt avtal, även de som blir lediga framåt. Besöksparkering, motorcykelgarage, platser för rörelsehindrade och platser med spärr utan slutdatum ingår inte.',
     fileStem: 'studentbilplatser',

@@ -14,8 +14,8 @@ describe('LIST_CARDS', () => {
   it('names the student lists after who gets them', () => {
     expect(LIST_CARDS.map((list) => list.title)).toEqual([
       'Securitas',
-      'Bostads Västerås – studentlägenheter',
-      'Bostads Västerås – bilplatser studentområde',
+      'Bostads Västerås – Vakanta studentlägenheter',
+      'Bostads Västerås – Vakanta bilplatser studentområde',
     ])
   })
 
