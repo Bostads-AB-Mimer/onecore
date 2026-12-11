@@ -402,7 +402,7 @@ export const importLease = async (
       avtalsbyggare: false,
       aviseringsTyp: NEW_LEASE_NOTIFICATION_TYPE,
       aviseringsFrekvens: '1m',
-      forskottAvisering: '2v',
+      forskottAvisering: '12d',
       betalningsOffset: '1d',
       betalasForskott: true,
       // this might be changed later to just pass entire rentalObject.hyror
@@ -1404,7 +1404,7 @@ function buildLeaseRequestData(
     aviseringsTyp: NEW_LEASE_NOTIFICATION_TYPE,
     uppsagningstid: '3m',
     aviseringsFrekvens: '1m',
-    forskottAvisering: '2v', //specifies how far in advance the rent invoice should be created
+    forskottAvisering: '12d', //specifies how far in advance the rent invoice should be created
     betalningsOffset: '1d', //specifies the due date for the rent in relation to the start date of the rental period
     betalasForskott: true, //specifies whether the rent should be paid in advance or arrears
     vatEnabled: includeVAT,
