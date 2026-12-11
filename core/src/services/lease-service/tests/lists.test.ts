@@ -29,7 +29,7 @@ import * as leasingAdapter from '../../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
 import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
 import type { ApartmentListItem } from '../../../adapters/leasing-adapter'
-import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter/rental-objects'
+import type { ParkingSpaceListItem } from '../../../adapters/leasing-adapter'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -780,6 +780,19 @@ describe(studentParkingRows, () => {
       '211-901-00-0006',
     ])
   })
+
+  it.each([[' Besöksparkering '], ['MOTORCYKELGARAGE']])(
+    'leaves out an excluded type spelt %p',
+    (type) => {
+      const rows = studentParkingRows(
+        [parkingSpace({ rentalObjectCode: '211-901-00-0006', type })],
+        ['211-901-00-0006'],
+        []
+      )
+
+      expect(rows).toEqual([])
+    }
+  )
 
   it('gives the same Xpand columns as the student apartments', () => {
     const rows = studentParkingRows(

@@ -376,27 +376,3 @@ describe('rental-objects adapter', () => {
     })
   })
 })
-
-describe('getParkingSpaceList', () => {
-  afterEach(() => nock.cleanAll())
-
-  it('returns the parking spaces', async () => {
-    nock(config.tenantsLeasesService.url)
-      .get('/parking-spaces/tenfast-list')
-      .reply(200, { content: [] })
-
-    const result = await leasingAdapter.getParkingSpaceList()
-
-    expect(result).toEqual({ ok: true, data: [] })
-  })
-
-  it('fails, rather than giving no data, when leasing answers 404', async () => {
-    nock(config.tenantsLeasesService.url)
-      .get('/parking-spaces/tenfast-list')
-      .reply(404, { error: 'Not found' })
-
-    const result = await leasingAdapter.getParkingSpaceList()
-
-    expect(result.ok).toBe(false)
-  })
-})

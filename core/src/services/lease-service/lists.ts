@@ -13,7 +13,7 @@ import * as communicationAdapter from '../../adapters/communication-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import type { ApartmentListItem } from '../../adapters/leasing-adapter'
 import type { ListSettingsError } from '../../adapters/leasing-adapter/list-settings'
-import type { ParkingSpaceListItem } from '../../adapters/leasing-adapter/rental-objects'
+import type { ParkingSpaceListItem } from '../../adapters/leasing-adapter'
 
 // Compared trimmed and in lower case, so a stray space or capital in the
 // type's name in Tenfast doesn't put these on the list.
@@ -67,7 +67,7 @@ const STUDENT_PARKING_EXCLUDED_TYPES = [
   'Besöksparkering',
   'Motorcykelgarage',
   'Parkeringsplats för rörelsehindrade',
-]
+].map(normalizeType)
 // KVV area (kvartersvärdsområde) of Mimer Student: the student area.
 const STUDENT_KVV_AREA_CODE = '61150'
 
@@ -241,7 +241,7 @@ const vacantStudentParkingSpaces = (
   return spaces.filter(
     (space) =>
       space.category === STANDARD_CATEGORY &&
-      !STUDENT_PARKING_EXCLUDED_TYPES.includes(space.type) &&
+      !STUDENT_PARKING_EXCLUDED_TYPES.includes(normalizeType(space.type)) &&
       space.vacantFrom !== null &&
       inArea.has(space.rentalObjectCode)
   )

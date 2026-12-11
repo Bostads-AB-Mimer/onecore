@@ -1,6 +1,6 @@
 import KoaRouter from '@koa/router'
 import { leasing } from '@onecore/types'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import { generateRouteMetadata } from '@onecore/utilities'
 
 import listSettingsAdapter, {
   ListSettings,
@@ -48,7 +48,7 @@ export const routes = (router: KoaRouter) => {
    *         required: true
    *         schema:
    *           type: string
-   *           enum: [securitas]
+   *           enum: [securitas, student-apartments, student-parking]
    *     responses:
    *       200:
    *         description: The list's settings.
@@ -96,8 +96,8 @@ export const routes = (router: KoaRouter) => {
       }
 
       ctx.body = { content: toResponse(settings), ...metadata }
-    } catch (err) {
-      logger.error({ err, listId }, 'Error getting list settings')
+    } catch {
+      // The adapter has logged the error.
       ctx.status = 500
       ctx.body = {
         error: 'Failed to get list settings',
@@ -121,7 +121,7 @@ export const routes = (router: KoaRouter) => {
    *         required: true
    *         schema:
    *           type: string
-   *           enum: [securitas]
+   *           enum: [securitas, student-apartments, student-parking]
    *     requestBody:
    *       required: true
    *       content:
@@ -162,8 +162,8 @@ export const routes = (router: KoaRouter) => {
         })
 
         ctx.body = { content: toResponse(settings), ...metadata }
-      } catch (err) {
-        logger.error({ err, listId }, 'Error saving list settings')
+      } catch {
+        // The adapter has logged the error.
         ctx.status = 500
         ctx.body = {
           error: 'Failed to save list settings',

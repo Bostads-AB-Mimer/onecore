@@ -28,7 +28,7 @@ export type VacantParkingSpaceListError =
 const client = () =>
   createClient<paths>({ baseUrl: config.tenantsLeasesService.url })
 
-/** The parking spaces vacant on or before vacantBy (yyyy-mm-dd), sorted by rental id. */
+/** The parking spaces vacant on or before vacantBy (yyyy-mm-dd), sorted by address. */
 export const getVacantParkingSpaceList = async (
   vacantBy: string
 ): Promise<
