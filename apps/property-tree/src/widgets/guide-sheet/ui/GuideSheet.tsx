@@ -15,7 +15,7 @@ import { isUnpublishedGuide } from '@/services/api/core'
 import { useGuideSheet } from '@/shared/hooks/useGuideSheet'
 import { paths, routes } from '@/shared/routes'
 import { Button } from '@/shared/ui/Button'
-import { EmptyState } from '@/shared/ui/EmptyState'
+import { EmptyState } from '@onecore/ui'
 import {
   Sheet,
   SheetContent,
