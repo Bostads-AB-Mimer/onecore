@@ -30,6 +30,7 @@ jest.mock('@onecore/utilities', () => {
 })
 
 import request from 'supertest'
+import { AxiosError, AxiosHeaders } from 'axios'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
@@ -1037,6 +1038,49 @@ describe('leases routes', () => {
       expect(searchSpy).toHaveBeenCalledWith(
         expect.objectContaining({ q: '198001011234' })
       )
+    })
+
+    it('returns 503 with the Retry-After leasing sends while its caches load', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockRejectedValue(
+        new AxiosError('Service Unavailable', '503', undefined, undefined, {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new AxiosHeaders({ 'retry-after': '45' }),
+          config: { headers: new AxiosHeaders() },
+          data: 'Ended Xpand leases are loading — retry shortly',
+        })
+      )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?includeEnded=true'
+      )
+
+      // Assert
+      expect(res.status).toBe(503)
+      expect(res.headers['retry-after']).toBe('45')
+      expect(res.body.error).toBe('Lease service is warming up')
+    })
+
+    it('returns 503 with Retry-After 30 when leasing sends no Retry-After', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockRejectedValue(
+        new AxiosError('Service Unavailable', '503', undefined, undefined, {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new AxiosHeaders(),
+          config: { headers: new AxiosHeaders() },
+          data: 'Lease cache is warming up — retry shortly',
+        })
+      )
+
+      // Act
+      const res = await request(app.callback()).get('/leases/search')
+
+      // Assert
+      expect(res.status).toBe(503)
+      expect(res.headers['retry-after']).toBe('30')
     })
   })
 

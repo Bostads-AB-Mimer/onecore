@@ -556,6 +556,16 @@ export const routes = (router: KoaRouter) => {
    *         description: Invalid query parameters
    *       '500':
    *         description: Internal server error
+   *       '503':
+   *         description: >
+   *           The lease service is loading its leases (with includeEnded, also
+   *           the leases that ended in Xpand). Not an empty result: try again
+   *           after the seconds given in Retry-After.
+   *         headers:
+   *           Retry-After:
+   *             description: Seconds to wait before trying again
+   *             schema:
+   *               type: integer
    *     security:
    *       - bearerAuth: []
    */
@@ -592,8 +602,11 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 200
       ctx.body = { ...result, content: enrichedContent }
     } catch (error: unknown) {
+      // Leasing answers 503 + Retry-After while its lease caches load. Pass the
+      // header on, so a caller retries instead of reading an empty result.
       if (axios.isAxiosError(error) && error.response?.status === 503) {
         ctx.status = 503
+        ctx.set('Retry-After', error.response.headers['retry-after'] ?? '30')
         ctx.body = { error: 'Lease service is warming up', ...metadata }
         return
       }
