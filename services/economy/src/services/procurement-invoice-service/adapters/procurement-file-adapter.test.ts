@@ -51,13 +51,50 @@ describe('getPeriodInfo', () => {
     ).toEqual({ periodStart: '', numPeriods: '' })
   })
 
-  it('spreads a multi-month period across months', () => {
-    expect(
-      getPeriodInfo(
-        invoice('2025-10-06', '2025-07-01T00:00:00', '2025-09-30T00:00:00')
-      )
-    ).toEqual({ periodStart: '-3', numPeriods: '3' })
+  it('books a meter period starting two months back whole on the previous month', () => {
+    // Arrange
+    const meterPeriodInvoice = invoice(
+      '2026-12-04',
+      '2026-10-27T00:00:00',
+      '2026-11-24T00:00:00'
+    )
+
+    // Act
+    const periodInfo = getPeriodInfo(meterPeriodInvoice)
+
+    // Assert
+    expect(periodInfo).toEqual({ periodStart: '-1', numPeriods: '1' })
   })
+
+  it.each([
+    [
+      'spans several earlier months',
+      '2025-07-01T00:00:00',
+      '2025-09-30T00:00:00',
+    ],
+    [
+      'lies entirely further back',
+      '2025-07-01T00:00:00',
+      '2025-07-31T00:00:00',
+    ],
+    [
+      'runs into the invoice month',
+      '2025-09-15T00:00:00',
+      '2025-10-03T00:00:00',
+    ],
+  ])(
+    'books a period that %s whole on the previous month',
+    (_case, start, end) => {
+      // Arrange
+      const earlierPeriodInvoice = invoice('2025-10-06', start, end)
+
+      // Act
+      const periodInfo = getPeriodInfo(earlierPeriodInvoice)
+
+      // Assert
+      expect(periodInfo).toEqual({ periodStart: '-1', numPeriods: '1' })
+    }
+  )
 
   it('handles a period in the previous year', () => {
     expect(

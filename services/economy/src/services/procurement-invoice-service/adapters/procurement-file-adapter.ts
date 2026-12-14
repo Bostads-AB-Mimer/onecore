@@ -72,8 +72,16 @@ const isoDatePattern = /^\d{4}-\d{2}-\d{2}/
  * number of months the cost is spread over. Both are empty when the period is
  * the invoice month itself.
  *
- * Example: IssueDate 2025-10-06 with InvoicingPeriod 2025-09-01 – 2025-09-30
- * gives periodStart -1, numPeriods 1.
+ * Procurement invoices bill consumption after the fact, so a period that
+ * starts before the invoice month is always booked whole on the month before
+ * the invoice month: never further back and never spread over several months.
+ * Meter-reading periods rarely follow calendar months (e.g. 27 Oct – 24 Nov),
+ * and spreading them evenly per month would put far too much in the earlier
+ * month.
+ *
+ * Examples with IssueDate 2026-12-04:
+ * - 2026-11-01 – 2026-11-30 gives periodStart -1, numPeriods 1
+ * - 2026-10-27 – 2026-11-24 gives periodStart -1, numPeriods 1 (all November)
  */
 export const getPeriodInfo = (procurementInvoice: {
   IssueDate: string
@@ -97,6 +105,11 @@ export const getPeriodInfo = (procurementInvoice: {
     start,
     end
   )
+
+  // A negative periodStart means the period starts before the invoice month.
+  if (Number(periodStart) < 0) {
+    return { periodStart: '-1', numPeriods: '1' }
+  }
 
   return { periodStart, numPeriods: periods }
 }
