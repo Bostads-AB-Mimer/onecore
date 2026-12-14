@@ -181,6 +181,18 @@ describe('ListingPage', () => {
     ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu')
   })
 
+  it('ignores a back target a browser reads as another host', async () => {
+    stubFetch(json({ content: listing }))
+
+    // Browsers treat the backslash as a slash, so this is //evil.example.
+    renderAt(url, { from: '/\\evil.example/phish' })
+    await screen.findByRole('heading', { name: 'Järnvägsgatan 28' })
+
+    expect(
+      screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
+    ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu')
+  })
+
   it('links to the listing on mimer.nu only while it is published', async () => {
     stubFetch(json({ content: { ...listing, status: 3 } }))
 

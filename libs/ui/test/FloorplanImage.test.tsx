@@ -20,6 +20,17 @@ describe('FloorplanImage', () => {
     expect(screen.queryByAltText('Planritning')).toBeNull()
   })
 
+  it('tries again when the rental id changes after a failed load', () => {
+    const { rerender } = render(<FloorplanImage rentalId="211-001-01-0101" />)
+    fireEvent.error(screen.getByAltText('Planritning'))
+
+    rerender(<FloorplanImage rentalId="211-001-01-0102" />)
+
+    expect(screen.getByAltText('Planritning').getAttribute('src')).toBe(
+      'https://pub.mimer.nu/bofaktablad/bofaktablad/211-001-01-0102.jpg'
+    )
+  })
+
   it('shows the empty state without a rental id', () => {
     render(<FloorplanImage />)
 
