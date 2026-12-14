@@ -50,7 +50,12 @@
       "@types/koa__router": "12.0.4",
       "@elastic/transport@8>undici": "^6.29.1",
       "tedious@18>@azure/identity": "^4.14.1",
-      "uuid@<11": "^11.1.1"
+      "uuid@<11": "^11.1.1",
+      "@loaders.gl/compression>fflate": "0.7.5",
+      "@boundaries/elements>handlebars": "4.7.10",
+      "syncpack>minimatch": "9.0.9",
+      "@tailwindcss/typography>postcss-selector-parser": "^6.1.5",
+      "@loaders.gl/xml>fast-xml-parser": "^5.12.1"
     },
     "ignoredBuiltDependencies": [
       "core-js"
