@@ -1,7 +1,12 @@
 -- Seed: action lists per component type, with subtype overrides.
 -- Source: "20261023 Komponenter med åtgärd.xlsx", names merged per MIM-2283
--- (every "Byte <x>" -> Byte, every painting variant -> Målning).
--- See MIM-2283, MIM-2376 / EPIC MIM-2064. Run manually after
+-- (every "Byte <x>" -> Byte, every painting variant -> Målning), adjusted per MIM-2391 to
+-- förvaltningen's answers (2026-12-09): Installation -> Nyinstallation, no Montering,
+-- Slipning and Renovering REPLACED, a longer wall list, and Reparation, Byte and
+-- Nyinstallation on every type outside Ytskikt.
+-- A database seeded before MIM-2391 must run
+-- 20261214_apply_management_answers_to_component_actions.sql afterwards.
+-- See MIM-2283, MIM-2376, MIM-2391 / EPIC MIM-2064. Run manually after
 -- 20261202_create_component_actions.sql and 20261209_add_outcome_to_component_actions.sql,
 -- which adds the outcome column this seed writes.
 -- Safe to re-run: rows that already exist are skipped (WHERE NOT EXISTS), so a rerun never
@@ -24,6 +29,7 @@ DECLARE @seed TABLE (
 INSERT INTO @seed (category, type_name, subtype_name, action_name, outcome) VALUES
   -- Type lists
   (N'Inredning', N'Högskåp', NULL, N'Byte', N'REPLACED'),
+  (N'Inredning', N'Högskåp', NULL, N'Byte enstaka lucka', N'REPAIRED'),
   (N'Inredning', N'Högskåp', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning', N'Köksstommar', NULL, N'Byte', N'REPLACED'),
   (N'Inredning', N'Köksluckor', NULL, N'Byte', N'REPLACED'),
@@ -38,7 +44,10 @@ INSERT INTO @seed (category, type_name, subtype_name, action_name, outcome) VALU
   (N'Inredning', N'Innedörr', NULL, N'Reparation', N'REPAIRED'),
   (N'Ytskikt', N'Golv', NULL, N'Läggning', N'REPLACED'),
   (N'Ytskikt', N'Golv', NULL, N'Reparation', N'REPAIRED'),
+  (N'Ytskikt', N'Väggar', NULL, N'Bättringsmålning', N'REPAIRED'),
   (N'Ytskikt', N'Väggar', NULL, N'Målning', N'REPLACED'),
+  (N'Ytskikt', N'Väggar', NULL, N'Reparation', N'REPAIRED'),
+  (N'Ytskikt', N'Väggar', NULL, N'Tapetsering', N'REPLACED'),
   (N'Ytskikt', N'Tak', NULL, N'Målning', N'REPLACED'),
   (N'Ytskikt', N'Tak', NULL, N'Reparation', N'REPAIRED'),
   (N'Sanitetsgods', N'Wc-stol', NULL, N'Byte', N'REPLACED'),
@@ -48,76 +57,72 @@ INSERT INTO @seed (category, type_name, subtype_name, action_name, outcome) VALU
   (N'Sanitetsgods', N'Tvättställ', NULL, N'Byte', N'REPLACED'),
   (N'Sanitetsgods', N'Tvättställ', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Installation', N'REPLACED'),
+  (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Inredning wc/dusch', N'Skåpinredning', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Kommod', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Kommod', NULL, N'Montering', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Kommod', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Montering', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Duschvägg', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Installation', N'REPLACED'),
+  (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Inredning wc/dusch', N'Handdukstork', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Installation', N'REPLACED'),
+  (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Inredning wc/dusch', N'Tvättmaskin', NULL, N'Reparation', N'REPAIRED'),
   (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Byte', N'REPLACED'),
-  (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Installation', N'REPLACED'),
+  (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Inredning wc/dusch', N'Torktumlare', NULL, N'Reparation', N'REPAIRED'),
   (N'VVS', N'Blandare tvättställ', NULL, N'Byte', N'REPLACED'),
-  (N'VVS', N'Blandare tvättställ', NULL, N'Installation', N'REPLACED'),
+  (N'VVS', N'Blandare tvättställ', NULL, N'Nyinstallation', N'REPLACED'),
   (N'VVS', N'Blandare tvättställ', NULL, N'Reparation', N'REPAIRED'),
   (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Byte', N'REPLACED'),
-  (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Installation', N'REPLACED'),
+  (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Nyinstallation', N'REPLACED'),
   (N'VVS', N'Dusch- och Badkarsblandare', NULL, N'Reparation', N'REPAIRED'),
   (N'VVS', N'Blandare kök', NULL, N'Byte', N'REPLACED'),
-  (N'VVS', N'Blandare kök', NULL, N'Installation', N'REPLACED'),
+  (N'VVS', N'Blandare kök', NULL, N'Nyinstallation', N'REPLACED'),
   (N'VVS', N'Blandare kök', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Diskmaskin', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Diskmaskin', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Diskmaskin', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Diskmaskin', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Spis', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Spis', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Spis', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Spis', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Kyl', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Kyl', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Kyl', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Kyl', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Frys', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Frys', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Frys', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Frys', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Kyl/Frys kombiskåp', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Mikrovågsugn', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Mikrovågsugn', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Mikrovågsugn', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Mikrovågsugn', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Köksfläkt', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Köksfläkt', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Köksfläkt', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Köksfläkt', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Spiskåpa', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Spiskåpa', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Spiskåpa', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Spiskåpa', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Kompaktkök', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Kompaktkök', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Kompaktkök', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Kompaktkök', NULL, N'Reparation', N'REPAIRED'),
   (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Byte', N'REPLACED'),
-  (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Installation', N'REPLACED'),
+  (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Vitvaror', N'Inbyggnadsugn', NULL, N'Reparation', N'REPAIRED'),
-  (N'Installationer lägenhet', N'Jordfelsbrytare', NULL, N'Installation', N'REPLACED'),
+  (N'Installationer lägenhet', N'Jordfelsbrytare', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Installationer lägenhet', N'Brandvarnare', NULL, N'Byte', N'REPLACED'),
-  (N'Installationer lägenhet', N'Brandvarnare', NULL, N'Montering', N'REPLACED'),
   (N'Installationer lägenhet', N'Eldstad', NULL, N'Byte', N'REPLACED'),
-  (N'Installationer lägenhet', N'Eldstad', NULL, N'Installation', N'REPLACED'),
-  (N'Installationer lägenhet', N'Eldstad', NULL, N'Montering', N'REPAIRED'),
+  (N'Installationer lägenhet', N'Eldstad', NULL, N'Nyinstallation', N'REPLACED'),
   (N'Installationer lägenhet', N'Eldstad', NULL, N'Reparation', N'REPAIRED'),
   (N'Installationer lägenhet', N'Eldstad', NULL, N'Sotning', N'REPAIRED'),
   -- Subtype overrides (replace the type list)
   (N'Ytskikt', N'Golv', N'Parkett', N'Läggning', N'REPLACED'),
   (N'Ytskikt', N'Golv', N'Parkett', N'Reparation', N'REPAIRED'),
-  (N'Ytskikt', N'Golv', N'Parkett', N'Slipning', N'REPAIRED'),
+  (N'Ytskikt', N'Golv', N'Parkett', N'Slipning', N'REPLACED'),
   (N'Ytskikt', N'Golv', N'Linoleum', N'Läggning', N'REPLACED'),
-  (N'Ytskikt', N'Golv', N'Linoleum', N'Renovering', N'REPAIRED'),
+  (N'Ytskikt', N'Golv', N'Linoleum', N'Renovering', N'REPLACED'),
   (N'Ytskikt', N'Golv', N'Linoleum', N'Reparation', N'REPAIRED'),
   (N'Ytskikt', N'Väggar', N'Kakel', N'Läggning', N'REPLACED'),
   (N'Ytskikt', N'Väggar', N'Kakel', N'Reparation', N'REPAIRED');
@@ -177,6 +182,23 @@ BEGIN TRY
     AND NOT EXISTS (
       SELECT 1 FROM dbo.component_subtype_actions a
       WHERE a.subtype_id = m.subtype_id AND a.name = s.action_name
+    );
+
+  -- Basic list on every type outside Ytskikt
+  INSERT INTO dbo.component_type_actions (type_id, name, outcome)
+  SELECT t.id, v.name, v.outcome
+  FROM dbo.component_types t
+  JOIN dbo.component_categories c ON c.id = t.categoryId
+  CROSS JOIN (VALUES
+    (N'Reparation', N'REPAIRED'),
+    (N'Byte', N'REPLACED'),
+    (N'Nyinstallation', N'REPLACED')
+  ) v (name, outcome)
+  WHERE LTRIM(RTRIM(c.categoryName)) <> N'Ytskikt'
+    AND c.[type] <> N'SURFACE'
+    AND NOT EXISTS (
+      SELECT 1 FROM dbo.component_type_actions a
+      WHERE a.type_id = t.id AND a.name = v.name
     );
 
   COMMIT TRANSACTION;
