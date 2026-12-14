@@ -22,6 +22,12 @@ const app = new Koa()
 const router = new KoaRouter()
 routes(router)
 app.use(bodyParser())
+// Stands in for requireAuth: roles from the x-roles header.
+app.use(async (ctx, next) => {
+  const roles = (ctx.get('x-roles') || 'api-access,keys-admin').split(',')
+  ctx.state.user = { realm_access: { roles } }
+  await next()
+})
 app.use(router.routes())
 
 beforeEach(() => {
@@ -283,6 +289,20 @@ describe('keys-service', () => {
   })
 
   describe('DELETE /keys/:id', () => {
+    it('requires the keys-admin role', async () => {
+      // Arrange
+      const removeSpy = jest.spyOn(keysAdapter.KeysApi, 'remove')
+
+      // Act: with a trailing slash, which the router still matches.
+      const res = await request(app.callback())
+        .delete('/keys/00000000-0000-0000-0000-000000000001/')
+        .set('x-roles', 'api-access')
+
+      // Assert
+      expect(res.status).toBe(403)
+      expect(removeSpy).not.toHaveBeenCalled()
+    })
+
     it('responds with 200 on successful deletion', async () => {
       const key = factory.key.build()
 
@@ -325,6 +345,23 @@ describe('keys-service', () => {
       const res = await request(app.callback()).delete(`/keys/${key.id}`)
 
       expect(res.status).toBe(500)
+    })
+  })
+
+  describe('POST /keys/bulk-delete', () => {
+    it('requires the keys-admin role', async () => {
+      // Arrange
+      const bulkDeleteSpy = jest.spyOn(keysAdapter.KeysApi, 'bulkDelete')
+
+      // Act: with a trailing slash, which the router still matches.
+      const res = await request(app.callback())
+        .post('/keys/bulk-delete/')
+        .set('x-roles', 'api-access')
+        .send({ keyIds: ['00000000-0000-0000-0000-000000000001'] })
+
+      // Assert
+      expect(res.status).toBe(403)
+      expect(bulkDeleteSpy).not.toHaveBeenCalled()
     })
   })
 

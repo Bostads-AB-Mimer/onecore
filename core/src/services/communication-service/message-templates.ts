@@ -56,7 +56,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/message-templates', async (ctx) => {
+  router.get('/message-templates', async (ctx) => {
     const metadata = generateRouteMetadata(ctx, ['status'])
     const parsed = communication.TemplateStatusFilterSchema.default(
       'active'
@@ -109,7 +109,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/message-templates/:id', async (ctx) => {
+  router.get('/message-templates/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await templatesAdapter.getTemplate(ctx.params.id)
     if (!result.ok) {
@@ -155,7 +155,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/message-templates', async (ctx) => {
+  router.post('/message-templates', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const parsed = communication.CreateTemplateSchema.safeParse(
       ctx.request.body
@@ -223,7 +223,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.put('(.*)/message-templates/:id', async (ctx) => {
+  router.put('/message-templates/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const parsed = communication.UpdateTemplateSchema.safeParse(
       ctx.request.body
@@ -284,7 +284,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/message-templates/:id/archive', async (ctx) => {
+  router.post('/message-templates/:id/archive', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await templatesAdapter.archiveTemplate(ctx.params.id)
     if (!result.ok) {
@@ -331,7 +331,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.post('(.*)/message-templates/:id/restore', async (ctx) => {
+  router.post('/message-templates/:id/restore', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const result = await templatesAdapter.restoreTemplate(ctx.params.id)
     if (!result.ok) {
