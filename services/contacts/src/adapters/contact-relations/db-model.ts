@@ -8,9 +8,7 @@ export type RoleType = (typeof ROLE_TYPES)[number]
 
 /**
  * The roles a contact may hold only one of at a time, enforced by
- * `ux_contact_relation_active_guardian`. The live write rules and the offline
- * import both key off this — spelling it out twice lets them disagree about
- * which roles are exclusive, and the import is the half that rarely runs.
+ * `ux_contact_relation_active_guardian`.
  */
 export const GUARDIAN_ROLE_TYPES = ['god_man', 'forvaltare'] as const
 
