@@ -3,7 +3,7 @@ import { EyeOff } from 'lucide-react'
 
 import { routes } from '@/shared/routes'
 import { Button } from '@/shared/ui/Button'
-import { EmptyState } from '@/shared/ui/EmptyState'
+import { EmptyState } from '@onecore/ui'
 
 interface UnpublishedGuideNoticeProps {
   title: string

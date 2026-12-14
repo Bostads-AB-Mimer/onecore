@@ -115,8 +115,6 @@ export interface paths {
                   reviewedAt?: string | null
                   reviewedBy?: string | null
                   /** Format: date-time */
-                  availableFrom?: string | null
-                  /** Format: date-time */
                   tentativeAvailableFrom?: string | null
                 } | null
                 closedListingsSinceLastLease: number
@@ -126,6 +124,181 @@ export interface paths {
         }
         /** @description Unauthorized */
         401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+  }
+  '/bostad/listings/{listingId}': {
+    /**
+     * An apartment listing with its object information
+     * @description The listing, its apartment and the number of active applicants, for the listing page. Reads core’s GET /listings/:id.
+     */
+    get: {
+      parameters: {
+        path: {
+          listingId: string
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                id: number
+                /** @enum {number} */
+                status: 1 | 2 | 3 | 4 | 5
+                /** Format: date-time */
+                publishedTo: string | null
+                rentalObjectCode: string
+                address: string
+                areaName: string
+                tenureType: {
+                  id: string
+                  name: string
+                } | null
+                roomCount: number | null
+                size: number | null
+                floor: string | null
+                rent: number | null
+                /** Format: date-time */
+                vacantFrom: string | null
+                activeApplicantCount: number
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Bad Gateway */
+        502: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Update a listing
+     * @description Partially updates publishedFrom, publishedTo, reviewedAt, reviewedBy and tentativeAvailableFrom on a listing. Passthrough to core.
+     */
+    patch: {
+      parameters: {
+        path: {
+          /** @description The listing id */
+          listingId: number
+        }
+      }
+      /** @description Request Body */
+      requestBody?: {
+        content: {
+          'application/json': {
+            /** Format: date-time */
+            publishedFrom?: string | null
+            /** Format: date-time */
+            publishedTo?: string | null
+            /** Format: date-time */
+            reviewedAt?: string | null
+            reviewedBy?: string | null
+            /** Format: date-time */
+            tentativeAvailableFrom?: string | null
+          }
+        }
+      }
+      responses: {
+        /** @description OK */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                id: number
+                rentalObjectCode: string
+                /** Format: date-time */
+                publishedFrom?: string | null
+                /** Format: date-time */
+                publishedTo?: string | null
+                /** @enum {number} */
+                status: 1 | 2 | 3 | 4 | 5
+                /** @enum {string} */
+                rentalRule: 'SCORED' | 'NON_SCORED'
+                /** @enum {string} */
+                listingCategory: 'PARKING_SPACE' | 'APARTMENT' | 'STORAGE'
+                /** Format: date-time */
+                reviewedAt?: string | null
+                reviewedBy?: string | null
+                /** Format: date-time */
+                tentativeAvailableFrom?: string | null
+              }
+            }
+          }
+        }
+        /** @description Bad Request */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+            }
+          }
+        }
+        /** @description Unauthorized */
+        401: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Not Found */
+        404: {
           content: {
             'application/json': {
               error?: string
@@ -183,8 +356,6 @@ export interface paths {
                 reviewedAt?: string | null
                 reviewedBy?: string | null
                 /** Format: date-time */
-                availableFrom?: string | null
-                /** Format: date-time */
                 tentativeAvailableFrom?: string | null
               }
             }
@@ -210,106 +381,6 @@ export interface paths {
         }
         /** @description Conflict */
         409: {
-          content: {
-            'application/json': {
-              error?: string
-              message?: string
-              [key: string]: unknown
-            }
-          }
-        }
-        /** @description Bad Gateway */
-        502: {
-          content: {
-            'application/json': {
-              error?: string
-              message?: string
-              [key: string]: unknown
-            }
-          }
-        }
-      }
-    }
-  }
-  '/bostad/listings/{listingId}': {
-    /**
-     * Update a listing
-     * @description Partially updates publishedFrom, publishedTo, reviewedAt, reviewedBy, availableFrom and tentativeAvailableFrom on a listing. Passthrough to core.
-     */
-    patch: {
-      parameters: {
-        path: {
-          /** @description The listing id */
-          listingId: number
-        }
-      }
-      /** @description Request Body */
-      requestBody?: {
-        content: {
-          'application/json': {
-            /** Format: date-time */
-            publishedFrom?: string | null
-            /** Format: date-time */
-            publishedTo?: string | null
-            /** Format: date-time */
-            reviewedAt?: string | null
-            reviewedBy?: string | null
-            /** Format: date-time */
-            availableFrom?: string | null
-            /** Format: date-time */
-            tentativeAvailableFrom?: string | null
-          }
-        }
-      }
-      responses: {
-        /** @description OK */
-        200: {
-          content: {
-            'application/json': {
-              content: {
-                id: number
-                rentalObjectCode: string
-                /** Format: date-time */
-                publishedFrom?: string | null
-                /** Format: date-time */
-                publishedTo?: string | null
-                /** @enum {number} */
-                status: 1 | 2 | 3 | 4 | 5
-                /** @enum {string} */
-                rentalRule: 'SCORED' | 'NON_SCORED'
-                /** @enum {string} */
-                listingCategory: 'PARKING_SPACE' | 'APARTMENT' | 'STORAGE'
-                /** Format: date-time */
-                reviewedAt?: string | null
-                reviewedBy?: string | null
-                /** Format: date-time */
-                availableFrom?: string | null
-                /** Format: date-time */
-                tentativeAvailableFrom?: string | null
-              }
-            }
-          }
-        }
-        /** @description Bad Request */
-        400: {
-          content: {
-            'application/json': {
-              error: string
-            }
-          }
-        }
-        /** @description Unauthorized */
-        401: {
-          content: {
-            'application/json': {
-              error?: string
-              message?: string
-              [key: string]: unknown
-            }
-          }
-        }
-        /** @description Not Found */
-        404: {
           content: {
             'application/json': {
               error?: string

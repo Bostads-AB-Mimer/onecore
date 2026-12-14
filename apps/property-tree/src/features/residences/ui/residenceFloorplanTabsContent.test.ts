@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import * as floorplan from '@/shared/lib/floorplan'
+import { getFloorplanUrl } from '@onecore/ui'
 import * as print from '@/shared/lib/print'
 
 import { ResidenceFloorplanTabsContent } from './ResidenceFloorplanTabsContent'
@@ -91,7 +91,7 @@ describe('ResidenceFloorplanTabsContent', () => {
     render('211-001-01-0102')
 
     expect(container.querySelector('img')?.src).toBe(
-      floorplan.getFloorplanUrl('211-001-01-0102')
+      getFloorplanUrl('211-001-01-0102')
     )
   })
 
@@ -108,7 +108,7 @@ describe('ResidenceFloorplanTabsContent', () => {
     expect(printElement).toHaveBeenCalledTimes(1)
     const target = printElement.mock.calls[0][0]
     expect(target.querySelector('img')?.src).toBe(
-      floorplan.getFloorplanUrl('211-001-01-0101')
+      getFloorplanUrl('211-001-01-0101')
     )
     expect(target.querySelector('button')).toBeNull()
   })
@@ -118,7 +118,7 @@ describe('ResidenceFloorplanTabsContent', () => {
     fireImageEvent(container, 'load')
 
     const link = findOpenLink(container)!
-    expect(link.href).toBe(floorplan.getFloorplanUrl('211-001-01-0101'))
+    expect(link.href).toBe(getFloorplanUrl('211-001-01-0101'))
     expect(link.target).toBe('_blank')
     expect(link.rel).toBe('noopener noreferrer')
   })

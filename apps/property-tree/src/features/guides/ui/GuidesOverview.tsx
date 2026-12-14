@@ -14,7 +14,7 @@ import {
 } from '@/entities/guide'
 
 import { cn } from '@/shared/lib/utils'
-import { EmptyState } from '@/shared/ui/EmptyState'
+import { EmptyState } from '@onecore/ui'
 import { Input } from '@/shared/ui/Input'
 import { Skeleton } from '@/shared/ui/Skeleton'
 

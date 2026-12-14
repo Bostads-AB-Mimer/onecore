@@ -692,6 +692,13 @@ export const routes = (router: KoaRouter) => {
    *           application/json:
    *             schema:
    *               type: object
+   *       '404':
+   *         description: Listing not found.
+   *       '500':
+   *         description: |
+   *           The rental object could not be fetched. `error` is
+   *           `rental-object-not-found` when the listing exists but its rental
+   *           object doesn't.
    *     security:
    *       - bearerAuth: []
    */
@@ -709,9 +716,23 @@ export const routes = (router: KoaRouter) => {
     const rentalObjectResult = await getRentalObjectForListing(responseData)
 
     if (!rentalObjectResult.ok) {
-      rentalObjectResult.err === 'not-found'
-        ? (ctx.status = 404)
-        : (ctx.status = 500)
+      // The listing exists, so a rental object that can't be found is a data
+      // error, not a missing listing: answering 404 would tell the caller the
+      // listing doesn't exist.
+      if (rentalObjectResult.err === 'not-found') {
+        logger.error(
+          {
+            listingId: responseData.id,
+            rentalObjectCode: responseData.rentalObjectCode,
+            listingCategory: responseData.listingCategory,
+          },
+          'Rental object for listing not found'
+        )
+        ctx.status = 500
+        ctx.body = { error: 'rental-object-not-found', ...metadata }
+        return
+      }
+      ctx.status = 500
       ctx.body = {
         error: 'Error getting rental object for listing',
         ...metadata,
