@@ -17,16 +17,15 @@ import { useBostadListing } from './useBostadListing'
 
 /**
  * Where to go back to, when a list in the portal linked here (router state).
- * Only a path on this site: anything else is ignored.
+ * Only a path on this site: anything else is ignored. The origin check also
+ * catches what a browser reads as another host, such as `//host` or `/\host`.
  */
 const backTarget = (state: unknown): string | undefined => {
   if (!state || typeof state !== 'object' || !('from' in state)) return
   const { from } = state
-  return typeof from === 'string' &&
-    from.startsWith('/') &&
-    !from.startsWith('//')
-    ? from
-    : undefined
+  if (typeof from !== 'string' || !from.startsWith('/')) return
+  const { origin } = window.location
+  return new URL(from, origin).origin === origin ? from : undefined
 }
 
 /**

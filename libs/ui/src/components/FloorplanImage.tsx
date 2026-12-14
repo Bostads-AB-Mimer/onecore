@@ -20,9 +20,11 @@ export const FloorplanImage = ({
   expandable = false,
   onLoad,
 }: FloorplanImageProps) => {
-  const [imageError, setImageError] = useState(false)
+  // Which rental id failed to load, so a new rentalId gets a fresh try
+  // without the caller having to remount the component.
+  const [failedRentalId, setFailedRentalId] = useState<string>()
 
-  if (!rentalId || imageError) {
+  if (!rentalId || failedRentalId === rentalId) {
     return (
       <EmptyState
         icon={FileImage}
@@ -38,7 +40,7 @@ export const FloorplanImage = ({
       src={src}
       alt="Planritning"
       onLoad={onLoad}
-      onError={() => setImageError(true)}
+      onError={() => setFailedRentalId(rentalId)}
       className={className ?? 'max-w-full h-auto mx-auto'}
     />
   )
