@@ -55,6 +55,15 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['properties:read', 'api-access']
   }
 
+  // Lets an integration (Homepal) read every lease, running and ended,
+  // without the broad api-access role. Exact match, so /leases/export,
+  // /leases/by-pnr and the other /leases routes stay on api-access. The route
+  // itself limits what a token without api-access sees: contact ids only,
+  // and no search on q or name.
+  if (/^\/leases\/search\/?$/.test(path) && method === 'GET') {
+    return ['leases:read', 'api-access']
+  }
+
   // Infobip email delivery-report webhook — authenticated via a Keycloak
   // service account (client_credentials) holding the infobip-webhook role.
   if (path.startsWith('/webhooks/infobip')) return ['infobip-webhook']

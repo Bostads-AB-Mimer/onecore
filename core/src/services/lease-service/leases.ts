@@ -409,7 +409,11 @@ export const routes = (router: KoaRouter) => {
    *     summary: Search and filter leases
    *     tags:
    *       - Lease service
-   *     description: Search leases with comprehensive filtering options.
+   *     description: >
+   *       Search leases with comprehensive filtering options.
+   *       Requires the realm role leases:read or api-access. Without api-access,
+   *       each contact has contactCode and contactType only, and q and name
+   *       answer 400.
    *     parameters:
    *       - in: query
    *         name: q
