@@ -21,6 +21,7 @@ jest.mock('@src/services/debt-collection-service/service', () => ({
 
 import { logger } from '@onecore/utilities'
 import mockConfig from '../common/__mocks__/config'
+import { CsvError } from '@src/services/debt-collection-service/csv-error'
 import {
   enrichRentInvoices,
   enrichOtherInvoices,
@@ -35,6 +36,7 @@ import {
   importSftpConfig,
   exportSftpConfig,
   processDebtCollectionFiles,
+  getFailureReason,
 } from '@src/scripts/import-debt-collection'
 
 // Create a spy for path.join since it's used in getExportFilePath
@@ -252,8 +254,8 @@ describe('Import Debt Collection Script', () => {
       await processDebtCollectionFiles()
 
       expect(logger.error).toHaveBeenCalledWith(
-        expect.any(Error),
-        expect.stringContaining('Failed to process file')
+        { err: expect.any(Error), fileName: 'bad-invoice.csv' },
+        'Failed to process debt collection file'
       )
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('1 errors:')
@@ -288,6 +290,30 @@ describe('Import Debt Collection Script', () => {
 
       expect(mockImportClient.end).toHaveBeenCalledTimes(1)
       expect(mockExportClient.end).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('getFailureReason', () => {
+    it('gives the CsvError message, which names the line, for the run mail', () => {
+      // Arrange
+      const error = new CsvError('Missing OCR on line 3')
+
+      // Act
+      const reason = getFailureReason(error)
+
+      // Assert
+      expect(reason).toBe('Missing OCR on line 3')
+    })
+
+    it('points to the log for any other error, which may contain customer data', () => {
+      // Arrange
+      const error = new Error("Contact not found for contact code 'P123456'")
+
+      // Act
+      const reason = getFailureReason(error)
+
+      // Assert
+      expect(reason).toBe('oväntat fel, se loggen')
     })
   })
 })

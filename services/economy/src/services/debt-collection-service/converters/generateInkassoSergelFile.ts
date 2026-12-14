@@ -67,7 +67,13 @@ const createInvoiceSumRow = (invoice: DebtCollectionInvoice): string => {
     ' ', // Över gällande diskonto
     leftPad(formatNumber(invoice.amount), 12, '0'),
     rightPad(invoice.invoiceNumber, 20, ' '),
-    invoice.comment,
+    // With an OCR (ströfakturor, EKO-105) the comment is a fixed 200
+    // characters so that the OCR lands in its own 25-character field, as
+    // agreed with Sergel. Without one the post ends after the comment, as
+    // before.
+    ...(invoice.ocr
+      ? [rightPad(invoice.comment, 200, ' '), rightPad(invoice.ocr, 25, ' ')]
+      : [invoice.comment]),
   ])
 }
 
