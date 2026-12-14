@@ -50,9 +50,9 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
   }
 
   // Lets an integration (Homepal) list properties without the broad
-  // api-access role. Exact match: the route is declared as '(.*)/properties',
-  // so a prefix rule would also open /properties/search and
-  // /properties/:propertyCode and everything nested under them.
+  // api-access role. Exact match (one route): a prefix rule would also open
+  // /properties/search and /properties/:propertyCode and everything nested
+  // under them.
   if (/^\/properties\/?$/.test(path) && method === 'GET') {
     return ['properties:read', 'api-access']
   }

@@ -269,7 +269,7 @@ describe('@onecore/property-service', () => {
         .mockResolvedValueOnce({ ok: true, data: propertiesMock })
 
       const res = await request(app.callback()).get(
-        `/property/properties?companyCode=001&includeAreas=true`
+        `/properties?companyCode=001&includeAreas=true`
       )
 
       expect(res.status).toBe(200)
@@ -290,7 +290,7 @@ describe('@onecore/property-service', () => {
 
       // Act
       const res = await request(app.callback()).get(
-        `/property/properties?companyCode=001`
+        `/properties?companyCode=001`
       )
 
       // Assert
@@ -303,7 +303,7 @@ describe('@onecore/property-service', () => {
 
       // Act
       const res = await request(app.callback()).get(
-        `/property/properties?companyCode=01`
+        `/properties?companyCode=01`
       )
 
       // Assert
@@ -315,7 +315,7 @@ describe('@onecore/property-service', () => {
       const getPropertiesSpy = jest.spyOn(propertyBaseAdapter, 'getProperties')
 
       const res = await request(app.callback()).get(
-        `/property/properties?companyCode=001&includeAreas=foo`
+        `/properties?companyCode=001&includeAreas=foo`
       )
 
       expect(res.status).toBe(400)
