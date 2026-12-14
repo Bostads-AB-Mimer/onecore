@@ -1,0 +1,30 @@
+import { BffRequestError, describeBffError } from '../src/api/errors'
+
+describe('describeBffError', () => {
+  it('names an expired session on 401', () => {
+    expect(describeBffError(new BffRequestError(401))).toBe(
+      'Sessionen har gått ut. Loggar in igen...'
+    )
+  })
+
+  it('names a missing permission on 403', () => {
+    expect(describeBffError(new BffRequestError(403))).toBe(
+      'Du saknar behörighet till uthyrning.'
+    )
+  })
+
+  it('names an invalid publication period by its error code', () => {
+    expect(
+      describeBffError(new BffRequestError(400, 'invalid-publication-period'))
+    ).toBe('Slutdatumet kan inte vara tidigare än startdatumet.')
+  })
+
+  it('falls back to a generic message for an unrecognized status or code', () => {
+    expect(describeBffError(new BffRequestError(400, 'no-fields'))).toBe(
+      'Kunde inte nå uthyrningstjänsten.'
+    )
+    expect(describeBffError(new Error('boom'))).toBe(
+      'Kunde inte nå uthyrningstjänsten.'
+    )
+  })
+})

@@ -26,6 +26,7 @@ import {
   FormField,
   FormItem,
   FormLabel,
+  FormMessage,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -90,6 +91,13 @@ const lastRentalMethodLabel = (apartment: VacantApartment): string =>
 const recommendedRentalRule = (apartment: VacantApartment): RentalRule =>
   apartment.closedListingsSinceLastLease === 0 ? 'SCORED' : 'NON_SCORED'
 
+// A listing must either run until further notice or have a chosen end
+// date — not neither. No rule ties this to rentalRule itself: Köpoäng
+// defaults to an explicit end date (see defaultValues) but can run until
+// further notice too, same as Poängfri, unless told otherwise (UTH-356).
+const requiresEndDate = (values: ListingFormValues): boolean =>
+  !values.publishUntilFurtherNotice && !values.publishedTo
+
 const defaultValues = (apartment: VacantApartment): ListingFormValues => {
   // A stored start date that has already passed means "published from now":
   // only a future date is an explicit scheduling choice worth keeping.
@@ -108,10 +116,10 @@ const defaultValues = (apartment: VacantApartment): ListingFormValues => {
     publishedTo: apartment.listing?.publishedTo
       ? new Date(apartment.listing.publishedTo)
       : undefined,
-    // Same rule as parking spaces (see useCreateMultipleListings.ts): only
-    // NON_SCORED publishes until further notice, SCORED needs an explicit
-    // end date. An already-stored publishedTo is an explicit choice and
-    // wins regardless of rule.
+    // Just a sensible default per rule (Poängfri tends to run until further
+    // notice, Köpoäng tends to have a round's end date) — not a hard rule,
+    // see requiresEndDate. An already-stored publishedTo is an explicit
+    // choice and wins regardless of rule.
     publishUntilFurtherNotice: apartment.listing?.publishedTo
       ? false
       : rentalRule === 'NON_SCORED',
@@ -202,6 +210,7 @@ function DateField({
                 )}
               </PopoverContent>
             </Popover>
+            <FormMessage />
           </FormItem>
         )
       }}
@@ -257,10 +266,22 @@ export function EditListingDialog({
     onClose()
   }
 
-  // Shared by both actions below: everything except whether this save also
-  // publishes (status + publishedFrom are only sent by onPublish).
+  // Shared by both actions below: everything except the status change that
+  // only onPublish sends. publishedFrom is included too (not just onPublish's
+  // explicit override) so a scheduled date survives a plain draft save — but
+  // only when the user actually touched it this session. defaultValues()
+  // resets a stored date to undefined once it's no longer in the future
+  // (display-only, see its own comment), so sending it unconditionally would
+  // silently null out a still-stored schedule the user never asked to clear.
   const buildPayload = (values: ListingFormValues) => ({
     rentalRule: values.rentalRule,
+    ...(form.formState.dirtyFields.publishedFrom
+      ? {
+          publishedFrom: values.publishedFrom
+            ? toDateOnlyString(values.publishedFrom)
+            : null,
+        }
+      : {}),
     publishedTo: values.publishUntilFurtherNotice
       ? null
       : values.publishedTo
@@ -271,12 +292,23 @@ export function EditListingDialog({
       : null,
   })
 
+  // Blocks the save instead of letting the backend reject it after the fact —
+  // there's no server-side rule for this, it's purely a letting-process one.
+  const validatePublicationPeriod = (values: ListingFormValues): boolean => {
+    if (!requiresEndDate(values)) return true
+    form.setError('publishedTo', {
+      message: 'Välj ett slutdatum, eller publicera tillsvidare.',
+    })
+    return false
+  }
+
   const onSaveDraft = (values: ListingFormValues) => {
     // The menu item that opens this dialog creates a draft listing first if
     // the apartment doesn't have one yet (see VacantApartmentsTable's
     // handleEdit), so this should never actually be missing here — just a
     // type-narrowing guard.
     if (!apartment.listing) return
+    if (!validatePublicationPeriod(values)) return
     updateListing.mutate(
       { listingId: apartment.listing.id, ...buildPayload(values) },
       {
@@ -438,14 +470,17 @@ export function EditListingDialog({
                           checked={form.watch('rentalRule') === option.value}
                           onChange={() => {
                             form.setValue('rentalRule', option.value)
-                            // Only Poängfri publishes until further notice —
-                            // Köpoäng needs an explicit end date.
+                            // Just the sensible default per rule, not a hard
+                            // rule itself — either option can still pick the
+                            // other afterward (see requiresEndDate).
                             form.setValue(
                               'publishUntilFurtherNotice',
                               option.value === 'NON_SCORED'
                             )
-                            if (option.value === 'NON_SCORED')
+                            if (option.value === 'NON_SCORED') {
                               form.setValue('publishedTo', undefined)
+                              form.clearErrors('publishedTo')
+                            }
                             // This radio pair isn't a registered/Controller
                             // field (see the file's other fields), so
                             // form.formState.isDirty never picks it up.
@@ -508,6 +543,7 @@ export function EditListingDialog({
                       disabled={publishUntilFurtherNotice}
                       // Never before the start of the publication.
                       minDate={publishedFromValue ?? startOfToday()}
+                      onPick={() => form.clearErrors('publishedTo')}
                     />
                     <FormField
                       control={form.control}
@@ -519,10 +555,12 @@ export function EditListingDialog({
                               checked={field.value}
                               onCheckedChange={(checked) => {
                                 field.onChange(checked)
-                                if (checked)
+                                if (checked) {
                                   form.setValue('publishedTo', undefined, {
                                     shouldDirty: true,
                                   })
+                                  form.clearErrors('publishedTo')
+                                }
                               }}
                             />
                           </FormControl>
@@ -613,9 +651,10 @@ export function EditListingDialog({
                   type="button"
                   disabled={updateListing.isPending}
                   className={`${FOOTER_BUTTON_CLASS} px-8`}
-                  onClick={form.handleSubmit((values) =>
+                  onClick={form.handleSubmit((values) => {
+                    if (!validatePublicationPeriod(values)) return
                     setPendingPublish(values)
-                  )}
+                  })}
                 >
                   {publishing ? 'Publicerar...' : publishLabel}
                 </Button>

@@ -46,6 +46,17 @@ const baseApartment: VacantApartment = {
   closedListingsSinceLastLease: 0,
 }
 
+// baseApartment's listing is SCORED, which needs an explicit end date (see
+// requiresEndDate in the component) — tests unrelated to that rule use this
+// instead so Spara utkast/Publicera aren't blocked by a validation error.
+const apartmentWithEndDate: VacantApartment = {
+  ...baseApartment,
+  listing: {
+    ...baseApartment.listing!,
+    publishedTo: '2026-12-31T00:00:00.000Z',
+  },
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -111,7 +122,10 @@ describe('EditListingDialog', () => {
 
     render(
       <TestHost>
-        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+        <EditListingDialog
+          apartment={apartmentWithEndDate}
+          onClose={() => {}}
+        />
       </TestHost>
     )
 
@@ -121,8 +135,36 @@ describe('EditListingDialog', () => {
     expect(calls[0].url).toBe(`${bffUrl}/bostad/listings/1`)
     const body = await bodyOf(calls[0])
     expect(body.status).toBeUndefined()
+    // Never touched this session, so left out entirely rather than sent as
+    // null — nothing to persist, and nothing stored to accidentally clear.
     expect(body.publishedFrom).toBeUndefined()
     expect(body.rentalRule).toBe('SCORED')
+  })
+
+  it('leaves an already-passed stored start date untouched when saving an unrelated draft edit', async () => {
+    const apartment: VacantApartment = {
+      ...apartmentWithEndDate,
+      listing: {
+        ...apartmentWithEndDate.listing!,
+        publishedFrom: '2020-01-01T00:00:00.000Z',
+      },
+    }
+    const calls = stubFetch(json({ content: { ...apartment.listing } }))
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={apartment} onClose={() => {}} />
+      </TestHost>
+    )
+
+    // defaultValues() treats the passed date as "publish now" for display
+    // (see isFutureDate), but the user never touched the field — a draft
+    // save must not turn that display choice into clearing the stored date.
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const body = await bodyOf(calls[0])
+    expect(body.publishedFrom).toBeUndefined()
   })
 
   it('publishes immediately by default once confirmed', async () => {
@@ -130,7 +172,10 @@ describe('EditListingDialog', () => {
 
     render(
       <TestHost>
-        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+        <EditListingDialog
+          apartment={apartmentWithEndDate}
+          onClose={() => {}}
+        />
       </TestHost>
     )
 
@@ -153,7 +198,10 @@ describe('EditListingDialog', () => {
 
     render(
       <TestHost>
-        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+        <EditListingDialog
+          apartment={apartmentWithEndDate}
+          onClose={() => {}}
+        />
       </TestHost>
     )
 
@@ -215,19 +263,83 @@ describe('EditListingDialog', () => {
 
     // Radix's Checkbox renders a button with aria-checked, not a native
     // input, so there is no .checked to read.
+    const tillsvidare = () =>
+      screen.getByLabelText(
+        'Publicera tillsvidare (inget slutdatum)'
+      ) as HTMLButtonElement
     const tillsvidareChecked = () =>
-      screen
-        .getByLabelText('Publicera tillsvidare (inget slutdatum)')
-        .getAttribute('aria-checked') === 'true'
+      tillsvidare().getAttribute('aria-checked') === 'true'
 
-    // baseApartment's listing is SCORED (Köpoäng) — needs an explicit end date.
+    // baseApartment's listing is SCORED (Köpoäng) — defaults to an explicit
+    // end date, but either rule can still choose "tillsvidare" (not a hard
+    // rule, see requiresEndDate), so it's never disabled.
     expect(tillsvidareChecked()).toBe(false)
+    expect(tillsvidare().disabled).toBe(false)
 
     fireEvent.click(screen.getByLabelText('Poängfri'))
     expect(tillsvidareChecked()).toBe(true)
 
     fireEvent.click(screen.getByLabelText('Köpoäng'))
     expect(tillsvidareChecked()).toBe(false)
+  })
+
+  it('allows Köpoäng to publish until further notice too', async () => {
+    const calls = stubFetch(json({ content: { ...baseApartment.listing } }))
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+      </TestHost>
+    )
+
+    fireEvent.click(
+      screen.getByLabelText('Publicera tillsvidare (inget slutdatum)')
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+
+    await waitFor(() => expect(calls).toHaveLength(1))
+    const body = await bodyOf(calls[0])
+    expect(body.rentalRule).toBe('SCORED')
+    expect(body.publishedTo).toBeNull()
+  })
+
+  it('blocks saving or publishing without an end date or tillsvidare checked', async () => {
+    const calls = stubFetch(json({ content: {} }))
+    const message = 'Välj ett slutdatum, eller publicera tillsvidare.'
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+      </TestHost>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(calls).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publicera' }))
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByText('Publicera annons?')).toBeNull()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('clears the end-date error once tillsvidare is checked', async () => {
+    stubFetch(json({ content: {} }))
+    const message = 'Välj ett slutdatum, eller publicera tillsvidare.'
+
+    render(
+      <TestHost>
+        <EditListingDialog apartment={baseApartment} onClose={() => {}} />
+      </TestHost>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Spara utkast' }))
+    await screen.findByText(message)
+
+    fireEvent.click(
+      screen.getByLabelText('Publicera tillsvidare (inget slutdatum)')
+    )
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull())
   })
 
   it('publishes immediately until a later date is chosen', () => {

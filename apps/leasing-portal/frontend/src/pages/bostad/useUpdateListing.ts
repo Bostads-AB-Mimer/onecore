@@ -30,11 +30,11 @@ export function useUpdateListing() {
 
   return useMutation({
     mutationFn: async ({ listingId, ...body }: UpdateListingInput) => {
-      const { data, response } = await api.PATCH(
+      const { data, error, response } = await api.PATCH(
         '/bostad/listings/{listingId}',
         { params: { path: { listingId } }, body }
       )
-      if (!data) throw new BffRequestError(response.status)
+      if (!data) throw new BffRequestError(response.status, error?.error)
       return data.content
     },
     onSuccess: (listing) => {
