@@ -54,6 +54,23 @@ const CSC_MAX_PAGE_SIZE = 500
 // leasing and property-management in one burst.
 const CSC_LOOKUP_CONCURRENCY = 20
 
+/**
+ * The lease with each contact cut down to its ids. Built field by field, so
+ * name, email and phone (which come from Tenfast and Xpand, not only from the
+ * contacts lookup) can never pass through.
+ */
+const withContactIds = (
+  lease: leasing.v1.LeaseSearchResult
+): Omit<leasing.v1.LeaseSearchResult, 'contacts'> & {
+  contacts: leasing.v1.LeaseContactId[]
+} => ({
+  ...lease,
+  contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+    contactCode,
+    contactType,
+  })),
+})
+
 export const routes = (router: KoaRouter) => {
   // TODO: Move move to new microservice governingn organization. for now here just to make it available for the filter in /leases
   /**
@@ -398,12 +415,20 @@ export const routes = (router: KoaRouter) => {
    *         name: q
    *         schema:
    *           type: string
-   *         description: Free-text search (contract ID, PNR, contact code)
+   *         description: Free-text search (contract ID, PNR, contact code). Requires api-access; 400 otherwise.
    *       - in: query
    *         name: name
    *         schema:
    *           type: string
-   *         description: Search by tenant name
+   *         description: Search by tenant name. Requires api-access; 400 otherwise.
+   *       - in: query
+   *         name: contactDetails
+   *         schema:
+   *           type: string
+   *           enum: [none]
+   *         description: >
+   *           none returns each contact as contactCode and contactType only.
+   *           Always applied for a token without api-access, whatever is sent.
    *       - in: query
    *         name: address
    *         schema:
@@ -553,7 +578,9 @@ export const routes = (router: KoaRouter) => {
    *                   items:
    *                     $ref: '#/components/schemas/PaginationLinks'
    *       '400':
-   *         description: Invalid query parameters
+   *         description: >
+   *           Invalid query parameters, or q or name from a token without
+   *           api-access (reason person-search-not-allowed)
    *       '500':
    *         description: Internal server error
    *       '503':
@@ -584,6 +611,30 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
+    // Staff tokens carry api-access. Any other caller let in by route-roles
+    // (leases:read, for integrations) may not search on a person or see who
+    // holds a lease beyond the contact code. A role cannot limit fields or
+    // parameters, so it is enforced here, whatever the caller sends.
+    const roles: string[] = ctx.state.user?.realm_access?.roles ?? []
+    const mayReadContactDetails = roles.includes('api-access')
+
+    // q looks up personnummer and contact codes, name searches tenant names.
+    if (
+      !mayReadContactDetails &&
+      (parsed.data.q !== undefined || parsed.data.name !== undefined)
+    ) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'person-search-not-allowed',
+        error: 'q and name are not allowed for this client',
+        ...metadata,
+      }
+      return
+    }
+
+    const contactIdsOnly =
+      !mayReadContactDetails || parsed.data.contactDetails === 'none'
+
     const resolved = await resolveBuildingManagerToKvvAreaCodes(ctx.query)
     if (!resolved.ok) {
       ctx.status = 500
@@ -594,6 +645,13 @@ export const routes = (router: KoaRouter) => {
     try {
       const searchQuery = await resolvePersonnummerInQuery(resolved.query)
       const result = await leasingAdapter.searchLeases(searchQuery)
+
+      if (contactIdsOnly) {
+        ctx.status = 200
+        ctx.body = { ...result, content: result.content.map(withContactIds) }
+        return
+      }
+
       const enrichedContent = await enrichLeaseContacts(
         result.content,
         'leases/search'

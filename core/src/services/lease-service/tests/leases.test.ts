@@ -89,13 +89,29 @@ const buildLeaseSearchResult = (
   ...overrides,
 })
 
+type TestUser = { realm_access: { roles: string[] } }
+
+// A staff token, as property-tree sends.
+const STAFF: TestUser = { realm_access: { roles: ['api-access'] } }
+// An integration token that route-roles lets into /leases/search only.
+const INTEGRATION: TestUser = { realm_access: { roles: ['leases:read'] } }
+
+let mockUser: TestUser = STAFF
+
 const app = new Koa()
 const router = new KoaRouter()
 routes(router)
 app.use(bodyParser())
+app.use((ctx, next) => {
+  ctx.state.user = mockUser
+  return next()
+})
 app.use(router.routes())
 
 beforeEach(jest.resetAllMocks)
+beforeEach(() => {
+  mockUser = STAFF
+})
 describe('leases routes', () => {
   const leaseMock: Lease = factory.lease.build()
 
@@ -1081,6 +1097,105 @@ describe('leases routes', () => {
       // Assert
       expect(res.status).toBe(503)
       expect(res.headers['retry-after']).toBe('30')
+    })
+
+    describe('for a token without api-access', () => {
+      beforeEach(() => {
+        mockUser = INTEGRATION
+      })
+
+      it('returns each contact as contactCode and contactType only, sublet tenants included', async () => {
+        // Arrange
+        jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+          buildPaginatedResponse([
+            buildLeaseSearchResult({
+              contacts: [
+                {
+                  contactCode: 'P158770',
+                  name: 'Test Testsson',
+                  email: null,
+                  phone: null,
+                  contactType: 'tenant',
+                },
+                {
+                  contactCode: 'P200001',
+                  name: 'Andra Handen',
+                  email: 'fran-tenfast@example.com',
+                  phone: '0701112233',
+                  contactType: 'subletTenant',
+                },
+              ],
+            }),
+          ])
+        )
+        const lookupSpy = jest.spyOn(contactsAdapter, 'getByContactCodeBatch')
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/search?includeEnded=true'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body.content[0].contacts).toEqual([
+          { contactCode: 'P158770', contactType: 'tenant' },
+          { contactCode: 'P200001', contactType: 'subletTenant' },
+        ])
+        expect(lookupSpy).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['q', '/leases/search?q=198001011234'],
+        ['name', '/leases/search?name=Testsson'],
+      ])(
+        'returns 400 person-search-not-allowed for %s',
+        async (_param, url) => {
+          // Arrange
+          const searchSpy = jest.spyOn(tenantLeaseAdapter, 'searchLeases')
+          const nationalIdSpy = jest.spyOn(contactsAdapter, 'getByNationalId')
+
+          // Act
+          const res = await request(app.callback()).get(url)
+
+          // Assert
+          expect(res.status).toBe(400)
+          expect(res.body.reason).toBe('person-search-not-allowed')
+          expect(searchSpy).not.toHaveBeenCalled()
+          expect(nationalIdSpy).not.toHaveBeenCalled()
+        }
+      )
+    })
+
+    it('returns contact ids only to a staff token that sends contactDetails=none', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          buildLeaseSearchResult({
+            contacts: [
+              {
+                contactCode: 'P158770',
+                name: 'Test Testsson',
+                email: null,
+                phone: null,
+                contactType: 'tenant',
+              },
+            ],
+          }),
+        ])
+      )
+      const lookupSpy = jest.spyOn(contactsAdapter, 'getByContactCodeBatch')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=none'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content[0].contacts).toEqual([
+        { contactCode: 'P158770', contactType: 'tenant' },
+      ])
+      expect(lookupSpy).not.toHaveBeenCalled()
     })
   })
 
