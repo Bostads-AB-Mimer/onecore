@@ -789,9 +789,7 @@ export const ComponentInstallationSchema = z.object({
   component: ComponentSchema.optional(),
 })
 
-export const PaginatedResponseSchema = <T extends z.ZodType>(
-  itemSchema: T
-) =>
+export const PaginatedResponseSchema = <T extends z.ZodType>(itemSchema: T) =>
   z.object({
     content: z.array(itemSchema),
     pagination: z.object({
