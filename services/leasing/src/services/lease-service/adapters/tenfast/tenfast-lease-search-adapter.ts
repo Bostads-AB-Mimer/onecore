@@ -89,6 +89,8 @@ function mapTenfastLeaseToSearchResult(
     lastDebitDate: endDate,
     signedAt: lease.signedAt ?? null,
     createdAt: lease.createdAt ?? null,
+    // Same source as noticeDate in mapToOnecoreLease.
+    noticeDate: lease.cancellation.handledAt ?? null,
     status: calculateLeaseStatus(lease),
   }
 }
