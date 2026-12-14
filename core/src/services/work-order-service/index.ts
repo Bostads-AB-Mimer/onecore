@@ -1,6 +1,10 @@
 import KoaRouter from '@koa/router'
 import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
-import { logger, generateRouteMetadata } from '@onecore/utilities'
+import {
+  logger,
+  generateRouteMetadata,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 import { z } from 'zod'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
@@ -46,6 +50,7 @@ export const routes = (router: KoaRouter) => {
   registerSchema('WorkOrder', schemas.CoreWorkOrderSchema)
   registerSchema('XpandWorkOrder', schemas.CoreXpandWorkOrderSchema)
   registerSchema('MaintenanceTeam', schemas.MaintenanceTeamSchema)
+  registerSchema('LogCallRequest', schemas.LogCallRequestSchema)
   registerSchema(
     'CreateInspectionWorkOrdersRequest',
     schemas.CreateInspectionWorkOrdersRequestSchema
@@ -2509,6 +2514,104 @@ export const routes = (router: KoaRouter) => {
     ctx.status = result.statusCode ?? 500
     ctx.body = {
       message: `Failed to log Mina sidor message for ${workOrderCode}`,
+      ...metadata,
+    }
+  })
+
+  // Sender label on the dispatch row (fromAddress is NOT NULL); a logged call
+  // has no from-address of its own.
+  const CALL_FROM_ADDRESS = 'Mimer'
+  // Odoo was the first caller and predates the `source` field.
+  const DEFAULT_CALL_SOURCE = 'odoo'
+
+  /**
+   * @swagger
+   * /work-orders/log-call:
+   *   post:
+   *     summary: Log a phone call to a tenant about a work order
+   *     tags:
+   *       - Work Order Service
+   *     description: >
+   *       Records that an employee phoned a tenant about a work order. The
+   *       call has already been made in the source system (e.g. Odoo); this
+   *       only writes the communication log entry. Only an attempt is known,
+   *       not whether the tenant answered.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             $ref: '#/components/schemas/LogCallRequest'
+   *     responses:
+   *       '200':
+   *         description: Log entry written.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: object
+   *                   properties:
+   *                     dispatchId:
+   *                       type: string
+   *                       format: uuid
+   *       '400':
+   *         description: Bad request. Missing or invalid parameters.
+   *       '500':
+   *         description: Failed to write the log entry.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post('/work-orders/log-call', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    const parsed = schemas.LogCallRequestSchema.safeParse(ctx.request.body)
+    if (!parsed.success) {
+      ctx.status = 400
+      ctx.body = {
+        reason: `Bad request: invalid ${parsed.error.issues
+          .map((issue) => issue.path.join('.'))
+          .join(', ')}`,
+        ...metadata,
+      }
+      return
+    }
+    const { workOrderCode, contactCode, phoneNumber, triggeredByUser, source } =
+      parsed.data
+
+    const result = await logOutboundDispatch({
+      channel: 'call',
+      fromAddress: CALL_FROM_ADDRESS,
+      body: `Telefonsamtal gällande ärende ${workOrderCode}`,
+      messageType: 'work_order_tenant_call',
+      provider: source ?? DEFAULT_CALL_SOURCE,
+      triggeredByUser,
+      workOrderCode,
+      recipients: [
+        {
+          contactCode,
+          toAddress: phoneNumber,
+          // 'delivered' on write: a logged call has no delivery webhook, and
+          // 'sent' would read as in flight in the dispatch centre.
+          status: 'delivered',
+        },
+      ],
+    })
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = makeSuccessResponseBody(result.data, metadata)
+      return
+    }
+
+    logger.error(
+      { error: result.err, status: result.statusCode, workOrderCode },
+      'Failed to log call'
+    )
+    ctx.status = result.statusCode ?? 500
+    ctx.body = {
+      reason: `Failed to log call for ${workOrderCode}`,
       ...metadata,
     }
   })

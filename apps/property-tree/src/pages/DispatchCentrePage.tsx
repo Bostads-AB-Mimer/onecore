@@ -23,6 +23,7 @@ const channelOptions = [
   { label: 'SMS', value: 'sms' },
   { label: 'E-post', value: 'email' },
   { label: 'Mina sidor', value: 'my-pages' },
+  { label: 'Samtal', value: 'call' },
 ]
 
 const statusOptions = [
@@ -47,6 +48,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   work_order_tenant_sms: 'Arbetsorder SMS',
   work_order_tenant_mail: 'Arbetsorder e-post',
   work_order_tenant_my_pages: 'Arbetsorder Mina sidor',
+  work_order_tenant_call: 'Samtal i ärende',
   parking_space_offer: 'Bilplatserbjudande',
   parking_space_accept_offer: 'Bilplats accepterat',
   non_scored_parking_space_approved: 'Bilplats godkänd',
@@ -55,6 +57,13 @@ const CATEGORY_LABELS: Record<string, string> = {
 }
 const categoryLabel = (messageType: string) =>
   CATEGORY_LABELS[messageType] ?? messageType
+
+// A logged call reads "Samtal i ärende od-12345": the errand is what tells
+// one call row from another (MIM-1958).
+const dispatchCategoryText = (d: DispatchListItem) =>
+  d.messageType === 'work_order_tenant_call' && d.workOrderCode
+    ? `${categoryLabel(d.messageType)} ${d.workOrderCode}`
+    : categoryLabel(d.messageType)
 
 const categoryOptions = Object.entries(CATEGORY_LABELS).map(
   ([value, label]) => ({ value, label })
@@ -112,7 +121,7 @@ const dispatchColumns = [
     label: 'Kategori',
     hideOnMobile: true,
     render: (d: DispatchListItem) => (
-      <span className="text-sm">{categoryLabel(d.messageType)}</span>
+      <span className="text-sm">{dispatchCategoryText(d)}</span>
     ),
   },
   {

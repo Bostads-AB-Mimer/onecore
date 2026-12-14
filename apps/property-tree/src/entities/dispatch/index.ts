@@ -14,4 +14,5 @@ export {
   channelLabel,
   DISPATCH_STATUS_META,
   RECIPIENT_STATUS_META,
+  recipientStatusLabel,
 } from './ui/communicationLabels'

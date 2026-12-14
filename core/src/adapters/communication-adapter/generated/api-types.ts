@@ -15,7 +15,7 @@ export interface paths {
         content: {
           'application/json': {
             /** @enum {string} */
-            channel: 'sms' | 'email' | 'my-pages'
+            channel: 'sms' | 'email' | 'my-pages' | 'call'
             fromAddress: string
             subject?: string
             body: string
@@ -86,7 +86,7 @@ export interface paths {
                 /** @enum {string} */
                 direction: 'outbound' | 'inbound'
                 /** @enum {string} */
-                channel: 'sms' | 'email' | 'my-pages'
+                channel: 'sms' | 'email' | 'my-pages' | 'call'
                 fromAddress: string
                 subject: string | null
                 body: string
@@ -327,7 +327,7 @@ export interface paths {
                 /** @enum {string} */
                 direction: 'outbound' | 'inbound'
                 /** @enum {string} */
-                channel: 'sms' | 'email' | 'my-pages'
+                channel: 'sms' | 'email' | 'my-pages' | 'call'
                 fromAddress: string
                 subject: string | null
                 body: string
@@ -397,7 +397,7 @@ export interface paths {
         query?: {
           /** @description Content search (subject/body) */
           q?: string
-          /** @description 'sms' | 'email' | 'my-pages' (repeatable) */
+          /** @description 'sms' | 'email' | 'my-pages' | 'call' (repeatable) */
           channel?: string[]
           /** @description Category (repeatable) */
           messageType?: string[]
@@ -440,7 +440,7 @@ export interface paths {
                 /** @enum {string} */
                 direction: 'outbound' | 'inbound'
                 /** @enum {string} */
-                channel: 'sms' | 'email' | 'my-pages'
+                channel: 'sms' | 'email' | 'my-pages' | 'call'
                 fromAddress: string
                 subject: string | null
                 body: string
@@ -1840,7 +1840,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
@@ -1894,7 +1894,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
@@ -1956,7 +1956,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
@@ -2016,7 +2016,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
@@ -2087,7 +2087,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
@@ -2140,7 +2140,7 @@ export interface paths {
               /** Format: uuid */
               id: string
               name: string
-              channels: ('sms' | 'email' | 'my-pages')[]
+              channels: ('sms' | 'email' | 'my-pages' | 'call')[]
               subject: string | null
               body: string
               categories: string[]
