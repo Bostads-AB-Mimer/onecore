@@ -89,8 +89,12 @@ function mapTenfastLeaseToSearchResult(
     lastDebitDate: endDate,
     signedAt: lease.signedAt ?? null,
     createdAt: lease.createdAt ?? null,
-    // Same source as noticeDate in mapToOnecoreLease.
-    noticeDate: lease.cancellation.handledAt ?? null,
+    // The handled date of a notice that still stands: a withdrawn notice can
+    // keep its handledAt, so check it the way the termination sync does.
+    noticeDate:
+      lease.cancellation.requested && !lease.cancellation.cancelled
+        ? (lease.cancellation.handledAt ?? null)
+        : null,
     status: calculateLeaseStatus(lease),
   }
 }

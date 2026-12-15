@@ -176,7 +176,8 @@ export const LeaseSearchResultSchema = z.object({
   signedAt: z.date().nullable(),
   createdAt: z.date().nullable(),
   // When the notice of termination was confirmed: Tenfast cancellation.handledAt,
-  // Xpand hyobj.uppsdatum. Null while the notice is only preliminary or absent.
+  // Xpand hyobj.uppsdatum. Null while the notice is only preliminary, after it
+  // was withdrawn, or when there is none.
   noticeDate: z.date().nullable().optional(),
   status: z.nativeEnum(LeaseStatus),
 
