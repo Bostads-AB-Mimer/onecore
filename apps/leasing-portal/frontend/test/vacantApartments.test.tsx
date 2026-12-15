@@ -148,9 +148,9 @@ describe('BostadPage', () => {
 
     await screen.findByText('Kopparbergsvägen 3')
     const tabs = within(screen.getByRole('navigation', { name: 'Flikar' }))
-    expect(tabs.getByRole('link', { name: /Publicera/ }).textContent).toBe(
-      'Publicera2'
-    )
+    expect(
+      tabs.getByRole('link', { name: /^Publicera( \d+)?$/ }).textContent
+    ).toBe('Publicera2')
     expect(tabs.getByRole('link', { name: /Schemalagda/ }).textContent).toBe(
       'Schemalagda1'
     )
@@ -166,9 +166,9 @@ describe('BostadPage', () => {
     renderPage()
 
     const tabs = within(screen.getByRole('navigation', { name: 'Flikar' }))
-    expect(tabs.getByRole('link', { name: /Publicera/ }).textContent).toBe(
-      'Publicera'
-    )
+    expect(
+      tabs.getByRole('link', { name: /^Publicera( \d+)?$/ }).textContent
+    ).toBe('Publicera')
     expect(tabs.getByRole('link', { name: /Schemalagda/ }).textContent).toBe(
       'Schemalagda'
     )

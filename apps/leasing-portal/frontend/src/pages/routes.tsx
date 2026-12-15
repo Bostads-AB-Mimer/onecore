@@ -1,8 +1,8 @@
 import { Navigate, type RouteObject } from 'react-router-dom'
 
 import { BostadPage } from './BostadPage'
-import { PoangsattPage } from './PoangsattPage'
 import { ListingPage } from './poangsatt/ListingPage'
+import { PoangsattRedirect } from './PoangsattRedirect'
 import { ShellPage } from './ShellPage'
 
 /**
@@ -28,11 +28,13 @@ export const leasingRoutes: RouteObject[] = [
     element: <ListingPage />,
     handle: { title: 'Annons' },
   },
+  // The stages used to live on a Poängsatt page of their own; they are tabs
+  // on the Bostad page now, so old links land on the same tab there.
   {
-    path: 'bostad/poangsatt/:tab?',
-    element: <PoangsattPage />,
-    handle: { title: 'Poängsatt' },
+    path: 'bostad/poangsatt',
+    element: <Navigate to="../publicerat-nu" relative="path" replace />,
   },
+  { path: 'bostad/poangsatt/:tab', element: <PoangsattRedirect /> },
   {
     path: 'bilplats',
     element: <ShellPage title="Bilplats" />,

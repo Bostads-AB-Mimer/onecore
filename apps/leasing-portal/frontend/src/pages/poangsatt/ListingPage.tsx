@@ -11,7 +11,7 @@ import {
 import { BffRequestError } from '../../api/errors'
 import { QueryError } from '../QueryError'
 import { ObjectInformation } from './ObjectInformation'
-import { POANGSATT_TABS, stageForListingStatus, stageLabel } from './stages'
+import { BOSTAD_TABS, stageForListingStatus, stageLabel } from './stages'
 import { useBostadListing } from './useBostadListing'
 
 /**
@@ -35,7 +35,8 @@ const backTarget = (state: unknown): string | undefined => {
 export function ListingPage() {
   const { listingId = '' } = useParams<{ listingId: string }>()
   const { state } = useLocation()
-  const poangsattPath = useResolvedPath('../..', { relative: 'path' }).pathname
+  // The listing URL stays bostad/poangsatt/annons/:id so shared links keep
+  // working; its stage tabs live on the Bostad page.
   const bostadPath = useResolvedPath('../../..', { relative: 'path' }).pathname
   const {
     data: listing,
@@ -46,14 +47,14 @@ export function ListingPage() {
 
   const stage = listing ? stageForListingStatus(listing.status) : undefined
   const backTo =
-    backTarget(state) ?? (stage ? `${poangsattPath}/${stage}` : bostadPath)
+    backTarget(state) ?? (stage ? `${bostadPath}/${stage}` : bostadPath)
 
   return (
     <div className="space-y-6 p-6">
       <SegmentedTabs
-        tabs={POANGSATT_TABS}
+        tabs={BOSTAD_TABS}
         value={stage ?? ''}
-        basePath={poangsattPath}
+        basePath={bostadPath}
       />
       <Button asChild variant="outline" size="sm">
         <Link to={backTo}>

@@ -241,7 +241,7 @@ describe('Schemalagda tab', () => {
 
     expect(await screen.findByText('Inga schemalagda annonser')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('link', { name: /Publicera/ }))
+    fireEvent.click(screen.getByRole('link', { name: /^Publicera( \d+)?$/ }))
     await screen.findByText('Trädgårdsgatan 19')
     openRowMenu('Trädgårdsgatan 19')
     fireEvent.click(menuItem('Redigera annons'))
