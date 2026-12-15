@@ -269,7 +269,8 @@ addendum to its main lease and has nothing to do with co-invoicing.
 Leases are grouped only when their tenants are equal or one set is a subset of
 the other, and `aviseringsFrekvens`, `forskottAvisering`, `betalasForskott`,
 `betalningsOffset` and internal/external all match. So the values that
-`createLease` and `importLease` send (`1m`, `2v`, `1d`, `true`) must match the
+`createLease` and `importLease` send (`1m`, `1d`, `true`, and `forskottAvisering`
+from `TENFAST__LEASE_INVOICING__ADVANCE_NOTICE`, default `2v`) must match the
 existing leases in Tenfast. In November 2026 Tenfast set `forskottAvisering` to
 `12d` on all leases, so leases created after their import could not be
 co-invoiced properly until it was set back to `2v` on 2026-11-17.
