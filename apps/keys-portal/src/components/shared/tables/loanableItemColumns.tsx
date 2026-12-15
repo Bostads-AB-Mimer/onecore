@@ -17,6 +17,7 @@ import {
 } from './StatusBadges'
 import type { Card, KeyDetails } from '@/services/types'
 import { extractCardOwnerId, getCardOwnerLink } from '@/utils/externalLinks'
+import { formatKeySystemLabel } from '@/utils/formatKeySystem'
 
 /** Row-level context handed to a card cell (only the name column uses it). */
 export interface CardCellContext {
@@ -123,11 +124,12 @@ export function flexColumn({ width }: { width: string }): ItemColumn {
   }
 }
 
-/** Lock-system column. `label` defaults to the key's own system code; override
- *  it when a fallback source is needed (e.g. a loan key-system map). */
+/** Lock-system column. `label` defaults to the key's own system code, or its
+ *  name when the code is blank; override it when a fallback source is needed
+ *  (e.g. a loan key-system map). */
 export function systemColumn({
   width,
-  label = (key) => key.keySystem?.systemCode || '-',
+  label = (key) => formatKeySystemLabel(key.keySystem) || '-',
 }: {
   width: string
   label?: (key: KeyDetails) => string
