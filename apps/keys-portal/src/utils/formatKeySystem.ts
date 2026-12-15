@@ -1,11 +1,15 @@
 import type { KeySystem } from '@/services/types'
 
-type KeySystemNameAndCode = Pick<KeySystem, 'name' | 'systemCode'>
+export type KeySystemNameAndCode = Pick<KeySystem, 'name' | 'systemCode'>
 
 /**
  * Short label for a key system: its code, or its name when the code is blank.
+ * Empty when there is no key system.
  */
-export function formatKeySystemLabel(keySystem: KeySystemNameAndCode): string {
+export function formatKeySystemLabel(
+  keySystem: KeySystemNameAndCode | null | undefined
+): string {
+  if (!keySystem) return ''
   return keySystem.systemCode.trim() || keySystem.name.trim()
 }
 

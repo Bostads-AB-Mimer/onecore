@@ -17,6 +17,10 @@ describe('formatKeySystemLabel', () => {
       formatKeySystemLabel({ name: ' Kvarteret Svalan ', systemCode: '  ' })
     ).toBe('Kvarteret Svalan')
   })
+
+  it.each([null, undefined])('returns an empty string for %s', (keySystem) => {
+    expect(formatKeySystemLabel(keySystem)).toBe('')
+  })
 })
 
 describe('formatKeySystemTooltip', () => {
