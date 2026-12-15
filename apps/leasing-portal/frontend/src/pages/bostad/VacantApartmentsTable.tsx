@@ -17,6 +17,7 @@ import { MoreHorizontal } from 'lucide-react'
 import { QueryError } from '../QueryError'
 import { EditListingDialog } from './EditListingDialog'
 import { formatDate, formatRent, tenureLabel } from './format'
+import { splitVacantApartments } from './scheduled'
 import { useCreateListing } from './useCreateListing'
 import {
   useVacantApartments,
@@ -157,10 +158,16 @@ const getId = (a: VacantApartment) => a.rentalObjectCode
 
 export function VacantApartmentsTable() {
   const { data, isPending, isError, error } = useVacantApartments()
-  const selection = useRowSelection(data ?? NO_ROWS, getId)
-  // Rows leave this list when they get a listing; a stale tick must not linger.
+  // Scheduled listings share the list but have their own tab.
+  const rows = useMemo(
+    () => (data ? splitVacantApartments(data).toPublish : NO_ROWS),
+    [data]
+  )
+  const selection = useRowSelection(rows, getId)
+  // Rows leave this list when they are published or scheduled; a stale tick
+  // must not linger.
   const { clear } = selection
-  useEffect(() => clear(), [data, clear])
+  useEffect(() => clear(), [rows, clear])
 
   const [editing, setEditing] = useState<VacantApartment | null>(null)
   // Per-row in-flight tracking — createListing is one shared mutation, so its
@@ -209,7 +216,7 @@ export function VacantApartmentsTable() {
   return (
     <>
       <ResponsiveTable
-        data={data}
+        data={rows}
         columns={columns}
         keyExtractor={getId}
         selection={selection}

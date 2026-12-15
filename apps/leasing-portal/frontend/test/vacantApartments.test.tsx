@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import { BostadPage } from '../src/pages/BostadPage'
@@ -112,6 +112,66 @@ describe('BostadPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Rensa/ }))
     expect(screen.queryByText('2 valda')).toBeNull()
+  })
+
+  // UTH-402: a scheduled listing (Active, start date ahead) leaves the
+  // Publicera list; each tab counts its rows once the list has loaded.
+  it('counts each tab and keeps scheduled listings out of Publicera', async () => {
+    stubFetch(
+      json({
+        content: [
+          apartment,
+          {
+            ...apartment,
+            rentalObjectCode: '123-456-01-0102',
+            address: { ...apartment.address, street: 'Kopparbergsvägen 3' },
+          },
+          {
+            ...apartment,
+            rentalObjectCode: '123-456-01-0103',
+            address: { ...apartment.address, street: 'Schemagatan 7' },
+            listing: {
+              id: 3,
+              rentalObjectCode: '123-456-01-0103',
+              status: 1,
+              rentalRule: 'SCORED',
+              listingCategory: 'APARTMENT',
+              publishedFrom: '2099-01-01T00:00:00.000Z',
+              publishedTo: null,
+            },
+          },
+        ],
+      })
+    )
+
+    renderPage()
+
+    await screen.findByText('Kopparbergsvägen 3')
+    const tabs = within(screen.getByRole('navigation', { name: 'Flikar' }))
+    expect(tabs.getByRole('link', { name: /Publicera/ }).textContent).toBe(
+      'Publicera2'
+    )
+    expect(tabs.getByRole('link', { name: /Schemalagda/ }).textContent).toBe(
+      'Schemalagda1'
+    )
+    expect(screen.queryByText('Schemagatan 7')).toBeNull()
+  })
+
+  it('shows no counts while the list is loading', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    )
+
+    renderPage()
+
+    const tabs = within(screen.getByRole('navigation', { name: 'Flikar' }))
+    expect(tabs.getByRole('link', { name: /Publicera/ }).textContent).toBe(
+      'Publicera'
+    )
+    expect(tabs.getByRole('link', { name: /Schemalagda/ }).textContent).toBe(
+      'Schemalagda'
+    )
   })
 
   it('shows an empty state', async () => {

@@ -258,14 +258,18 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
   )
 
   /** Passthrough to core's PATCH /listings/:id for the "Redigera Annons"
-   * dialog's publish/review fields. */
+   * dialog's publish/review fields and status, and for Avbryt
+   * schemaläggning (status Draft). */
   router.patch(
     '/bostad/listings/:listingId',
     {
       summary: 'Update a listing',
       description:
         'Partially updates publishedFrom, publishedTo, reviewedAt, ' +
-        'reviewedBy and tentativeAvailableFrom on a listing. ' +
+        'reviewedBy, tentativeAvailableFrom and status on a listing. ' +
+        'Status 1 (Active) publishes, now or scheduled by publishedFrom; ' +
+        'status 5 (Draft) cancels a scheduled publication and clears ' +
+        'publishedFrom (409 listing-not-scheduled if it is not scheduled). ' +
         'Passthrough to core.',
       tags: ['Bostad'],
       params: {
@@ -280,6 +284,7 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
         400: z.object({ error: z.string() }),
         401: CoreErrorResponseBodySchema,
         404: CoreErrorResponseBodySchema,
+        409: CoreErrorResponseBodySchema, // listing-not-scheduled
         502: CoreErrorResponseBodySchema,
       },
     },

@@ -1,4 +1,4 @@
-import { ApplicantStatus, ListingStatus } from '@onecore/types'
+import { ApplicantStatus, ListingStatus, leasing } from '@onecore/types'
 import assert from 'node:assert'
 
 import * as listingAdapter from '../../../adapters/listing-adapter'
@@ -737,5 +737,228 @@ describe('listing-adapter', () => {
         expect(result.data.reviewedAt).toEqual(new Date('2027-03-02'))
         expect(result.data.reviewedBy).toEqual('second@mimer.se')
       }))
+
+    // UTH-402: a scheduled listing is Active with publishedFrom in the future.
+    // Avbryt schemaläggning sends status Draft, parsed the way the route does.
+    describe('cancelling a scheduled publication (UTH-402)', () => {
+      const DAY = 24 * 60 * 60 * 1000
+      const daysFromNow = (days: number) => new Date(Date.now() + days * DAY)
+      const cancel = () =>
+        leasing.UpdateListingSchema.parse({ status: ListingStatus.Draft })
+
+      it('sends a scheduled listing back to draft and clears publishedFrom', () =>
+        withContext(async (ctx) => {
+          const publishedTo = new Date('2099-06-30')
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Active,
+              publishedFrom: daysFromNow(1),
+              publishedTo,
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            cancel(),
+            ctx.db
+          )
+          assert(result.ok)
+          expect(result.data.status).toBe(ListingStatus.Draft)
+
+          const row = await ctx
+            .db('listing')
+            .where({ Id: listing.data.id })
+            .first()
+          expect(row.Status).toBe(ListingStatus.Draft)
+          expect(row.PublishedFrom).toBeNull()
+          expect(new Date(row.PublishedTo).toISOString().slice(0, 10)).toBe(
+            '2099-06-30'
+          )
+        }))
+
+      it('refuses to cancel a listing that is already live, leaving it as it was', () =>
+        withContext(async (ctx) => {
+          const publishedFrom = daysFromNow(-1)
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Active,
+              publishedFrom,
+              publishedTo: new Date('2099-06-30'),
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            cancel(),
+            ctx.db
+          )
+          expect(result).toEqual({ ok: false, err: 'listing-not-scheduled' })
+
+          const row = await ctx
+            .db('listing')
+            .where({ Id: listing.data.id })
+            .first()
+          expect(row.Status).toBe(ListingStatus.Active)
+          // datetime rounds milliseconds, so compare to the second.
+          expect(Math.round(new Date(row.PublishedFrom).getTime() / 1000)).toBe(
+            Math.round(publishedFrom.getTime() / 1000)
+          )
+        }))
+
+      it('refuses to cancel a draft', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Draft,
+              publishedFrom: undefined,
+              publishedTo: undefined,
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            cancel(),
+            ctx.db
+          )
+          expect(result).toEqual({ ok: false, err: 'listing-not-scheduled' })
+        }))
+
+      it('cancels once: the second cancel finds nothing scheduled', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Active,
+              publishedFrom: daysFromNow(1),
+              publishedTo: new Date('2099-06-30'),
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const first = await listingAdapter.updateListing(
+            listing.data.id,
+            cancel(),
+            ctx.db
+          )
+          const second = await listingAdapter.updateListing(
+            listing.data.id,
+            cancel(),
+            ctx.db
+          )
+          expect(first.ok).toBe(true)
+          expect(second).toEqual({ ok: false, err: 'listing-not-scheduled' })
+        }))
+
+      it('refuses to clear publishedFrom on an Active listing', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Active,
+              publishedFrom: daysFromNow(1),
+              publishedTo: new Date('2099-06-30'),
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { publishedFrom: null },
+            ctx.db
+          )
+          expect(result).toEqual({
+            ok: false,
+            err: 'published-from-required',
+          })
+        }))
+
+      it('refuses to publish a draft without a publishedFrom', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Draft,
+              publishedFrom: undefined,
+              publishedTo: undefined,
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { status: ListingStatus.Active },
+            ctx.db
+          )
+          expect(result).toEqual({
+            ok: false,
+            err: 'published-from-required',
+          })
+        }))
+
+      // guard: a draft has no publication to protect.
+      it('still lets a draft clear its publishedFrom', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Draft,
+              publishedFrom: daysFromNow(3),
+              publishedTo: undefined,
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { publishedFrom: null },
+            ctx.db
+          )
+          assert(result.ok)
+
+          const row = await ctx
+            .db('listing')
+            .where({ Id: listing.data.id })
+            .first()
+          expect(row.Status).toBe(ListingStatus.Draft)
+          expect(row.PublishedFrom).toBeNull()
+        }))
+
+      // guard: "ändra datum" on a scheduled listing keeps working.
+      it('moves a scheduled listing to another future date', () =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Active,
+              publishedFrom: daysFromNow(1),
+              publishedTo: new Date('2099-06-30'),
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+          const dayAfterTomorrow = daysFromNow(2)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { status: ListingStatus.Active, publishedFrom: dayAfterTomorrow },
+            ctx.db
+          )
+          assert(result.ok)
+
+          const row = await ctx
+            .db('listing')
+            .where({ Id: listing.data.id })
+            .first()
+          expect(row.Status).toBe(ListingStatus.Active)
+          expect(new Date(row.PublishedFrom).toISOString().slice(0, 10)).toBe(
+            dayAfterTomorrow.toISOString().slice(0, 10)
+          )
+        }))
+    })
   })
 })

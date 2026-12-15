@@ -49,11 +49,15 @@ export const UpdateListingSchema = z.object({
   reviewedBy: z.string().nullable().optional(),
   tentativeAvailableFrom: z.coerce.date().nullable().optional(),
   rentalRule: z.enum(['SCORED', 'NON_SCORED']).optional(),
-  // Publishing is the only status change this endpoint allows: Active, live
-  // immediately if publishedFrom is today or earlier, "scheduled" if it's a
-  // future date — there is no separate stored status for that, it's read off
-  // publishedFrom (UTH-356). Closing/assigning has its own endpoint.
-  status: z.literal(ListingStatus.Active).optional(),
+  // Two status changes are allowed here. Active publishes: live immediately
+  // if publishedFrom is today or earlier, "scheduled" if it's a future date —
+  // there is no separate stored status for that, it's read off publishedFrom
+  // (UTH-356). An Active listing always has a publishedFrom. Draft only
+  // cancels a scheduled publication and clears publishedFrom (UTH-402).
+  // Closing/assigning has its own endpoint.
+  status: z
+    .union([z.literal(ListingStatus.Active), z.literal(ListingStatus.Draft)])
+    .optional(),
 })
 
 export type UpdateListing = z.infer<typeof UpdateListingSchema>

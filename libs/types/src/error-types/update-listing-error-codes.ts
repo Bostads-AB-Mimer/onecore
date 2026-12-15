@@ -3,6 +3,8 @@ enum UpdateListingErrorCodes {
   NoFields = 'no-fields',
   InvalidListingId = 'invalid-listing-id',
   InvalidPublicationPeriod = 'invalid-publication-period',
+  ListingNotScheduled = 'listing-not-scheduled',
+  PublishedFromRequired = 'published-from-required',
   Unknown = 'unknown',
 }
 

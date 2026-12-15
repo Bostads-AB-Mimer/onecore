@@ -145,6 +145,58 @@ describe(toVacantApartment, () => {
     }
   )
 
+  // UTH-402: a scheduled listing (Active, publishedFrom after now) is not
+  // published yet, so its apartment stays for the Schemalagda tab.
+  const scheduled = (publishedFrom: Date) => ({
+    ...listing(ListingStatus.Active)!,
+    publishedFrom,
+  })
+
+  it('keeps an apartment whose listing is scheduled and passes the listing through', () => {
+    const listingRow = scheduled(day(1))
+    const row = toVacantApartment({
+      availability: availability(),
+      residence: residence(),
+      blocks: [],
+      summary: summary({ currentListing: listingRow }),
+    })
+
+    expect(row?.rentalObjectCode).toBe('apt-1')
+    expect(row?.listing).toEqual(listingRow)
+  })
+
+  it('keeps a scheduled apartment even when a later open-ended block starts', () => {
+    const listingRow = scheduled(day(1))
+    const row = toVacantApartment({
+      availability: availability(),
+      residence: residence(),
+      blocks: [block({ fromDate: day(30), toDate: null })],
+      summary: summary({ currentListing: listingRow }),
+    })
+
+    expect(row?.rentalObjectCode).toBe('apt-1')
+    expect(row?.listing).toEqual(listingRow)
+  })
+
+  // guard: published today or earlier is live, and Expired is past publishing.
+  it.each([
+    ['Active, published from today', scheduled(day(0))],
+    ['Active, published from yesterday', scheduled(day(-1))],
+    [
+      'Expired with a future publishedFrom',
+      { ...scheduled(day(1)), status: ListingStatus.Expired },
+    ],
+  ])('still drops an apartment whose listing is %s', (_, currentListing) => {
+    const row = toVacantApartment({
+      availability: availability(),
+      residence: residence(),
+      blocks: [],
+      summary: summary({ currentListing }),
+    })
+
+    expect(row).toBeNull()
+  })
+
   it.each(['NATT', 'BLOCK', 'AVS', 'STUD'])(
     'drops an apartment with tenure type %s',
     (id) => {

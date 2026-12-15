@@ -333,3 +333,69 @@ describe('GET /leasing-portal/bostad/listings/:listingId', () => {
     expect(res.status).toBe(401)
   })
 })
+
+// UTH-402: Avbryt schemaläggning is a PATCH with status Draft (5); leasing
+// answers 409 listing-not-scheduled when the listing is no longer scheduled.
+describe('PATCH /leasing-portal/bostad/listings/:listingId', () => {
+  const draftListing = {
+    id: 42,
+    rentalObjectCode: '234-234-234-1009',
+    publishedFrom: null,
+    publishedTo: '2026-12-31T00:00:00.000Z',
+    status: 5,
+    rentalRule: 'SCORED',
+    listingCategory: 'APARTMENT',
+    reviewedAt: null,
+    reviewedBy: null,
+  }
+
+  it('forwards status Draft to core unchanged', async () => {
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: draftListing },
+    })
+
+    const res = await request(app.callback())
+      .patch('/leasing-portal/bostad/listings/42')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ status: 5 })
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toMatchObject({ id: 42, status: 5 })
+    expect(coreClient.calls).toEqual([
+      {
+        accessToken: 'cookie-token',
+        req: { method: 'patch', path: '/listings/42', data: { status: 5 } },
+      },
+    ])
+  })
+
+  it('passes core’s 409 listing-not-scheduled through', async () => {
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWith({
+      ok: false,
+      statusCode: 409,
+      err: { error: 'listing-not-scheduled' },
+    })
+
+    const res = await request(app.callback())
+      .patch('/leasing-portal/bostad/listings/42')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ status: 5 })
+
+    expect(res.status).toBe(409)
+    expect(res.body).toEqual({ error: 'listing-not-scheduled' })
+
+    // Declared too, so the frontend's generated types know the 409.
+    const spec = await request(app.callback()).get(
+      '/leasing-portal/openapi.json'
+    )
+    expect(
+      Object.keys(
+        spec.body.paths['/bostad/listings/{listingId}'].patch.responses
+      )
+    ).toContain('409')
+  })
+})

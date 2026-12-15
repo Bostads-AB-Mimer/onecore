@@ -663,7 +663,12 @@ const updateListing = async (
 ): Promise<
   AdapterResult<
     ListingWithoutRentalObject,
-    'not-found' | 'no-fields' | 'invalid-publication-period' | 'unknown'
+    | 'not-found'
+    | 'no-fields'
+    | 'invalid-publication-period'
+    | 'listing-not-scheduled'
+    | 'published-from-required'
+    | 'unknown'
   >
 > => {
   try {
@@ -688,6 +693,21 @@ const updateListing = async (
       )
       if (publishedFrom && publishedTo && publishedTo < publishedFrom) {
         return { ok: false, err: 'invalid-publication-period' }
+      }
+    }
+
+    // A published (Active) listing always has a publishedFrom — without one
+    // it would be neither live nor scheduled. Only checked when the request
+    // touches status or publishedFrom, like the period check above.
+    if (
+      data.status !== ListingStatus.Draft &&
+      ('status' in data || 'publishedFrom' in data)
+    ) {
+      const status = data.status ?? existing.Status
+      const publishedFrom =
+        'publishedFrom' in data ? data.publishedFrom : existing.PublishedFrom
+      if (status === ListingStatus.Active && !publishedFrom) {
+        return { ok: false, err: 'published-from-required' }
       }
     }
 
@@ -720,6 +740,25 @@ const updateListing = async (
     // fields is a client error, not a server error.
     if (Object.keys(updateFields).length === 0) {
       return { ok: false, err: 'no-fields' }
+    }
+
+    // Draft is only for cancelling a scheduled publication (UTH-402), which
+    // also clears publishedFrom. Decided in the UPDATE itself, so a listing
+    // that went live (or was cancelled) since the read above isn't touched.
+    if (data.status === ListingStatus.Draft) {
+      updateFields.PublishedFrom = null
+      const cancelledRows = await dbConnection<DbListing>('Listing')
+        .where('Id', listingId)
+        .andWhere('Status', ListingStatus.Active)
+        .andWhere('PublishedFrom', '>', new Date())
+        .update(updateFields)
+        .returning('*')
+
+      if (cancelledRows.length === 0) {
+        return { ok: false, err: 'listing-not-scheduled' }
+      }
+
+      return { ok: true, data: transformFromDbListing(cancelledRows[0]) }
     }
 
     const updatedRows = await dbConnection<DbListing>('Listing')

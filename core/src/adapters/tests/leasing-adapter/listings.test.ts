@@ -98,6 +98,29 @@ describe(leasingAdapter.updateListingStatus, () => {
   })
 })
 
+// UTH-402: leasing's 4xx on PATCH /listings/:id keep their status and code
+// all the way to core's caller instead of being read as a success.
+describe(leasingAdapter.updateListing, () => {
+  it.each([
+    [409, 'listing-not-scheduled'],
+    [400, 'published-from-required'],
+    [404, 'not-found'],
+  ])(
+    'returns err when leasing responds with %i %s',
+    async (statusCode, error) => {
+      nock(config.tenantsLeasesService.url)
+        .patch('/listings/7')
+        .reply(statusCode, { error })
+
+      const result = await leasingAdapter.updateListing(7, {
+        publishedFrom: null,
+      })
+
+      expect(result).toEqual({ ok: false, err: error, statusCode })
+    }
+  )
+})
+
 describe(leasingAdapter.getActiveListingByRentalObjectCode, () => {
   it('returns err if leasing responds with 404', async () => {
     nock(config.tenantsLeasesService.url)

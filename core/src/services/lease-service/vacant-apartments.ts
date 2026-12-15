@@ -20,7 +20,10 @@ export const routes = (router: KoaRouter) => {
    *       by the property service, not under an indefinite rental block, and
    *       not already published or further along in the letting process. Each
    *       row carries its draft listing (if any) and how many earlier rounds
-   *       closed without a tenant since the apartment was last let.
+   *       closed without a tenant since the apartment was last let. An
+   *       apartment whose listing is scheduled (Active with publishedFrom in
+   *       the future) is also included, with that listing, whatever its
+   *       block or vacancy date; vacantFrom may then be null.
    *     responses:
    *       '200':
    *         description: The vacant apartments.

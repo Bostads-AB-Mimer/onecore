@@ -198,15 +198,17 @@ async function updateListing(
   data: leasing.UpdateListing
 ): Promise<AdapterResult<leasing.ListingRecord, UpdateListingErrorCodes>> {
   try {
+    // Explicit validateStatus: only 200 is a success. Everything else lands
+    // in the catch below, so the process-wide default (<500) can't turn a
+    // 4xx into a success with no content.
     const res = await axios.patch(
       `${tenantsLeasesServiceUrl}/listings/${listingId}`,
-      data
+      data,
+      { validateStatus: (status) => status === 200 }
     )
 
     return { ok: true, data: res.data.content }
   } catch (err) {
-    // axios rejects on any non-2xx response, so 404/400 land here rather
-    // than in a `res.status !== 200` check after the await.
     if (axios.isAxiosError(err) && err.response) {
       if (err.response.status === 404) {
         return {
@@ -216,15 +218,24 @@ async function updateListing(
         }
       }
 
-      if (err.response.status === 400) {
-        // The service answers 400 with an error code for each reason.
+      if (err.response.status === 409) {
         return {
           ok: false,
-          err:
-            err.response.data?.error ===
-            UpdateListingErrorCodes.InvalidPublicationPeriod
-              ? UpdateListingErrorCodes.InvalidPublicationPeriod
-              : UpdateListingErrorCodes.NoFields,
+          err: UpdateListingErrorCodes.ListingNotScheduled,
+          statusCode: 409,
+        }
+      }
+
+      if (err.response.status === 400) {
+        // The service answers 400 with an error code for each reason; any
+        // other 400 (request validation) is read as no usable fields, as before.
+        const code = [
+          UpdateListingErrorCodes.InvalidPublicationPeriod,
+          UpdateListingErrorCodes.PublishedFromRequired,
+        ].find((c) => c === err.response?.data?.error)
+        return {
+          ok: false,
+          err: code ?? UpdateListingErrorCodes.NoFields,
           statusCode: 400,
         }
       }

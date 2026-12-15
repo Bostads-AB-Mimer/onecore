@@ -742,4 +742,54 @@ describe('PATCH /listings/:listingId', () => {
 
     expect(res.status).toBe(404)
   })
+
+  // UTH-402: Avbryt schemaläggning sends status Draft; the adapter decides
+  // whether the listing is scheduled, and its errors keep their meaning.
+  it('accepts status Draft and hands it to the adapter', async () => {
+    const listing = factory.listing.build({
+      id: 1337,
+      status: ListingStatus.Draft,
+    })
+    const spy = jest
+      .spyOn(listingAdapter, 'updateListing')
+      .mockResolvedValueOnce({ ok: true, data: listing })
+
+    const res = await request(app.callback())
+      .patch('/listings/1337')
+      .send({ status: ListingStatus.Draft })
+
+    expect(res.status).toBe(200)
+    expect(spy).toHaveBeenCalledWith(1337, { status: ListingStatus.Draft })
+  })
+
+  it.each([
+    ['listing-not-scheduled', 409],
+    ['published-from-required', 400],
+  ] as const)(
+    'responds to the adapter error %s with %i and the same code',
+    async (err, status) => {
+      jest
+        .spyOn(listingAdapter, 'updateListing')
+        .mockResolvedValueOnce({ ok: false, err })
+
+      const res = await request(app.callback())
+        .patch('/listings/1337')
+        .send({ publishedFrom: null })
+
+      expect(res.status).toBe(status)
+      expect(res.body.error).toBe(err)
+    }
+  )
+
+  // guard: Draft is the only status added; closing has its own endpoint.
+  it('responds with 400 for any other status, without calling the adapter', async () => {
+    const spy = jest.spyOn(listingAdapter, 'updateListing')
+
+    const res = await request(app.callback())
+      .patch('/listings/1337')
+      .send({ status: ListingStatus.Closed })
+
+    expect(res.status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
 })

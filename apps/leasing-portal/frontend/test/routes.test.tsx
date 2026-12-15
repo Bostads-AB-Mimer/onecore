@@ -71,6 +71,25 @@ describe('leasingRoutes', () => {
     ).toBe('page')
   })
 
+  // UTH-402: the Bostad page has two tabs, addressed like poangsatt's.
+  it.each([
+    ['/uthyrning/bostad', 'Publicera', 'Schemalagda'],
+    ['/uthyrning/bostad/schemalagda', 'Schemalagda', 'Publicera'],
+  ])('marks the active Bostad tab at %s', (url, active, inactive) => {
+    renderAt(url)
+
+    expect(screen.getByRole('heading', { name: 'Bostad' })).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: active }).getAttribute('aria-current')
+    ).toBe('page')
+    expect(
+      screen.getByRole('link', { name: inactive }).getAttribute('aria-current')
+    ).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'Schemalagda' }).getAttribute('href')
+    ).toBe('/uthyrning/bostad/schemalagda')
+  })
+
   it('keeps poangfritt as its own page', () => {
     renderAt('/uthyrning/bostad/poangfritt')
 
