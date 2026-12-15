@@ -73,11 +73,13 @@ const withContactIds = (
 })
 
 /**
- * The lease without the building manager's name: staff names are not for
- * integrations, only for staff tokens.
+ * The lease without what only staff need: the building manager's name (staff
+ * names are not for integrations) and the link to the lease in the leasing
+ * system's admin UI.
  */
-const withoutBuildingManager = ({
+const withoutStaffFields = ({
   buildingManager: _buildingManager,
+  externalUrl: _externalUrl,
   ...lease
 }: LeaseSearchResultContactIds): LeaseSearchResultContactIds => lease
 
@@ -423,7 +425,8 @@ export const routes = (router: KoaRouter) => {
    *       Search leases with comprehensive filtering options.
    *       Requires the realm role leases:read or api-access. Without api-access,
    *       each contact has contactCode and contactType only, buildingManager
-   *       is left out, and q, name and sortBy=tenantName answer 400.
+   *       and externalUrl are left out, and q, name and sortBy=tenantName
+   *       answer 400.
    *     parameters:
    *       - in: query
    *         name: q
@@ -687,7 +690,7 @@ export const routes = (router: KoaRouter) => {
           ...result,
           content: mayReadContactDetails
             ? content
-            : content.map(withoutBuildingManager),
+            : content.map(withoutStaffFields),
         }
         return
       }

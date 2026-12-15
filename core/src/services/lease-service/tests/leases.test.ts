@@ -1144,17 +1144,16 @@ describe('leases routes', () => {
         expect(lookupSpy).not.toHaveBeenCalled()
       })
 
-      it('leaves out the building manager', async () => {
+      it('leaves out the building manager and the external url', async () => {
         // Arrange
-        jest
-          .spyOn(tenantLeaseAdapter, 'searchLeases')
-          .mockResolvedValue(
-            buildPaginatedResponse([
-              factory.leaseSearchResult.build({
-                buildingManager: 'Kim Exempel',
-              }),
-            ])
-          )
+        jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+          buildPaginatedResponse([
+            factory.leaseSearchResult.build({
+              buildingManager: 'Kim Exempel',
+              externalUrl: 'https://leasing.example.com/leases/1',
+            }),
+          ])
+        )
 
         // Act
         const res = await request(app.callback()).get(
@@ -1164,6 +1163,7 @@ describe('leases routes', () => {
         // Assert
         expect(res.status).toBe(200)
         expect(res.body.content[0]).not.toHaveProperty('buildingManager')
+        expect(res.body.content[0]).not.toHaveProperty('externalUrl')
       })
 
       it.each([
