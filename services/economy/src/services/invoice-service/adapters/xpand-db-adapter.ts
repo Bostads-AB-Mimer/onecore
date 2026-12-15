@@ -17,6 +17,11 @@ import {
 } from '@src/common/types'
 import { mapContactFlags } from '@src/services/common/adapters/xpand-db-adapter'
 import {
+  getAccountingRuleYears,
+  keepLatestAccountingRules,
+  LAST_ACCOUNTING_RULES_YEAR,
+} from '@src/services/common/xpand-accounting-rules'
+import {
   InvoiceRowWithAccounting,
   InvoiceWithAccounting,
   RentalBlockWithAccounting,
@@ -126,12 +131,9 @@ export const enrichInvoiceWithAccounting = async (
   return invoice
 }
 
-// The last year Xpand has rental specific rules for.
-const LAST_RENTAL_RULES_YEAR = '2026'
-
 /**
  * Returns the cost code and property of each rental object for the given year.
- * Rental objects without a rule for a year after LAST_RENTAL_RULES_YEAR get
+ * Rental objects without a rule for a year after LAST_ACCOUNTING_RULES_YEAR get
  * their rule for that year instead. Earlier years have no fallback.
  */
 export const getRentalSpecificRules = async (
@@ -139,7 +141,7 @@ export const getRentalSpecificRules = async (
   year: string
 ): Promise<RentalSpecificRules> => {
   const rules = await getRentalSpecificRulesForYear(rentalIds, year)
-  if (Number(year) <= Number(LAST_RENTAL_RULES_YEAR)) {
+  if (Number(year) <= Number(LAST_ACCOUNTING_RULES_YEAR)) {
     return rules
   }
 
@@ -151,14 +153,14 @@ export const getRentalSpecificRules = async (
   logger.info(
     {
       year,
-      fallbackYear: LAST_RENTAL_RULES_YEAR,
+      fallbackYear: LAST_ACCOUNTING_RULES_YEAR,
       rentalObjects: missingRentalIds.length,
     },
     'Using rental specific rules from an earlier year'
   )
   const fallbackRules = await getRentalSpecificRulesForYear(
     missingRentalIds,
-    LAST_RENTAL_RULES_YEAR
+    LAST_ACCOUNTING_RULES_YEAR
   )
   return { ...fallbackRules, ...rules }
 }
@@ -379,16 +381,17 @@ const transformRentalBlockWithAccounting = (
  * or end inside the range are included. The caller truncates them to the range.
  * Only the cost (INKOP) accounting of the block is used. Some blocks also have income (INTAKT)
  * accounting, which would otherwise be returned as a second block with the same dates.
+ * Blocks without accounting for the year use an earlier year, see getAccountingRuleYears.
  */
 export const getActiveRentalBlocksWithAccounting = async (
   rentalId: string,
   from: Date,
   to: Date
 ) => {
-  const year = from.toISOString().substring(0, 4)
+  const years = getAccountingRuleYears(from.toISOString().substring(0, 4))
 
   const blockWithAccounting = await db.raw(
-    `select p1, p2, p3, p4, p5, hyspt.fdate as fromDate, hyspt.tdate as toDate, hyspa.caption as caption from hyspt 
+    `select p1, p2, p3, p4, p5, hyspt.fdate as fromDate, hyspt.tdate as toDate, hyspa.caption as caption, hyspa.keyhyspa as ruleKey, repsk.year as ruleYear from hyspt 
   inner join hyspa on hyspt.keyhyspa = hyspa.keyhyspa
   inner join repsk on hyspa.keyhyspa = repsk.keycode
   inner join babuf ON hyspt.keycmobj = babuf.keycmobj
@@ -396,12 +399,14 @@ export const getActiveRentalBlocksWithAccounting = async (
   where babuf.hyresid = ?
   and hyspt.fdate <= ?
   and (hyspt.tdate >= ? or hyspt.tdate is null)
-  and repsk.year = ?
+  and repsk.year in (${years.map(() => '?').join(', ')})
   and repsk.keyrektk = 'INKOP'`,
-    [rentalId, to, from, year]
+    [rentalId, to, from, ...years]
   )
 
-  return blockWithAccounting.map(transformRentalBlockWithAccounting)
+  return keepLatestAccountingRules(blockWithAccounting).map(
+    transformRentalBlockWithAccounting
+  )
 }
 
 // SQL Server allows at most 2100 bind parameters per query, so long id lists

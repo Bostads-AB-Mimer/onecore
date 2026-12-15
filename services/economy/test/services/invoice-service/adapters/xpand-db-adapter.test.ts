@@ -233,6 +233,8 @@ describe(adapter.getActiveRentalBlocksWithAccounting, () => {
   it('selects and maps all posting columns p1-p5 of the block', async () => {
     mockRaw.mockResolvedValue([
       {
+        ruleKey: 'BLOCK1',
+        ruleYear: '2026',
         p1: '6100 ',
         p2: '0061 ',
         p3: '26001 ',
@@ -268,6 +270,8 @@ describe(adapter.getActiveRentalBlocksWithAccounting, () => {
   it('maps blank or null posting columns to undefined so rental object rules can fill them', async () => {
     mockRaw.mockResolvedValue([
       {
+        ruleKey: 'BLOCK1',
+        ruleYear: '2026',
         p1: '3086 ',
         p2: '      ',
         p3: '',
@@ -305,5 +309,37 @@ describe(adapter.getActiveRentalBlocksWithAccounting, () => {
     expect(sql).toMatch(/repsk\.keyrektk = 'INKOP'/)
     // fdate is compared with the end of the range, tdate with the start
     expect(bindings).toEqual(['RO1', to, from, '2026'])
+  })
+
+  it('uses the 2026 accounting of a block that has none for a later year', async () => {
+    // Arrange
+    const block = {
+      p2: null,
+      p3: null,
+      p4: null,
+      p5: null,
+      fromDate: new Date('2027-01-01T00:00:00.000Z'),
+      toDate: null,
+    }
+    mockRaw.mockResolvedValue([
+      { ...block, ruleKey: 'BOTH', ruleYear: '2026', p1: '3081' },
+      { ...block, ruleKey: 'BOTH', ruleYear: '2027', p1: '3082' },
+      { ...block, ruleKey: 'ONLY2026', ruleYear: '2026', p1: '3086' },
+    ])
+    const from = new Date('2027-01-01T00:00:00.000Z')
+    const to = new Date('2027-01-31T00:00:00.000Z')
+
+    // Act
+    const result = await adapter.getActiveRentalBlocksWithAccounting(
+      'RO1',
+      from,
+      to
+    )
+
+    // Assert
+    expect(result.map(({ account }) => account)).toEqual(['3082', '3086'])
+    const [sql, bindings] = mockRaw.mock.calls[0]
+    expect(sql).toMatch(/repsk\.year in \(\?, \?\)/)
+    expect(bindings).toEqual(['RO1', to, from, '2027', '2026'])
   })
 })
