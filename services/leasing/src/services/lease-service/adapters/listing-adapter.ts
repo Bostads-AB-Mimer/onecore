@@ -372,6 +372,7 @@ const updateApplicantStatus = async (
 type GetListingsParams = {
   listingCategory?: 'PARKING_SPACE' | 'APARTMENT' | 'STORAGE'
   published?: boolean
+  scheduled?: boolean
   rentalRule?: 'SCORED' | 'NON_SCORED'
   rentalObjectCode?: string
 }
@@ -391,6 +392,12 @@ const getListings = async (
           .andWhere(function () {
             this.whereNull('PublishedTo').orWhere('PublishedTo', '>=', now)
           })
+      }
+      if (params.scheduled) {
+        // Scheduled: active but not yet live
+        builder
+          .andWhere('Status', '=', ListingStatus.Active)
+          .andWhere('PublishedFrom', '>', now)
       }
       if (params.rentalRule) {
         builder.andWhere('RentalRule', '=', params.rentalRule)

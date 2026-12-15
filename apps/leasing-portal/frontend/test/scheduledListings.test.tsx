@@ -57,7 +57,11 @@ const scheduledApartment = {
   block: null,
   listing,
   closedListingsSinceLastLease: 0,
+  vacant: true,
 }
+
+// UTH-406: the apartment left the vacant list after it was scheduled.
+const notVacantApartment = { ...scheduledApartment, vacant: false }
 
 const draftApartment = {
   ...scheduledApartment,
@@ -253,5 +257,59 @@ describe('Schemalagda tab', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Spara utkast' })
     ).toBeTruthy()
+  })
+
+  it('marks a scheduled listing whose apartment is no longer vacant', async () => {
+    stubBff(json({ content: [notVacantApartment] }))
+
+    renderAt(SCHEDULED_URL)
+
+    await screen.findByText('Trädgårdsgatan 19')
+    const row = screen
+      .getByText('Trädgårdsgatan 19')
+      .closest('tr') as HTMLElement
+    expect(within(row).getByText('Inte längre ledig')).toBeTruthy()
+  })
+
+  it('does not mark a scheduled listing whose apartment is still vacant', async () => {
+    stubBff(json({ content: [scheduledApartment] }))
+
+    renderAt(SCHEDULED_URL)
+
+    await screen.findByText('Trädgårdsgatan 19')
+    expect(screen.queryByText('Inte längre ledig')).toBeNull()
+  })
+
+  it('warns that a cancelled not-vacant listing leaves both tabs, and then it does', async () => {
+    const patches = stubBff(
+      json({ content: [notVacantApartment] }),
+      json({ content: { ...listing, status: 5, publishedFrom: null } })
+    )
+
+    renderAt(SCHEDULED_URL)
+    await screen.findByText('Trädgårdsgatan 19')
+    openRowMenu('Trädgårdsgatan 19')
+    fireEvent.click(menuItem('Avbryt schemaläggning'))
+
+    const confirm = await screen.findByRole('alertdialog')
+    expect(
+      within(confirm).getByText(
+        'Annonsen publiceras inte och sparas som utkast. Lägenheten är inte längre ledig, så den visas inte under Publicera.'
+      )
+    ).toBeTruthy()
+    const confirmButton = within(confirm)
+      .getAllByRole('button')
+      .find((b) => b.textContent !== 'Avbryt') as HTMLElement
+    fireEvent.click(confirmButton)
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(JSON.parse(await patches[0].text())).toEqual({ status: 5 })
+    expect(await screen.findByText('Inga schemalagda annonser')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('link', { name: /^Publicera( \d+)?$/ }))
+    expect(
+      await screen.findByText('Inga lediga lägenheter att publicera')
+    ).toBeTruthy()
+    expect(screen.queryByText('Trädgårdsgatan 19')).toBeNull()
   })
 })

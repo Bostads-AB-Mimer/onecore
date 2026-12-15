@@ -68,6 +68,7 @@ describe('useUpdateListing', () => {
 describe('useUpdateListing and the vacant-apartments cache', () => {
   const apartment = (code: string, listingId: number) => ({
     rentalObjectCode: code,
+    vacant: true,
     listing: {
       id: listingId,
       rentalObjectCode: code,

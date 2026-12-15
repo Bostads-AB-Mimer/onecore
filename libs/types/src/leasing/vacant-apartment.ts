@@ -41,6 +41,9 @@ export const VacantApartmentSchema = z.object({
   block: VacantApartmentBlockSchema.nullable(), // latest block, if any
   listing: ListingSchema.nullable(), // Draft or scheduled listing, when one exists
   closedListingsSinceLastLease: z.number().int(), // failed rounds for this vacancy
+  // False when the apartment is only listed for its scheduled listing: no
+  // longer vacant, excluded tenure, no rent, open-ended block or no date.
+  vacant: z.boolean(),
 })
 
 export type VacantApartment = z.infer<typeof VacantApartmentSchema>

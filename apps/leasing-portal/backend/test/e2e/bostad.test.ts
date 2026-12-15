@@ -28,6 +28,7 @@ const apartment = {
   block: null,
   listing: null,
   closedListingsSinceLastLease: 0,
+  vacant: true,
 }
 
 describe('GET /leasing-portal/bostad/vacant-apartments', () => {
@@ -62,6 +63,42 @@ describe('GET /leasing-portal/bostad/vacant-apartments', () => {
         req: { method: 'get', path: '/vacant-apartments' },
       },
     ])
+  })
+
+  it('passes a no-longer-vacant row through with vacant false', async () => {
+    const { app, coreClient } = makeTestApp()
+    const notVacant = {
+      ...apartment,
+      vacant: false,
+      listing: {
+        id: 7,
+        rentalObjectCode: apartment.rentalObjectCode,
+        status: 1,
+        rentalRule: 'SCORED',
+        listingCategory: 'APARTMENT',
+        publishedFrom: '2026-12-20T00:00:00.000Z',
+        publishedTo: null,
+        reviewedAt: null,
+        reviewedBy: null,
+      },
+    }
+    coreClient.respondWith({
+      ok: true,
+      statusCode: 200,
+      data: { content: [notVacant], _links: [] },
+    })
+
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/vacant-apartments')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body.content).toHaveLength(1)
+    expect(res.body.content[0]).toMatchObject({
+      rentalObjectCode: apartment.rentalObjectCode,
+      vacant: false,
+      listing: { id: 7 },
+    })
   })
 
   it('answers 502 when core sends an unexpected shape', async () => {

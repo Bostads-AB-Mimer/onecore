@@ -44,6 +44,11 @@ const buildColumns = (
         <span className="block text-xs text-muted-foreground">
           {a.rentalObjectCode}
         </span>
+        {!a.vacant && (
+          <span className="block text-xs text-muted-foreground">
+            Inte längre ledig
+          </span>
+        )}
       </>
     ),
   },
@@ -171,8 +176,9 @@ export function ScheduledListingsTable() {
           <AlertDialogHeader>
             <AlertDialogTitle>Avbryt schemaläggning?</AlertDialogTitle>
             <AlertDialogDescription>
-              Annonsen publiceras inte och flyttas tillbaka till Publicera som
-              utkast.
+              {cancelling?.vacant === false
+                ? 'Annonsen publiceras inte och sparas som utkast. Lägenheten är inte längre ledig, så den visas inte under Publicera.'
+                : 'Annonsen publiceras inte och flyttas tillbaka till Publicera som utkast.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

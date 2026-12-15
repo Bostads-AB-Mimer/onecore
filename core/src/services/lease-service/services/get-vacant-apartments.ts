@@ -1,4 +1,5 @@
 import {
+  Listing,
   ListingStatus,
   RentalObjectAvailabilityInfo,
   leasing,
@@ -35,6 +36,8 @@ export const isScheduledListing = (
 export const EXCLUDED_TENURE_TYPES = new Set(['NATT', 'BLOCK', 'AVS', 'STUD'])
 
 export type VacantApartmentSources = {
+  // False for an apartment fetched only because it has a scheduled listing.
+  inVacantList: boolean
   availability: RentalObjectAvailabilityInfo
   residence: property.ResidenceBatchItem
   blocks: Block[]
@@ -43,25 +46,32 @@ export type VacantApartmentSources = {
 
 /** Pure merge of the sources into one row; null when the row is out. */
 export const toVacantApartment = ({
+  inVacantList,
   availability,
   residence,
   blocks,
   summary,
 }: VacantApartmentSources): leasing.VacantApartment | null => {
-  if (EXCLUDED_TENURE_TYPES.has(availability.rentalTenureType?.id)) return null
-  // No rent configured means it is not let through this process (e.g. SÄLEN).
-  if (!availability.rent.amount) return null
-
   const listing = summary.currentListing
-  // A scheduled listing was already set up to publish, so the block and
-  // vacancy checks below don't take it off the Schemalagda tab.
+  // A scheduled listing was already set up to publish, so none of the checks
+  // below take it off the Schemalagda tab; they only clear `vacant`.
   const scheduled = isScheduledListing(listing)
+  if (!scheduled && !inVacantList) return null
+
+  const excludedTenure = EXCLUDED_TENURE_TYPES.has(
+    availability.rentalTenureType?.id
+  )
+  // No rent configured means it is not let through this process (e.g. SÄLEN).
+  const noRent = !availability.rent.amount
+  if (!scheduled && (excludedTenure || noRent)) return null
+
   if (listing && !scheduled && LETTING_IN_PROGRESS.includes(listing.status))
     return null
 
   // An open-ended block, started or not, has no date to let from.
   const block = governingBlock(blocks)
-  if (!scheduled && block && block.toDate === null) return null
+  const openEndedBlock = !!block && block.toDate === null
+  if (!scheduled && openEndedBlock) return null
 
   // Same rule as parking spaces and the listing page: the day after the
   // block ends, or the leases' date if later. None means the leases hold the
@@ -72,6 +82,13 @@ export const toVacantApartment = ({
     block?.toDate
   )
   if (!scheduled && !vacantFrom) return null
+
+  const vacant =
+    inVacantList &&
+    !excludedTenure &&
+    !noRent &&
+    !openEndedBlock &&
+    !!vacantFrom
 
   return {
     rentalObjectCode: availability.rentalObjectCode,
@@ -101,6 +118,7 @@ export const toVacantApartment = ({
       : null,
     listing,
     closedListingsSinceLastLease: summary.closedListingsSinceLastLease,
+    vacant,
   }
 }
 
@@ -109,25 +127,89 @@ export type GetVacantApartmentsError =
   | 'get-residences-failed'
   | 'get-rental-blocks-failed'
   | 'get-listing-summaries-failed'
+  | 'get-scheduled-listings-failed'
+  | 'get-scheduled-availabilities-failed'
+
+/** Codes with a scheduled listing whose apartment is not in the vacant list. */
+const getScheduledAvailabilitiesOutsideVacantList = async (
+  listings: Listing[],
+  vacant: RentalObjectAvailabilityInfo[]
+): Promise<
+  AdapterResult<
+    RentalObjectAvailabilityInfo[],
+    'get-scheduled-availabilities-failed'
+  >
+> => {
+  const now = new Date()
+  const vacantCodes = new Set(vacant.map((a) => a.rentalObjectCode.trim()))
+  const missing = [
+    ...new Set(
+      listings
+        .filter((l) => isScheduledListing(l, now))
+        .map((l) => l.rentalObjectCode.trim())
+    ),
+  ].filter((code) => !vacantCodes.has(code))
+  if (missing.length === 0) return { ok: true, data: [] }
+
+  const result = await leasingAdapter.getRentalObjectAvailabilities(missing)
+  if (result.ok) return { ok: true, data: result.data }
+  if (result.err === 'availabilities-not-found') {
+    // The rest of the list is still right; only these rows are left out.
+    logger.warn(
+      { count: missing.length, sample: missing.slice(0, 10) },
+      'Availabilities for scheduled apartments outside the vacant list were not found'
+    )
+    return { ok: true, data: [] }
+  }
+  return { ok: false, err: 'get-scheduled-availabilities-failed' }
+}
 
 /** Apartments for the "Publicera" and "Schemalagda" steps; see toVacantApartment for the rules.
+ * Apartments with a scheduled listing are included even when no longer vacant.
  * Codes Tenfast knows but property does not are logged and dropped. */
 export const getVacantApartments = async (): Promise<
   AdapterResult<leasing.VacantApartment[], GetVacantApartmentsError>
 > => {
-  const availabilities =
-    await leasingAdapter.getVacantRentalObjectAvailabilities('apartment')
-  if (!availabilities.ok) {
+  const [vacantAvailabilities, scheduledListings] = await Promise.all([
+    leasingAdapter.getVacantRentalObjectAvailabilities('apartment'),
+    leasingAdapter.getListings({
+      listingCategory: 'APARTMENT',
+      scheduled: true,
+    }),
+  ])
+  if (!vacantAvailabilities.ok) {
     return { ok: false, err: 'get-availabilities-failed' }
   }
-  if (availabilities.data.length === 0) return { ok: true, data: [] }
+  if (!scheduledListings.ok) {
+    return { ok: false, err: 'get-scheduled-listings-failed' }
+  }
 
-  const codes = availabilities.data.map((a) => a.rentalObjectCode)
+  const scheduledAvailabilities =
+    await getScheduledAvailabilitiesOutsideVacantList(
+      scheduledListings.data,
+      vacantAvailabilities.data
+    )
+  if (!scheduledAvailabilities.ok) return scheduledAvailabilities
+
+  const sources = [
+    ...vacantAvailabilities.data.map((availability) => ({
+      availability,
+      inVacantList: true,
+    })),
+    ...scheduledAvailabilities.data.map((availability) => ({
+      availability,
+      inVacantList: false,
+    })),
+  ]
+  if (sources.length === 0) return { ok: true, data: [] }
+
+  const availabilities = sources.map((s) => s.availability)
+  const codes = availabilities.map((a) => a.rentalObjectCode)
   const [residences, blocks, summaries] = await Promise.all([
     propertyBaseAdapter.getResidencesBatch(codes),
     propertyBaseAdapter.getRentalBlocksBatch(codes),
     leasingAdapter.getListingSummariesByRentalObjectCodes({
-      rentalObjects: availabilities.data.map((a) => ({
+      rentalObjects: availabilities.map((a) => ({
         rentalObjectCode: a.rentalObjectCode,
         listingHistorySince: a.listingHistorySince ?? null,
       })),
@@ -151,7 +233,7 @@ export const getVacantApartments = async (): Promise<
 
   const rows: leasing.VacantApartment[] = []
   const unknown: string[] = []
-  for (const availability of availabilities.data) {
+  for (const { availability, inVacantList } of sources) {
     const code = availability.rentalObjectCode
     const residence = residenceByCode.get(code)
     const summary = summaryByCode.get(code)
@@ -160,6 +242,7 @@ export const getVacantApartments = async (): Promise<
       continue
     }
     const row = toVacantApartment({
+      inVacantList,
       availability,
       residence,
       blocks: blocksByCode.get(code) ?? [],

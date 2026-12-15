@@ -97,6 +97,7 @@ afterEach(() => jest.useRealTimers())
 describe(toVacantApartment, () => {
   it('keeps an apartment without a listing and copies the sources', () => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [],
@@ -116,12 +117,14 @@ describe(toVacantApartment, () => {
       block: null,
       listing: null,
       closedListingsSinceLastLease: 2,
+      vacant: true,
     })
   })
 
   it('keeps an apartment with a draft listing and exposes it', () => {
     const draft = listing(ListingStatus.Draft)
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [],
@@ -129,12 +132,14 @@ describe(toVacantApartment, () => {
     })
 
     expect(row?.listing).toEqual(draft)
+    expect(row?.vacant).toBe(true)
   })
 
   it.each([ListingStatus.Active, ListingStatus.Expired])(
     'drops an apartment whose listing has status %s',
     (status) => {
       const row = toVacantApartment({
+        inVacantList: true,
         availability: availability(),
         residence: residence(),
         blocks: [],
@@ -155,6 +160,7 @@ describe(toVacantApartment, () => {
   it('keeps an apartment whose listing is scheduled and passes the listing through', () => {
     const listingRow = scheduled(day(1))
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [],
@@ -168,6 +174,7 @@ describe(toVacantApartment, () => {
   it('keeps a scheduled apartment even when a later open-ended block starts', () => {
     const listingRow = scheduled(day(1))
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [block({ fromDate: day(30), toDate: null })],
@@ -176,7 +183,36 @@ describe(toVacantApartment, () => {
 
     expect(row?.rentalObjectCode).toBe('apt-1')
     expect(row?.listing).toEqual(listingRow)
+    expect(row?.vacant).toBe(false)
   })
+
+  // UTH-406: a scheduled listing stays on Schemalagda whatever the tenure or
+  // rent, but is flagged as no longer vacant.
+  it.each([
+    ['tenure type STUD', { id: 'STUD', name: 'Student' }, 14200],
+    ['no configured rent', { id: 'STD', name: 'Standard' }, 0],
+  ])(
+    'keeps a scheduled apartment with %s and marks it not vacant',
+    (_label, rentalTenureType, amount) => {
+      const listingRow = scheduled(day(1))
+      const row = toVacantApartment({
+        inVacantList: true,
+        availability: factory.rentalObjectAvailabilityInfo.build({
+          rentalObjectCode: 'apt-1',
+          vacantFrom: day(10),
+          rent: factory.rentalObjectRent.build({ amount }),
+          rentalTenureType,
+        }),
+        residence: residence(),
+        blocks: [],
+        summary: summary({ currentListing: listingRow }),
+      })
+
+      expect(row?.rentalObjectCode).toBe('apt-1')
+      expect(row?.listing).toEqual(listingRow)
+      expect(row?.vacant).toBe(false)
+    }
+  )
 
   // guard: published today or earlier is live, and Expired is past publishing.
   it.each([
@@ -188,6 +224,7 @@ describe(toVacantApartment, () => {
     ],
   ])('still drops an apartment whose listing is %s', (_, currentListing) => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [],
@@ -201,6 +238,7 @@ describe(toVacantApartment, () => {
     'drops an apartment with tenure type %s',
     (id) => {
       const row = toVacantApartment({
+        inVacantList: true,
         availability: factory.rentalObjectAvailabilityInfo.build({
           rentalObjectCode: 'apt-1',
           rentalTenureType: { id, name: id },
@@ -216,6 +254,7 @@ describe(toVacantApartment, () => {
 
   it('drops an apartment without a configured rent', () => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: factory.rentalObjectAvailabilityInfo.build({
         rentalObjectCode: 'apt-1',
         rent: factory.rentalObjectRent.build({ amount: 0 }),
@@ -230,6 +269,7 @@ describe(toVacantApartment, () => {
 
   it('drops an apartment that the leases hold until further notice', () => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: factory.rentalObjectAvailabilityInfo.build({
         rentalObjectCode: 'apt-1',
         vacantFrom: undefined,
@@ -248,6 +288,7 @@ describe(toVacantApartment, () => {
     ['future', day(5)],
   ])('drops an apartment under a %s open-ended block', (_label, fromDate) => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(),
       residence: residence(),
       blocks: [block({ fromDate, toDate: null, blockReason: 'Rivning' })],
@@ -262,6 +303,7 @@ describe(toVacantApartment, () => {
     ['future', day(5)],
   ])('lets from the day after a %s dated block', (_label, fromDate) => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(day(2)),
       residence: residence(),
       blocks: [block({ fromDate, toDate: day(20), blockReason: 'Reparation' })],
@@ -274,6 +316,7 @@ describe(toVacantApartment, () => {
 
   it('keeps the Tenfast date when it is later than the block end', () => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(day(30)),
       residence: residence(),
       blocks: [block({ fromDate: day(-2), toDate: day(20) })],
@@ -285,6 +328,7 @@ describe(toVacantApartment, () => {
 
   it('uses the block that ends last when there are several', () => {
     const row = toVacantApartment({
+      inVacantList: true,
       availability: availability(day(2)),
       residence: residence(),
       blocks: [
@@ -301,6 +345,9 @@ describe(toVacantApartment, () => {
 
 describe('GET /vacant-apartments', () => {
   it('composes the three sources and skips codes property does not know', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListings')
+      .mockResolvedValueOnce({ ok: true, data: [] })
     jest
       .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
       .mockResolvedValueOnce({
@@ -343,12 +390,16 @@ describe('GET /vacant-apartments', () => {
       rent: 14200,
       vacantFrom: day(21).toISOString(),
       block: { reason: 'Reparation' },
+      vacant: true,
     })
   })
 
   it('returns an empty list without calling the other services when nothing is vacant', async () => {
     jest
       .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+      .mockResolvedValueOnce({ ok: true, data: [] })
+    jest
+      .spyOn(leasingAdapter, 'getListings')
       .mockResolvedValueOnce({ ok: true, data: [] })
     const residencesSpy = jest.spyOn(propertyBaseAdapter, 'getResidencesBatch')
 
@@ -364,6 +415,9 @@ describe('GET /vacant-apartments', () => {
       .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
       .mockResolvedValueOnce({ ok: true, data: [availability()] })
     jest
+      .spyOn(leasingAdapter, 'getListings')
+      .mockResolvedValueOnce({ ok: true, data: [] })
+    jest
       .spyOn(propertyBaseAdapter, 'getResidencesBatch')
       .mockResolvedValueOnce({ ok: false, err: 'unknown' })
     jest
@@ -377,5 +431,199 @@ describe('GET /vacant-apartments', () => {
 
     expect(res.status).toBe(500)
     expect(res.body.error).toBe('get-residences-failed')
+  })
+
+  // UTH-406: a scheduled listing whose apartment dropped off the vacant list
+  // still comes back, flagged as no longer vacant.
+  describe('scheduled listings outside the vacant list', () => {
+    const scheduledListing = (
+      rentalObjectCode: string,
+      publishedFrom = day(1)
+    ) =>
+      factory.listing.build({
+        id: 99,
+        rentalObjectCode,
+        status: ListingStatus.Active,
+        publishedFrom,
+        publishedTo: undefined,
+        listingCategory: 'APARTMENT',
+      })
+
+    const scheduledSummary = (rentalObjectCode: string) =>
+      summary({
+        rentalObjectCode,
+        currentListing: {
+          ...listing(ListingStatus.Active)!, // Active always builds a listing
+          id: 99,
+          rentalObjectCode,
+          publishedFrom: day(1),
+        },
+      })
+
+    const availabilityFor = (rentalObjectCode: string) =>
+      factory.rentalObjectAvailabilityInfo.build({
+        rentalObjectCode,
+        vacantFrom: day(10),
+        rent: factory.rentalObjectRent.build({ amount: 14200 }),
+        rentalTenureType: { id: 'STD', name: 'Standard' },
+      })
+
+    const mockSources = (codes: string[]) => {
+      jest.spyOn(propertyBaseAdapter, 'getResidencesBatch').mockResolvedValue({
+        ok: true,
+        data: codes.map((code) => residence({ rentalId: code })),
+      })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRentalBlocksBatch')
+        .mockResolvedValue({ ok: true, data: [] })
+      jest
+        .spyOn(leasingAdapter, 'getListingSummariesByRentalObjectCodes')
+        .mockResolvedValue({
+          ok: true,
+          data: codes.map((code) =>
+            code === 'apt-9'
+              ? scheduledSummary(code)
+              : summary({ rentalObjectCode: code })
+          ),
+        })
+    }
+
+    it('returns a scheduled apartment that is no longer vacant, flagged not vacant', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+      const listingsSpy = jest
+        .spyOn(leasingAdapter, 'getListings')
+        .mockResolvedValueOnce({ ok: true, data: [scheduledListing('apt-9')] })
+      const extraSpy = jest
+        .spyOn(leasingAdapter, 'getRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availabilityFor('apt-9')] })
+      mockSources(['apt-9'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(200)
+      expect(listingsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          listingCategory: 'APARTMENT',
+          scheduled: true,
+        })
+      )
+      expect(extraSpy).toHaveBeenCalledTimes(1)
+      expect(extraSpy.mock.calls[0][0]).toEqual(['apt-9'])
+      expect(res.body.content).toHaveLength(1)
+      expect(res.body.content[0]).toMatchObject({
+        rentalObjectCode: 'apt-9',
+        vacant: false,
+        listing: { id: 99, status: ListingStatus.Active },
+      })
+    })
+
+    it('ignores a listing that is already live and makes no extra availability call', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availability()] })
+      jest.spyOn(leasingAdapter, 'getListings').mockResolvedValueOnce({
+        ok: true,
+        data: [scheduledListing('apt-5', day(-1))],
+      })
+      const extraSpy = jest.spyOn(
+        leasingAdapter,
+        'getRentalObjectAvailabilities'
+      )
+      mockSources(['apt-1'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(200)
+      expect(extraSpy).not.toHaveBeenCalled()
+      expect(
+        res.body.content.map(
+          (row: { rentalObjectCode: string }) => row.rentalObjectCode
+        )
+      ).toEqual(['apt-1'])
+      expect(res.body.content[0].vacant).toBe(true)
+    })
+
+    it('matches a space-padded scheduled code to the vacant row', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availability()] })
+      jest.spyOn(leasingAdapter, 'getListings').mockResolvedValueOnce({
+        ok: true,
+        data: [scheduledListing(' apt-1  ')],
+      })
+      const extraSpy = jest.spyOn(
+        leasingAdapter,
+        'getRentalObjectAvailabilities'
+      )
+      mockSources(['apt-1'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(200)
+      expect(extraSpy).not.toHaveBeenCalled()
+      expect(res.body.content).toHaveLength(1)
+      expect(res.body.content[0]).toMatchObject({
+        rentalObjectCode: 'apt-1',
+        vacant: true,
+      })
+    })
+
+    it('responds with 500 get-scheduled-listings-failed when the listings fail', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availability()] })
+      jest
+        .spyOn(leasingAdapter, 'getListings')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+      mockSources(['apt-1'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(500)
+      expect(res.body.error).toBe('get-scheduled-listings-failed')
+    })
+
+    it('responds with 500 get-scheduled-availabilities-failed when the extra availability call fails', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availability()] })
+      jest
+        .spyOn(leasingAdapter, 'getListings')
+        .mockResolvedValueOnce({ ok: true, data: [scheduledListing('apt-9')] })
+      jest
+        .spyOn(leasingAdapter, 'getRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: false, err: 'unknown' })
+      mockSources(['apt-1', 'apt-9'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(500)
+      expect(res.body.error).toBe('get-scheduled-availabilities-failed')
+    })
+
+    it('still lists the vacant rows when the extra availabilities are not found', async () => {
+      jest
+        .spyOn(leasingAdapter, 'getVacantRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: true, data: [availability()] })
+      jest
+        .spyOn(leasingAdapter, 'getListings')
+        .mockResolvedValueOnce({ ok: true, data: [scheduledListing('apt-9')] })
+      const extraSpy = jest
+        .spyOn(leasingAdapter, 'getRentalObjectAvailabilities')
+        .mockResolvedValueOnce({ ok: false, err: 'availabilities-not-found' })
+      mockSources(['apt-1'])
+
+      const res = await request(app.callback()).get('/vacant-apartments')
+
+      expect(res.status).toBe(200)
+      expect(extraSpy).toHaveBeenCalledTimes(1)
+      expect(
+        res.body.content.map(
+          (row: { rentalObjectCode: string }) => row.rentalObjectCode
+        )
+      ).toEqual(['apt-1'])
+    })
   })
 })

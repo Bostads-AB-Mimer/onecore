@@ -49,6 +49,12 @@ export const routes = (router: KoaRouter) => {
    *           type: boolean
    *         description: true for published listings, false for unpublished listings.
    *       - in: query
+   *         name: scheduled
+   *         required: false
+   *         schema:
+   *           type: boolean
+   *         description: true for scheduled listings only, i.e. active listings whose publishedFrom is in the future.
+   *       - in: query
    *         name: rentalRule
    *         required: false
    *         schema:
@@ -81,6 +87,10 @@ export const routes = (router: KoaRouter) => {
         .enum(['true', 'false'])
         .optional()
         .transform((value) => value === 'true'),
+      scheduled: z
+        .enum(['true', 'false'])
+        .optional()
+        .transform((value) => value === 'true'),
       rentalRule: z.enum(['SCORED', 'NON_SCORED']).optional(),
       rentalObjectCode: z.string().optional(),
     })
@@ -89,6 +99,7 @@ export const routes = (router: KoaRouter) => {
     const result = await listingAdapter.getListings({
       listingCategory: query.data?.listingCategory,
       published: query.data?.published,
+      scheduled: query.data?.scheduled,
       rentalRule: query.data?.rentalRule,
       rentalObjectCode: query.data?.rentalObjectCode,
     })

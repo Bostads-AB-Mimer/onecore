@@ -30,6 +30,7 @@ const apartment = {
   block: null,
   listing: null,
   closedListingsSinceLastLease: 2,
+  vacant: true,
 }
 
 const json = (body: unknown, status = 200) =>

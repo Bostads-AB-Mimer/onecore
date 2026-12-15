@@ -61,6 +61,78 @@ describe(listingAdapter.getListings, () => {
       }
     }))
 
+  it('should filter on scheduled', () =>
+    withContext(async (ctx) => {
+      const now = Date.now()
+      const oneDayAgo = new Date(now - 24 * 60 * 60 * 1000)
+      const tomorrow = new Date(now + 24 * 60 * 60 * 1000)
+      const inTenDays = new Date(now + 10 * 24 * 60 * 60 * 1000)
+
+      // Active and goes live tomorrow: scheduled
+      await listingAdapter.createListing(
+        factory.listing.build({
+          rentalObjectCode: 'active-tomorrow',
+          publishedFrom: tomorrow,
+          publishedTo: inTenDays,
+          status: ListingStatus.Active,
+        }),
+        ctx.db
+      )
+
+      // Active and already live: not scheduled
+      await listingAdapter.createListing(
+        factory.listing.build({
+          rentalObjectCode: 'active-yesterday',
+          publishedFrom: oneDayAgo,
+          publishedTo: inTenDays,
+          status: ListingStatus.Active,
+        }),
+        ctx.db
+      )
+
+      // Draft with a future date: not scheduled
+      await listingAdapter.createListing(
+        factory.listing.build({
+          rentalObjectCode: 'draft-tomorrow',
+          publishedFrom: tomorrow,
+          publishedTo: inTenDays,
+          status: ListingStatus.Draft,
+        }),
+        ctx.db
+      )
+
+      // Closed with a future date: not scheduled
+      await listingAdapter.createListing(
+        factory.listing.build({
+          rentalObjectCode: 'closed-tomorrow',
+          publishedFrom: tomorrow,
+          publishedTo: inTenDays,
+          status: ListingStatus.Closed,
+        }),
+        ctx.db
+      )
+
+      const result = await listingAdapter.getListings(
+        { scheduled: true },
+        ctx.db
+      )
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        const created = [
+          'active-tomorrow',
+          'active-yesterday',
+          'draft-tomorrow',
+          'closed-tomorrow',
+        ]
+        expect(
+          result.data
+            .map((l) => l.rentalObjectCode)
+            .filter((code) => created.includes(code))
+        ).toEqual(['active-tomorrow'])
+      }
+    }))
+
   it('should filter on rentalRule', () =>
     withContext(async (ctx) => {
       // Create listings

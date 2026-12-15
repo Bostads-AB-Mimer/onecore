@@ -267,6 +267,7 @@ const getExpiredListingsWithNoOffers = async (): Promise<
 type GetListingsParams = {
   listingCategory?: 'PARKING_SPACE' | 'APARTMENT' | 'STORAGE'
   published?: boolean
+  scheduled?: boolean
   rentalRule?: 'SCORED' | 'NON_SCORED'
   rentalObjectCode?: string
 }
@@ -279,6 +280,8 @@ const getListings = async (
     queryParams.append('listingCategory', params.listingCategory)
   if (params.published !== undefined)
     queryParams.append('published', params.published.toString())
+  if (params.scheduled !== undefined)
+    queryParams.append('scheduled', params.scheduled.toString())
   if (params.rentalRule) queryParams.append('rentalRule', params.rentalRule)
   if (params.rentalObjectCode)
     queryParams.append('rentalObjectCode', params.rentalObjectCode)

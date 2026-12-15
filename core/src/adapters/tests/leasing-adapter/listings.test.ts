@@ -241,6 +241,24 @@ describe(leasingAdapter.getListings, () => {
     })
   })
 
+  it('passes the scheduled filter on to leasing', async () => {
+    const scope = nock(config.tenantsLeasesService.url)
+      .get('/listings')
+      .query({ listingCategory: 'APARTMENT', scheduled: 'true' })
+      .reply(200, { content: factory.listing.buildList(1) })
+
+    const result = await leasingAdapter.getListings({
+      listingCategory: 'APARTMENT',
+      scheduled: true,
+    })
+
+    expect(scope.isDone()).toBe(true)
+    expect(result).toMatchObject({
+      ok: true,
+      data: [expect.objectContaining({ id: expect.any(Number) })],
+    })
+  })
+
   it('returns a list listings filtered on published and rentalObjectCode', async () => {
     nock(config.tenantsLeasesService.url)
       .get('/listings')

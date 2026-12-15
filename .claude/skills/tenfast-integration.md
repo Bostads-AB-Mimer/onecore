@@ -343,7 +343,12 @@ notice, a draft and a lease out for signing still claim the object.
 
 `determineVacantFrom` (`@onecore/utilities`, shared by leasing and core)
 keeps undefined as undefined, whatever the Xpand block says, and callers
-treat undefined as not vacant (core's vacant-apartments list drops the row).
+treat undefined as not vacant (core's vacant-apartments list drops the row,
+unless the apartment has a scheduled listing: then the row stays with
+`vacant: false`. Core fetches scheduled listings from leasing
+(`GET /listings?scheduled=true`) and asks for the availabilities of codes not
+in the vacant list in one batch; a 404 there is logged and leaves those rows
+out, any other failure fails the list).
 Rule decided in AVTAL-343, with the exception for upcoming leases in
 AVTAL-517.
 

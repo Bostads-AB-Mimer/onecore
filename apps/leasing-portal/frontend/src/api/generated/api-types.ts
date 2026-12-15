@@ -52,7 +52,7 @@ export interface paths {
   '/bostad/vacant-apartments': {
     /**
      * Apartments ready to be published
-     * @description Vacant or soon-vacant apartments without an indefinite rental block that are not already published or further along in the letting process. Passthrough to core.
+     * @description Vacant or soon-vacant apartments without an indefinite rental block that are not already published or further along in the letting process, plus apartments with a scheduled listing, which stay even when no longer vacant (vacant: false). Passthrough to core.
      */
     get: {
       responses: {
@@ -118,6 +118,7 @@ export interface paths {
                   tentativeAvailableFrom?: string | null
                 } | null
                 closedListingsSinceLastLease: number
+                vacant: boolean
               }[]
             }
           }

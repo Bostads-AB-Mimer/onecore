@@ -661,10 +661,17 @@ export function EditListingDialog({
                 Förhandsgranska annons
               </Button>
               <div className="flex gap-3">
+                {/* Core keeps a scheduled listing listed after its apartment
+                    stops being vacant (UTH-406); it can only be cancelled. */}
+                {!apartment.vacant && (
+                  <span className="self-center text-sm text-muted-foreground">
+                    Lägenheten är inte längre ledig
+                  </span>
+                )}
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={updateListing.isPending}
+                  disabled={updateListing.isPending || !apartment.vacant}
                   className={FOOTER_BUTTON_CLASS}
                   onClick={form.handleSubmit(onSaveDraft)}
                 >
@@ -676,7 +683,7 @@ export function EditListingDialog({
                 </Button>
                 <Button
                   type="button"
-                  disabled={updateListing.isPending}
+                  disabled={updateListing.isPending || !apartment.vacant}
                   className={`${FOOTER_BUTTON_CLASS} px-8`}
                   onClick={form.handleSubmit((values) => {
                     if (!validatePublicationPeriod(values)) return

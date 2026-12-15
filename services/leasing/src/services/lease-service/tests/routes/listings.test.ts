@@ -241,6 +241,7 @@ describe('GET /listings', () => {
     expect(getListingsSpy).toHaveBeenCalledWith({
       rentalObjectCode: '1',
       published: true,
+      scheduled: false,
       rentalRule: undefined,
       listingCategory: undefined,
     })
@@ -251,6 +252,27 @@ describe('GET /listings', () => {
         expect.objectContaining({ id: expect.any(Number) }),
       ]),
     })
+  })
+
+  it('passes scheduled=true on to the adapter', async () => {
+    const getListingsSpy = jest
+      .spyOn(listingAdapter, 'getListings')
+      .mockResolvedValueOnce({
+        ok: true,
+        data: factory.listing.buildList(1),
+      })
+
+    const res = await request(app.callback()).get(
+      '/listings?listingCategory=APARTMENT&scheduled=true'
+    )
+
+    expect(res.status).toBe(200)
+    expect(getListingsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        listingCategory: 'APARTMENT',
+        scheduled: true,
+      })
+    )
   })
 
   it('responds with 500 on unknown error', async () => {

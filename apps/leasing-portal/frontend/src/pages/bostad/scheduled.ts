@@ -22,7 +22,8 @@ const publishedFromTime = (apartment: VacantApartment) =>
 
 /** The one vacant-apartments list split into the two Bostad tabs: Publicera
  * (no listing or a draft) and Schemalagda, the latter soonest first, then by
- * address. */
+ * address. A row that is neither scheduled nor vacant (a cancelled listing
+ * whose apartment is no longer vacant) goes on neither. */
 export const splitVacantApartments = (
   rows: VacantApartment[],
   now: Date = new Date()
@@ -31,7 +32,7 @@ export const splitVacantApartments = (
   const scheduled: VacantApartment[] = []
   for (const row of rows) {
     if (isScheduled(row, now)) scheduled.push(row)
-    else toPublish.push(row)
+    else if (row.vacant) toPublish.push(row)
   }
   scheduled.sort(
     (a, b) =>

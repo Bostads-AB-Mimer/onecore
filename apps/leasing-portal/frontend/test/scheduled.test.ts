@@ -6,7 +6,8 @@ const NOW = new Date('2026-12-15T10:00:00.000Z')
 const apartment = (
   rentalObjectCode: string,
   street: string,
-  listing: VacantApartment['listing']
+  listing: VacantApartment['listing'],
+  vacant = true
 ): VacantApartment => ({
   rentalObjectCode,
   address: {
@@ -34,6 +35,7 @@ const apartment = (
   block: null,
   listing,
   closedListingsSinceLastLease: 0,
+  vacant,
 })
 
 const listing = (
@@ -88,5 +90,25 @@ describe('splitVacantApartments', () => {
     const { scheduled } = splitVacantApartments(rows, NOW)
 
     expect(codes(scheduled)).toEqual(['same-a', 'same-b', 'later'])
+  })
+
+  // UTH-406: a row core returns only because of a scheduled listing elsewhere
+  // in time (not vacant, not scheduled) belongs on neither tab.
+  it('keeps a not-vacant draft off both tabs', () => {
+    const rows = [
+      apartment('gone', 'Agatan 1', listing(1, 5, null), false),
+      apartment('none', 'Bgatan 2', null),
+      apartment(
+        'scheduled-gone',
+        'Cgatan 3',
+        listing(3, 1, '2026-12-16T00:00:00.000Z'),
+        false
+      ),
+    ]
+
+    const { toPublish, scheduled } = splitVacantApartments(rows, NOW)
+
+    expect(codes(toPublish)).toEqual(['none'])
+    expect(codes(scheduled)).toEqual(['scheduled-gone'])
   })
 })

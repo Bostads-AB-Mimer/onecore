@@ -46,6 +46,7 @@ const baseApartment: VacantApartment = {
     listingCategory: 'APARTMENT',
   },
   closedListingsSinceLastLease: 0,
+  vacant: true,
 }
 
 // baseApartment's listing is SCORED, which needs an explicit end date (see
@@ -514,6 +515,71 @@ describe('EditListingDialog', () => {
       const body = await bodyOf(calls[0])
       expect(body.status).toBeUndefined()
       expect(await screen.findByText('Annonsen sparad')).toBeTruthy()
+    })
+
+    // UTH-406: the apartment left the vacant list after it was scheduled.
+    const footerButton = (text: string | RegExp) =>
+      screen.getByText(text).closest('button') as HTMLButtonElement
+
+    it('disables "Spara" and "Schemalägg" with a reason when the apartment is no longer vacant', async () => {
+      const calls = stubFetch(json({ content: {} }))
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={{ ...scheduledApartment, vacant: false }}
+            onClose={() => {}}
+          />
+        </TestHost>
+      )
+
+      expect(footerButton('Spara').disabled).toBe(true)
+      expect(footerButton(/^Schemalägg /).disabled).toBe(true)
+      expect(screen.getByText('Lägenheten är inte längre ledig')).toBeTruthy()
+
+      fireEvent.click(footerButton('Spara'))
+      fireEvent.click(footerButton(/^Schemalägg /))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(calls).toHaveLength(0)
+    })
+
+    // guard: a vacant apartment keeps both actions.
+    it('keeps "Spara" and "Schemalägg" enabled without a reason while the apartment is vacant', () => {
+      stubFetch(json({ content: {} }))
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={scheduledApartment}
+            onClose={() => {}}
+          />
+        </TestHost>
+      )
+
+      expect(footerButton('Spara').disabled).toBe(false)
+      expect(footerButton(/^Schemalägg /).disabled).toBe(false)
+      expect(screen.queryByText('Lägenheten är inte längre ledig')).toBeNull()
+    })
+
+    // guard: only the two buttons are blocked; editing and closing still work.
+    it('still asks before discarding edits when the apartment is no longer vacant', async () => {
+      stubFetch(json({ content: {} }))
+      const onClose = vi.fn()
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={{ ...scheduledApartment, vacant: false }}
+            onClose={onClose}
+          />
+        </TestHost>
+      )
+
+      fireEvent.click(screen.getByLabelText('Poängfri'))
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+      expect(onClose).not.toHaveBeenCalled()
+      expect(await screen.findByText('Stäng utan att spara?')).toBeTruthy()
     })
 
     it('blocks "Spara" once the start date is cleared', async () => {

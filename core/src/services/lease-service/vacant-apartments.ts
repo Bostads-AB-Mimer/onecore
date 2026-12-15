@@ -23,7 +23,10 @@ export const routes = (router: KoaRouter) => {
    *       closed without a tenant since the apartment was last let. An
    *       apartment whose listing is scheduled (Active with publishedFrom in
    *       the future) is also included, with that listing, whatever its
-   *       block or vacancy date; vacantFrom may then be null.
+   *       tenure, rent, block or vacancy date, even when it is no longer
+   *       vacant; vacantFrom may then be null. `vacant` is false for such a
+   *       row when it would otherwise not be listed, and true for every
+   *       other row.
    *     responses:
    *       '200':
    *         description: The vacant apartments.
@@ -37,7 +40,11 @@ export const routes = (router: KoaRouter) => {
    *                   items:
    *                     $ref: '#/components/schemas/VacantApartment'
    *       '500':
-   *         description: One of the upstream services failed.
+   *         description: |
+   *           One of the upstream services failed. `error` is one of
+   *           get-availabilities-failed, get-scheduled-listings-failed,
+   *           get-scheduled-availabilities-failed, get-residences-failed,
+   *           get-rental-blocks-failed or get-listing-summaries-failed.
    *     security:
    *       - bearerAuth: []
    */
