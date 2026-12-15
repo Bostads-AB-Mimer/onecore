@@ -84,17 +84,17 @@ describe('leasingRoutes', () => {
     expect(screen.getByText('Inget innehåll ännu')).toBeTruthy()
   })
 
-  // Old links from before the stages moved keep working.
-  it.each([
-    ['/uthyrning/bostad/poangsatt', 'Publicerat nu'],
-    ['/uthyrning/bostad/poangsatt/visning', 'Visning'],
-  ])('redirects %s to the Bostad tab', async (url, tab) => {
-    renderAt(url)
+  // The Poängsatt page stays, with its own tabs, beside the Bostad page.
+  it('keeps the Poängsatt page and its tabs', () => {
+    renderAt('/uthyrning/bostad/poangsatt/visning')
 
-    expect(await screen.findByRole('heading', { name: 'Bostad' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Poängsatt' })).toBeTruthy()
     expect(
-      screen.getByRole('link', { name: tab }).getAttribute('aria-current')
+      screen.getByRole('link', { name: 'Visning' }).getAttribute('aria-current')
     ).toBe('page')
+    expect(
+      screen.getByRole('link', { name: 'Historik' }).getAttribute('href')
+    ).toBe('/uthyrning/bostad/poangsatt/historik')
   })
 
   // UTH-402: Publicera and Schemalagda, addressed by path segment.
