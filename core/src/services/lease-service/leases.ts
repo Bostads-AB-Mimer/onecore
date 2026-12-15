@@ -25,6 +25,8 @@ import {
   LeaseBatchRequestBody,
   mapLease,
   Lease as LeaseSchema,
+  LeaseSearchResultContactIds,
+  LeaseSearchResultContactIdsSchema,
 } from './schemas/lease'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
@@ -46,6 +48,7 @@ import {
 } from './helpers/customer-score-card'
 
 registerSchema('CustomerScoreCardInfoSchema', CustomerScoreCardInfoSchema)
+registerSchema('LeaseSearchResultContactIds', LeaseSearchResultContactIdsSchema)
 
 // Same cap as the lease search in leasing. Each lease on a page gets a contact
 // and a rental object lookup, so a full page makes about 1000 calls.
@@ -61,9 +64,7 @@ const CSC_LOOKUP_CONCURRENCY = 20
  */
 const withContactIds = (
   lease: leasing.v1.LeaseSearchResult
-): Omit<leasing.v1.LeaseSearchResult, 'contacts'> & {
-  contacts: leasing.v1.LeaseContactId[]
-} => ({
+): LeaseSearchResultContactIds => ({
   ...lease,
   contacts: lease.contacts.map(({ contactCode, contactType }) => ({
     contactCode,
@@ -412,8 +413,8 @@ export const routes = (router: KoaRouter) => {
    *     description: >
    *       Search leases with comprehensive filtering options.
    *       Requires the realm role leases:read or api-access. Without api-access,
-   *       each contact has contactCode and contactType only, and q and name
-   *       answer 400.
+   *       each contact has contactCode and contactType only, and q, name and
+   *       sortBy=tenantName answer 400.
    *     parameters:
    *       - in: query
    *         name: q
@@ -432,7 +433,8 @@ export const routes = (router: KoaRouter) => {
    *           enum: [none]
    *         description: >
    *           none returns each contact as contactCode and contactType only.
-   *           Always applied for a token without api-access, whatever is sent.
+   *           A token without api-access always gets contacts that way, with
+   *           or without this parameter. Any other value answers 400.
    *       - in: query
    *         name: address
    *         schema:
@@ -552,11 +554,21 @@ export const routes = (router: KoaRouter) => {
    *           maximum: 500
    *         description: Items per page
    *       - in: query
+   *         name: includeEnded
+   *         schema:
+   *           type: boolean
+   *           default: false
+   *         description: >
+   *           When false, ended leases (Upphört) are left out. When true, every
+   *           status is returned, including the leases that ended in Xpand before
+   *           the move to Tenfast. Answers 503 with Retry-After while those are
+   *           still loading.
+   *       - in: query
    *         name: sortBy
    *         schema:
    *           type: string
    *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName, createdAt]
-   *         description: Sort field
+   *         description: Sort field. tenantName requires api-access; 400 otherwise.
    *       - in: query
    *         name: sortOrder
    *         schema:
@@ -565,7 +577,11 @@ export const routes = (router: KoaRouter) => {
    *         description: Sort direction
    *     responses:
    *       '200':
-   *         description: Successfully retrieved lease search results with pagination
+   *         description: >
+   *           Successfully retrieved lease search results with pagination.
+   *           Each item is a LeaseSearchResult, or a LeaseSearchResultContactIds
+   *           (contacts with contactCode and contactType only) for a token
+   *           without api-access or with contactDetails=none.
    *         content:
    *           application/json:
    *             schema:
@@ -574,7 +590,9 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/LeaseSearchResult'
+   *                     oneOf:
+   *                       - $ref: '#/components/schemas/LeaseSearchResult'
+   *                       - $ref: '#/components/schemas/LeaseSearchResultContactIds'
    *                 _meta:
    *                   $ref: '#/components/schemas/PaginationMeta'
    *                 _links:
@@ -583,8 +601,8 @@ export const routes = (router: KoaRouter) => {
    *                     $ref: '#/components/schemas/PaginationLinks'
    *       '400':
    *         description: >
-   *           Invalid query parameters, or q or name from a token without
-   *           api-access (reason person-search-not-allowed)
+   *           Invalid query parameters, or q, name or sortBy=tenantName from a
+   *           token without api-access (reason person-search-not-allowed)
    *       '500':
    *         description: Internal server error
    *       '503':
@@ -622,15 +640,18 @@ export const routes = (router: KoaRouter) => {
     const roles: string[] = ctx.state.user?.realm_access?.roles ?? []
     const mayReadContactDetails = roles.includes('api-access')
 
-    // q looks up personnummer and contact codes, name searches tenant names.
+    // q looks up personnummer and contact codes, name searches tenant names,
+    // and sorting on tenantName would reveal the tenants' alphabetical order.
     if (
       !mayReadContactDetails &&
-      (parsed.data.q !== undefined || parsed.data.name !== undefined)
+      (parsed.data.q !== undefined ||
+        parsed.data.name !== undefined ||
+        parsed.data.sortBy === 'tenantName')
     ) {
       ctx.status = 400
       ctx.body = {
         reason: 'person-search-not-allowed',
-        error: 'q and name are not allowed for this client',
+        error: 'q, name and sortBy=tenantName are not allowed for this client',
         ...metadata,
       }
       return

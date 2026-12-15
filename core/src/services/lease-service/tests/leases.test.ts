@@ -1147,6 +1147,7 @@ describe('leases routes', () => {
       it.each([
         ['q', '/leases/search?q=198001011234'],
         ['name', '/leases/search?name=Testsson'],
+        ['sortBy=tenantName', '/leases/search?sortBy=tenantName'],
       ])(
         'returns 400 person-search-not-allowed for %s',
         async (_param, url) => {
@@ -1163,6 +1164,24 @@ describe('leases routes', () => {
           expect(searchSpy).not.toHaveBeenCalled()
           expect(nationalIdSpy).not.toHaveBeenCalled()
         }
+      )
+    })
+
+    it('lets a staff token sort on tenantName', async () => {
+      // Arrange
+      const searchSpy = jest
+        .spyOn(tenantLeaseAdapter, 'searchLeases')
+        .mockResolvedValue(buildPaginatedResponse([]))
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?sortBy=tenantName'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sortBy: 'tenantName' })
       )
     })
 
