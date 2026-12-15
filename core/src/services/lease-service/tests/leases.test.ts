@@ -1170,6 +1170,7 @@ describe('leases routes', () => {
         ['q', '/leases/search?q=198001011234'],
         ['name', '/leases/search?name=Testsson'],
         ['sortBy=tenantName', '/leases/search?sortBy=tenantName'],
+        ['buildingManager', '/leases/search?buildingManager=user-1'],
       ])(
         'returns 400 person-search-not-allowed for %s',
         async (_param, url) => {

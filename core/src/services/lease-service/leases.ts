@@ -425,8 +425,8 @@ export const routes = (router: KoaRouter) => {
    *       Search leases with comprehensive filtering options.
    *       Requires the realm role leases:read or api-access. Without api-access,
    *       each contact has contactCode and contactType only, buildingManager
-   *       and externalUrl are left out, and q, name and sortBy=tenantName
-   *       answer 400.
+   *       and externalUrl are left out, and q, name, sortBy=tenantName and
+   *       buildingManager answer 400.
    *     parameters:
    *       - in: query
    *         name: q
@@ -551,7 +551,7 @@ export const routes = (router: KoaRouter) => {
    *           type: array
    *           items:
    *             type: string
-   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering
+   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering. Requires api-access; 400 otherwise.
    *       - in: query
    *         name: page
    *         schema:
@@ -655,17 +655,20 @@ export const routes = (router: KoaRouter) => {
     const mayReadContactDetails = roles.includes('api-access')
 
     // q looks up personnummer and contact codes, name searches tenant names,
-    // and sorting on tenantName would reveal the tenants' alphabetical order.
+    // sorting on tenantName would reveal the tenants' alphabetical order,
+    // and buildingManager would show which leases a staff member manages.
     if (
       !mayReadContactDetails &&
       (parsed.data.q !== undefined ||
         parsed.data.name !== undefined ||
-        parsed.data.sortBy === 'tenantName')
+        parsed.data.sortBy === 'tenantName' ||
+        parsed.data.buildingManager !== undefined)
     ) {
       ctx.status = 400
       ctx.body = {
         reason: 'person-search-not-allowed',
-        error: 'q, name and sortBy=tenantName are not allowed for this client',
+        error:
+          'q, name, sortBy=tenantName and buildingManager are not allowed for this client',
         ...metadata,
       }
       return
