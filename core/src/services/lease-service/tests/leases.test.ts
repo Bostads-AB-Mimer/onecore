@@ -1144,6 +1144,28 @@ describe('leases routes', () => {
         expect(lookupSpy).not.toHaveBeenCalled()
       })
 
+      it('leaves out the building manager', async () => {
+        // Arrange
+        jest
+          .spyOn(tenantLeaseAdapter, 'searchLeases')
+          .mockResolvedValue(
+            buildPaginatedResponse([
+              factory.leaseSearchResult.build({
+                buildingManager: 'Kim Exempel',
+              }),
+            ])
+          )
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/search?kvvAreaCodes=61'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body.content[0]).not.toHaveProperty('buildingManager')
+      })
+
       it.each([
         ['q', '/leases/search?q=198001011234'],
         ['name', '/leases/search?name=Testsson'],
@@ -1215,6 +1237,26 @@ describe('leases routes', () => {
         { contactCode: 'P158770', contactType: 'tenant' },
       ])
       expect(lookupSpy).not.toHaveBeenCalled()
+    })
+
+    it('keeps the building manager for a staff token that sends contactDetails=none', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'searchLeases')
+        .mockResolvedValue(
+          buildPaginatedResponse([
+            factory.leaseSearchResult.build({ buildingManager: 'Kim Exempel' }),
+          ])
+        )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=none'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content[0].buildingManager).toBe('Kim Exempel')
     })
 
     it('returns 400 for a contactDetails value other than none', async () => {

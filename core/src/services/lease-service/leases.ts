@@ -72,6 +72,15 @@ const withContactIds = (
   })),
 })
 
+/**
+ * The lease without the building manager's name: staff names are not for
+ * integrations, only for staff tokens.
+ */
+const withoutBuildingManager = ({
+  buildingManager: _buildingManager,
+  ...lease
+}: LeaseSearchResultContactIds): LeaseSearchResultContactIds => lease
+
 export const routes = (router: KoaRouter) => {
   // TODO: Move move to new microservice governingn organization. for now here just to make it available for the filter in /leases
   /**
@@ -413,8 +422,8 @@ export const routes = (router: KoaRouter) => {
    *     description: >
    *       Search leases with comprehensive filtering options.
    *       Requires the realm role leases:read or api-access. Without api-access,
-   *       each contact has contactCode and contactType only, and q, name and
-   *       sortBy=tenantName answer 400.
+   *       each contact has contactCode and contactType only, buildingManager
+   *       is left out, and q, name and sortBy=tenantName answer 400.
    *     parameters:
    *       - in: query
    *         name: q
@@ -673,7 +682,13 @@ export const routes = (router: KoaRouter) => {
 
       if (contactIdsOnly) {
         ctx.status = 200
-        ctx.body = { ...result, content: result.content.map(withContactIds) }
+        const content = result.content.map(withContactIds)
+        ctx.body = {
+          ...result,
+          content: mayReadContactDetails
+            ? content
+            : content.map(withoutBuildingManager),
+        }
         return
       }
 
