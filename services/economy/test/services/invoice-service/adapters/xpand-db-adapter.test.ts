@@ -161,6 +161,74 @@ describe(adapter.enrichInvoiceWithAccounting, () => {
   })
 })
 
+describe(adapter.getRentalSpecificRules, () => {
+  // Each year is looked up with a buildings query followed by an areas query.
+  const yearsQueried = () =>
+    mockDb.mock.results.map(
+      ({ value }: { value: { where: jest.Mock } }) =>
+        value.where.mock.calls[0][1]
+    )
+
+  it('uses the 2026 rule for a rental object without a rule for a later year', async () => {
+    // Arrange
+    mockQueryResults.push(
+      [{ hyresid: 'RO1 ', p2: 'CC-2027 ', p3: 'PROP-2027 ' }],
+      [],
+      [],
+      [{ hyresid: 'RO2 ', p2: 'CC-2026 ', p3: 'PROP-2026 ' }]
+    )
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1', 'RO2'], '2027')
+
+    // Assert
+    expect(rules).toEqual({
+      RO1: { costCode: 'CC-2027', property: 'PROP-2027' },
+      RO2: { costCode: 'CC-2026', property: 'PROP-2026' },
+    })
+    expect(yearsQueried()).toEqual(['2027', '2027', '2026', '2026'])
+    // Only the rental object without a 2027 rule is looked up again.
+    expect(mockDb.mock.results[2].value.whereIn).toHaveBeenCalledWith(
+      'hyresid',
+      ['RO2']
+    )
+  })
+
+  it('does not query 2026 when every rental object has a rule for the year', async () => {
+    // Arrange
+    mockQueryResults.push([{ hyresid: 'RO1', p2: 'CC', p3: 'PROP' }], [])
+
+    // Act
+    await adapter.getRentalSpecificRules(['RO1'], '2027')
+
+    // Assert
+    expect(yearsQueried()).toEqual(['2027', '2027'])
+  })
+
+  it('leaves out a rental object that has no 2026 rule either', async () => {
+    // Arrange
+    mockQueryResults.push([], [], [], [])
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1'], '2027')
+
+    // Assert
+    expect(rules).toEqual({})
+  })
+
+  it.each(['2025', '2026'])('has no fallback for %s', async (year) => {
+    // Arrange
+    mockQueryResults.push([], [])
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1'], year)
+
+    // Assert
+    expect(rules).toEqual({})
+    expect(yearsQueried()).toEqual([year, year])
+  })
+})
+
 describe(adapter.getActiveRentalBlocksWithAccounting, () => {
   it('selects and maps all posting columns p1-p5 of the block', async () => {
     mockRaw.mockResolvedValue([

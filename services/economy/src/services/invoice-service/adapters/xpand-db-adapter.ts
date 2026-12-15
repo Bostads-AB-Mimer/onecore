@@ -126,10 +126,47 @@ export const enrichInvoiceWithAccounting = async (
   return invoice
 }
 
+// The last year Xpand has rental specific rules for.
+const LAST_RENTAL_RULES_YEAR = '2026'
+
+/**
+ * Returns the cost code and property of each rental object for the given year.
+ * Rental objects without a rule for a year after LAST_RENTAL_RULES_YEAR get
+ * their rule for that year instead. Earlier years have no fallback.
+ */
 export const getRentalSpecificRules = async (
   rentalIds: string[],
   year: string
-) => {
+): Promise<RentalSpecificRules> => {
+  const rules = await getRentalSpecificRulesForYear(rentalIds, year)
+  if (Number(year) <= Number(LAST_RENTAL_RULES_YEAR)) {
+    return rules
+  }
+
+  const missingRentalIds = rentalIds.filter((id) => !rules[id.trimEnd()])
+  if (missingRentalIds.length === 0) {
+    return rules
+  }
+
+  logger.info(
+    {
+      year,
+      fallbackYear: LAST_RENTAL_RULES_YEAR,
+      rentalObjects: missingRentalIds.length,
+    },
+    'Using rental specific rules from an earlier year'
+  )
+  const fallbackRules = await getRentalSpecificRulesForYear(
+    missingRentalIds,
+    LAST_RENTAL_RULES_YEAR
+  )
+  return { ...fallbackRules, ...rules }
+}
+
+const getRentalSpecificRulesForYear = async (
+  rentalIds: string[],
+  year: string
+): Promise<RentalSpecificRules> => {
   const specificRules: RentalSpecificRules = {}
 
   // SQL Server tillåter max ~2100 parametrar per fråga, så hyresid-listan
