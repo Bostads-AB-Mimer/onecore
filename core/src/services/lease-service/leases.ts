@@ -590,7 +590,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     oneOf:
+   *                     anyOf:
    *                       - $ref: '#/components/schemas/LeaseSearchResult'
    *                       - $ref: '#/components/schemas/LeaseSearchResultContactIds'
    *                 _meta:

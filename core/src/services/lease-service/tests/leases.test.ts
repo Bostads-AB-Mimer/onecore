@@ -1108,7 +1108,7 @@ describe('leases routes', () => {
         // Arrange
         jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
           buildPaginatedResponse([
-            buildLeaseSearchResult({
+            factory.leaseSearchResult.build({
               contacts: [
                 {
                   contactCode: 'P158770',
@@ -1189,7 +1189,7 @@ describe('leases routes', () => {
       // Arrange
       jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
         buildPaginatedResponse([
-          buildLeaseSearchResult({
+          factory.leaseSearchResult.build({
             contacts: [
               {
                 contactCode: 'P158770',
@@ -1215,6 +1215,20 @@ describe('leases routes', () => {
         { contactCode: 'P158770', contactType: 'tenant' },
       ])
       expect(lookupSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 400 for a contactDetails value other than none', async () => {
+      // Arrange
+      const searchSpy = jest.spyOn(tenantLeaseAdapter, 'searchLeases')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=full'
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(searchSpy).not.toHaveBeenCalled()
     })
   })
 
