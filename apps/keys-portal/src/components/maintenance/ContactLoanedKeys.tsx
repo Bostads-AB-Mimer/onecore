@@ -25,6 +25,7 @@ import {
   getKeyBundleDetails,
 } from '@/services/api/keyBundleService'
 import { sortKeys } from '@/utils/sortKeys'
+import { formatKeySystemLabel } from '@/utils/formatKeySystem'
 import type {
   BundleWithLoanedKeysInfo,
   Card as CardData,
@@ -233,7 +234,7 @@ export function ContactLoanedKeys({
       systemColumn({
         width: 'w-[15%]',
         label: (key) =>
-          key.keySystem?.systemCode ||
+          formatKeySystemLabel(key.keySystem) ||
           (key.keySystemId ? loansKeySystemMap[key.keySystemId] || '-' : '-'),
       }),
       typeColumn({ width: 'w-[12%]' }),
