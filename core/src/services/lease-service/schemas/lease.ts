@@ -335,7 +335,9 @@ export const GetLeaseOptionsSchema = IncludeContactsQueryParamSchema
 /**
  * A lease search result whose contacts are cut down to ids: what
  * /leases/search answers to a token without api-access, or to
- * contactDetails=none. A Swagger shape of core's own, so it lives here.
+ * contactDetails=none. For a token without api-access the route also leaves
+ * out buildingManager and externalUrl. A Swagger shape of core's own, so it
+ * lives here.
  */
 export const LeaseSearchResultContactIdsSchema =
   leasing.v1.LeaseSearchResultSchema.extend({

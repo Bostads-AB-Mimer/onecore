@@ -1239,15 +1239,16 @@ describe('leases routes', () => {
       expect(lookupSpy).not.toHaveBeenCalled()
     })
 
-    it('keeps the building manager for a staff token that sends contactDetails=none', async () => {
+    it('keeps the building manager and the external url for a staff token that sends contactDetails=none', async () => {
       // Arrange
-      jest
-        .spyOn(tenantLeaseAdapter, 'searchLeases')
-        .mockResolvedValue(
-          buildPaginatedResponse([
-            factory.leaseSearchResult.build({ buildingManager: 'Kim Exempel' }),
-          ])
-        )
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          factory.leaseSearchResult.build({
+            buildingManager: 'Kim Exempel',
+            externalUrl: 'https://leasing.example.com/leases/1',
+          }),
+        ])
+      )
 
       // Act
       const res = await request(app.callback()).get(
@@ -1257,6 +1258,9 @@ describe('leases routes', () => {
       // Assert
       expect(res.status).toBe(200)
       expect(res.body.content[0].buildingManager).toBe('Kim Exempel')
+      expect(res.body.content[0].externalUrl).toBe(
+        'https://leasing.example.com/leases/1'
+      )
     })
 
     it('returns 400 for a contactDetails value other than none', async () => {

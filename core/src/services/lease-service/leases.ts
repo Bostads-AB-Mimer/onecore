@@ -593,7 +593,9 @@ export const routes = (router: KoaRouter) => {
    *           Successfully retrieved lease search results with pagination.
    *           Each item is a LeaseSearchResult, or a LeaseSearchResultContactIds
    *           (contacts with contactCode and contactType only) for a token
-   *           without api-access or with contactDetails=none.
+   *           without api-access or with contactDetails=none. For a token
+   *           without api-access, buildingManager and externalUrl are also
+   *           left out.
    *         content:
    *           application/json:
    *             schema:
