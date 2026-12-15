@@ -29,7 +29,6 @@
     "dev": "pnpm migrate:up && node -r dotenv/config --import tsx --watch src/index",
     "dev:local": "node -r dotenv/config --import tsx --watch src/index",
     "dev:init": "pnpm prepare:dotenv",
-    "dev:script:import-contact-relations": "node -r dotenv/config --import tsx src/scripts/import-contact-relations/index.ts",
     "dev:apply-seed": "pnpm test:create-db && ./scripts/apply-seed.sh",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",

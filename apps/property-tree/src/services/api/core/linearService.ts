@@ -20,7 +20,7 @@ const baseUrl = resolve('VITE_CORE_API_URL', 'http://localhost:5010')
  * Note: Uses fetch directly since endpoint may not be in generated types yet
  */
 async function createErrand(data: CreateFeedbackRequest): Promise<LinearIssue> {
-  const response = await fetch(`${baseUrl}/api/createLinearErrand`, {
+  const response = await fetch(`${baseUrl}/createLinearErrand`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
