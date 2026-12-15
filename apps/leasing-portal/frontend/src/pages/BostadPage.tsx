@@ -16,7 +16,7 @@ import { VacantApartmentsTable } from './bostad/VacantApartmentsTable'
  */
 export function BostadPage() {
   const { value, basePath } = useRouteTab(BOSTAD_TABS, 'publicera')
-  const { filters, setFilter } = useBostadFilters()
+  const { filters, setFilter, clearFilters } = useBostadFilters()
   // Same query as the tables (React Query dedupes); here for the counts,
   // which stay hidden until the list has loaded, and the filter options.
   const { toPublish, scheduled, totals, options, filtered } =
@@ -47,6 +47,7 @@ export function BostadPage() {
         filters={filters}
         options={options}
         onChange={setFilter}
+        onClear={clearFilters}
       />
       <SegmentedTabs tabs={tabs} value={value} basePath={basePath} />
       {value === 'publicera' ? (

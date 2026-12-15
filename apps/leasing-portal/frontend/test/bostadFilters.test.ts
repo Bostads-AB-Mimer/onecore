@@ -240,6 +240,28 @@ describe('useBostadFilters', () => {
     expect(search.has('publishedTo')).toBe(false)
   })
 
+  it('clears every filter at once and keeps the tab', () => {
+    // Arrange
+    const { result } = renderAt(
+      '/uthyrning/bostad/schemalagda?area=C1&district=Mitt&publishedFrom=2026-12-01&publishedTo=2026-12-31&page=2'
+    )
+
+    // Act
+    act(() => result.current.clearFilters())
+
+    // Assert
+    expect(result.current.location.pathname).toBe(
+      '/uthyrning/bostad/schemalagda'
+    )
+    expect(result.current.location.search).toBe('')
+    expect(result.current.filters).toEqual({
+      area: null,
+      district: null,
+      publishedFrom: null,
+      publishedTo: null,
+    })
+  })
+
   it('shows no rows for an area from a link that no row has', () => {
     const { result } = renderAt('/uthyrning/bostad?area=UNKNOWN')
 

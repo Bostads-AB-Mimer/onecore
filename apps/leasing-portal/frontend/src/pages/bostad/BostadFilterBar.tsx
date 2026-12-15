@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   Button,
   Calendar,
+  Card,
+  CardContent,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -15,7 +17,7 @@ import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon, X } from 'lucide-react'
 
-import type { BostadFilters } from './filters'
+import { isFiltered, type BostadFilters } from './filters'
 
 type FilterKey = keyof BostadFilters
 
@@ -66,9 +68,9 @@ function PublishedFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="justify-between gap-2">
-          {periodText(from, to)}
+        <Button variant="outline" className="w-[200px] justify-start gap-2">
           <CalendarIcon className="h-4 w-4" />
+          {periodText(from, to)}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
@@ -107,47 +109,67 @@ export function BostadFilterBar({
   filters,
   options,
   onChange,
+  onClear,
 }: {
   filters: BostadFilters
   options: { areas: { code: string; name: string }[]; districts: string[] }
   onChange: (key: FilterKey, value: string | null) => void
+  onClear: () => void
 }) {
   const pick = (key: FilterKey) => (value: string) =>
     onChange(key, value === ALL ? null : value)
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <Select value={filters.area ?? ALL} onValueChange={pick('area')}>
-        <SelectTrigger aria-label="Område" className="w-48">
-          <SelectValue placeholder="Område" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>Alla områden</SelectItem>
-          {options.areas.map((area) => (
-            <SelectItem key={area.code} value={area.code}>
-              {area.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={filters.district ?? ALL} onValueChange={pick('district')}>
-        <SelectTrigger aria-label="Distrikt" className="w-48">
-          <SelectValue placeholder="Distrikt" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>Alla distrikt</SelectItem>
-          {options.districts.map((district) => (
-            <SelectItem key={district} value={district}>
-              {district}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <PublishedFilter
-        from={filters.publishedFrom}
-        to={filters.publishedTo}
-        onChange={onChange}
-      />
-    </div>
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex flex-wrap gap-3">
+          <Select value={filters.area ?? ALL} onValueChange={pick('area')}>
+            <SelectTrigger aria-label="Område" className="w-[180px]">
+              <SelectValue placeholder="Område" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Alla områden</SelectItem>
+              {options.areas.map((area) => (
+                <SelectItem key={area.code} value={area.code}>
+                  {area.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={filters.district ?? ALL}
+            onValueChange={pick('district')}
+          >
+            <SelectTrigger aria-label="Distrikt" className="w-[180px]">
+              <SelectValue placeholder="Distrikt" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Alla distrikt</SelectItem>
+              {options.districts.map((district) => (
+                <SelectItem key={district} value={district}>
+                  {district}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <PublishedFilter
+            from={filters.publishedFrom}
+            to={filters.publishedTo}
+            onChange={onChange}
+          />
+          {isFiltered(filters) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-10 gap-1"
+              onClick={onClear}
+            >
+              <X className="h-4 w-4" />
+              Rensa filter
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   )
 }

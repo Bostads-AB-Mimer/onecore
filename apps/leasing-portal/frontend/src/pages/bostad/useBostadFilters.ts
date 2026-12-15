@@ -41,5 +41,13 @@ export function useBostadFilters() {
     [setSearchParams, state]
   )
 
-  return { filters, setFilter }
+  const clearFilters = useCallback(() => {
+    const next = new URLSearchParams(latest.current)
+    for (const key of BOSTAD_FILTER_KEYS) next.delete(key)
+    next.delete('page')
+    latest.current = next
+    setSearchParams(next, { state })
+  }, [setSearchParams, state])
+
+  return { filters, setFilter, clearFilters }
 }

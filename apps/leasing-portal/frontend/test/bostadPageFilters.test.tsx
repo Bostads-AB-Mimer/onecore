@@ -271,6 +271,23 @@ describe('BostadPage filters', () => {
     expect(search.has('publishedTo')).toBe(false)
   })
 
+  it('shows "Rensa filter" only while a filter is set and clears them all', async () => {
+    // Arrange
+    stubList({ content: ROWS })
+    renderAt('/uthyrning/bostad')
+    await screen.findByText('Okändgatan 1')
+    expect(screen.queryByRole('button', { name: 'Rensa filter' })).toBeNull()
+
+    // Act
+    pick('Område', 'Centrum')
+    fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }))
+
+    // Assert
+    expect(tabText(PUBLICERA)).toBe('Publicera5')
+    expect(tabText(SCHEMALAGDA)).toBe('Schemalagda3')
+    expect(screen.queryByRole('button', { name: 'Rensa filter' })).toBeNull()
+  })
+
   it('has no filter row on the Poängsatt page', () => {
     stubList({ content: ROWS })
     renderAt('/uthyrning/bostad/poangsatt')
