@@ -181,7 +181,6 @@ const errorCodeDescriptions: Record<
   'rent-article-missing-income-account':
     'Hyresartikeln saknar konto för kategorin Intäkter',
   'missing-rental-object': 'Hyresrad saknar hyresobjekt',
-  'missing-round-off-account': 'Konto för öresutjämning saknas i Xpand',
   'accounting-failed': 'Konteringen misslyckades',
   'invoice-not-found': 'Avin finns inte i Tenfast',
   'invoice-fetch-failed': 'Avin kunde inte hämtas från Tenfast',

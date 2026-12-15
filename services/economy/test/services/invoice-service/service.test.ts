@@ -58,10 +58,6 @@ jest.mock(
 )
 
 jest.mock('@src/services/invoice-service/adapters/xpand-db-adapter', () => ({
-  RoundOffInformationNotFoundError: jest.requireActual(
-    '@src/services/invoice-service/adapters/xpand-db-adapter'
-  ).RoundOffInformationNotFoundError,
-  getRoundOffInformation: jest.fn(),
   enrichInvoiceWithAccounting: jest.fn(),
   getActiveRentalBlocksWithAccounting: jest.fn(),
   getRentalSpecificRules: jest.fn(),
@@ -129,8 +125,6 @@ import {
   findCounterPartCustomer,
 } from '@src/services/invoice-service/adapters/invoice-data-db-adapter'
 import {
-  getRoundOffInformation,
-  RoundOffInformationNotFoundError,
   enrichInvoiceWithAccounting,
   getActiveRentalBlocksWithAccounting,
   getRentalSpecificRules,
@@ -160,7 +154,6 @@ const mockGetInvoicesNotExported = getInvoicesNotExported as jest.Mock
 const mockGetRentalLosses = getRentalLosses as jest.Mock
 const mockGetCounterPartCustomers = getCounterPartCustomers as jest.Mock
 const mockFindCounterPartCustomer = findCounterPartCustomer as jest.Mock
-const mockGetRoundOffInformation = getRoundOffInformation as jest.Mock
 const mockGetActiveRentalBlocksWithAccounting =
   getActiveRentalBlocksWithAccounting as jest.Mock
 const mockUploadFile = uploadFile as jest.Mock
@@ -625,10 +618,6 @@ describe('Rental Invoice Accounting', () => {
     )
     mockGetCounterPartCustomers.mockResolvedValue([])
     mockFindCounterPartCustomer.mockReturnValue(undefined)
-    mockGetRoundOffInformation.mockResolvedValue({
-      account: '3999',
-      costCode: '123',
-    })
     mockGetPeriodInformationFromDateStrings.mockReturnValue({
       periodStart: '',
       periods: '',
@@ -705,53 +694,6 @@ describe('Rental Invoice Accounting', () => {
           invoiceNumber: 'bad',
           code: 'accounting-failed',
           error: 'enrich failed',
-        },
-      ])
-    })
-
-    it('resolves the round-off account for the year of the invoice', async () => {
-      const invoice = buildInvoice({
-        invoiceId: 'rounded',
-        roundoff: 0.43,
-        fromDate: new Date('2027-01-01'),
-      })
-      mockGetInvoicesNotExported.mockResolvedValue({
-        ok: true,
-        data: { invoices: [invoice], errors: undefined },
-      })
-      ;(enrichInvoiceWithAccounting as jest.Mock).mockResolvedValue(undefined)
-
-      const result = await exportRentalInvoicesAccounting('001')
-
-      expect(mockGetRoundOffInformation).toHaveBeenCalledWith('2027')
-      // Company 001 has its own round-off cost code in the test config, which
-      // takes precedence over the one from Xpand.
-      expect(result.exportedInvoices[0]).toMatchObject({
-        roundOffAccount: '3999',
-        roundOffCostCode: '999',
-      })
-    })
-
-    it('leaves out only the invoices whose round-off account is missing', async () => {
-      const rounded = buildInvoice({ invoiceId: 'rounded', roundoff: 0.43 })
-      const even = buildInvoice({ invoiceId: 'even', roundoff: 0 })
-      mockGetInvoicesNotExported.mockResolvedValue({
-        ok: true,
-        data: { invoices: [rounded, even], errors: undefined },
-      })
-      ;(enrichInvoiceWithAccounting as jest.Mock).mockResolvedValue(undefined)
-      mockGetRoundOffInformation.mockRejectedValue(
-        new RoundOffInformationNotFoundError('2026')
-      )
-
-      const result = await exportRentalInvoicesAccounting('001')
-
-      expect(result.exportedInvoices.map((i) => i.invoiceId)).toEqual(['even'])
-      expect(result.errors).toEqual([
-        {
-          invoiceNumber: 'rounded',
-          code: 'missing-round-off-account',
-          error: 'Konto för öresutjämning (ORESUTJ) saknas i Xpand för år 2026',
         },
       ])
     })
@@ -872,32 +814,41 @@ describe('Rental Invoice Accounting', () => {
       })
     })
 
-    it('includes a round off row on the resolved account when roundoff is non-zero', async () => {
+    it('books the round-off on account 3740 and cost code 550', async () => {
+      // Arrange
       const invoice = buildInvoice({
         totalAccount: '2970',
         ledgerAccount: '1530',
         roundoff: 0.43,
-        roundOffAccount: '3999',
-        roundOffCostCode: '123',
+        fromDate: new Date('2027-01-01T00:00:00.000Z'),
+        toDate: new Date('2027-01-31T00:00:00.000Z'),
       })
 
+      // Act
       const result = await createAccounting([invoice])
 
+      // Assert
       expect(
-        result.aggregateAccountingCsv.some((row) => row.includes(';3999;123;'))
+        result.aggregateAccountingCsv.some((row) => row.includes(';3740;550;'))
       ).toBe(true)
     })
 
-    it('throws when an invoice with roundoff was not prepared', async () => {
+    it('books the round-off on the cost code of the company when it has one', async () => {
+      // Arrange
       const invoice = buildInvoice({
         totalAccount: '2970',
         ledgerAccount: '1530',
         roundoff: 0.43,
+        roundOffCostCode: '999',
       })
 
-      await expect(createAccounting([invoice])).rejects.toThrow(
-        'Round-off account not resolved'
-      )
+      // Act
+      const result = await createAccounting([invoice])
+
+      // Assert
+      expect(
+        result.aggregateAccountingCsv.some((row) => row.includes(';3740;999;'))
+      ).toBe(true)
     })
 
     it('does not throw when the ledger and aggregate sums match', async () => {

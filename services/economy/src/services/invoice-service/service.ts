@@ -5,8 +5,6 @@ import {
   findCounterPartCustomer,
 } from './adapters/invoice-data-db-adapter'
 import {
-  getRoundOffInformation,
-  RoundOffInformationNotFoundError,
   enrichInvoiceWithAccounting,
   getActiveRentalBlocksWithAccounting,
   getRentalSpecificRules,
@@ -47,6 +45,8 @@ import {
   ExportedInvoiceRow,
   TOTAL_ACCOUNT,
   CUSTOMER_LEDGER_ACCOUNT,
+  ROUND_OFF_ACCOUNT,
+  ROUND_OFF_COST_CODE,
   AggregatedRow,
   LedgerRow,
   xledgerDateString,
@@ -802,38 +802,17 @@ const prepareInvoicesForAccounting = async (
     try {
       await enrichInvoiceWithAccounting(invoice)
       await setInvoiceRowsTaxRule(invoice)
-      // Resolved here rather than when the rows are built, so a year without
-      // an ORESUTJ account only leaves out the invoices that need one.
-      if (invoice.roundoff) {
-        const roundOffInformation = await getRoundOffInformation(
-          invoice.fromDate.getFullYear().toString()
-        )
-        invoice.roundOffAccount = roundOffInformation.account
-        invoice.roundOffCostCode ??= roundOffInformation.costCode
-      }
     } catch (err: unknown) {
-      if (err instanceof RoundOffInformationNotFoundError) {
-        logger.error(
-          { invoiceNumber: invoice.invoiceId, year: err.year },
-          'Round-off account missing for invoice'
-        )
-        errors.push({
-          invoiceNumber: invoice.invoiceId,
-          code: 'missing-round-off-account',
-          error: err.message,
-        })
-      } else {
-        const message = errorMessage(err)
-        logger.error(
-          { invoiceNumber: invoice.invoiceId, error: message },
-          'Could not add accounting to invoice'
-        )
-        errors.push({
-          invoiceNumber: invoice.invoiceId,
-          code: 'accounting-failed',
-          error: message,
-        })
-      }
+      const message = errorMessage(err)
+      logger.error(
+        { invoiceNumber: invoice.invoiceId, error: message },
+        'Could not add accounting to invoice'
+      )
+      errors.push({
+        invoiceNumber: invoice.invoiceId,
+        code: 'accounting-failed',
+        error: message,
+      })
       continue
     }
 
@@ -1261,17 +1240,9 @@ const createRoundOffRow = (
   totalAccount: string,
   ledgerAccount: string
 ): ExportedInvoiceRow => {
-  if (!invoice.roundOffAccount) {
-    // prepareInvoicesForAccounting sets it for every invoice with a round-off
-    // amount, so this only happens if that step was skipped.
-    throw new Error(
-      `Round-off account not resolved for invoice ${invoice.invoiceId}`
-    )
-  }
-
   return {
-    account: invoice.roundOffAccount,
-    costCode: invoice.roundOffCostCode,
+    account: ROUND_OFF_ACCOUNT,
+    costCode: invoice.roundOffCostCode ?? ROUND_OFF_COST_CODE,
     amount: invoice.roundoff as number,
     totalAmount: invoice.roundoff as number,
     rowTotalAmount: invoice.roundoff as number,

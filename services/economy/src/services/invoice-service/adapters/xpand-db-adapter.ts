@@ -31,21 +31,6 @@ type RentalSpecificRule = {
 
 type RentalSpecificRules = Record<string, RentalSpecificRule>
 
-export type RoundOffInformation = {
-  account: string
-  costCode: string | undefined
-}
-
-export class RoundOffInformationNotFoundError extends Error {
-  readonly code = 'round-off-information-not-found'
-
-  constructor(readonly year: string) {
-    // Swedish: the message is shown to economy staff in the export report.
-    super(`Konto för öresutjämning (ORESUTJ) saknas i Xpand för år ${year}`)
-    this.name = 'RoundOffInformationNotFoundError'
-  }
-}
-
 const db = knex({
   connection: {
     host: config.xpandDatabase.host,
@@ -139,36 +124,6 @@ export const enrichInvoiceWithAccounting = async (
   }
 
   return invoice
-}
-
-// The ORESUTJ account and cost code are configured per year in Xpand.
-const roundOffInformationByYear = new Map<string, RoundOffInformation>()
-
-export const getRoundOffInformation = async (
-  year: string
-): Promise<RoundOffInformation> => {
-  const cached = roundOffInformationByYear.get(year)
-  if (cached) {
-    return cached
-  }
-
-  const rows = await db('repsk')
-    .where('keycode', 'ORESUTJ')
-    .andWhere('year', year)
-    .distinct()
-
-  const account = rows[0]?.['p1']?.toString().trimEnd()
-  if (!account) {
-    logger.warn({ year }, 'Round off information not found')
-    throw new RoundOffInformationNotFoundError(year)
-  }
-
-  const roundOffInformation: RoundOffInformation = {
-    account,
-    costCode: rows[0]['p2']?.toString().trimEnd(),
-  }
-  roundOffInformationByYear.set(year, roundOffInformation)
-  return roundOffInformation
 }
 
 export const getRentalSpecificRules = async (
