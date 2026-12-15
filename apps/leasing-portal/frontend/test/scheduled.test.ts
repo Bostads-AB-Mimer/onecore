@@ -22,6 +22,7 @@ const apartment = (
   constructionYear: null,
   marketAreaCode: 'VAS',
   marketAreaName: 'Vasastan',
+  district: null,
   residenceTypeName: '4 rum och kök',
   roomCount: 4,
   floor: '4',

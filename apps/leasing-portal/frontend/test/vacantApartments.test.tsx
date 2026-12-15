@@ -18,6 +18,7 @@ const apartment = {
   buildingCode: '123-456-01',
   marketAreaCode: 'VAS',
   marketAreaName: 'Vasastan',
+  district: null,
   residenceTypeName: '4 rum och kök',
   roomCount: 4,
   floor: '4',
@@ -182,6 +183,8 @@ describe('BostadPage', () => {
     expect(
       await screen.findByText('Inga lediga lägenheter att publicera')
     ).toBeTruthy()
+    // UTH-405: unfiltered, an empty list is not "no matches".
+    expect(screen.queryByText('Inga annonser matchar filtren')).toBeNull()
   })
 
   it('words a BFF failure for the user', async () => {

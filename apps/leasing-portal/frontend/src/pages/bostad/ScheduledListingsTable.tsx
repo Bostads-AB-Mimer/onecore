@@ -24,12 +24,9 @@ import { MoreHorizontal } from 'lucide-react'
 import { QueryError } from '../QueryError'
 import { EditListingDialog } from './EditListingDialog'
 import { formatDate, formatRent, rentalRuleLabel } from './format'
-import { splitVacantApartments } from './scheduled'
+import { useFilteredVacantApartments } from './useFilteredVacantApartments'
 import { LISTING_STATUS_DRAFT, useUpdateListing } from './useUpdateListing'
-import {
-  useVacantApartments,
-  type VacantApartment,
-} from './useVacantApartments'
+import type { VacantApartment } from './useVacantApartments'
 
 const buildColumns = (
   onEdit: (apartment: VacantApartment) => void,
@@ -116,11 +113,13 @@ const getId = (a: VacantApartment) => a.rentalObjectCode
 /** The Schemalagda tab: listings published with a Publicera från still
  * ahead. No row selection — there are no bulk actions for them. */
 export function ScheduledListingsTable() {
-  const { data, isPending, isError, error } = useVacantApartments()
-  const rows = useMemo(
-    () => (data ? splitVacantApartments(data).scheduled : []),
-    [data]
-  )
+  const {
+    scheduled: rows,
+    filtered,
+    isPending,
+    isError,
+    error,
+  } = useFilteredVacantApartments()
 
   const [editing, setEditing] = useState<VacantApartment | null>(null)
   const [cancelling, setCancelling] = useState<VacantApartment | null>(null)
@@ -158,7 +157,11 @@ export function ScheduledListingsTable() {
         data={rows}
         columns={columns}
         keyExtractor={getId}
-        emptyMessage="Inga schemalagda annonser"
+        emptyMessage={
+          filtered
+            ? 'Inga annonser matchar filtren'
+            : 'Inga schemalagda annonser'
+        }
       />
       <EditListingDialog apartment={editing} onClose={() => setEditing(null)} />
       <AlertDialog
