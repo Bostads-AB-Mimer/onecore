@@ -306,10 +306,15 @@ export function EditListingDialog({
   }
 
   // A scheduled listing is already published (Active) and stays so on a plain
-  // save, so it needs a Publicera från; clearing it means publishing now,
-  // which is the Publicera button's job (UTH-402).
+  // save, so it needs a Publicera från after today; clearing it or picking
+  // today means publishing now, which is the Publicera button's job, behind
+  // its confirmation (UTH-402).
   const validateScheduledStart = (values: ListingFormValues): boolean => {
-    if (!scheduled || values.publishedFrom) return true
+    if (
+      !scheduled ||
+      (values.publishedFrom && isFutureDate(values.publishedFrom))
+    )
+      return true
     form.setError('publishedFrom', {
       message: 'Välj ett datum, eller publicera nu.',
     })

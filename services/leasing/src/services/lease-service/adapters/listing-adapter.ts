@@ -761,13 +761,34 @@ const updateListing = async (
       return { ok: true, data: transformFromDbListing(cancelledRows[0]) }
     }
 
+    // The publishedFrom rule above was checked against the row as read; the
+    // row may have changed since (e.g. a colleague published it). Repeat the
+    // rule in the UPDATE itself so no write can leave an Active listing
+    // without a publishedFrom.
+    const clearsPublishedFrom =
+      'publishedFrom' in data && !data.publishedFrom && !('status' in data)
+    const publishesWithStoredDate =
+      data.status === ListingStatus.Active && !('publishedFrom' in data)
+
     const updatedRows = await dbConnection<DbListing>('Listing')
       .where('Id', listingId)
+      .modify((query) => {
+        if (clearsPublishedFrom) query.whereNot('Status', ListingStatus.Active)
+        if (publishesWithStoredDate) query.whereNotNull('PublishedFrom')
+      })
       .update(updateFields)
       .returning('*')
 
     if (updatedRows.length === 0) {
-      return { ok: false, err: 'not-found' }
+      // The listing existed at the read above, so with a guard in place an
+      // empty result means the guard refused the write.
+      return {
+        ok: false,
+        err:
+          clearsPublishedFrom || publishesWithStoredDate
+            ? 'published-from-required'
+            : 'not-found',
+      }
     }
 
     return { ok: true, data: transformFromDbListing(updatedRows[0]) }

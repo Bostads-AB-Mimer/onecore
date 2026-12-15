@@ -536,5 +536,45 @@ describe('EditListingDialog', () => {
       ).toBeTruthy()
       expect(calls).toHaveLength(0)
     })
+
+    // Today means "live now": that must go through Publicera's confirmation,
+    // not a plain save.
+    it('blocks "Spara" when the start date is moved to today', async () => {
+      const calls = stubFetch(json({ content: {} }))
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={scheduledApartment}
+            onClose={() => {}}
+          />
+        </TestHost>
+      )
+
+      fireEvent.click(
+        screen.getByText(format(start, 'd MMMM yyyy', { locale: sv }))
+      )
+      // The calendar opens on the scheduled month; step back if today is in
+      // the month before.
+      const todayButton = () =>
+        document.querySelector<HTMLButtonElement>('[data-today="true"] button')
+      if (!todayButton()) {
+        const previous = document.querySelector<HTMLButtonElement>(
+          '[class*="button_previous"]'
+        )
+        // The previous-month control always renders in react-day-picker.
+        fireEvent.click(previous as HTMLButtonElement)
+      }
+      fireEvent.click(todayButton() as HTMLButtonElement)
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: 'Escape',
+      })
+      fireEvent.click(screen.getByText('Spara'))
+
+      expect(
+        await screen.findByText('Välj ett datum, eller publicera nu.')
+      ).toBeTruthy()
+      expect(calls).toHaveLength(0)
+    })
   })
 })

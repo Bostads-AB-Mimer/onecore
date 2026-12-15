@@ -901,6 +901,61 @@ describe('listing-adapter', () => {
           })
         }))
 
+      // The rule is decided in the UPDATE, not only on the row as first read:
+      // a draft published by someone else in between keeps its date.
+      it('refuses to clear publishedFrom when the row was published since it was read', () =>
+        withContext(async (ctx) => {
+          // Arrange
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({
+              status: ListingStatus.Draft,
+              publishedFrom: daysFromNow(3),
+              publishedTo: undefined,
+            }),
+            ctx.db
+          )
+          assert(listing.ok)
+          // A connection whose first read returns the row as it was (Draft)
+          // and publishes it before the adapter writes. updateListing only
+          // calls the connection as a table function, so the cast is safe.
+          let reads = 0
+          const racingDb = ((table: string) => {
+            const query = ctx.db(table)
+            if (reads++ === 0) {
+              const realFirst = query.first.bind(query)
+              Object.assign(query, {
+                first: async () => {
+                  const row = await realFirst()
+                  await ctx
+                    .db('listing')
+                    .where({ Id: listing.data.id })
+                    .update({ Status: ListingStatus.Active })
+                  return row
+                },
+              })
+            }
+            return query
+          }) as unknown as typeof ctx.db
+
+          // Act
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { publishedFrom: null },
+            racingDb
+          )
+
+          // Assert
+          expect(result).toEqual({
+            ok: false,
+            err: 'published-from-required',
+          })
+          const row = await ctx
+            .db('listing')
+            .where({ Id: listing.data.id })
+            .first()
+          expect(row.PublishedFrom).not.toBeNull()
+        }))
+
       // guard: a draft has no publication to protect.
       it('still lets a draft clear its publishedFrom', () =>
         withContext(async (ctx) => {
