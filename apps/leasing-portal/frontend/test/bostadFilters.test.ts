@@ -224,6 +224,22 @@ describe('useBostadFilters', () => {
     expect(result.current.filters.area).toBeNull()
   })
 
+  it('keeps both ends when the period is set in one event', () => {
+    // Arrange
+    const { result } = renderAt('/uthyrning/bostad?publishedTo=2026-12-31')
+
+    // Act: the Publicerad picker sets both ends in one click handler.
+    act(() => {
+      result.current.setFilter('publishedFrom', '2026-12-15')
+      result.current.setFilter('publishedTo', null)
+    })
+
+    // Assert
+    const search = params(result.current.location.search)
+    expect(search.get('publishedFrom')).toBe('2026-12-15')
+    expect(search.has('publishedTo')).toBe(false)
+  })
+
   it('shows no rows for an area from a link that no row has', () => {
     const { result } = renderAt('/uthyrning/bostad?area=UNKNOWN')
 

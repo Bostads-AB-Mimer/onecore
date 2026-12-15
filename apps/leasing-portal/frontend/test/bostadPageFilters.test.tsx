@@ -116,6 +116,7 @@ const renderAt = (url: string) => {
     { initialEntries: [url] }
   )
   render(<RouterProvider router={router} />)
+  return router
 }
 
 // Radix Select opens on Enter in jsdom (pointer events don't open it); its
@@ -249,6 +250,27 @@ describe('BostadPage filters', () => {
   })
 
   // guard: the filters belong to the Bostad page only (Q6).
+  it('sets an open-ended start when one day is clicked in Publicerad', async () => {
+    // Arrange
+    stubList({ content: ROWS })
+    const router = renderAt('/uthyrning/bostad')
+    await screen.findByText('Okändgatan 1')
+
+    // Act: open the period picker and click the 15th of the shown month.
+    fireEvent.click(screen.getByRole('button', { name: /Publicerad/ }))
+    const grid = await screen.findByRole('grid')
+    const day = within(grid)
+      .getAllByRole('button')
+      .find((button) => button.textContent === '15')
+    if (!day) throw new Error('no day 15 in the calendar')
+    fireEvent.click(day)
+
+    // Assert: only the start is set, so the period is open-ended.
+    const search = new URLSearchParams(router.state.location.search)
+    expect(search.get('publishedFrom')).toMatch(/^\d{4}-\d{2}-15$/)
+    expect(search.has('publishedTo')).toBe(false)
+  })
+
   it('has no filter row on the Poängsatt page', () => {
     stubList({ content: ROWS })
     renderAt('/uthyrning/bostad/poangsatt')
