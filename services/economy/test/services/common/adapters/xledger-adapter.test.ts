@@ -3,13 +3,31 @@ import nock from 'nock'
 import * as adapter from '@src/services/common/adapters/xledger-adapter'
 import config from '@src/common/config'
 import { schemas } from '@onecore/types'
+import { logger } from '@onecore/utilities'
 
 afterEach(() => {
   nock.abortPendingRequests()
   nock.cleanAll()
+  adapter.resetXledgerCreditBreaker()
+  adapter.clearXledgerCustomerDbIdCache()
 })
 
 const { origin, pathname } = new URL(config.xledger.url)
+
+// Fakes only Date; nock and axios still need real timers.
+const fakeDateOnly = () =>
+  jest.useFakeTimers({
+    doNotFake: [
+      'nextTick',
+      'setImmediate',
+      'clearImmediate',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'queueMicrotask',
+    ],
+  })
 
 const rateLimitBody = {
   errors: [
@@ -195,6 +213,286 @@ describe('makeXledgerRequest when Xledger is unavailable', () => {
   })
 })
 
+describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
+  const now = new Date('2026-12-16T09:00:00Z')
+  const insufficientCreditsBody = (message: string) => ({
+    errors: [{ code: 'BAD_REQUEST.INSUFFICIENT_CREDITS', message }],
+  })
+  const creditsMessage =
+    'Insufficient credits. Your credits will reset at 2026-12-16T09:37:16Z. See https://www.xledger.net/f/api-tokens/plan for more information.'
+
+  const defaultPolicy = { ...adapter.xledgerRequestPolicy }
+
+  beforeEach(() => {
+    fakeDateOnly()
+    jest.setSystemTime(now)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+    adapter.setXledgerRequestPolicy(defaultPolicy)
+  })
+
+  it('throws XledgerInsufficientCreditsError with the reset time and skips Xledger until then', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const extra = nock(origin).post(pathname).reply(200, matchIdBody)
+
+    // Act
+    const first = adapter.getInvoiceMatchId('1')
+    await expect(first).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    jest.setSystemTime(new Date('2026-12-16T09:37:15Z'))
+    const second = adapter.getInvoiceMatchId('2')
+
+    // Assert
+    await expect(first).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:37:16Z'),
+    })
+    await expect(second).rejects.toMatchObject({
+      name: 'XledgerInsufficientCreditsError',
+      resetAt: new Date('2026-12-16T09:37:16Z'),
+    })
+    expect(extra.isDone()).toBe(false)
+  })
+
+  it('calls Xledger again once the reset time has passed', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    nock(origin).post(pathname).reply(200, matchIdBody)
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:37:16Z'))
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(nock.isDone()).toBe(true)
+  })
+
+  it('waits until the top of the next hour when the reset time cannot be read', async () => {
+    // Arrange
+    jest.setSystemTime(new Date('2026-12-16T09:12:34Z'))
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody('Insufficient credits.'))
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T10:00:00Z'),
+    })
+  })
+
+  it('holds for a minute when the reset time has already passed', async () => {
+    // Arrange
+    jest.setSystemTime(new Date('2026-12-16T09:40:00Z'))
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:41:00Z'),
+    })
+  })
+
+  it('caps a reset time more than an hour ahead at one hour', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T10:00:30Z.'
+        )
+      )
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T10:00:00Z'),
+    })
+  })
+
+  it('keeps the later reset time and logs once when requests in flight trip it together', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ maxConcurrency: 2 })
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const errorLog = jest.spyOn(logger, 'error')
+    errorLog.mockClear()
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    nock(origin)
+      .post(pathname)
+      .delay(20)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T09:20:00Z.'
+        )
+      )
+
+    // Act
+    await Promise.allSettled([
+      adapter.getInvoiceMatchId('1'),
+      adapter.getInvoiceMatchId('2'),
+    ])
+    const next = adapter.getInvoiceMatchId('3')
+
+    // Assert
+    await expect(next).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:37:16Z'),
+    })
+    expect(
+      errorLog.mock.calls.filter(
+        ([, message]) =>
+          typeof message === 'string' &&
+          message.startsWith('Xledger API credits exhausted')
+      )
+    ).toHaveLength(1)
+  })
+
+  it('also skips writes while the credits are exhausted', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const mutation = nock(origin).post(pathname).reply(200, {})
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    const result = await adapter.submitMiscellaneousInvoice({
+      reference: '12345',
+      invoiceDate: new Date('2026-12-16'),
+      contactCode: 'P123456',
+      tenantName: 'Test Tenant',
+      leaseId: '123-456-78-9012/01',
+      costCentre: 'KC01',
+      propertyCode: '123',
+      invoiceRows: [],
+    })
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'unknown' })
+    expect(mutation.isDone()).toBe(false)
+  })
+
+  it('does not trip on other error codes, even with the same message', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, {
+        errors: [
+          { code: 'BAD_REQUEST.SOMETHING_ELSE', message: creditsMessage },
+        ],
+      })
+    const next = nock(origin).post(pathname).reply(200, matchIdBody)
+
+    // Act
+    const first = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(first).rejects.not.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    await expect(adapter.getInvoiceMatchId('1')).resolves.toEqual(1)
+    expect(next.isDone()).toBe(true)
+  })
+})
+
+describe('customer dbId lookup cache', () => {
+  const customerBody = {
+    data: { customers: { edges: [{ node: { dbId: 1234 } }] } },
+  }
+  const noInvoicesBody = { data: { arTransactions: { edges: [] } } }
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('looks up a found customer only once', async () => {
+    // Arrange
+    const customerLookup = nock(origin)
+      .post(pathname, (body: { query: string }) =>
+        body.query.includes('customers (first: 1')
+      )
+      .times(2)
+      .reply(200, customerBody)
+    nock(origin).post(pathname).times(2).reply(200, noInvoicesBody)
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+    const result = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(result).toEqual([])
+    expect(customerLookup.pendingMocks()).toHaveLength(1)
+  })
+
+  it('keeps a found customer for 24 hours and then looks it up again', async () => {
+    // Arrange
+    fakeDateOnly()
+    jest.setSystemTime(new Date('2026-12-16T09:00:00Z'))
+    const customerLookup = nock(origin)
+      .post(pathname, (body: { query: string }) =>
+        body.query.includes('customers (first: 1')
+      )
+      .times(2)
+      .reply(200, customerBody)
+    nock(origin).post(pathname).times(3).reply(200, noInvoicesBody)
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-17T08:59:59.999Z'))
+    await adapter.getInvoicesByContactCode('P12345')
+    const lookupsLeftBeforeExpiry = customerLookup.pendingMocks().length
+    jest.setSystemTime(new Date('2026-12-17T09:00:00.001Z'))
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(lookupsLeftBeforeExpiry).toBe(1)
+    expect(customerLookup.isDone()).toBe(true)
+  })
+
+  it('looks up a missing customer again on the next call', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, { data: { customers: { edges: [] } } })
+    const secondLookup = nock(origin).post(pathname).reply(200, customerBody)
+    nock(origin).post(pathname).reply(200, noInvoicesBody)
+
+    // Act
+    const first = await adapter.getInvoicesByContactCode('P12345')
+    const second = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(first).toBeNull()
+    expect(second).toEqual([])
+    expect(secondLookup.isDone()).toBe(true)
+  })
+})
+
 type CustomerCodesBody = {
   variables: { filter: { code_in: string[] }; after?: string }
 }
@@ -285,7 +583,9 @@ describe('getExistingCustomerCodes', () => {
     nock(origin)
       .post(pathname)
       .reply(200, { errors: [{ code, message: 'Rate limited' }] })
-    nock(origin).post(pathname).reply(200, customersReply(['P1']))
+    nock(origin)
+      .post(pathname)
+      .reply(200, customersReply(['P1']))
 
     await expect(adapter.getExistingCustomerCodes(['P1'])).resolves.toEqual([
       'P1',
