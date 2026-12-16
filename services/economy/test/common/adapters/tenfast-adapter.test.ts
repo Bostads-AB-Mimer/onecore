@@ -55,6 +55,45 @@ describe('Tenfast Adapter', () => {
     jest.clearAllMocks()
   })
 
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  describe('schema errors', () => {
+    it.each([
+      [
+        'getTenantByContactCode',
+        () => getTenantByContactCode('CODE'),
+        { contactCode: 'CODE' },
+      ],
+      [
+        'getRentalProperty',
+        () => getRentalProperty('CODE'),
+        { rentalPropertyCode: 'CODE' },
+      ],
+      ['getLease', () => getLease('LEASE-ID'), { leaseId: 'LEASE-ID' }],
+    ])(
+      '%s logs which record failed to parse',
+      async (name, lookup, context) => {
+        // Arrange
+        const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+        mockAxios.request.mockResolvedValue({
+          status: 200,
+          data: { invalid: true },
+        })
+
+        // Act
+        await lookup()
+
+        // Assert
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.objectContaining(context),
+          `tenfast-adapter.${name}: schema-error`
+        )
+      }
+    )
+  })
+
   describe(getTenantByContactCode, () => {
     it('should return tenant data when request is successful', async () => {
       const mockTenant = TenfastTenantFactory.build()
@@ -185,6 +224,49 @@ describe('Tenfast Adapter', () => {
       expect(result.data.apartmentNumber).toBe(0)
     })
 
+    it('ignores fields economy does not read, even when Tenfast sends them as null', async () => {
+      // Arrange: fields from the real Tenfast payload that the schema leaves out
+      const mockProperty = {
+        ...TenfastRentalPropertyFactory.build(),
+        commonName: null,
+        rentFreePeriod: null,
+        stadsdel: null,
+        hyror: null,
+      }
+      mockAxios.request.mockResolvedValue({ status: 200, data: mockProperty })
+
+      // Act
+      const result = await getRentalProperty(mockProperty.externalId)
+
+      // Assert
+      assert(result.ok && result.data)
+      expect(result.data.rentalPropertyId).toBe(mockProperty.externalId)
+    })
+
+    it('maps a null address and description from Tenfast to empty values', async () => {
+      // Arrange
+      const mockProperty = TenfastRentalPropertyFactory.build({
+        postadress: null,
+        postnummer: null,
+        stad: null,
+        description: null,
+      })
+      mockAxios.request.mockResolvedValue({ status: 200, data: mockProperty })
+
+      // Act
+      const result = await getRentalProperty(mockProperty.externalId)
+
+      // Assert
+      assert(result.ok && result.data)
+      expect(result.data.address).toEqual({
+        street: undefined,
+        number: mockProperty.nummer,
+        postalCode: '',
+        city: '',
+      })
+      expect(result.data.otherInfo).toBeUndefined()
+    })
+
     it('should return null when rental property is not found (404)', async () => {
       mockAxios.request.mockResolvedValue({
         status: 404,
@@ -288,6 +370,32 @@ describe('Tenfast Adapter', () => {
 
       assert(result.ok && result.data)
       expect(result.data.type).toBe(expected)
+    })
+
+    it('ignores rental object and tenant fields economy does not read, even when null', async () => {
+      // Arrange: fields from the real Tenfast payload that the schema leaves out
+      const lease = TenfastLeaseFactory.build()
+      const mockLease = {
+        ...lease,
+        depositState: null,
+        hyresgaster: [{ ...lease.hyresgaster[0], name: null, isCompany: null }],
+        hyresobjekt: [
+          {
+            ...TenfastRentalPropertyFactory.build(),
+            commonName: null,
+            description: null,
+            rentFreePeriod: null,
+          },
+        ],
+      }
+      mockAxios.request.mockResolvedValue({ status: 200, data: mockLease })
+
+      // Act
+      const result = await getLease(mockLease.externalId)
+
+      // Assert
+      assert(result.ok && result.data)
+      expect(result.data.leaseId).toBe(mockLease.externalId)
     })
 
     it('should encode lease IDs containing slashes correctly', async () => {
