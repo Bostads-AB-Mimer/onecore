@@ -1234,9 +1234,13 @@ export const getInvoicesByInvoiceNumbers = async (
 ): Promise<ParsedXledgerInvoice[]> => {
   const CHUNK_SIZE = 50
   // One invoice number can match several transaction rows (e.g. a regular row
-  // plus a loss row on account 1529), so the page size must be well above the
-  // chunk size — Xledger truncates at `first` without reporting it.
-  const PAGE_SIZE = 10000
+  // plus a loss row on account 1529), so the page size must be above the chunk
+  // size — Xledger truncates at `first` without reporting it. With the source
+  // filter below, an invoice number has a regular row and at most a loss row,
+  // so three rows per number leave headroom, and the budget is shared by the
+  // whole chunk, which is usually a few numbers. Keep `first` small: Xledger
+  // charges API credits by the rows requested, not the rows returned.
+  const PAGE_SIZE = CHUNK_SIZE * 3
   const invoices: ParsedXledgerInvoice[] = []
 
   for (let i = 0; i < invoiceNumbers.length; i += CHUNK_SIZE) {
