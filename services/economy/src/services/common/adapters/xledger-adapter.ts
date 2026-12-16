@@ -1452,6 +1452,10 @@ export const getInvoicesByContactCode = async (
   return result.data?.arTransactions?.edges?.map(transformToInvoice) ?? []
 }
 
+// Smallest page an invoice-number lookup asks for. A truncated result fills its
+// page, so one with fewer rows than this cannot have been truncated.
+export const INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE = 10
+
 /*
  * Fetches invoices by invoice number, regardless of which customer they are
  * billed to. Used to enrich invoices that were found via a shared lease in
@@ -1475,14 +1479,13 @@ export const getInvoicesByInvoiceNumbers = async (
   // and most lookups are for a few numbers. The floor of 10 keeps a small
   // margin for a single number with extra rows.
   const ROWS_PER_INVOICE_NUMBER = 3
-  const MIN_PAGE_SIZE = 10
   const invoices: ParsedXledgerInvoice[] = []
 
   for (let i = 0; i < invoiceNumbers.length; i += CHUNK_SIZE) {
     const chunk = invoiceNumbers.slice(i, i + CHUNK_SIZE)
     const pageSize = Math.max(
       chunk.length * ROWS_PER_INVOICE_NUMBER,
-      MIN_PAGE_SIZE
+      INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE
     )
 
     // Invoice numbers are passed as GraphQL variables, never interpolated
