@@ -22,7 +22,7 @@ E --> Eo{Residence Found?}
 Eo --> |No| O
 Eo --> |Yes| F{Price Tier Exists<br/>for Room Count?}
 F --> |No| O
-F --> |Yes| G{Existing Active Home<br/>Insurance on Lease?}
+F --> |Yes| G{Any Home Insurance Row<br/>in Force on or after<br/>Start Date?}
 G --> |Yes| O
 G --> |No| H[Add Rent Row in Tenfast,<br/>tagged Home Insurance]
 H --> O
@@ -74,7 +74,7 @@ sequenceDiagram
         Core-->MimerAPI: 404
     end
 
-    note over Core: monthlyAmount is derived from the residence's<br/>room count (69/80/93/114/125 kr) — never trusted<br/>from the client.
+    note over Core: monthlyAmount is derived from the residence's<br/>room count and the prices in force on the<br/>start date — never trusted from the client.
 
     break when Room Count has no Price Tier
         Core-->MimerAPI: 500
@@ -90,13 +90,15 @@ sequenceDiagram
         MimerAPI-->User: reject
     end
 
-    break when an Active (uncancelled) Home<br/>Insurance Row already exists on the Lease
+    note over Leasing: Checks every Home Insurance Row, not<br/>only the first: a price change leaves an<br/>ended row in front of the current one.
+
+    break when any Home Insurance Row is in force<br/>on or after the start date
         Leasing-->Core: 422 insurance-already-exists
         Core-->MimerAPI: 422
         MimerAPI-->User: reject
     end
 
-    Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(remove old cancelled row if any,<br/>add new row tagged Home Insurance)
+    Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(add new row tagged Home Insurance;<br/>ended rows are kept)
     Tenfast -->> Leasing: Updated
     Leasing -->> Core: Result
     Core -->> MimerAPI: 200

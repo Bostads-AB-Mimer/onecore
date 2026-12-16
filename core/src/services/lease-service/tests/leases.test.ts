@@ -644,6 +644,48 @@ describe('leases routes', () => {
         schemas.v1.LeaseHomeInsuranceOfferSchema.parse(res.body.content)
       ).not.toThrow()
     })
+
+    describe('price date', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({
+          advanceTimers: false,
+          doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick'],
+        })
+        jest.setSystemTime(new Date('2026-12-15T12:00:00Z'))
+      })
+
+      afterEach(() => jest.useRealTimers())
+
+      it.each([
+        ['the lease start when it is later', '2027-02-01T00:00:00Z', 115],
+        ['today when the lease has started', '2026-01-01T00:00:00Z', 114],
+      ])('prices the offer from %s', async (_, leaseStartDate, price) => {
+        // Arrange
+        jest.spyOn(tenantLeaseAdapter, 'getLease').mockResolvedValue(
+          factory.lease.build({
+            // getLease returns unparsed JSON, so the date is a string
+            leaseStartDate: leaseStartDate as unknown as Date,
+          })
+        )
+        jest
+          .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+          .mockResolvedValue({
+            ok: true,
+            data: factory.residenceByRentalIdDetails.build({
+              type: { roomCount: 4 },
+            }),
+          })
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/1337/home-insurance/offer'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body.content).toEqual({ monthlyAmount: price })
+      })
+    })
   })
 
   describe('POST /leases/:leaseId/home-insurance', () => {
@@ -712,6 +754,66 @@ describe('leases routes', () => {
       })
       expect(res.body.content).toEqual(null)
     })
+
+    it('prices the row from the requested start date', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 4 },
+          }),
+        })
+      const addHomeInsuranceSpy = jest
+        .spyOn(tenantLeaseAdapter, 'addLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: true, data: null })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance')
+        .send({ from: '2027-02-01T00:00:00' })
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
+        from: expect.any(Date),
+        monthlyAmount: 115,
+      })
+    })
+
+    it('prices a start sent as Swedish midnight from that Swedish day', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 4 },
+          }),
+        })
+      const addHomeInsuranceSpy = jest
+        .spyOn(tenantLeaseAdapter, 'addLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: true, data: null })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance')
+        .send({ from: '2026-12-31T23:00:00Z' }) // 1 January 2027 in Sweden
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
+        from: expect.any(Date),
+        monthlyAmount: 115,
+      })
+    })
   })
 
   describe('POST /leases/:leaseId/home-insurance/cancel', () => {
@@ -719,13 +821,6 @@ describe('leases routes', () => {
       jest
         .spyOn(tenantLeaseAdapter, 'getLease')
         .mockResolvedValueOnce(leaseMock)
-
-      jest
-        .spyOn(tenantLeaseAdapter, 'getLeaseHomeInsurance')
-        .mockResolvedValueOnce({
-          ok: true,
-          data: { monthlyAmount: 123, from: '2024-01', to: '2024-12' },
-        })
 
       const cancelHomeInsuranceSpy = jest
         .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
@@ -741,17 +836,71 @@ describe('leases routes', () => {
       })
     })
 
+    it('returns 404 when no home insurance runs after the end date', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'not-found' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(404)
+    })
+
+    it('returns 400 with the error code when the end date is before today', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'end-date-in-past' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('end-date-in-past')
+    })
+
+    it('returns 500 when leasing refuses the request for another reason, since core sent it', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'bad-request' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(500)
+      expect(res.body.error).toBe('bad-request')
+    })
+
     it('deletes home insurance', async () => {
       jest
         .spyOn(tenantLeaseAdapter, 'getLease')
         .mockResolvedValueOnce(leaseMock)
-
-      jest
-        .spyOn(tenantLeaseAdapter, 'getLeaseHomeInsurance')
-        .mockResolvedValueOnce({
-          ok: true,
-          data: { monthlyAmount: 123, from: '2024-01', to: '2024-12' },
-        })
+      // Leasing decides whether there is an insurance to cancel
+      const getHomeInsuranceSpy = jest.spyOn(
+        tenantLeaseAdapter,
+        'getLeaseHomeInsurance'
+      )
 
       const cancelHomeInsuranceSpy = jest
         .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
@@ -766,6 +915,7 @@ describe('leases routes', () => {
         endDate: expect.any(Date),
       })
       expect(res.body.content).toBeNull()
+      expect(getHomeInsuranceSpy).not.toHaveBeenCalled()
     })
   })
 

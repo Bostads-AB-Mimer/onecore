@@ -1536,8 +1536,13 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      // The insurance starts today at the earliest, or when the lease starts.
+      // getLease returns unparsed JSON, so the start date is really a string.
+      const now = new Date()
+      const leaseStart = new Date(lease.leaseStartDate)
       const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-        residenceResponse.data.type.roomCount
+        residenceResponse.data.type.roomCount,
+        leaseStart > now ? leaseStart : now
       )
 
       if (!monthlyAmount) {
@@ -1633,7 +1638,8 @@ export const routes = (router: KoaRouter) => {
         }
 
         const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-          residenceResponse.data.type.roomCount
+          residenceResponse.data.type.roomCount,
+          ctx.request.body.from
         )
 
         if (!monthlyAmount) {
@@ -1719,7 +1725,11 @@ export const routes = (router: KoaRouter) => {
    *                 description: Desired end date for home insurance.
    *     responses:
    *       200:
-   *         description: Home insurance cancelled.
+   *         description: Home insurance cancelled, or it already ends on that date.
+   *       400:
+   *         description: The end date is before today (error end-date-in-past).
+   *       404:
+   *         description: Lease not found, or no home insurance runs after the end date.
    *       500:
    *         description: Internal server error.
    */
@@ -1739,12 +1749,13 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const homeInsurance = await leasingAdapter.getLeaseHomeInsurance(
-        ctx.params.leaseId
-      )
+      const cancelLeaseHomeInsuranceResult =
+        await leasingAdapter.cancelLeaseHomeInsurance(ctx.params.leaseId, {
+          endDate: ctx.request.body.endDate,
+        })
 
-      if (!homeInsurance.ok) {
-        if (homeInsurance.err === 'not-found') {
+      if (!cancelLeaseHomeInsuranceResult.ok) {
+        if (cancelLeaseHomeInsuranceResult.err === 'not-found') {
           ctx.status = 404
           ctx.body = {
             error: 'Home insurance not found',
@@ -1753,29 +1764,16 @@ export const routes = (router: KoaRouter) => {
           return
         }
 
-        ctx.status = 500
-        ctx.body = {
-          error: homeInsurance.err,
-          ...metadata,
+        if (cancelLeaseHomeInsuranceResult.err === 'end-date-in-past') {
+          ctx.status = 400
+          ctx.body = {
+            error: 'end-date-in-past',
+            reason: 'The end date is before today',
+            ...metadata,
+          }
+          return
         }
-        return
-      }
 
-      if (!homeInsurance.data) {
-        ctx.status = 404
-        ctx.body = {
-          error: 'Home insurance not found',
-          ...metadata,
-        }
-        return
-      }
-
-      const cancelLeaseHomeInsuranceResult =
-        await leasingAdapter.cancelLeaseHomeInsurance(ctx.params.leaseId, {
-          endDate: ctx.request.body.endDate,
-        })
-
-      if (!cancelLeaseHomeInsuranceResult.ok) {
         ctx.status = 500
         ctx.body = {
           error: cancelLeaseHomeInsuranceResult.err,

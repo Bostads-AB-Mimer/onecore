@@ -15,10 +15,13 @@ C --> Co{Lease Found?}
 Co --> |No| O[End]
 Co --> |Yes| D{Caller Owns Lease,<br/>or is Admin/Developer?}
 D --> |No| O
-D --> |Yes| E(Get Home Insurance)
-E --> Eo{Home Insurance<br/>Row Found?}
-Eo --> |No| O
-Eo --> |Yes| F[Replace Rent Row in Tenfast,<br/>with To-date set]
+D --> |Yes| P{End Date<br/>before Today?}
+P --> |Yes| O
+P --> |No| R{Row in Force on or<br/>after End Date?}
+R --> |No| O
+R --> |Yes| U{Already Ends<br/>on End Date?}
+U --> |Yes| O
+U --> |No| F[End every Row in Force on<br/>End Date in Tenfast; remove<br/>Rows Starting after it, and a<br/>Row not yet Started that<br/>would only run on End Date]
 F --> O
 ```
 
@@ -61,29 +64,27 @@ sequenceDiagram
 
     MimerAPI ->> Core: Cancel Home Insurance (endDate)
 
-    Core ->> Leasing: Get Home Insurance
+    Core ->> Leasing: Cancel Home Insurance (endDate)
     Leasing ->> Tenfast: Get Lease
     Tenfast -->> Leasing: Lease
-    Leasing -->> Core: Home Insurance Row
+    note over Leasing: Finds every Home Insurance Row in force<br/>on endDate. endDate and today are both<br/>read as Swedish days.
 
-    break when no Home Insurance Row exists
+    break when endDate is before today
+        Leasing-->Core: 400 end-date-in-past
+        Core-->MimerAPI: 400
+        MimerAPI-->User: reject
+    end
+
+    break when no Home Insurance Row is in force on or after endDate
+        Leasing-->Core: 404
         Core-->MimerAPI: 404
         MimerAPI-->User: reject
     end
 
-    Core ->> Leasing: Cancel Home Insurance (endDate)
-    Leasing ->> Tenfast: Get Lease
-    Tenfast -->> Leasing: Lease
-    note over Leasing: Re-locates the Home Insurance Row —<br/>a second, independent lookup rather than<br/>reusing Core's result above.
-
-    break when Home Insurance Row not found here either
-        Leasing-->Core: 404
-        Core-->MimerAPI: 500
-        MimerAPI-->User: reject
+    opt the insurance does not already end on endDate
+        Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(each row in force replaced by a copy<br/>with To set to endDate; rows starting<br/>after endDate removed, and a row not<br/>yet started that starts on endDate —<br/>a lease to come cancelled on its<br/>first day keeps no row)
+        Tenfast -->> Leasing: Updated
     end
-
-    Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(remove old row, add same row<br/>back with To set to endDate)
-    Tenfast -->> Leasing: Updated
     Leasing -->> Core: Result
     Core -->> MimerAPI: 200
     MimerAPI -->> User: Home Insurance cancelled!

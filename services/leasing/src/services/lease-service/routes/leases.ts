@@ -21,8 +21,17 @@ import { boundTenfastCalls } from '../adapters/tenfast/tenfast-api'
 import * as tenfastHelpers from '../helpers/tenfast'
 import * as endedLeaseAdapter from '../adapters/xpand/ended-lease-adapter'
 import { mergeTenfastFirst } from '../helpers/merge-tenfast-first'
+import {
+  getCurrentHomeInsurance,
+  hasHomeInsuranceRowFrom,
+  planHomeInsuranceCancel,
+} from '../services/home-insurance'
+import { toSwedishDay } from '../helpers/swedish-day'
 import config from '../../../common/config'
-import { TenfastLease, toYearMonthDayString } from '../adapters/tenfast/schemas'
+import {
+  TenfastLease,
+  YearMonthDayStringSchema,
+} from '../adapters/tenfast/schemas'
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
 
 /**
@@ -1480,7 +1489,7 @@ export const routes = (router: KoaRouter) => {
    *       404:
    *         description: Lease not found.
    *       422:
-   *         description: Home insurance rent row already exists for this lease.
+   *         description: A home insurance rent row is already in force on or after the start date.
    *       500:
    *         description: Internal server error.
    */
@@ -1513,35 +1522,40 @@ export const routes = (router: KoaRouter) => {
         }
       }
 
-      const existingHomeInsurance = getCurrentLease.data.hyror.find(
-        (row) =>
-          row.article === config.tenfast.leaseRentRows.homeInsurance.articleId
+      // Swedish day, so a date sent as Swedish midnight keeps its day
+      const from = YearMonthDayStringSchema.parse(
+        toSwedishDay(ctx.request.body.from)
       )
 
-      if (existingHomeInsurance && existingHomeInsurance.to == null) {
+      if (
+        hasHomeInsuranceRowFrom(
+          getCurrentLease.data.hyror,
+          config.tenfast.leaseRentRows.homeInsurance.articleId,
+          from
+        )
+      ) {
         ctx.status = 422
         ctx.body = {
           error:
-            'Home insurance already exists and is not cancelled for this lease',
+            'Home insurance is already in force on or after this date for this lease',
           ...metadata,
         }
 
         return
       }
 
+      // Ended rows are kept as the lease's insurance history
       const updateHomeInsuranceResult =
         await tenfastAdapter.updateLeaseInvoiceRows({
           leaseId: ctx.params.leaseId,
-          rowsToDelete: existingHomeInsurance?._id
-            ? [existingHomeInsurance._id]
-            : [],
+          rowsToDelete: [],
           rowsToAdd: [
             {
               amount: ctx.request.body.monthlyAmount,
               article: config.tenfast.leaseRentRows.homeInsurance.articleId,
               label: 'Hemförsäkring',
               vat: 0, // No VAT on insurance
-              from: toYearMonthDayString(ctx.request.body.from),
+              from,
             },
           ],
         })
@@ -1613,12 +1627,12 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const homeInsuranceRow = getCurrentLease.data.hyror.find(
-      (row) =>
-        row.article === config.tenfast.leaseRentRows.homeInsurance.articleId
+    const homeInsurance = getCurrentHomeInsurance(
+      getCurrentLease.data.hyror,
+      config.tenfast.leaseRentRows.homeInsurance.articleId
     )
 
-    if (!homeInsuranceRow) {
+    if (!homeInsurance) {
       ctx.status = 404
       ctx.body = {
         error: 'Home insurance not found',
@@ -1627,14 +1641,21 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
+    if (homeInsurance.overlapping) {
+      logger.warn(
+        { leaseId: ctx.params.leaseId },
+        'home-insurance: more than one row in force, the lease is billed twice'
+      )
+    }
+
     ctx.status = 200
     ctx.body = makeSuccessResponseBody<
       z.infer<typeof schemas.v1.LeaseHomeInsuranceSchema>
     >(
       {
-        monthlyAmount: homeInsuranceRow.amount,
-        from: homeInsuranceRow.from ?? undefined,
-        to: homeInsuranceRow.to ?? undefined,
+        monthlyAmount: homeInsurance.row.amount,
+        from: homeInsurance.from ?? undefined,
+        to: homeInsurance.to ?? undefined,
       },
       metadata
     )
@@ -1670,8 +1691,10 @@ export const routes = (router: KoaRouter) => {
    *     responses:
    *       200:
    *         description: Successfully deleted home insurance.
+   *       400:
+   *         description: The end date is before today (error end-date-in-past).
    *       404:
-   *         description: Lease not found.
+   *         description: Lease not found, or no home insurance rent row runs after the end date.
    *       500:
    *         description: Internal server error.
    */
@@ -1702,12 +1725,30 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const homeInsuranceRow = lease.data.hyror.find(
-        (row) =>
-          row.article === config.tenfast.leaseRentRows.homeInsurance.articleId
+      // Swedish day on both sides of the check below, as Tenfast's days are
+      const endDate = YearMonthDayStringSchema.parse(
+        toSwedishDay(ctx.request.body.endDate)
       )
 
-      if (!homeInsuranceRow || !homeInsuranceRow.article) {
+      // Months before today are already invoiced and reported to
+      // Länsförsäkringar, so the insurance can't be ended back in time
+      if (endDate < toSwedishDay(new Date())) {
+        ctx.status = 400
+        ctx.body = {
+          error: 'end-date-in-past',
+          reason: 'The end date is before today',
+          ...metadata,
+        }
+        return
+      }
+
+      const plan = planHomeInsuranceCancel(
+        lease.data.hyror,
+        config.tenfast.leaseRentRows.homeInsurance.articleId,
+        endDate
+      )
+
+      if (!plan) {
         ctx.status = 404
         ctx.body = {
           error: 'Home insurance not found',
@@ -1716,20 +1757,20 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      // A repeated cancel: the insurance already ends that day
+      if (plan.unchanged) {
+        ctx.status = 200
+        ctx.body = makeSuccessResponseBody(null, metadata)
+        return
+      }
+
+      // The rows endpoint only adds and deletes: ended rows are replaced by
+      // copies, and rows not started by then are removed
       const replaceLeaseInvoiceRow =
         await tenfastAdapter.updateLeaseInvoiceRows({
           leaseId: ctx.params.leaseId,
-          rowsToDelete: [homeInsuranceRow._id],
-          rowsToAdd: [
-            {
-              amount: homeInsuranceRow.amount,
-              vat: homeInsuranceRow.vat,
-              article: homeInsuranceRow.article,
-              label: homeInsuranceRow.label,
-              from: homeInsuranceRow.from ?? undefined,
-              to: toYearMonthDayString(ctx.request.body.endDate),
-            },
-          ],
+          rowsToDelete: plan.rowsToDelete,
+          rowsToAdd: plan.rowsToAdd,
         })
 
       if (!replaceLeaseInvoiceRow.ok) {

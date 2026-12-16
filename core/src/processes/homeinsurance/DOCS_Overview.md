@@ -4,17 +4,25 @@ De processer i den här mappen beskriver hur en hyresgästs hemförsäkring hant
 
 ## Hur hemförsäkring modelleras
 
-Tenfast har ingen egen "försäkring"-entitet. Hemförsäkring är en vanlig hyresrad (`hyror`) på kontraktet, taggad med ett specifikt artikel-ID (konfigurerat i leasing-tjänsten som `config.tenfast.leaseRentRows.homeInsurance.articleId`). Ett kontrakt kan bara ha en aktiv (icke avslutad) sådan rad åt gången — att teckna en ny försäkring när en aktiv redan finns avvisas. Att avsluta försäkringen tar inte bort raden utan sätter ett slutdatum (`to`) på den.
+Tenfast har ingen egen "försäkring"-entitet. Hemförsäkring är en vanlig hyresrad (`hyror`) på kontraktet, taggad med ett specifikt artikel-ID (konfigurerat i leasing-tjänsten som `config.tenfast.leaseRentRows.homeInsurance.articleId`).
 
-Priset (`monthlyAmount`) beräknas alltid av OneCore utifrån lägenhetens rumsantal (`core/src/services/lease-service/helpers/lease.ts`) — klienten skickar aldrig med ett eget pris:
+Ett kontrakt kan ha flera sådana rader: avslutade rader ligger kvar som historik, och en prisändring i Tenfast avslutar en rad och startar nästa. OneCore utgår därför aldrig från att det bara finns en rad (`services/leasing/src/services/lease-service/services/home-insurance.ts`). Rader med negativt belopp är återbetalningar från Xpand och räknas aldrig som försäkring. En rad som slutar före sitt startdatum räknas som avslutad.
 
-| Rum | Kr/månad |
-| --- | -------- |
-| 1   | 69       |
-| 2   | 80       |
-| 3   | 93       |
-| 4   | 114      |
-| 5–8 | 125      |
+- **Teckna** avvisas om någon rad gäller på eller efter det begärda startdatumet, även under en uppsägningstid (se AVTAL-745). Gamla rader tas inte bort.
+- **Läsa** (Mina Sidor och exporten till Länsförsäkringar) utgår från raden som gäller i dag, annars nästa som startar, annars den som slutade sist. Priset är den radens belopp. Rader som tar vid dagen efter varandra, som vid en prisändring, räknas som en försäkring: start = första radens startdatum, slut = sista radens slutdatum (tomt om den löper tills vidare).
+- **Säga upp** sätter slutdatum på varje rad som gäller på uppsägningsdatumet, så att även en dubblettrad slutar, och tar bort rader som skulle börja efter det. Ett uppsägningsdatum före i dag avvisas, eftersom de månaderna redan är aviserade. Slutar försäkringen redan den dagen skrivs inget. En försäkring som redan har slutat får aldrig ett senare slutdatum.
+
+Priset (`monthlyAmount`) beräknas alltid av OneCore utifrån lägenhetens rumsantal och priserna som gäller på försäkringens startdatum (`core/src/services/lease-service/helpers/lease.ts`) — klienten skickar aldrig med ett eget pris. Från 2027 är priset Länsförsäkringars årspris + 2 %, per månad och avrundat:
+
+| Rum | Kr/månad, start före 2027-01-01 | Kr/månad, start från 2027-01-01 |
+| --- | ------------------------------- | ------------------------------- |
+| 1   | 69                              | 70                              |
+| 2   | 80                              | 81                              |
+| 3   | 93                              | 94                              |
+| 4   | 114                             | 115                             |
+| 5+  | 125                             | 126                             |
+
+Priset gäller bara nya rader. Befintliga försäkringar får nytt pris genom att Tenfast avslutar raden och lägger till en ny.
 
 ## Processer i ordning
 

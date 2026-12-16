@@ -39,7 +39,7 @@ sequenceDiagram
     Core ->> Leasing: Get LF Export
     Leasing ->> Tenfast: Get Leases with Home Insurance Row<br/>(states: active, upcoming,<br/>preTermination, terminationScheduled)
     Tenfast -->> Leasing: Leases (paginated)
-    note over Leasing: Adress, Postnr and Ort come from the<br/>lease's hyresobjekt (not the tenant invoice address).<br/>annualRent is populated from the insurance row amount.
+    note over Leasing: Adress, Postnr and Ort come from the<br/>lease's hyresobjekt (not the tenant invoice address).<br/>Rows that take over the day after each other<br/>count as one insurance: first start, last end,<br/>and annualRent from the row in force today<br/>(see the overview).
     Leasing -->> Core: Export Rows
 
     break when fetching from Leasing fails
