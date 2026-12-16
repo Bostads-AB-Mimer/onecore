@@ -19,6 +19,7 @@ import {
 } from '@onecore/types'
 import { logger, loggedAxios as axios } from '@onecore/utilities'
 import { match, P } from 'ts-pattern'
+import { z } from 'zod'
 
 import config from '../../../common/config'
 import { AdapterResult, InvoiceDataRow } from '../../../common/types'
@@ -221,6 +222,43 @@ const makeXledgerRequest = async (
   }
 
   throw new Error(`Xledger rate limit exceeded after ${maxAttempts} attempts`)
+}
+
+// Xledger's special top-level query field reporting what a request cost in API
+// credits, the credits left in the current one-hour window and when the window
+// resets. GraphQL does not allow it in a mutation, so add it to queries only.
+const rateLimitSelection = 'rateLimit { cost remaining resetAt }'
+
+// Xledger's docs name the fields but not their types, so accept any primitive
+// and log it as received; the logs then show the real types.
+const RateLimitPrimitive = z.union([z.number(), z.string(), z.null()])
+const RateLimitSchema = z.object({
+  cost: RateLimitPrimitive,
+  remaining: RateLimitPrimitive,
+  resetAt: RateLimitPrimitive,
+})
+
+// Logs the credit cost of one query. It never throws, so the rateLimit part
+// can never break the query result. A missing rateLimit is skipped; one with
+// an unexpected shape is logged raw at debug level.
+const logXledgerQueryCost = (caller: string, response: unknown) => {
+  const body = z
+    .object({ data: z.object({ rateLimit: z.unknown() }) })
+    .safeParse(response)
+  const rawRateLimit = body.success ? body.data.data.rateLimit : undefined
+  if (rawRateLimit === undefined || rawRateLimit === null) return
+
+  const rateLimit = RateLimitSchema.safeParse(rawRateLimit)
+  if (!rateLimit.success) {
+    logger.debug(
+      { caller, rateLimit: rawRateLimit },
+      'Xledger query cost: unexpected rateLimit shape'
+    )
+    return
+  }
+
+  const { cost, remaining, resetAt } = rateLimit.data
+  logger.info({ caller, cost, remaining, resetAt }, 'Xledger query cost')
 }
 
 const makeXledgerHttpRequest = async (
@@ -645,10 +683,12 @@ const getCustomerDbId = async (contactCode: string): Promise<string | null> => {
           }
         }
       }
+      ${rateLimitSelection}
     }`,
   }
 
   const result = await makeXledgerRequest(query)
+  logXledgerQueryCost('getCustomerDbId', result)
 
   return result.data?.customers?.edges?.[0]?.node?.dbId ?? null
 }
@@ -1213,10 +1253,12 @@ export const getInvoicesByContactCode = async (
           }
         }
       }
+      ${rateLimitSelection}
     }`,
   }
 
   const result = await makeXledgerRequest(query)
+  logXledgerQueryCost('getInvoicesByContactCode', result)
 
   return result.data?.arTransactions?.edges?.map(transformToInvoice) ?? []
 }
@@ -1259,6 +1301,7 @@ export const getInvoicesByInvoiceNumbers = async (
               }
             }
           }
+          ${rateLimitSelection}
         }
       `,
       variables: {
@@ -1276,6 +1319,7 @@ export const getInvoicesByInvoiceNumbers = async (
 
     try {
       const result = await makeXledgerRequest(query)
+      logXledgerQueryCost('getInvoicesByInvoiceNumbers', result)
       const edges = result.data?.arTransactions?.edges ?? []
 
       if (edges.length >= PAGE_SIZE) {

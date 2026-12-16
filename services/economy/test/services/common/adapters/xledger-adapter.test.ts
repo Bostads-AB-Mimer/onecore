@@ -3,6 +3,7 @@ import nock from 'nock'
 import * as adapter from '@src/services/common/adapters/xledger-adapter'
 import config from '@src/common/config'
 import { schemas } from '@onecore/types'
+import { logger } from '@onecore/utilities'
 
 afterEach(() => {
   nock.abortPendingRequests()
@@ -611,6 +612,202 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     // Assert
     expect(requests.flat()).toEqual(invoiceNumbers)
     expect(requests.every((chunk) => chunk.length <= 50)).toBe(true)
+  })
+})
+
+describe('Xledger query cost logging', () => {
+  const rateLimit = {
+    cost: 42,
+    remaining: 14_000,
+    resetAt: '2026-12-16T13:00:00Z',
+  }
+  const customerReply = (extra: object = {}) => ({
+    data: { customers: { edges: [{ node: { dbId: 1234 } }] }, ...extra },
+  })
+  const invoiceEdge = {
+    node: {
+      invoiceNumber: '12345',
+      invoiceDate: '2025-01-01',
+      invoiceRemaining: 100,
+      subledger: { code: 'P12345', description: 'Test Tenant' },
+      period: { fromDate: '2025-01-01', toDate: '2025-01-01' },
+      dueDate: '2025-01-01',
+      text: null,
+      headerTransactionSourceDbId: 600,
+      amount: 100,
+    },
+  }
+  const invoicesReply = (extra: object = {}) => ({
+    data: { arTransactions: { edges: [invoiceEdge] }, ...extra },
+  })
+
+  let infoSpy: jest.SpyInstance
+  let debugSpy: jest.SpyInstance
+
+  beforeEach(() => {
+    infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => undefined)
+    debugSpy = jest.spyOn(logger, 'debug').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    infoSpy.mockRestore()
+    debugSpy.mockRestore()
+  })
+
+  const costLogs = () =>
+    infoSpy.mock.calls.filter(([, message]) => message === 'Xledger query cost')
+  const shapeLogs = () =>
+    debugSpy.mock.calls.filter(
+      ([, message]) =>
+        message === 'Xledger query cost: unexpected rateLimit shape'
+    )
+
+  it('asks Xledger for the rateLimit of every query in an invoice lookup by contact code', async () => {
+    // Arrange
+    const queries: string[] = []
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, customerReply())
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, invoicesReply())
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(queries).toHaveLength(2)
+    queries.forEach((query) =>
+      expect(query).toMatch(/rateLimit\s*{\s*cost\s+remaining\s+resetAt\s*}/)
+    )
+  })
+
+  it('asks Xledger for the rateLimit in an invoice lookup by invoice number', async () => {
+    // Arrange
+    const queries: string[] = []
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, invoicesReply())
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(queries[0]).toMatch(/rateLimit\s*{\s*cost\s+remaining\s+resetAt\s*}/)
+  })
+
+  it('logs the cost of each query once, with the function that sent it', async () => {
+    // Arrange
+    nock(origin).post(pathname).reply(200, customerReply({ rateLimit }))
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: { ...rateLimit, cost: 7 } }))
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [{ caller: 'getCustomerDbId', ...rateLimit }, 'Xledger query cost'],
+      [
+        { caller: 'getInvoicesByContactCode', ...rateLimit, cost: 7 },
+        'Xledger query cost',
+      ],
+    ])
+  })
+
+  it('logs the cost of an invoice lookup by invoice number', async () => {
+    // Arrange
+    nock(origin).post(pathname).reply(200, invoicesReply({ rateLimit }))
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByInvoiceNumbers', ...rateLimit },
+        'Xledger query cost',
+      ],
+    ])
+  })
+
+  it('logs string and null values as Xledger returns them', async () => {
+    // Arrange
+    const stringRateLimit = { cost: '42', remaining: '14000', resetAt: null }
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: stringRateLimit }))
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByInvoiceNumbers', ...stringRateLimit },
+        'Xledger query cost',
+      ],
+    ])
+    expect(shapeLogs()).toEqual([])
+  })
+
+  const expectInvoiceReturned = (result: unknown) =>
+    expect(result).toEqual([
+      expect.objectContaining({
+        invoice: expect.objectContaining({ invoiceId: '12345' }),
+      }),
+    ])
+
+  it.each([
+    ['missing', {}],
+    ['null', { rateLimit: null }],
+  ])(
+    'still returns the invoices and logs nothing when rateLimit is %s',
+    async (_, extra) => {
+      // Arrange
+      nock(origin).post(pathname).reply(200, customerReply(extra))
+      nock(origin).post(pathname).reply(200, invoicesReply(extra))
+
+      // Act
+      const result = await adapter.getInvoicesByContactCode('P12345')
+
+      // Assert
+      expectInvoiceReturned(result)
+      expect(costLogs()).toEqual([])
+      expect(shapeLogs()).toEqual([])
+    }
+  )
+
+  it('still returns the invoices and logs a malformed rateLimit raw at debug', async () => {
+    // Arrange
+    const malformed = { cost: { credits: 42 } }
+    nock(origin).post(pathname).reply(200, customerReply())
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: malformed }))
+
+    // Act
+    const result = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expectInvoiceReturned(result)
+    expect(costLogs()).toEqual([])
+    expect(shapeLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByContactCode', rateLimit: malformed },
+        'Xledger query cost: unexpected rateLimit shape',
+      ],
+    ])
   })
 })
 
