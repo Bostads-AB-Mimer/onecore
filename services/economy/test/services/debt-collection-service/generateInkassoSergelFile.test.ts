@@ -71,6 +71,8 @@ describe('generateInkassoSergelFile', () => {
       ['with century, without dash', '199001011234'],
       ['without century, with dash (Xpand)', '900101-1234'],
       ['without century or dash', '9001011234'],
+      ['with a space', '19900101 1234'],
+      ['with a plus sign (100 years or older)', '900101+1234'],
     ])(
       'writes a 10-digit personnummer given one %s',
       (_, nationalRegistrationNumber) => {
@@ -89,6 +91,19 @@ describe('generateInkassoSergelFile', () => {
         expect(post.slice(NAME_START, NAME_START + 8)).toBe('John Doe')
       }
     )
+
+    it('keeps the line width when the personnummer is empty', () => {
+      // Arrange
+      const rentCase = createCase({})
+      rentCase.contact = createMockContact({ nationalRegistrationNumber: '' })
+
+      // Act
+      const post = getPost120(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post).toHaveLength(POST_120_LENGTH)
+      expect(post.slice(NAME_START, NAME_START + 8)).toBe('John Doe')
+    })
 
     it('pads a postal code shorter than 5 characters so the city keeps its place', () => {
       // Arrange

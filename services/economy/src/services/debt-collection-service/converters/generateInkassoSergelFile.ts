@@ -51,11 +51,13 @@ export default (
 /**
  * Sergel's personnummer field in post 120 is 10 characters, without the
  * century. Tenfast gives the personnummer with the century (12 digits), Xpand
- * without. A 12-digit number would shift every field after it on the line.
+ * without. A number of any other width would shift every field after it on
+ * the line, so the field is always padded or cut to 10.
  */
 export const toTenDigitNationalRegistrationNumber = (value: string) => {
-  const digits = value.replaceAll('-', '').trim()
-  return digits.length === 12 ? digits.slice(2) : digits
+  // Drops the dash, spaces and the '+' used for people aged 100 or more
+  const digits = value.replace(/\D/g, '')
+  return rightPad(digits.length === 12 ? digits.slice(2) : digits, 10, ' ')
 }
 
 const getContactPhoneNumber = (contact: Contact) => {
