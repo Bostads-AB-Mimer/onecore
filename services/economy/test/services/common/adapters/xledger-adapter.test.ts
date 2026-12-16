@@ -303,6 +303,82 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     expect(nock.isDone()).toBe(true)
   })
 
+  // Trips the breaker at 09:00:00, so it holds until 09:01:00.
+  const tripBreaker = async () => {
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+  }
+
+  it('sends one probe after the hold and fails the other requests fast until it answers', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ maxConcurrency: 2 })
+    await tripBreaker()
+    const probe = nock(origin).post(pathname).delay(20).reply(200, matchIdBody)
+    const extra = nock(origin).post(pathname).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+
+    // Act
+    const [probed, waiting] = await Promise.allSettled([
+      adapter.getInvoiceMatchId('1'),
+      adapter.getInvoiceMatchId('2'),
+    ])
+
+    // Assert
+    expect(probed).toEqual({ status: 'fulfilled', value: 1 })
+    expect(waiting).toMatchObject({
+      status: 'rejected',
+      reason: { name: 'XledgerInsufficientCreditsError' },
+    })
+    expect(probe.isDone()).toBe(true)
+    expect(extra.isDone()).toBe(false)
+  })
+
+  it('sends a new probe after the next hold when a probe finds the credits still exhausted', async () => {
+    // Arrange
+    await tripBreaker()
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const nextProbe = nock(origin).post(pathname).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:02:00Z'),
+    })
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:02:00Z'))
+    const result = adapter.getInvoiceMatchId('2')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(nextProbe.isDone()).toBe(true)
+  })
+
+  it('logs once that the credits are available again when the probe succeeds', async () => {
+    // Arrange
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const infoLog = jest.spyOn(logger, 'info')
+    await tripBreaker()
+    nock(origin).post(pathname).times(2).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    infoLog.mockClear()
+
+    // Act
+    await adapter.getInvoiceMatchId('1')
+    await adapter.getInvoiceMatchId('2')
+
+    // Assert
+    expect(
+      infoLog.mock.calls.filter(
+        ([, message]) => message === 'Xledger API credits available again'
+      )
+    ).toHaveLength(1)
+  })
+
   it('holds for a minute when the reset time cannot be read', async () => {
     // Arrange
     jest.setSystemTime(new Date('2026-12-16T09:12:34Z'))

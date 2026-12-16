@@ -120,15 +120,37 @@ const CREDIT_BREAKER_MAX_HOLD_MS = 60 * 1000
 const RESET_AT_PATTERN = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
 
 let creditsResetAt: Date | null = null
+// True while the one request testing the credits after a hold waits for Xledger's answer.
+let creditProbeInFlight = false
 
 // Test-only reset of the credit breaker.
 export const resetXledgerCreditBreaker = () => {
   creditsResetAt = null
+  creditProbeInFlight = false
 }
 
 // The time the breaker holds until while it is open, otherwise null.
 const creditBreakerOpenUntil = (now = new Date()): Date | null =>
   creditsResetAt && now < creditsResetAt ? creditsResetAt : null
+
+type CreditBreakerTurn =
+  { kind: 'call'; isProbe: boolean } | { kind: 'held'; resetAt: Date }
+
+// After a hold, one request goes to Xledger as a probe and the others fail fast until it
+// answers, so credits that are still exhausted cost one failed request per hold.
+const takeCreditBreakerTurn = (now = new Date()): CreditBreakerTurn => {
+  if (!creditsResetAt) return { kind: 'call', isProbe: false }
+  if (now < creditsResetAt || creditProbeInFlight) {
+    return { kind: 'held', resetAt: creditsResetAt }
+  }
+  creditProbeInFlight = true
+  return { kind: 'call', isProbe: true }
+}
+
+const closeCreditBreaker = () => {
+  creditsResetAt = null
+  logger.info({}, 'Xledger API credits available again')
+}
 
 // Holds until the reset time Xledger gives, but never longer than
 // CREDIT_BREAKER_MAX_HOLD_MS. A reset time that is missing, unreadable or
@@ -221,17 +243,19 @@ const makeXledgerRequest = async (
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await acquireSlot()
     let result: XledgerResponse | undefined
+    let isProbe = false
     try {
       // Checked after acquiring the slot so queued requests and retries are
       // also stopped once another request has tripped the breaker.
-      const openUntil = creditBreakerOpenUntil()
-      if (openUntil) {
+      const turn = takeCreditBreakerTurn()
+      if (turn.kind === 'held') {
         logger.debug(
-          { resetAt: openUntil.toISOString() },
+          { resetAt: turn.resetAt.toISOString() },
           'Xledger API credits exhausted, skipping request'
         )
-        throw new XledgerInsufficientCreditsError(openUntil)
+        throw new XledgerInsufficientCreditsError(turn.resetAt)
       }
+      isProbe = turn.isProbe
       result = await makeXledgerHttpRequest(query, attachment)
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.code === 'ECONNABORTED') {
@@ -267,6 +291,8 @@ const makeXledgerRequest = async (
       if (!retryable) throw err
       if (isLast) throw new XledgerUnavailableError(unavailable.status)
     } finally {
+      // A probe without an answer (timeout, network) proves nothing: the next request probes instead.
+      if (isProbe) creditProbeInFlight = false
       releaseSlot()
     }
 
@@ -276,12 +302,15 @@ const makeXledgerRequest = async (
       continue
     }
 
-    if (result.status === 'ok') {
-      return result.data
-    }
-
     if (result.status === 'insufficient-credits') {
       throw new XledgerInsufficientCreditsError(openCreditBreaker(result.data))
+    }
+
+    // Any other answer to the probe means Xledger accepts requests again.
+    if (isProbe) closeCreditBreaker()
+
+    if (result.status === 'ok') {
+      return result.data
     }
 
     if (result.status === 'retry') {
