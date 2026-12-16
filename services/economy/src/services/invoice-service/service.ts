@@ -18,7 +18,7 @@ import {
   getInvoiceByInvoiceNumber,
   getInvoicesByContactCode as getXledgerInvoicesByContactCode,
   getInvoicesByInvoiceNumbers as getXledgerInvoicesByInvoiceNumbers,
-  INVOICE_NUMBER_LOOKUP_PAGE_SIZE,
+  INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE,
   ParsedXledgerInvoice,
   getExistingCustomerCodes,
   getPeriodInformationFromDateStrings,
@@ -449,9 +449,9 @@ const getXledgerInvoicesMissedForContact = async (
 
   try {
     const found = await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
-    // A failed lookup throws before this. A full page may be truncated, so a
-    // missing invoice could still be in Xledger: nothing is remembered then.
-    if (found.length < INVOICE_NUMBER_LOOKUP_PAGE_SIZE) {
+    // A failed lookup throws before this. With as many rows as the smallest page
+    // a chunk may have been truncated, so nothing is remembered then.
+    if (found.length < INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE) {
       const foundIds = new Set(found.map((parsed) => parsed.invoice.invoiceId))
       rememberNotInXledger(
         missedInvoiceIds.filter((invoiceId) => !foundIds.has(invoiceId))
@@ -467,6 +467,9 @@ const getXledgerInvoicesMissedForContact = async (
   }
 }
 
+// Invoice lookups still running, by contact code and `from`.
+const invoiceLookupsInFlight = new Map<string, Promise<Invoice[]>>()
+
 /*
  * A contact's invoices from Xledger, Tenfast and Xpand.
  *
@@ -476,8 +479,28 @@ const getXledgerInvoicesMissedForContact = async (
  * adds invoices that predate Xledger (the contact's own, and those billed to
  * a co-holder on a shared lease). For the period and the invoice rows,
  * Tenfast takes precedence over Xpand, and Xpand over Xledger.
+ *
+ * Concurrent calls for the same contact and `from` share one lookup, so a
+ * tenant refreshing a slow page doesn't send more queries to Xledger.
  */
-export const getInvoicesByContactCode = async (
+export const getInvoicesByContactCode = (
+  contactCode: string,
+  filters?: { from?: Date }
+): Promise<Invoice[]> => {
+  // getTime, not toISOString: an invalid date must not throw here.
+  const key = `${contactCode}|${filters?.from?.getTime() ?? ''}`
+  const inFlight = invoiceLookupsInFlight.get(key)
+  if (inFlight) return inFlight
+
+  // Nothing is kept once the lookup settles: the next call fetches fresh data.
+  const lookup = fetchInvoicesByContactCode(contactCode, filters).finally(() =>
+    invoiceLookupsInFlight.delete(key)
+  )
+  invoiceLookupsInFlight.set(key, lookup)
+  return lookup
+}
+
+const fetchInvoicesByContactCode = async (
   contactCode: string,
   filters?: { from?: Date }
 ): Promise<Invoice[]> => {

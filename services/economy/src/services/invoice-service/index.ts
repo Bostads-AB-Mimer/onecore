@@ -376,11 +376,13 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 200
       ctx.body = makeSuccessResponseBody(invoices, metadata)
     } catch (error: unknown) {
-      logger.error(
-        { err: error, contactCode: contactCode },
-        'Error getting invoices for contact code'
-      )
       if (error instanceof XledgerUnavailableError) {
+        // Expected while Xledger is down or out of API credits; the adapter
+        // has already logged the cause once, so no stack per request here.
+        logger.warn(
+          { contactCode, error: error.name, message: error.message },
+          'Xledger unavailable when getting invoices for contact code'
+        )
         ctx.status = 503
         ctx.body = {
           error: 'xledger-unavailable',
@@ -388,6 +390,10 @@ export const routes = (router: KoaRouter) => {
         }
         return
       }
+      logger.error(
+        { err: error, contactCode: contactCode },
+        'Error getting invoices for contact code'
+      )
       ctx.status = 500
       ctx.body = {
         message: error instanceof Error ? error.message : String(error),

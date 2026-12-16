@@ -43,7 +43,7 @@ const TransactionSourceDbId = {
   OS: 3536,
 }
 interface XledgerResponse {
-  status: 'ok' | 'retry' | 'error'
+  status: 'ok' | 'retry' | 'error' | 'insufficient-credits'
   data: any
   query?: string
 }
@@ -91,6 +91,100 @@ export class XledgerUnavailableError extends Error {
     super(`Xledger unavailable${status ? ` (status ${status})` : ''}`)
     this.name = 'XledgerUnavailableError'
   }
+}
+
+/**
+ * Thrown when the hourly Xledger API credits are used up. Requests are not
+ * sent until resetAt (at most a minute ahead, see CREDIT_BREAKER_MAX_HOLD_MS),
+ * so a write never reached Xledger and can be sent again after resetAt.
+ * Extends XledgerUnavailableError since callers should treat it as "try again
+ * later".
+ */
+export class XledgerInsufficientCreditsError extends XledgerUnavailableError {
+  constructor(readonly resetAt: Date) {
+    super()
+    this.name = 'XledgerInsufficientCreditsError'
+    this.message = `Xledger API credits exhausted until ${resetAt.toISOString()}`
+  }
+}
+
+const INSUFFICIENT_CREDITS_CODE = 'BAD_REQUEST.INSUFFICIENT_CREDITS'
+// The breaker holds for at most this long, even when Xledger gives a later
+// reset time. Xledger can restore credits before the hourly reset (e.g. when
+// its support resets them manually), so economy probes Xledger again after a
+// minute instead of sitting out the hour. A minute still stops nearly every
+// request during an outage and logs the outage at most once a minute.
+const CREDIT_BREAKER_MAX_HOLD_MS = 60 * 1000
+// Xledger puts the reset time only in the message text, e.g. "Insufficient
+// credits. Your credits will reset at 2026-12-16T09:37:16Z. ...". It is read
+// as data only; whether the breaker trips is decided by the error code.
+const RESET_AT_PATTERN = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
+
+let creditsResetAt: Date | null = null
+// True while the one request testing the credits after a hold waits for Xledger's answer.
+let creditProbeInFlight = false
+
+// Test-only reset of the credit breaker.
+export const resetXledgerCreditBreaker = () => {
+  creditsResetAt = null
+  creditProbeInFlight = false
+}
+
+// The time the breaker holds until while it is open, otherwise null.
+const creditBreakerOpenUntil = (now = new Date()): Date | null =>
+  creditsResetAt && now < creditsResetAt ? creditsResetAt : null
+
+type CreditBreakerTurn =
+  { kind: 'call'; isProbe: boolean } | { kind: 'held'; resetAt: Date }
+
+// After a hold, one request goes to Xledger as a probe and the others fail fast until it
+// answers, so credits that are still exhausted cost one failed request per hold.
+const takeCreditBreakerTurn = (now = new Date()): CreditBreakerTurn => {
+  if (!creditsResetAt) return { kind: 'call', isProbe: false }
+  if (now < creditsResetAt || creditProbeInFlight) {
+    return { kind: 'held', resetAt: creditsResetAt }
+  }
+  creditProbeInFlight = true
+  return { kind: 'call', isProbe: true }
+}
+
+const closeCreditBreaker = () => {
+  creditsResetAt = null
+  logger.info({}, 'Xledger API credits available again')
+}
+
+// Holds until the reset time Xledger gives, but never longer than
+// CREDIT_BREAKER_MAX_HOLD_MS. A reset time that is missing, unreadable or
+// already passed (clock skew or a slow response) holds for the full minute.
+const parseCreditsResetAt = (message: unknown, now = new Date()): Date => {
+  const maxHoldUntil = now.getTime() + CREDIT_BREAKER_MAX_HOLD_MS
+  const match =
+    typeof message === 'string' ? RESET_AT_PATTERN.exec(message) : null
+  const parsed = match ? new Date(match[0]) : null
+  if (!parsed || isNaN(parsed.getTime()) || parsed <= now) {
+    return new Date(maxHoldUntil)
+  }
+  return new Date(Math.min(parsed.getTime(), maxHoldUntil))
+}
+
+const openCreditBreaker = (message: unknown): Date => {
+  const now = new Date()
+  const openUntil = creditBreakerOpenUntil(now)
+  const resetAt = parseCreditsResetAt(message, now)
+  // While the breaker is open, never move its end backwards: a request that
+  // was in flight may come back with an earlier time. Once it has expired, a
+  // new opening starts a fresh hold.
+  const holdUntil = openUntil && openUntil > resetAt ? openUntil : resetAt
+  creditsResetAt = holdUntil
+  // Requests already in flight may all come back with this error; log once
+  // per opening, so at most about once a minute.
+  if (!openUntil) {
+    logger.error(
+      { resetAt: holdUntil.toISOString() },
+      `Xledger API credits exhausted, not calling Xledger until ${holdUntil.toISOString()}`
+    )
+  }
+  return holdUntil
 }
 
 const RETRY_ERROR_CODES = new Set([
@@ -150,7 +244,19 @@ const makeXledgerRequest = async (
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await acquireSlot()
     let result: XledgerResponse | undefined
+    let isProbe = false
     try {
+      // Checked after acquiring the slot so queued requests and retries are
+      // also stopped once another request has tripped the breaker.
+      const turn = takeCreditBreakerTurn()
+      if (turn.kind === 'held') {
+        logger.debug(
+          { resetAt: turn.resetAt.toISOString() },
+          'Xledger API credits exhausted, skipping request'
+        )
+        throw new XledgerInsufficientCreditsError(turn.resetAt)
+      }
+      isProbe = turn.isProbe
       result = await makeXledgerHttpRequest(query, attachment)
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.code === 'ECONNABORTED') {
@@ -186,6 +292,8 @@ const makeXledgerRequest = async (
       if (!retryable) throw err
       if (isLast) throw new XledgerUnavailableError(unavailable.status)
     } finally {
+      // A probe without an answer (timeout, network) proves nothing: the next request probes instead.
+      if (isProbe) creditProbeInFlight = false
       releaseSlot()
     }
 
@@ -194,6 +302,14 @@ const makeXledgerRequest = async (
       await sleep(retryDelayMs(unavailableAttempts))
       continue
     }
+
+    if (result.status === 'insufficient-credits') {
+      throw new XledgerInsufficientCreditsError(openCreditBreaker(result.data))
+    }
+
+    // Any other answer to the probe means Xledger accepts requests again, except a burst
+    // limit, which says nothing about credits: the retry then probes again.
+    if (isProbe && result.status !== 'retry') closeCreditBreaker()
 
     if (result.status === 'ok') {
       return result.data
@@ -296,6 +412,11 @@ const makeXledgerHttpRequest = async (
     if (result.data && result.data.errors) {
       if (RETRY_ERROR_CODES.has(result.data.errors[0].code)) {
         return { status: 'retry', data: {} }
+      } else if (result.data.errors[0].code === INSUFFICIENT_CREDITS_CODE) {
+        return {
+          status: 'insufficient-credits',
+          data: result.data.errors[0].message,
+        }
       } else {
         return { status: 'error', data: result.data.errors, query: query.query }
       }
@@ -671,7 +792,24 @@ export const updateCustomer = async (
   }
 }
 
+// A customer's Xledger dbId never changes once created, so successful
+// lookups are cached to save API credits. Misses are not cached since the
+// customer may be created later. Bounded; the oldest entry is evicted first.
+// Entries expire after 24 hours so a customer removed and recreated in
+// Xledger is picked up.
+const CUSTOMER_DB_ID_CACHE_MAX_SIZE = 10_000
+const CUSTOMER_DB_ID_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const customerDbIdCache = new Map<string, { dbId: string; expiresAt: number }>()
+
+// Test-only reset of the customer dbId cache.
+export const clearXledgerCustomerDbIdCache = () => customerDbIdCache.clear()
+
 const getCustomerDbId = async (contactCode: string): Promise<string | null> => {
+  const cached = customerDbIdCache.get(contactCode)
+  if (cached && cached.expiresAt > Date.now()) return cached.dbId
+  // Deleted so a fresh entry goes to the end of the eviction order.
+  if (cached) customerDbIdCache.delete(contactCode)
+
   const query = {
     query: gql`{
       customers (first: 1, filter: { code: "${escapeGraphQLString(contactCode)}" }) {
@@ -690,7 +828,19 @@ const getCustomerDbId = async (contactCode: string): Promise<string | null> => {
   const result = await makeXledgerRequest(query)
   logXledgerQueryCost('getCustomerDbId', result)
 
-  return result.data?.customers?.edges?.[0]?.node?.dbId ?? null
+  const dbId = result.data?.customers?.edges?.[0]?.node?.dbId ?? null
+  if (dbId !== null) {
+    if (customerDbIdCache.size >= CUSTOMER_DB_ID_CACHE_MAX_SIZE) {
+      // Maps iterate in insertion order, so the first key is the oldest.
+      const oldest = customerDbIdCache.keys().next().value
+      if (oldest !== undefined) customerDbIdCache.delete(oldest)
+    }
+    customerDbIdCache.set(contactCode, {
+      dbId,
+      expiresAt: Date.now() + CUSTOMER_DB_ID_CACHE_TTL_MS,
+    })
+  }
+  return dbId
 }
 
 export const getCustomers = async (
@@ -930,6 +1080,45 @@ const invoiceNodeFragment = `
     glObject1 {
       code
     }
+  }
+`
+
+/*
+ * The invoice fields transformToInvoice reads, for the per-page lookups behind
+ * a contact's invoice list (getInvoicesByContactCode and
+ * getInvoicesByInvoiceNumbers). Xledger charges API credits per field and
+ * sub-selection requested, so this leaves out invoiceAmount, matchId,
+ * subledger.description and slTransactionType, which transformToInvoice never
+ * reads, and glDimension. Without glDimension these invoices have no
+ * costCentre: no caller of the invoice list reads it (checked in this repo and
+ * in Mina sidor). The bosociala report reads costCentre, but it gets its
+ * invoices from getInvoices, which keeps the full fragment.
+ *
+ * A field that transformToInvoice (or anything else on these two paths) starts
+ * reading must be added here as well as to invoiceNodeFragment, or these
+ * lookups silently return invoices without it.
+ */
+const invoiceListNodeFragment = `
+  invoiceNumber
+  invoiceRemaining
+  dueDate
+  amount
+  invoiceDate
+  text
+  headerTransactionSourceDbId
+  paymentReference
+  subledger {
+    code
+  }
+  period {
+    fromDate
+    toDate
+  }
+  account {
+    code
+  }
+  invoiceFile {
+    url
   }
 `
 
@@ -1249,7 +1438,7 @@ export const getInvoicesByContactCode = async (
       {
         edges {
           node {
-            ${invoiceNodeFragment}
+            ${invoiceListNodeFragment}
           }
         }
       }
@@ -1263,17 +1452,9 @@ export const getInvoicesByContactCode = async (
   return result.data?.arTransactions?.edges?.map(transformToInvoice) ?? []
 }
 
-const INVOICE_NUMBER_LOOKUP_CHUNK_SIZE = 50
-// One invoice number can match several transaction rows (e.g. a regular row
-// plus a loss row on account 1529), so the page size must be above the chunk
-// size — Xledger truncates at `first` without reporting it. Three rows per
-// number covers the usual regular row plus a loss row, and the budget is
-// shared by the whole chunk, which is usually a few numbers. If the source
-// filter grows to match more rows per invoice, check this again; the warning
-// below logs a lookup that fills the page. Keep `first` small: Xledger counts
-// the number of rows requested when it charges API credits.
-export const INVOICE_NUMBER_LOOKUP_PAGE_SIZE =
-  INVOICE_NUMBER_LOOKUP_CHUNK_SIZE * 3
+// Smallest page an invoice-number lookup asks for. A truncated result fills its
+// page, so one with fewer rows than this cannot have been truncated.
+export const INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE = 10
 
 /*
  * Fetches invoices by invoice number, regardless of which customer they are
@@ -1286,14 +1467,26 @@ export const INVOICE_NUMBER_LOOKUP_PAGE_SIZE =
 export const getInvoicesByInvoiceNumbers = async (
   invoiceNumbers: string[]
 ): Promise<ParsedXledgerInvoice[]> => {
+  const CHUNK_SIZE = 50
+  // One invoice number can match several transaction rows (e.g. a regular row
+  // plus a loss row on account 1529), so the page size must be above the
+  // number of invoice numbers — Xledger truncates at `first` without reporting
+  // it. Three rows per number covers the usual regular row plus a loss row, and
+  // the budget is shared by the whole chunk. If the source filter grows to
+  // match more rows per invoice, check this again; the warning below logs a
+  // lookup that fills the page. Keep `first` small and sized per chunk:
+  // Xledger charges API credits by the number of rows requested, not returned,
+  // and most lookups are for a few numbers. The floor of 10 keeps a small
+  // margin for a single number with extra rows.
+  const ROWS_PER_INVOICE_NUMBER = 3
   const invoices: ParsedXledgerInvoice[] = []
 
-  for (
-    let i = 0;
-    i < invoiceNumbers.length;
-    i += INVOICE_NUMBER_LOOKUP_CHUNK_SIZE
-  ) {
-    const chunk = invoiceNumbers.slice(i, i + INVOICE_NUMBER_LOOKUP_CHUNK_SIZE)
+  for (let i = 0; i < invoiceNumbers.length; i += CHUNK_SIZE) {
+    const chunk = invoiceNumbers.slice(i, i + CHUNK_SIZE)
+    const pageSize = Math.max(
+      chunk.length * ROWS_PER_INVOICE_NUMBER,
+      INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE
+    )
 
     // Invoice numbers are passed as GraphQL variables, never interpolated
     // into the query document.
@@ -1303,7 +1496,7 @@ export const getInvoicesByInvoiceNumbers = async (
           arTransactions(first: $first, filter: $filter) {
             edges {
               node {
-                ${invoiceNodeFragment}
+                ${invoiceListNodeFragment}
               }
             }
           }
@@ -1311,7 +1504,7 @@ export const getInvoicesByInvoiceNumbers = async (
         }
       `,
       variables: {
-        first: INVOICE_NUMBER_LOOKUP_PAGE_SIZE,
+        first: pageSize,
         filter: {
           invoiceNumber_in: chunk,
           headerTransactionSourceDbId_in: [
@@ -1328,7 +1521,7 @@ export const getInvoicesByInvoiceNumbers = async (
       logXledgerQueryCost('getInvoicesByInvoiceNumbers', result)
       const edges = result.data?.arTransactions?.edges ?? []
 
-      if (edges.length >= INVOICE_NUMBER_LOOKUP_PAGE_SIZE) {
+      if (edges.length >= pageSize) {
         logger.warn(
           { invoiceNumbers: chunk.length, returnedRows: edges.length },
           'Xledger invoice-number lookup hit the page size, results may be truncated'

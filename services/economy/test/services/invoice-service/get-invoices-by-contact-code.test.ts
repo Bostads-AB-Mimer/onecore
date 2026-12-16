@@ -747,7 +747,7 @@ describe(getInvoicesByContactCode, () => {
         ])
         getXledgerInvoicesByNumber.mockResolvedValue(
           Array.from(
-            { length: xledgerAdapter.INVOICE_NUMBER_LOOKUP_PAGE_SIZE },
+            { length: xledgerAdapter.INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE },
             () =>
               parsed(
                 xledgerInvoice({
@@ -768,6 +768,72 @@ describe(getInvoicesByContactCode, () => {
           foundInvoiceId,
         ])
       })
+    })
+  })
+
+  describe('concurrent calls', () => {
+    const from = new Date('2024-12-16T00:00:00.000Z')
+
+    it('shares one lookup between calls for the same contact and from date', async () => {
+      // Arrange
+      const invoice = xledgerInvoice({ invoiceId: '552000000001' })
+      getXledgerInvoices.mockResolvedValue([parsed(invoice)])
+
+      // Act
+      const [first, second] = await Promise.all([
+        getInvoicesByContactCode(contactCode, { from }),
+        getInvoicesByContactCode(contactCode, { from: new Date(from) }),
+      ])
+
+      // Assert
+      expect(getXledgerInvoices).toHaveBeenCalledTimes(1)
+      expect(getTenfastInvoices).toHaveBeenCalledTimes(1)
+      expect(first).toHaveLength(1)
+      expect(second).toBe(first)
+    })
+
+    it.each([
+      ['another contact', coHolderContactCode, from],
+      ['another from date', contactCode, new Date('2025-01-01T00:00:00.000Z')],
+      ['no from date', contactCode, undefined],
+    ])('looks up separately for %s', async (_, otherContactCode, otherFrom) => {
+      // Act
+      await Promise.all([
+        getInvoicesByContactCode(contactCode, { from }),
+        getInvoicesByContactCode(otherContactCode, { from: otherFrom }),
+      ])
+
+      // Assert
+      expect(getXledgerInvoices).toHaveBeenCalledTimes(2)
+    })
+
+    it('looks up again once the earlier lookup has answered', async () => {
+      // Act
+      await getInvoicesByContactCode(contactCode, { from })
+      await getInvoicesByContactCode(contactCode, { from })
+
+      // Assert
+      expect(getXledgerInvoices).toHaveBeenCalledTimes(2)
+    })
+
+    it('gives the failure to every waiting call and looks up again on the next call', async () => {
+      // Arrange
+      getXledgerInvoices.mockRejectedValueOnce(new Error('xledger unavailable'))
+
+      // Act
+      const results = await Promise.allSettled([
+        getInvoicesByContactCode(contactCode, { from }),
+        getInvoicesByContactCode(contactCode, { from }),
+      ])
+      const next = await getInvoicesByContactCode(contactCode, { from })
+
+      // Assert
+      expect(results).toEqual([
+        { status: 'rejected', reason: new Error('xledger unavailable') },
+        { status: 'rejected', reason: new Error('xledger unavailable') },
+      ])
+      expect(next).toEqual([])
+      expect(getXledgerInvoices).toHaveBeenCalledTimes(2)
     })
   })
 })
