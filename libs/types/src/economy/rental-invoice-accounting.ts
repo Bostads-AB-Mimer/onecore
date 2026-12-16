@@ -14,8 +14,6 @@ export const RentalInvoiceExportErrorCodeSchema = z.enum([
   'rent-article-missing-income-account',
   // A row that requires a rental object has none.
   'missing-rental-object',
-  // Xpand has no round-off (ORESUTJ) account for the invoice year.
-  'missing-round-off-account',
   // Any other failure while adding accounting to the invoice.
   'accounting-failed',
   // The invoice asked for by OCR number does not exist in Tenfast.

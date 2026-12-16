@@ -16,7 +16,6 @@ jest.mock(
   })
 )
 jest.mock('@src/services/invoice-service/adapters/xpand-db-adapter', () => ({
-  getRoundOffInformation: jest.fn(),
   getContacts: jest.fn(),
   closeDb: jest.fn(),
 }))
@@ -59,10 +58,7 @@ import {
   getCounterPartCustomers,
   saveContacts,
 } from '@src/services/invoice-service/adapters/invoice-data-db-adapter'
-import {
-  getContacts,
-  getRoundOffInformation,
-} from '@src/services/invoice-service/adapters/xpand-db-adapter'
+import { getContacts } from '@src/services/invoice-service/adapters/xpand-db-adapter'
 import {
   addAccountInformation,
   getAggregatedInvoiceRows,
@@ -121,10 +117,6 @@ beforeEach(() => {
   ;(getCounterPartCustomers as jest.Mock).mockResolvedValue([
     counterPartCustomer,
   ])
-  ;(getRoundOffInformation as jest.Mock).mockResolvedValue({
-    account: '3999',
-    costCode: '123',
-  })
   ;(enrichInvoiceRows as jest.Mock).mockImplementation(
     (rows: InvoiceDataRow[]) => Promise.resolve({ rows, errors: [] })
   )
@@ -150,9 +142,9 @@ describe(processInvoiceRows, () => {
       [
         { ledgerAccount: '1599', totalAccount: '2899', ...row },
         {
-          account: '3999',
+          account: '3740',
           amount: row.roundoff,
-          costCode: '123',
+          costCode: '550',
           counterPart: '123456',
           contactCode: row.contactCode,
           contractCode: row.contractCode,
@@ -176,7 +168,6 @@ describe(processInvoiceRows, () => {
   it('adds no round off row when the invoice has no round off', async () => {
     await processInvoiceRows([createInvoiceDataRow({ roundoff: 0 })], '1337')
 
-    expect(getRoundOffInformation).not.toHaveBeenCalled()
     expect((saveInvoiceRows as jest.Mock).mock.calls[0][0]).toHaveLength(1)
   })
 })

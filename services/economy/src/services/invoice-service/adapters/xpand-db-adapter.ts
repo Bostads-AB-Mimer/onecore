@@ -17,6 +17,10 @@ import {
 } from '@src/common/types'
 import { mapContactFlags } from '@src/services/common/adapters/xpand-db-adapter'
 import {
+  getAccountingRuleYears,
+  keepLatestAccountingRules,
+} from '@src/services/common/xpand-accounting-rules'
+import {
   InvoiceRowWithAccounting,
   InvoiceWithAccounting,
   RentalBlockWithAccounting,
@@ -30,21 +34,6 @@ type RentalSpecificRule = {
 }
 
 type RentalSpecificRules = Record<string, RentalSpecificRule>
-
-export type RoundOffInformation = {
-  account: string
-  costCode: string | undefined
-}
-
-export class RoundOffInformationNotFoundError extends Error {
-  readonly code = 'round-off-information-not-found'
-
-  constructor(readonly year: string) {
-    // Swedish: the message is shown to economy staff in the export report.
-    super(`Konto för öresutjämning (ORESUTJ) saknas i Xpand för år ${year}`)
-    this.name = 'RoundOffInformationNotFoundError'
-  }
-}
 
 const db = knex({
   connection: {
@@ -141,41 +130,32 @@ export const enrichInvoiceWithAccounting = async (
   return invoice
 }
 
-// The ORESUTJ account and cost code are configured per year in Xpand.
-const roundOffInformationByYear = new Map<string, RoundOffInformation>()
+// Building and area rules are resolved separately, so a newer building rule
+// does not hide an older area rule.
+const keepLatestRentalRules = (
+  rows: { hyresid: string; year: string | number; p2: string; p3: string }[]
+) =>
+  keepLatestAccountingRules(
+    rows.map((row) => ({
+      ruleKey: row.hyresid.toString().trimEnd(),
+      ruleYear: row.year,
+      costCode: row.p2?.toString().trimEnd(),
+      property: row.p3?.toString().trimEnd(),
+    }))
+  )
 
-export const getRoundOffInformation = async (
-  year: string
-): Promise<RoundOffInformation> => {
-  const cached = roundOffInformationByYear.get(year)
-  if (cached) {
-    return cached
-  }
-
-  const rows = await db('repsk')
-    .where('keycode', 'ORESUTJ')
-    .andWhere('year', year)
-    .distinct()
-
-  const account = rows[0]?.['p1']?.toString().trimEnd()
-  if (!account) {
-    logger.warn({ year }, 'Round off information not found')
-    throw new RoundOffInformationNotFoundError(year)
-  }
-
-  const roundOffInformation: RoundOffInformation = {
-    account,
-    costCode: rows[0]['p2']?.toString().trimEnd(),
-  }
-  roundOffInformationByYear.set(year, roundOffInformation)
-  return roundOffInformation
-}
-
+/**
+ * Returns the cost code and property of each rental object for the given year.
+ * An area rule takes precedence over a building rule. Rules missing for the
+ * year use an earlier year, see getAccountingRuleYears.
+ */
 export const getRentalSpecificRules = async (
   rentalIds: string[],
   year: string
-) => {
+): Promise<RentalSpecificRules> => {
   const specificRules: RentalSpecificRules = {}
+  const years = getAccountingRuleYears(year)
+  const rentalIdsWithEarlierRule = new Set<string>()
 
   // SQL Server tillåter max ~2100 parametrar per fråga, så hyresid-listan
   // måste köras i bitar.
@@ -186,39 +166,42 @@ export const getRentalSpecificRules = async (
   }
 
   for (const chunk of chunks) {
-    const specificRulesBuildingsQuery = db('repsk')
+    const buildingRows = await db('repsk')
       .innerJoin('babyg', 'babyg.keybabyg', 'repsk.keycode')
       .innerJoin('babuf', 'babyg.keycmobj', 'babuf.keyobjbyg')
-      .where('year', year)
+      .whereIn('year', years)
       .andWhereLike('keyrektk', 'INTAKT%')
       .whereIn('hyresid', chunk)
       .distinct()
 
-    const specificRulesBuildings = await specificRulesBuildingsQuery
-
-    specificRulesBuildings.forEach((row) => {
-      specificRules[row['hyresid'].toString().trimEnd()] = {
-        costCode: row['p2'].toString().trimEnd(),
-        property: row['p3'].toString().trimEnd(),
-      }
-    })
-
-    const specificRulesAreasQuery = db('repsk')
+    const areaRows = await db('repsk')
       .innerJoin('bayta', 'bayta.keybayta', 'repsk.keycode')
       .innerJoin('babuf', 'bayta.keycmobj', 'babuf.keyobjyta')
-      .where('year', year)
+      .whereIn('year', years)
       .andWhereLike('keyrektk', 'INTAKT%')
       .whereIn('hyresid', chunk)
       .distinct()
 
-    const specificRulesAreas = await specificRulesAreasQuery
-
-    specificRulesAreas.forEach((row) => {
-      specificRules[row['hyresid'].toString().trimEnd()] = {
-        costCode: row['p2']?.toString().trimEnd(),
-        property: row['p3']?.toString().trimEnd(),
+    // Areas last: they override the building rule of the same rental object.
+    for (const rule of [
+      ...keepLatestRentalRules(buildingRows),
+      ...keepLatestRentalRules(areaRows),
+    ]) {
+      specificRules[rule.ruleKey] = {
+        costCode: rule.costCode,
+        property: rule.property,
       }
-    })
+      if (Number(rule.ruleYear) !== Number(year)) {
+        rentalIdsWithEarlierRule.add(rule.ruleKey)
+      }
+    }
+  }
+
+  if (rentalIdsWithEarlierRule.size > 0) {
+    logger.info(
+      { year, rentalObjects: rentalIdsWithEarlierRule.size },
+      'Using rental specific rules from an earlier year'
+    )
   }
 
   return specificRules
@@ -387,16 +370,17 @@ const transformRentalBlockWithAccounting = (
  * or end inside the range are included. The caller truncates them to the range.
  * Only the cost (INKOP) accounting of the block is used. Some blocks also have income (INTAKT)
  * accounting, which would otherwise be returned as a second block with the same dates.
+ * Blocks without accounting for the year use an earlier year, see getAccountingRuleYears.
  */
 export const getActiveRentalBlocksWithAccounting = async (
   rentalId: string,
   from: Date,
   to: Date
 ) => {
-  const year = from.toISOString().substring(0, 4)
+  const years = getAccountingRuleYears(from.toISOString().substring(0, 4))
 
   const blockWithAccounting = await db.raw(
-    `select p1, p2, p3, p4, p5, hyspt.fdate as fromDate, hyspt.tdate as toDate, hyspa.caption as caption from hyspt 
+    `select p1, p2, p3, p4, p5, hyspt.fdate as fromDate, hyspt.tdate as toDate, hyspa.caption as caption, hyspa.keyhyspa as ruleKey, repsk.year as ruleYear from hyspt 
   inner join hyspa on hyspt.keyhyspa = hyspa.keyhyspa
   inner join repsk on hyspa.keyhyspa = repsk.keycode
   inner join babuf ON hyspt.keycmobj = babuf.keycmobj
@@ -404,12 +388,14 @@ export const getActiveRentalBlocksWithAccounting = async (
   where babuf.hyresid = ?
   and hyspt.fdate <= ?
   and (hyspt.tdate >= ? or hyspt.tdate is null)
-  and repsk.year = ?
+  and repsk.year in (${years.map(() => '?').join(', ')})
   and repsk.keyrektk = 'INKOP'`,
-    [rentalId, to, from, year]
+    [rentalId, to, from, ...years]
   )
 
-  return blockWithAccounting.map(transformRentalBlockWithAccounting)
+  return keepLatestAccountingRules(blockWithAccounting).map(
+    transformRentalBlockWithAccounting
+  )
 }
 
 // SQL Server allows at most 2100 bind parameters per query, so long id lists
