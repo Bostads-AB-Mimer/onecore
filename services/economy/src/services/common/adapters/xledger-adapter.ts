@@ -306,8 +306,9 @@ const makeXledgerRequest = async (
       throw new XledgerInsufficientCreditsError(openCreditBreaker(result.data))
     }
 
-    // Any other answer to the probe means Xledger accepts requests again.
-    if (isProbe) closeCreditBreaker()
+    // Any other answer to the probe means Xledger accepts requests again, except a burst
+    // limit, which says nothing about credits: the retry then probes again.
+    if (isProbe && result.status !== 'retry') closeCreditBreaker()
 
     if (result.status === 'ok') {
       return result.data

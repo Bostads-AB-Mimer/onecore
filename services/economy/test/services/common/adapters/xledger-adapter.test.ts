@@ -358,6 +358,34 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     expect(nextProbe.isDone()).toBe(true)
   })
 
+  it('does not report the credits as back when the probe hits a burst limit, and probes again on the retry', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ baseDelayMs: 1, maxDelayMs: 5 })
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const infoLog = jest.spyOn(logger, 'info')
+    await tripBreaker()
+    nock(origin).post(pathname).reply(200, rateLimitBody)
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    infoLog.mockClear()
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    expect(nock.isDone()).toBe(true)
+    expect(
+      infoLog.mock.calls.filter(
+        ([, message]) => message === 'Xledger API credits available again'
+      )
+    ).toHaveLength(0)
+  })
+
   it('logs once that the credits are available again when the probe succeeds', async () => {
     // Arrange
     // logger is mocked for the whole run, so drop calls from earlier tests.
