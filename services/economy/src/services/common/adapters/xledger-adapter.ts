@@ -1263,6 +1263,18 @@ export const getInvoicesByContactCode = async (
   return result.data?.arTransactions?.edges?.map(transformToInvoice) ?? []
 }
 
+const INVOICE_NUMBER_LOOKUP_CHUNK_SIZE = 50
+// One invoice number can match several transaction rows (e.g. a regular row
+// plus a loss row on account 1529), so the page size must be above the chunk
+// size — Xledger truncates at `first` without reporting it. Three rows per
+// number covers the usual regular row plus a loss row, and the budget is
+// shared by the whole chunk, which is usually a few numbers. If the source
+// filter grows to match more rows per invoice, check this again; the warning
+// below logs a lookup that fills the page. Keep `first` small: Xledger counts
+// the number of rows requested when it charges API credits.
+export const INVOICE_NUMBER_LOOKUP_PAGE_SIZE =
+  INVOICE_NUMBER_LOOKUP_CHUNK_SIZE * 3
+
 /*
  * Fetches invoices by invoice number, regardless of which customer they are
  * billed to. Used to enrich invoices that were found via a shared lease in
@@ -1274,20 +1286,14 @@ export const getInvoicesByContactCode = async (
 export const getInvoicesByInvoiceNumbers = async (
   invoiceNumbers: string[]
 ): Promise<ParsedXledgerInvoice[]> => {
-  const CHUNK_SIZE = 50
-  // One invoice number can match several transaction rows (e.g. a regular row
-  // plus a loss row on account 1529), so the page size must be above the chunk
-  // size — Xledger truncates at `first` without reporting it. Three rows per
-  // number covers the usual regular row plus a loss row, and the budget is
-  // shared by the whole chunk, which is usually a few numbers. If the source
-  // filter grows to match more rows per invoice, check this again; the warning
-  // below logs a lookup that fills the page. Keep `first` small: Xledger counts
-  // the number of rows requested when it charges API credits.
-  const PAGE_SIZE = CHUNK_SIZE * 3
   const invoices: ParsedXledgerInvoice[] = []
 
-  for (let i = 0; i < invoiceNumbers.length; i += CHUNK_SIZE) {
-    const chunk = invoiceNumbers.slice(i, i + CHUNK_SIZE)
+  for (
+    let i = 0;
+    i < invoiceNumbers.length;
+    i += INVOICE_NUMBER_LOOKUP_CHUNK_SIZE
+  ) {
+    const chunk = invoiceNumbers.slice(i, i + INVOICE_NUMBER_LOOKUP_CHUNK_SIZE)
 
     // Invoice numbers are passed as GraphQL variables, never interpolated
     // into the query document.
@@ -1305,7 +1311,7 @@ export const getInvoicesByInvoiceNumbers = async (
         }
       `,
       variables: {
-        first: PAGE_SIZE,
+        first: INVOICE_NUMBER_LOOKUP_PAGE_SIZE,
         filter: {
           invoiceNumber_in: chunk,
           headerTransactionSourceDbId_in: [
@@ -1322,7 +1328,7 @@ export const getInvoicesByInvoiceNumbers = async (
       logXledgerQueryCost('getInvoicesByInvoiceNumbers', result)
       const edges = result.data?.arTransactions?.edges ?? []
 
-      if (edges.length >= PAGE_SIZE) {
+      if (edges.length >= INVOICE_NUMBER_LOOKUP_PAGE_SIZE) {
         logger.warn(
           { invoiceNumbers: chunk.length, returnedRows: edges.length },
           'Xledger invoice-number lookup hit the page size, results may be truncated'

@@ -4,7 +4,10 @@ import { logger } from '@onecore/utilities'
 import * as xledgerAdapter from '@src/services/common/adapters/xledger-adapter'
 import * as tenfastAdapter from '@src/common/adapters/tenfast/tenfast-adapter'
 import * as xpandAdapter from '@src/services/invoice-service/adapters/xpand-db-adapter'
-import { getInvoicesByContactCode } from '@src/services/invoice-service/service'
+import {
+  clearInvoicesNotInXledger,
+  getInvoicesByContactCode,
+} from '@src/services/invoice-service/service'
 
 import * as factory from '@test/factories'
 
@@ -29,6 +32,7 @@ describe(getInvoicesByContactCode, () => {
   beforeEach(() => {
     jest.restoreAllMocks()
     jest.clearAllMocks()
+    clearInvoicesNotInXledger()
 
     getXledgerInvoices = jest
       .spyOn(xledgerAdapter, 'getInvoicesByContactCode')
@@ -629,6 +633,141 @@ describe(getInvoicesByContactCode, () => {
 
       // Assert
       expect(getXledgerInvoicesByNumber).not.toHaveBeenCalled()
+    })
+
+    describe('when looked up again', () => {
+      const now = new Date('2026-12-16T12:00:00.000Z')
+      const foundInvoiceId = '552612002599334'
+
+      beforeEach(() => {
+        jest.useFakeTimers({ now })
+      })
+
+      afterEach(() => {
+        jest.useRealTimers()
+      })
+
+      const minutesLater = (minutes: number) =>
+        jest.setSystemTime(new Date(now.getTime() + minutes * 60 * 1000))
+
+      it('is not looked up again within 30 minutes after it was not found', async () => {
+        // Arrange
+        getTenfastInvoices.mockResolvedValue([parsed(tenfastInvoice)])
+        await getInvoicesByContactCode(contactCode)
+        minutesLater(29)
+
+        // Act
+        const result = await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenCalledTimes(1)
+        expect(result).toEqual([{ ...tenfastInvoice, hasRentNoticePdf: true }])
+      })
+
+      it('is looked up again after 30 minutes', async () => {
+        // Arrange
+        getTenfastInvoices.mockResolvedValue([parsed(tenfastInvoice)])
+        await getInvoicesByContactCode(contactCode)
+        minutesLater(31)
+
+        // Act
+        await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenCalledTimes(2)
+        expect(getXledgerInvoicesByNumber).toHaveBeenLastCalledWith([invoiceId])
+      })
+
+      it('is looked up again when it was found in Xledger', async () => {
+        // Arrange
+        getTenfastInvoices.mockResolvedValue([parsed(tenfastInvoice)])
+        getXledgerInvoicesByNumber.mockResolvedValue([
+          parsed(xledgerInvoice({ invoiceId, reference: coHolderContactCode })),
+        ])
+        await getInvoicesByContactCode(contactCode)
+
+        // Act
+        await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenCalledTimes(2)
+      })
+
+      it('is looked up again when the earlier lookup failed', async () => {
+        // Arrange
+        getTenfastInvoices.mockResolvedValue([parsed(tenfastInvoice)])
+        getXledgerInvoicesByNumber.mockRejectedValueOnce(
+          new Error('xledger unavailable')
+        )
+        await getInvoicesByContactCode(contactCode)
+
+        // Act
+        await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenCalledTimes(2)
+        expect(getXledgerInvoicesByNumber).toHaveBeenLastCalledWith([invoiceId])
+      })
+
+      it('skips only the invoices that were not found', async () => {
+        // Arrange
+        getTenfastInvoices.mockResolvedValue([
+          parsed(tenfastInvoice),
+          parsed(factory.invoice.build({ invoiceId: foundInvoiceId })),
+        ])
+        getXledgerInvoicesByNumber.mockResolvedValue([
+          parsed(
+            xledgerInvoice({
+              invoiceId: foundInvoiceId,
+              reference: coHolderContactCode,
+            })
+          ),
+        ])
+        await getInvoicesByContactCode(contactCode)
+
+        // Act
+        await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenNthCalledWith(1, [
+          invoiceId,
+          foundInvoiceId,
+        ])
+        expect(getXledgerInvoicesByNumber).toHaveBeenNthCalledWith(2, [
+          foundInvoiceId,
+        ])
+      })
+
+      it('is looked up again when the earlier lookup filled the page', async () => {
+        // Arrange
+        // A full page may be truncated, so the missing invoice may still be in Xledger.
+        getTenfastInvoices.mockResolvedValue([
+          parsed(tenfastInvoice),
+          parsed(factory.invoice.build({ invoiceId: foundInvoiceId })),
+        ])
+        getXledgerInvoicesByNumber.mockResolvedValue(
+          Array.from(
+            { length: xledgerAdapter.INVOICE_NUMBER_LOOKUP_PAGE_SIZE },
+            () =>
+              parsed(
+                xledgerInvoice({
+                  invoiceId: foundInvoiceId,
+                  reference: coHolderContactCode,
+                })
+              )
+          )
+        )
+        await getInvoicesByContactCode(contactCode)
+
+        // Act
+        await getInvoicesByContactCode(contactCode)
+
+        // Assert
+        expect(getXledgerInvoicesByNumber).toHaveBeenNthCalledWith(2, [
+          invoiceId,
+          foundInvoiceId,
+        ])
+      })
     })
   })
 })

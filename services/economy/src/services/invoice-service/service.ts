@@ -18,6 +18,7 @@ import {
   getInvoiceByInvoiceNumber,
   getInvoicesByContactCode as getXledgerInvoicesByContactCode,
   getInvoicesByInvoiceNumbers as getXledgerInvoicesByInvoiceNumbers,
+  INVOICE_NUMBER_LOOKUP_PAGE_SIZE,
   ParsedXledgerInvoice,
   getExistingCustomerCodes,
   getPeriodInformationFromDateStrings,
@@ -391,6 +392,36 @@ const hasRentNoticePdf = (tenfastInvoice: Invoice): boolean =>
   tenfastInvoice.invoiceId !== ''
 
 /*
+ * Tenfast invoices reach Xledger only through the nightly accounting export,
+ * so after the monthly run every new rent notice is missing there. One that
+ * was not found is not looked up again for a while, to save Xledger credits.
+ * Holds the expiry time per invoice number.
+ */
+const NOT_IN_XLEDGER_TTL_MS = 30 * 60 * 1000
+const NOT_IN_XLEDGER_MAX_SIZE = 50_000
+const notInXledgerUntil = new Map<string, number>()
+
+// Test-only reset of the remembered invoices.
+export const clearInvoicesNotInXledger = () => notInXledgerUntil.clear()
+
+const isKnownNotInXledger = (invoiceId: string): boolean => {
+  const until = notInXledgerUntil.get(invoiceId)
+  if (until === undefined) return false
+  if (until > Date.now()) return true
+  notInXledgerUntil.delete(invoiceId)
+  return false
+}
+
+const rememberNotInXledger = (invoiceIds: string[]) => {
+  // Bounded: entries that are never asked for again would otherwise stay.
+  if (notInXledgerUntil.size + invoiceIds.length > NOT_IN_XLEDGER_MAX_SIZE) {
+    notInXledgerUntil.clear()
+  }
+  const until = Date.now() + NOT_IN_XLEDGER_TTL_MS
+  invoiceIds.forEach((invoiceId) => notInXledgerUntil.set(invoiceId, until))
+}
+
+/*
  * Tenfast invoices for a shared lease billed to the other lease holder are
  * missed by the contact-scoped Xledger lookup, so they are looked up by
  * invoice number. Best-effort: on failure they stay Tenfast-only.
@@ -407,14 +438,26 @@ const getXledgerInvoicesMissedForContact = async (
   const missedInvoiceIds = tenfastInvoices
     .map((parsed) => parsed.invoice.invoiceId)
     .filter(
-      (invoiceId) => invoiceId !== '' && !xledgerInvoiceIds.has(invoiceId)
+      (invoiceId) =>
+        invoiceId !== '' &&
+        !xledgerInvoiceIds.has(invoiceId) &&
+        !isKnownNotInXledger(invoiceId)
     )
   if (missedInvoiceIds.length === 0) {
     return []
   }
 
   try {
-    return await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+    const found = await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+    // A failed lookup throws before this. A full page may be truncated, so a
+    // missing invoice could still be in Xledger: nothing is remembered then.
+    if (found.length < INVOICE_NUMBER_LOOKUP_PAGE_SIZE) {
+      const foundIds = new Set(found.map((parsed) => parsed.invoice.invoiceId))
+      rememberNotInXledger(
+        missedInvoiceIds.filter((invoiceId) => !foundIds.has(invoiceId))
+      )
+    }
+    return found
   } catch {
     logger.warn(
       { contactCode },
