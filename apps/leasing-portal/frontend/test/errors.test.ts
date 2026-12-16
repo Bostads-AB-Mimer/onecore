@@ -19,6 +19,14 @@ describe('describeBffError', () => {
     ).toBe('Slutdatumet kan inte vara tidigare än startdatumet.')
   })
 
+  it('names an invalid status transition by its error code', () => {
+    expect(
+      describeBffError(new BffRequestError(409, 'invalid-status-transition'))
+    ).toBe(
+      'Annonsen har ändrat status och kan inte publiceras längre. Ladda om sidan och försök igen.'
+    )
+  })
+
   it('falls back to a generic message for an unrecognized status or code', () => {
     expect(describeBffError(new BffRequestError(400, 'no-fields'))).toBe(
       'Kunde inte nå uthyrningstjänsten.'

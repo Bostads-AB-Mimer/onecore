@@ -1138,6 +1138,8 @@ export const routes = (router: KoaRouter) => {
    *         description: No recognized fields present in the request body (no-fields), or publishedTo is before publishedFrom (invalid-publication-period).
    *       '404':
    *         description: Listing not found.
+   *       '409':
+   *         description: status is Active, but the listing isn't Draft or already Active (invalid-status-transition).
    *       '500':
    *         description: Internal server error.
    */
@@ -1182,6 +1184,15 @@ export const routes = (router: KoaRouter) => {
           ctx.status = 400
           ctx.body = {
             error: UpdateListingErrorCodes.InvalidPublicationPeriod,
+            ...metadata,
+          }
+          return
+        }
+
+        if (result.err === 'invalid-status-transition') {
+          ctx.status = 409
+          ctx.body = {
+            error: UpdateListingErrorCodes.InvalidStatusTransition,
             ...metadata,
           }
           return

@@ -486,6 +486,51 @@ describe('listing-adapter', () => {
         expect(result.data.status).toBe(ListingStatus.Active)
       }))
 
+    it('allows re-saving an already Active listing (UTH-402 Schemalagda tab)', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            status: ListingStatus.Active,
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { status: ListingStatus.Active, publishedFrom: new Date() },
+          ctx.db
+        )
+        assert(result.ok)
+        expect(result.data.status).toBe(ListingStatus.Active)
+      }))
+
+    it.each([
+      ListingStatus.Closed,
+      ListingStatus.Assigned,
+      ListingStatus.Expired,
+    ])(
+      'rejects activating a listing with status %i, to stop a closed/assigned/expired listing reopening with its old applicants',
+      (status) =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({ status }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { status: ListingStatus.Active },
+            ctx.db
+          )
+          expect(result).toEqual({
+            ok: false,
+            err: 'invalid-status-transition',
+          })
+        })
+    )
+
     it('rejects a publishedTo that is before publishedFrom', () =>
       withContext(async (ctx) => {
         const listing = await listingAdapter.createListing(
