@@ -1888,7 +1888,8 @@ export const routes = (router: KoaRouter) => {
     const activeRooms = rooms.data.filter((room) => !room.deleted)
     const componentResults = await Promise.all(
       activeRooms.map((room) =>
-        propertyBaseAdapter.getComponentsByRoomId(room.id)
+        // Installations hang on the room's property object, not on room.id.
+        propertyBaseAdapter.getComponentsByRoomId(room.propertyObjectId)
       )
     )
 

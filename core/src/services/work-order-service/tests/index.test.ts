@@ -758,7 +758,7 @@ describe('work-order-service index', () => {
 
       // Assert
       expect(res.status).toBe(200)
-      expect(getComponentsSpy).toHaveBeenCalledWith(kitchen.id)
+      expect(getComponentsSpy).toHaveBeenCalledWith(kitchen.propertyObjectId)
       expect(res.body.content).toEqual([
         {
           id: dishwasher.id,
