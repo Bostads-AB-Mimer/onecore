@@ -252,9 +252,10 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get the parking spaces vacant by a given day
    *     description: |
    *       The parking spaces free for a new lease on or before vacantBy, with
-   *       street address, type and vacantFrom (yyyy-mm-dd). Picked
-   *       the same way as /vacant-parkingspaces: objects claimed by a
-   *       next tenant are left out. Blocks are not checked.
+   *       street address, type and vacantFrom (yyyy-mm-dd). Picked by lease
+   *       the same way as /vacant-parkingspaces: objects claimed by a next
+   *       tenant are left out. Spaces without a type or address in Tenfast are
+   *       left out too. Blocks are not checked here (they are not in Tenfast).
    *     tags:
    *       - Listings
    *     parameters:

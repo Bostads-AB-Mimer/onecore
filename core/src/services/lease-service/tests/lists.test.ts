@@ -48,7 +48,33 @@ const XLSX_TYPE =
 const FILE = Buffer.from('xlsx')
 
 const createExcelExport = utilities.createExcelExport as jest.Mock
-beforeEach(() => createExcelExport.mockResolvedValue(FILE))
+
+// A fixed day, so a run that passes midnight can't change today. Only Date is
+// faked: Koa and supertest need the real timers.
+const today = '2026-12-09'
+beforeEach(() => {
+  jest.useFakeTimers({
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  })
+  jest.setSystemTime(new Date('2026-12-09T10:00:00Z'))
+  createExcelExport.mockResolvedValue(FILE)
+  // No blocks unless a test says otherwise.
+  jest
+    .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+    .mockResolvedValue({ ok: true, data: [] })
+})
+afterEach(() => jest.useRealTimers())
 
 // What the route asked createExcelExport for, as the rows it would write.
 const exported = () => {
@@ -70,7 +96,6 @@ const exportedRows = () => {
 }
 
 const getXlsx = () => request(app.callback()).get('/lists/securitas')
-const today = swedishToday()
 
 const space = (
   overrides: Partial<leasing.VacantParkingSpaceListItem>
@@ -165,6 +190,64 @@ describe('GET /lists/securitas', () => {
     const res = await getXlsx()
 
     expect(res.headers['x-row-count']).toBe('0')
+  })
+
+  it('leaves out a space with a block without an end, as the vacant list does', async () => {
+    jest.spyOn(leasingAdapter, 'getVacantParkingSpaceList').mockResolvedValue({
+      ok: true,
+      data: [
+        space({ rentalObjectCode: '211-901-00-0005' }),
+        space({ rentalObjectCode: '211-901-00-0006' }),
+        space({ rentalObjectCode: '211-901-00-0007' }),
+      ],
+    })
+    const getBlocks = jest
+      .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+      .mockResolvedValue({
+        ok: true,
+        data: [
+          // Starts later, but has no end: left out all the same.
+          {
+            rentalId: '211-901-00-0006',
+            fromDate: '2027-03-01T00:00:00.000Z',
+            toDate: null,
+            blockReason: 'Reserverad',
+          },
+          // Has an end: still listed.
+          {
+            rentalId: '211-901-00-0007',
+            fromDate: '2026-12-01T00:00:00.000Z',
+            toDate: '2026-12-31T00:00:00.000Z',
+            blockReason: 'Reparation',
+          },
+        ],
+      })
+
+    const res = await getXlsx()
+
+    expect(getBlocks).toHaveBeenCalledWith(
+      ['211-901-00-0005', '211-901-00-0006', '211-901-00-0007'],
+      today
+    )
+    expect(res.headers['x-row-count']).toBe('2')
+    expect(exportedRows().map((row) => row[0])).toEqual([
+      '211-901-00-0005',
+      '211-901-00-0007',
+    ])
+  })
+
+  it('answers 500 rather than a list that may hold blocked spaces when blocks cannot be read', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getVacantParkingSpaceList')
+      .mockResolvedValue({ ok: true, data: [space({})] })
+    jest
+      .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
+      .mockResolvedValue({ ok: false, err: 'unknown' })
+
+    const res = await getXlsx()
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('parking-spaces-unavailable')
   })
 
   it('keeps every cell as text so Excel does not turn ids into numbers or dates', async () => {
@@ -402,6 +485,21 @@ describe('PUT /lists/securitas/settings when leasing rejects the request', () =>
   })
 })
 
+describe('GET /lists/securitas/settings when leasing rejects the request', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('answers 500, since the caller sent nothing leasing could reject', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: false, err: 'invalid-request' })
+
+    const res = await request(app.callback()).get('/lists/securitas/settings')
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('invalid-request')
+  })
+})
+
 describe('GET /lists/securitas/settings when leasing does not know the list', () => {
   afterEach(() => jest.restoreAllMocks())
 
@@ -530,6 +628,21 @@ describe('POST /lists/securitas/send', () => {
 
     expect(res.status).toBe(200)
     expect(send.mock.calls[0][0].to).toBe('securitas@exempel.se')
+  })
+
+  it('answers 500 and sends nothing when leasing rejects reading the settings', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: false, err: 'invalid-request' })
+    const send = jest.spyOn(communicationAdapter, 'sendEmail')
+
+    const res = await request(app.callback())
+      .post('/lists/securitas/send')
+      .send({ recipient: 'securitas@exempel.se' })
+
+    expect(res.status).toBe(500)
+    expect(res.body.reason).toBe('invalid-request')
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('answers 400 and sends nothing without a confirmed recipient', async () => {

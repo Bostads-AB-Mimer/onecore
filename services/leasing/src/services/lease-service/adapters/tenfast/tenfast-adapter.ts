@@ -1201,9 +1201,12 @@ export const getAvailabilityForVacantRentalObjects = async (
 
 /**
  * The parking spaces vacant on or before the given day (yyyy-mm-dd), with
- * street address and type (Tenfast subType). Picked the same way as
- * the vacant list (getAvailabilityForVacantRentalObjects). Blocks are not
- * checked.
+ * street address and type (Tenfast subType). Picked by lease the same way as
+ * the vacant list (getAvailabilityForVacantRentalObjects). Blocks are not in
+ * Tenfast: core leaves out spaces with a block without an end, as the vacant
+ * list does. A space without a type or address is left out and logged: core
+ * could not tell whether its type is excluded (e.g. visitor parking), and
+ * Securitas could not find it.
  */
 export const getVacantParkingSpaceList = async (
   vacantBy: string
@@ -1225,11 +1228,24 @@ export const getVacantParkingSpaceList = async (
       const vacantFromDay = vacantFrom.toISOString().split('T')[0]
       if (vacantFromDay > vacantBy) return []
 
+      const type = record.subType?.trim()
+      const address = record.postadress?.trim()
+      if (!type || !address) {
+        logger.warn(
+          {
+            rentalObjectCode: record.externalId,
+            missing: !type ? 'subType' : 'postadress',
+          },
+          'getVacantParkingSpaceList: space left out, Tenfast has no type or address'
+        )
+        return []
+      }
+
       return [
         {
           rentalObjectCode: record.externalId,
-          address: record.postadress ?? '',
-          type: record.subType ?? '',
+          address,
+          type,
           vacantFrom: vacantFromDay,
         },
       ]

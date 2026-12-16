@@ -42,10 +42,12 @@ const RecipientRequestSchema = z.object({
   recipient: z.string().trim().toLowerCase().email(),
 })
 
-// A request leasing rejects is the caller's fault (400). The rest is ours
-// (500): unknown-list too, since core checked the list id before asking.
-const statusFor = (err: ListSettingsError) =>
-  err === 'invalid-request' ? 400 : 500
+// Only a PUT sends leasing something of the caller's that it can reject, so
+// only there is invalid-request the caller's fault (400). Elsewhere it is a
+// contract fault between core and leasing (500), as is unknown-list, since
+// core checked the list id before asking.
+const statusFor = (err: ListSettingsError, method: 'GET' | 'PUT' | 'POST') =>
+  err === 'invalid-request' && method === 'PUT' ? 400 : 500
 
 /** The vacant parking spaces Securitas patrols: without the excluded types and test objects. */
 export const securitasRows = (spaces: leasing.VacantParkingSpaceListItem[]) =>
@@ -56,6 +58,21 @@ export const securitasRows = (spaces: leasing.VacantParkingSpaceListItem[]) =>
         space.rentalObjectCode.startsWith(prefix)
       )
   )
+
+/**
+ * The spaces without a block that has no end, also one starting later, as
+ * the vacant list (/vacant-parkingspaces) leaves them out: such a space may
+ * be let in some other way, and a car parked there must not get a fine.
+ */
+export const withoutIndefiniteBlocks = <T extends { rentalObjectCode: string }>(
+  spaces: T[],
+  blocks: StudentBlock[]
+) => {
+  const blockedForGood = new Set(
+    blocks.filter((block) => block.toDate === null).map((b) => b.rentalId)
+  )
+  return spaces.filter((space) => !blockedForGood.has(space.rentalObjectCode))
+}
 
 // Student lists: vacant (not claimed by a next tenant, signed or not), also
 // those vacant later on.
@@ -222,9 +239,24 @@ const getStudentBlocks = async (
   const earliestStart = items
     .map(vacancyStart)
     .reduce((a, b) => (b < a ? b : a))
-  const result = await propertyBaseAdapter.getRentalBlocksForRentalIds(
+  return getBlocks(
     items.map((item) => item.rentalObjectCode),
     earliestStart
+  )
+}
+
+/**
+ * The rental blocks of the given rental ids that end on or after the day, or
+ * never, dates yyyy-mm-dd, or null if they cannot be read.
+ */
+const getBlocks = async (
+  rentalIds: string[],
+  endedOnOrAfter: string
+): Promise<StudentBlock[] | null> => {
+  if (rentalIds.length === 0) return []
+  const result = await propertyBaseAdapter.getRentalBlocksForRentalIds(
+    rentalIds,
+    endedOnOrAfter
   )
   if (!result.ok) return null
 
@@ -323,7 +355,14 @@ const LISTS: Record<string, ListDefinition> = {
       // Leasing sorts them by address.
       const spaces = await leasingAdapter.getVacantParkingSpaceList(date)
       if (!spaces.ok) return null
-      return securitasRows(spaces.data).map((space) => [
+      const patrolled = securitasRows(spaces.data)
+      const blocks = await getBlocks(
+        patrolled.map((space) => space.rentalObjectCode),
+        date
+      )
+      // Never a partial list: without blocks a blocked space could be listed.
+      if (!blocks) return null
+      return withoutIndefiniteBlocks(patrolled, blocks).map((space) => [
         space.rentalObjectCode,
         space.address,
         space.type,
@@ -453,8 +492,9 @@ export const routes = (router: KoaRouter) => {
    *       below the header.
    *       - securitas: parking spaces vacant (free for a new lease) on or
    *         before today, picked the same way as the list of vacant parking
-   *         spaces: a space a next tenant has a lease on, signed or not, is
-   *         left out, and blocks are not checked. Without Besöksparkering,
+   *         spaces: a space a next tenant has a lease on, signed or not, or
+   *         with a block without an end (also one starting later) is left
+   *         out, and so is one without a type or address. Without Besöksparkering,
    *         Parkering Centrumanläggning, Parkeringsplats för rörelsehindrade
    *         (compared ignoring case and surrounding spaces) and test objects
    *         (rental ids starting with 000-). Columns Hyres-ID, Adress and Typ,
@@ -591,20 +631,6 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *                       format: date-time
    *                       nullable: true
-   *       '400':
-   *         description: |
-   *           Leasing rejected the request (reason invalid-request).
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               required: [error, reason]
-   *               properties:
-   *                 error:
-   *                   type: string
-   *                 reason:
-   *                   type: string
-   *                   enum: [invalid-request]
    *       '404':
    *         description: Unknown list (reason unknown-list).
    *         content:
@@ -620,8 +646,9 @@ export const routes = (router: KoaRouter) => {
    *                   enum: [unknown-list]
    *       '500':
    *         description: |
-   *           The settings could not be read (reason settings-unavailable), or
-   *           leasing does not know the list (reason unknown-list).
+   *           The settings could not be read (reason settings-unavailable),
+   *           leasing does not know the list (reason unknown-list), or leasing
+   *           rejected core's request (reason invalid-request).
    *         content:
    *           application/json:
    *             schema:
@@ -632,7 +659,7 @@ export const routes = (router: KoaRouter) => {
    *                   type: string
    *                 reason:
    *                   type: string
-   *                   enum: [settings-unavailable, unknown-list]
+   *                   enum: [settings-unavailable, unknown-list, invalid-request]
    *     security:
    *       - bearerAuth: []
    */
@@ -644,7 +671,7 @@ export const routes = (router: KoaRouter) => {
     const result = await leasingAdapter.getListSettings(list.id)
 
     if (!result.ok) {
-      ctx.status = statusFor(result.err)
+      ctx.status = statusFor(result.err, 'GET')
       ctx.body = {
         error: 'Could not read list settings',
         reason: result.err,
@@ -783,7 +810,7 @@ export const routes = (router: KoaRouter) => {
     })
 
     if (!result.ok) {
-      ctx.status = statusFor(result.err)
+      ctx.status = statusFor(result.err, 'PUT')
       ctx.body = {
         error: 'Could not save list settings',
         reason: result.err,
@@ -950,8 +977,7 @@ export const routes = (router: KoaRouter) => {
    *                       type: string
    *       '400':
    *         description: |
-   *           The confirmed recipient is missing, or leasing rejected reading
-   *           the settings (reason invalid-request).
+   *           The confirmed recipient is missing (reason invalid-request).
    *         content:
    *           application/json:
    *             schema:
@@ -993,8 +1019,9 @@ export const routes = (router: KoaRouter) => {
    *                   enum: [no-recipient, recipient-changed]
    *       '500':
    *         description: |
-   *           The settings could not be read (reason settings-unavailable or
-   *           unknown-list), the list's data could not be read (reason
+   *           The settings could not be read (reason settings-unavailable,
+   *           unknown-list, or invalid-request when leasing rejected core's
+   *           request), the list's data could not be read (reason
    *           parking-spaces-unavailable for securitas, otherwise
    *           list-unavailable), or the e-mail service answered with an error
    *           or not at all (reason send-failed). After send-failed the list
@@ -1012,6 +1039,7 @@ export const routes = (router: KoaRouter) => {
    *                   enum:
    *                     - settings-unavailable
    *                     - unknown-list
+   *                     - invalid-request
    *                     - parking-spaces-unavailable
    *                     - list-unavailable
    *                     - send-failed
@@ -1036,7 +1064,7 @@ export const routes = (router: KoaRouter) => {
 
     const settings = await leasingAdapter.getListSettings(list.id)
     if (!settings.ok) {
-      ctx.status = statusFor(settings.err)
+      ctx.status = statusFor(settings.err, 'POST')
       ctx.body = {
         error: 'Could not read list settings',
         reason: settings.err,

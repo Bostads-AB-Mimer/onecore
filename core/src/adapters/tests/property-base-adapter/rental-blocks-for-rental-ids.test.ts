@@ -41,7 +41,7 @@ describe(propertyBaseAdapter.getRentalBlocksForRentalIds, () => {
     expect(result).toEqual({ ok: true, data: [rentalBlock] })
   })
 
-  it('asks in parts of at most 500 ids and joins the answers', async () => {
+  it('asks in parts of at most 200 ids and joins the answers', async () => {
     const asked: number[] = []
     mockServer.use(
       http.get(url, ({ request }) => {
@@ -49,14 +49,14 @@ describe(propertyBaseAdapter.getRentalBlocksForRentalIds, () => {
         return HttpResponse.json({ content: [rentalBlock] })
       })
     )
-    const ids = Array.from({ length: 501 }, (_, i) => `id-${i}`)
+    const ids = Array.from({ length: 201 }, (_, i) => `id-${i}`)
 
     const result = await propertyBaseAdapter.getRentalBlocksForRentalIds(
       ids,
       '2026-09-01'
     )
 
-    expect(asked.sort((a, b) => a - b)).toEqual([1, 500])
+    expect(asked.sort((a, b) => a - b)).toEqual([1, 200])
     expect(result).toEqual({ ok: true, data: [rentalBlock, rentalBlock] })
   })
 

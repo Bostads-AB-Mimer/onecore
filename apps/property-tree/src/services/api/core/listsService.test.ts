@@ -147,3 +147,26 @@ describe('listsService.getLog', () => {
     expect(error).toMatchObject({ status: 500, code: 'settings-unavailable' })
   })
 })
+
+describe('listsService.updateRecipient', () => {
+  it('saves the recipient', async () => {
+    vi.mocked(baseApi.PUT).mockResolvedValue(
+      respond(200, { data: { content: {} } })
+    )
+
+    await expect(
+      listsService.updateRecipient('securitas', 'securitas@exempel.se')
+    ).resolves.toBeUndefined()
+  })
+
+  it('rejects, rather than counting it as saved, on an error without a body', async () => {
+    vi.mocked(baseApi.PUT).mockResolvedValue(respond(502, { error: undefined }))
+
+    const error = await listsService
+      .updateRecipient('securitas', 'securitas@exempel.se')
+      .catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 502 })
+  })
+})

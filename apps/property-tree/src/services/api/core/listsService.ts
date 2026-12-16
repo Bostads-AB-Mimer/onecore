@@ -24,7 +24,7 @@ export type SentList = JsonOf<Send['post']['responses'][200]>['content']
 /** Every reason core can give for a failed list request. */
 export type ListErrorReason =
   | JsonOf<Download['get']['responses'][404 | 500]>['reason']
-  | JsonOf<Settings['get']['responses'][400 | 404 | 500]>['reason']
+  | JsonOf<Settings['get']['responses'][404 | 500]>['reason']
   | JsonOf<Settings['put']['responses'][400 | 404 | 500]>['reason']
   | JsonOf<Log['get']['responses'][404 | 500]>['reason']
   | JsonOf<Send['post']['responses'][400 | 404 | 409 | 500]>['reason']
@@ -75,7 +75,9 @@ export const listsService = {
       params: { path: { listId } },
       body: { recipient },
     })
-    if (error) throw toError(response, error)
+    // response.ok too: an error without a body (e.g. 502 from the ingress)
+    // gives no error, and must not count as saved.
+    if (error || !response.ok) throw toError(response, error)
   },
 
   /** Sends the list; core refuses (409) if the saved recipient is no longer `recipient`. */

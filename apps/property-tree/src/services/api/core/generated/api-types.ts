@@ -1563,8 +1563,9 @@ export interface paths {
      * below the header.
      * - securitas: parking spaces vacant (free for a new lease) on or
      *   before today, picked the same way as the list of vacant parking
-     *   spaces: a space a next tenant has a lease on, signed or not, is
-     *   left out, and blocks are not checked. Without Besöksparkering,
+     *   spaces: a space a next tenant has a lease on, signed or not, or
+     *   with a block without an end (also one starting later) is left
+     *   out, and so is one without a type or address. Without Besöksparkering,
      *   Parkering Centrumanläggning, Parkeringsplats för rörelsehindrade
      *   (compared ignoring case and surrounding spaces) and test objects
      *   (rental ids starting with 000-). Columns Hyres-ID, Adress and Typ,
@@ -1654,16 +1655,6 @@ export interface paths {
             }
           }
         }
-        /** @description Leasing rejected the request (reason invalid-request). */
-        400: {
-          content: {
-            'application/json': {
-              error: string
-              /** @enum {string} */
-              reason: 'invalid-request'
-            }
-          }
-        }
         /** @description Unknown list (reason unknown-list). */
         404: {
           content: {
@@ -1675,15 +1666,17 @@ export interface paths {
           }
         }
         /**
-         * @description The settings could not be read (reason settings-unavailable), or
-         * leasing does not know the list (reason unknown-list).
+         * @description The settings could not be read (reason settings-unavailable),
+         * leasing does not know the list (reason unknown-list), or leasing
+         * rejected core's request (reason invalid-request).
          */
         500: {
           content: {
             'application/json': {
               error: string
               /** @enum {string} */
-              reason: 'settings-unavailable' | 'unknown-list'
+              reason:
+                'settings-unavailable' | 'unknown-list' | 'invalid-request'
             }
           }
         }
@@ -1846,10 +1839,7 @@ export interface paths {
             }
           }
         }
-        /**
-         * @description The confirmed recipient is missing, or leasing rejected reading
-         * the settings (reason invalid-request).
-         */
+        /** @description The confirmed recipient is missing (reason invalid-request). */
         400: {
           content: {
             'application/json': {
@@ -1883,8 +1873,9 @@ export interface paths {
           }
         }
         /**
-         * @description The settings could not be read (reason settings-unavailable or
-         * unknown-list), the list's data could not be read (reason
+         * @description The settings could not be read (reason settings-unavailable,
+         * unknown-list, or invalid-request when leasing rejected core's
+         * request), the list's data could not be read (reason
          * parking-spaces-unavailable for securitas, otherwise
          * list-unavailable), or the e-mail service answered with an error
          * or not at all (reason send-failed). After send-failed the list
@@ -1898,6 +1889,7 @@ export interface paths {
               reason:
                 | 'settings-unavailable'
                 | 'unknown-list'
+                | 'invalid-request'
                 | 'parking-spaces-unavailable'
                 | 'list-unavailable'
                 | 'send-failed'

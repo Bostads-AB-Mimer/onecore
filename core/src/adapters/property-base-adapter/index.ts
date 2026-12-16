@@ -1418,8 +1418,9 @@ type RentalBlockOfRentalId = NonNullable<
   paths['/residences/rental-blocks/for-rental-ids']['get']['responses']['200']['content']['application/json']['content']
 >[number]
 
-// The service takes at most 500 rental ids a request, to keep the URL short.
-const RENTAL_BLOCKS_CHUNK_SIZE = 500
+// Rental ids a request: 200 ids of about 20 characters each keep the URL
+// near 4 KB, well under what proxies accept (often 8 KB).
+const RENTAL_BLOCKS_CHUNK_SIZE = 200
 
 /** Blocks on the given rental ids ending on or after the day (yyyy-mm-dd), or never. */
 export async function getRentalBlocksForRentalIds(

@@ -6,7 +6,8 @@ import * as tenfastAdapter from '../../../adapters/tenfast/tenfast-adapter'
 import { request } from '../../../adapters/tenfast/tenfast-api'
 import * as factory from '../../factories'
 
-const todayUtc = () => new Date().toISOString().split('T')[0]
+// A fixed day, so a run that passes midnight can't change today.
+const TODAY = '2026-12-09'
 
 const page = (records: object[]) => ({
   status: 200,
@@ -51,12 +52,24 @@ const givenNoticeLease = (externalId: string, endDate: Date) =>
       cancelledByType: null,
     },
     hyresobjekt: [
-      factory.tenfastRentalObject.build({ externalId, avtal: undefined }),
+      factory.tenfastRentalObject.build({
+        externalId,
+        postadress: 'Stångjärnsgatan 82',
+        subType: 'Kallgarage med el',
+        avtal: undefined,
+      }),
     ],
   })
 
 describe(tenfastAdapter.getVacantParkingSpaceList, () => {
-  beforeEach(() => (request as jest.Mock).mockReset())
+  beforeEach(() => {
+    ;(request as jest.Mock).mockReset()
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'setTimeout'],
+    })
+    jest.setSystemTime(new Date(`${TODAY}T10:00:00Z`))
+  })
+  afterEach(() => jest.useRealTimers())
 
   it('maps a vacant space to code, street address, type and vacantFrom', async () => {
     mockTenfast({
@@ -70,7 +83,7 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
       ],
     })
 
-    const result = await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
+    const result = await tenfastAdapter.getVacantParkingSpaceList(TODAY)
 
     expect(result).toEqual({
       ok: true,
@@ -79,16 +92,55 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
           rentalObjectCode: '211-901-00-0005',
           address: 'Stångjärnsgatan 76',
           type: 'Kallgarage med el',
-          vacantFrom: todayUtc(),
+          vacantFrom: TODAY,
         },
       ],
     })
   })
 
+  it('leaves out a space Tenfast lists as vacant that is leased until further notice', async () => {
+    mockTenfast({
+      vacantOrSoonVacant: [
+        factory.tenfastRentalObject.build({
+          externalId: '211-901-00-0006',
+          postadress: 'Stångjärnsgatan 78',
+          subType: 'Kallgarage med el',
+          avtal: [{ externalId: 'L1', stage: 'active', endDate: null }],
+        }),
+      ],
+    })
+
+    const result = await tenfastAdapter.getVacantParkingSpaceList(TODAY)
+
+    expect(result).toEqual({ ok: true, data: [] })
+  })
+
+  it.each([
+    ['no type', { subType: undefined }],
+    ['a blank type', { subType: '  ' }],
+    ['no address', { postadress: undefined }],
+  ])('leaves out a space with %s', async (_, overrides) => {
+    mockTenfast({
+      vacantOrSoonVacant: [
+        factory.tenfastRentalObject.build({
+          externalId: '211-901-00-0007',
+          postadress: 'Stångjärnsgatan 80',
+          subType: 'Kallgarage med el',
+          avtal: [],
+          ...overrides,
+        }),
+      ],
+    })
+
+    const result = await tenfastAdapter.getVacantParkingSpaceList(TODAY)
+
+    expect(result).toEqual({ ok: true, data: [] })
+  })
+
   it('reads only vacant and soon vacant parking spaces', async () => {
     mockTenfast({})
 
-    await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
+    await tenfastAdapter.getVacantParkingSpaceList(TODAY)
 
     expect(request).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -122,7 +174,7 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
       ],
     })
 
-    const result = await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
+    const result = await tenfastAdapter.getVacantParkingSpaceList(TODAY)
 
     expect(result).toEqual({ ok: true, data: [] })
   })
@@ -146,7 +198,7 @@ describe(tenfastAdapter.getVacantParkingSpaceList, () => {
   it('fails when Tenfast answers with an error', async () => {
     ;(request as jest.Mock).mockResolvedValue({ status: 500, data: {} })
 
-    const result = await tenfastAdapter.getVacantParkingSpaceList(todayUtc())
+    const result = await tenfastAdapter.getVacantParkingSpaceList(TODAY)
 
     expect(result.ok).toBe(false)
   })
