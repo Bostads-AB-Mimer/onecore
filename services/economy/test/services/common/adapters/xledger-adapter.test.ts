@@ -547,25 +547,93 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     expect(result).toEqual([])
   })
 
-  it('requests more rows than invoice numbers in a chunk, but keeps the page small', async () => {
+  // One invoice number can match several transaction rows, so `first` must
+  // exceed the number of invoice numbers or Xledger silently truncates the
+  // result. It must also stay small: Xledger charges API credits by the rows
+  // requested, so it is sized per chunk with a floor of 10.
+  it.each([
+    { count: 1, expectedFirst: 10 },
+    { count: 20, expectedFirst: 60 },
+    { count: 50, expectedFirst: 150 },
+  ])(
+    'requests $expectedFirst rows for $count invoice numbers in a chunk',
+    async ({ count, expectedFirst }) => {
+      // Arrange
+      const bodies: CapturedGraphQlBody[] = []
+      nock(origin)
+        .post(pathname, (body: CapturedGraphQlBody) => {
+          bodies.push(body)
+          return true
+        })
+        .reply(200, { data: { arTransactions: { edges: [] } } })
+      const invoiceNumbers = Array.from({ length: count }, (_, i) => String(i))
+
+      // Act
+      await adapter.getInvoicesByInvoiceNumbers(invoiceNumbers)
+
+      // Assert
+      expect(bodies).toHaveLength(1)
+      expect(bodies[0].variables.first).toBe(expectedFirst)
+    }
+  )
+
+  it('sizes the last, smaller chunk by its own length', async () => {
     // Arrange
-    // One invoice number can match several transaction rows, so `first` must
-    // exceed the chunk size (50) or Xledger silently truncates the result. It
-    // must also stay small: Xledger counts the rows requested in API credits.
     const bodies: CapturedGraphQlBody[] = []
     nock(origin)
       .post(pathname, (body: CapturedGraphQlBody) => {
         bodies.push(body)
         return true
       })
+      .times(2)
       .reply(200, { data: { arTransactions: { edges: [] } } })
+    const invoiceNumbers = Array.from({ length: 60 }, (_, i) => String(i))
 
     // Act
-    await adapter.getInvoicesByInvoiceNumbers(['552012345678'])
+    await adapter.getInvoicesByInvoiceNumbers(invoiceNumbers)
 
     // Assert
-    expect(bodies[0].variables.first).toBeGreaterThan(50)
-    expect(bodies[0].variables.first).toBeLessThanOrEqual(150)
+    expect(bodies.map((body) => body.variables.first)).toEqual([150, 30])
+  })
+
+  it('warns when a lookup fills the page for its chunk', async () => {
+    // Arrange
+    const warnSpy = jest
+      .spyOn(logger, 'warn')
+      .mockImplementation(() => undefined)
+    const edge = {
+      node: {
+        invoiceNumber: '1',
+        invoiceDate: '2025-01-01',
+        invoiceRemaining: 100,
+        subledger: { code: 'P12345' },
+        period: { fromDate: '2025-01-01', toDate: '2025-01-01' },
+        dueDate: '2025-01-01',
+        text: null,
+        headerTransactionSourceDbId: 600,
+        amount: 100,
+      },
+    }
+    // A single number gets a page of 10 rows.
+    nock(origin)
+      .post(pathname)
+      .reply(200, {
+        data: { arTransactions: { edges: Array(10).fill(edge) } },
+      })
+
+    try {
+      // Act
+      await adapter.getInvoicesByInvoiceNumbers(['1'])
+
+      // Assert
+      expect(warnSpy).toHaveBeenCalledWith(
+        { invoiceNumbers: 1, returnedRows: 10 },
+        'Xledger invoice-number lookup hit the page size, results may be truncated'
+      )
+    } finally {
+      // Restore even when the assertion fails, so later tests log normally.
+      warnSpy.mockRestore()
+    }
   })
 
   it('passes invoice numbers as GraphQL variables, not into the query document', async () => {
@@ -612,6 +680,86 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     // Assert
     expect(requests.flat()).toEqual(invoiceNumbers)
     expect(requests.every((chunk) => chunk.length <= 50)).toBe(true)
+  })
+})
+
+describe('Xledger invoice fields requested', () => {
+  // Xledger charges API credits per field and sub-selection requested. The
+  // per-page invoice lookups leave out the fields transformToInvoice never
+  // reads; the bulk queries still request the full set.
+  const unreadFields = [
+    /\binvoiceAmount\b/,
+    /\bmatchId\b/,
+    /\bslTransactionType\b/,
+    /\bdescription\b/,
+    /\bglDimension\b/,
+  ]
+  const readFields = [
+    'invoiceNumber',
+    'invoiceRemaining',
+    'dueDate',
+    'amount',
+    'invoiceDate',
+    'text',
+    'headerTransactionSourceDbId',
+    'paymentReference',
+    'subledger',
+    'period',
+    'account',
+    'invoiceFile',
+  ]
+  const emptyInvoicesReply = { data: { arTransactions: { edges: [] } } }
+
+  const captureQueries = (replies: object[]) => {
+    const queries: string[] = []
+    replies.forEach((reply) =>
+      nock(origin)
+        .post(pathname, (body: { query: string }) => {
+          queries.push(body.query)
+          return true
+        })
+        .reply(200, reply)
+    )
+    return queries
+  }
+
+  it('leaves out unread fields in the invoice lookup by contact code', async () => {
+    // Arrange
+    const queries = captureQueries([
+      { data: { customers: { edges: [{ node: { dbId: 1234 } }] } } },
+      emptyInvoicesReply,
+    ])
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    const invoiceQuery = queries[1]
+    unreadFields.forEach((field) => expect(invoiceQuery).not.toMatch(field))
+    readFields.forEach((field) => expect(invoiceQuery).toContain(field))
+  })
+
+  it('leaves out unread fields in the invoice lookup by invoice number', async () => {
+    // Arrange
+    const queries = captureQueries([emptyInvoicesReply])
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['552012345678'])
+
+    // Assert
+    unreadFields.forEach((field) => expect(queries[0]).not.toMatch(field))
+    readFields.forEach((field) => expect(queries[0]).toContain(field))
+  })
+
+  it('still requests the full invoice fields in getInvoices', async () => {
+    // Arrange
+    const queries = captureQueries([emptyInvoicesReply])
+
+    // Act
+    await adapter.getInvoices()
+
+    // Assert
+    unreadFields.forEach((field) => expect(queries[0]).toMatch(field))
   })
 })
 
