@@ -254,6 +254,12 @@ The day comes from:
 before sending the rental object's rows to Tenfast. `consolidationLabel` is
 sent along with each row.
 
+`importLease` also sends the rental object's `rentFreePeriod` (a student
+flat's summer months without rent) when the object has one, and `null` when
+the object has `null`. Tenfast bills only the avtal's own period, and its
+create API copies nothing from the object; only the Tenfast web form does.
+`createLease` (parking) does not send it.
+
 Both `createLease` and `importLease` set `aviseringsTyp: 'stralfors'`
 (`NEW_LEASE_NOTIFICATION_TYPE`). Leaving it out, as `importLease` used to, gives
 "Aviseras ej" in Tenfast.

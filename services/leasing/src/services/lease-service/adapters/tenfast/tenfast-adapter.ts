@@ -301,10 +301,10 @@ const ENDED_OR_ENDING_STAGES = new Set([
 
 /**
  * Creates a Tenfast lease as an externally-signed import — no template, no
- * generated PDF, no rent rows. The lease is linked to a Tenfast rental
- * object and tenant; Tenfast derives rent from the rental object's own
- * configuration. Used by the xpand → Tenfast sync flow on `Undertecknat`
- * cmlog events. The signed PDF from xpand should be attached separately via
+ * generated PDF. The lease is linked to a Tenfast rental object and tenant,
+ * and gets a copy of the object's rent rows and rent-free period, since
+ * Tenfast's create API copies nothing from the object. Used by the xpand →
+ * Tenfast sync flow on `Undertecknat` cmlog events. The signed PDF from xpand should be attached separately via
  * `POST /v1/hyresvard/avtal/{id}/upload-file`.
  *
  * Fails with `lease-number-taken` when another Tenfast lease holds the lease
@@ -414,6 +414,9 @@ export const importLease = async (
           hyresobjekt: rentalObject._id,
         })
       ),
+      ...(rentalObject.rentFreePeriod !== undefined && {
+        rentFreePeriod: rentalObject.rentFreePeriod,
+      }),
       method: 'import',
       signed: true,
     }
