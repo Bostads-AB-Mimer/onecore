@@ -217,9 +217,14 @@ async function updateListing(
       }
 
       if (err.response.status === 400) {
+        // The service answers 400 with an error code for each reason.
         return {
           ok: false,
-          err: UpdateListingErrorCodes.NoFields,
+          err:
+            err.response.data?.error ===
+            UpdateListingErrorCodes.InvalidPublicationPeriod
+              ? UpdateListingErrorCodes.InvalidPublicationPeriod
+              : UpdateListingErrorCodes.NoFields,
           statusCode: 400,
         }
       }

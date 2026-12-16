@@ -88,8 +88,6 @@ describe('BostadPage', () => {
 
     expect(await screen.findAllByText('Trädgårdsgatan 19')).toHaveLength(2)
     expect(calls[0].url).toBe(`${bffUrl}/bostad/vacant-apartments`)
-    expect(screen.getByText('Ingen annons')).toBeTruthy()
-    expect(screen.getByText('Redo att publicera')).toBeTruthy()
     expect(screen.getAllByText('Vasastan')).toHaveLength(2)
     expect(screen.getAllByText('Standard')).toHaveLength(2)
     expect(screen.getAllByText('Poängfritt')).toHaveLength(2)

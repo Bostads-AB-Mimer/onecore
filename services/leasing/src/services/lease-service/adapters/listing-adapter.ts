@@ -663,7 +663,11 @@ const updateListing = async (
 ): Promise<
   AdapterResult<
     ListingWithoutRentalObject,
-    'not-found' | 'no-fields' | 'unknown'
+    | 'not-found'
+    | 'no-fields'
+    | 'invalid-publication-period'
+    | 'invalid-status-transition'
+    | 'unknown'
   >
 > => {
   try {
@@ -675,6 +679,33 @@ const updateListing = async (
       return { ok: false, err: 'not-found' }
     }
 
+    // Activating is only safe from Draft (publishing) or Active itself
+    // (editing an already-scheduled listing, see UTH-402's Schemalagda tab) —
+    // anything else would reopen a Closed/Assigned/Expired listing, bringing
+    // its old applicants and offers back with it. The UI never asks for this
+    // (Redigera annons only opens for drafts), but the backend must refuse
+    // it regardless of caller. Enforced below as part of the UPDATE's WHERE
+    // clause, not as a check here, since checking existing.Status now and
+    // writing later would leave a window for another request (an offer
+    // acceptance, the expire-listings cron) to change the status in between.
+    const activating = 'status' in data && data.status === ListingStatus.Active
+
+    // Check the period the listing would end up with, so sending only one
+    // of the dates is compared against the stored other one. Only when a
+    // date is actually part of the request, so an unrelated update isn't
+    // blocked by an older row that already had an inconsistent period.
+    if ('publishedFrom' in data || 'publishedTo' in data) {
+      const publishedFrom = toDayString(
+        'publishedFrom' in data ? data.publishedFrom : existing.PublishedFrom
+      )
+      const publishedTo = toDayString(
+        'publishedTo' in data ? data.publishedTo : existing.PublishedTo
+      )
+      if (publishedFrom && publishedTo && publishedTo < publishedFrom) {
+        return { ok: false, err: 'invalid-publication-period' }
+      }
+    }
+
     const updateFields: Partial<DbListing> = {}
     if ('publishedFrom' in data)
       updateFields.PublishedFrom = data.publishedFrom ?? null
@@ -684,6 +715,9 @@ const updateListing = async (
     if ('reviewedBy' in data) updateFields.ReviewedBy = data.reviewedBy ?? null
     if ('tentativeAvailableFrom' in data)
       updateFields.TentativeAvailableFrom = data.tentativeAvailableFrom ?? null
+    if ('rentalRule' in data && data.rentalRule)
+      updateFields.RentalRule = data.rentalRule
+    if ('status' in data && data.status) updateFields.Status = data.status
 
     // A review only vouches for the date it was given alongside. If this
     // request changes publishedTo and doesn't also re-confirm the review
@@ -703,17 +737,39 @@ const updateListing = async (
       return { ok: false, err: 'no-fields' }
     }
 
-    const updatedRows = await dbConnection<DbListing>('Listing')
-      .where('Id', listingId)
-      .update(updateFields)
-      .returning('*')
+    const updateQuery = dbConnection<DbListing>('Listing').where(
+      'Id',
+      listingId
+    )
+    if (activating) {
+      updateQuery.whereIn('Status', [ListingStatus.Draft, ListingStatus.Active])
+    }
+
+    const updatedRows = await updateQuery.update(updateFields).returning('*')
 
     if (updatedRows.length === 0) {
-      return { ok: false, err: 'not-found' }
+      // Distinguishes a listing that's gone from one that's merely in the
+      // wrong status for activation — the WHERE above folds both into zero
+      // rows, since checking which one first would reopen the same race.
+      return {
+        ok: false,
+        err: activating ? 'invalid-status-transition' : 'not-found',
+      }
     }
 
     return { ok: true, data: transformFromDbListing(updatedRows[0]) }
   } catch (err) {
+    if (
+      err instanceof RequestError &&
+      err.message.includes('unique_rental_object_code_status')
+    ) {
+      logger.info(
+        { listingId },
+        'listingAdapter.updateListing - can not activate, conflicting active listing'
+      )
+      return { ok: false, err: 'invalid-status-transition' }
+    }
+
     logger.error({ err }, 'listingAdapter.updateListing')
     return { ok: false, err: 'unknown' }
   }

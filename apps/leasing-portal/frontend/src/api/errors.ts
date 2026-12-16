@@ -1,6 +1,10 @@
-/** A BFF response outside 2xx, kept with its status so pages can word the error. */
+/** A BFF response outside 2xx, kept with its status and error body code (when
+ * the BFF sent one) so pages can word the error. */
 export class BffRequestError extends Error {
-  constructor(public readonly status: number) {
+  constructor(
+    public readonly status: number,
+    public readonly code?: string
+  ) {
     super(`BFF request failed with status ${status}`)
     this.name = 'BffRequestError'
   }
@@ -21,6 +25,10 @@ export const describeBffError = (error: unknown): string => {
   if (error instanceof BffRequestError) {
     if (error.status === 401) return 'Sessionen har gått ut. Loggar in igen...'
     if (error.status === 403) return 'Du saknar behörighet till uthyrning.'
+    if (error.code === 'invalid-publication-period')
+      return 'Slutdatumet kan inte vara tidigare än startdatumet.'
+    if (error.code === 'invalid-status-transition')
+      return 'Annonsen har ändrat status och kan inte publiceras längre. Ladda om sidan och försök igen.'
   }
   return 'Kunde inte nå uthyrningstjänsten.'
 }

@@ -17,8 +17,8 @@ export function Field({
 }: FieldProps) {
   return (
     <div>
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="font-medium">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium">
         {isLoading ? (
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />

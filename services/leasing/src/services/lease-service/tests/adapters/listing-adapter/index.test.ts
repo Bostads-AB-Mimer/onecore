@@ -450,6 +450,243 @@ describe('listing-adapter', () => {
         expect(result).toEqual({ ok: false, err: 'no-fields' })
       }))
 
+    it('updates rentalRule', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({ rentalRule: 'SCORED' }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { rentalRule: 'NON_SCORED' },
+          ctx.db
+        )
+        assert(result.ok)
+        expect(result.data.rentalRule).toBe('NON_SCORED')
+      }))
+
+    it('publishes a listing by setting status to Active (UTH-356)', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            status: ListingStatus.Draft,
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { status: ListingStatus.Active, publishedFrom: new Date() },
+          ctx.db
+        )
+        assert(result.ok)
+        expect(result.data.status).toBe(ListingStatus.Active)
+      }))
+
+    it('allows re-saving an already Active listing (UTH-402 Schemalagda tab)', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            status: ListingStatus.Active,
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { status: ListingStatus.Active, publishedFrom: new Date() },
+          ctx.db
+        )
+        assert(result.ok)
+        expect(result.data.status).toBe(ListingStatus.Active)
+      }))
+
+    it.each([
+      ListingStatus.Closed,
+      ListingStatus.Assigned,
+      ListingStatus.Expired,
+    ])(
+      'rejects activating a listing with status %i, to stop a closed/assigned/expired listing reopening with its old applicants',
+      (status) =>
+        withContext(async (ctx) => {
+          const listing = await listingAdapter.createListing(
+            factory.listingWithoutRentalObject.build({ status }),
+            ctx.db
+          )
+          assert(listing.ok)
+
+          const result = await listingAdapter.updateListing(
+            listing.data.id,
+            { status: ListingStatus.Active },
+            ctx.db
+          )
+          expect(result).toEqual({
+            ok: false,
+            err: 'invalid-status-transition',
+          })
+        })
+    )
+
+    it('rejects a publishedTo that is before publishedFrom', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build(),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          {
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: new Date('2027-03-09'),
+          },
+          ctx.db
+        )
+        expect(result).toEqual({
+          ok: false,
+          err: 'invalid-publication-period',
+        })
+      }))
+
+    it('compares a lone publishedTo against the stored publishedFrom', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: new Date('2027-03-20'),
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { publishedTo: new Date('2027-03-01') },
+          ctx.db
+        )
+        expect(result).toEqual({
+          ok: false,
+          err: 'invalid-publication-period',
+        })
+      }))
+
+    // What Redigera annons sends on "Schemalägg" / "Publicera" (UTH-356): the
+    // values must be stored as picked, read straight from the table rather than
+    // from updateListing's own return value.
+    it('stores a scheduled publication exactly as sent', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            status: ListingStatus.Draft,
+            rentalRule: 'SCORED',
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          {
+            status: ListingStatus.Active,
+            rentalRule: 'NON_SCORED',
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: new Date('2027-04-30'),
+            tentativeAvailableFrom: new Date('2027-03-01'),
+          },
+          ctx.db
+        )
+        assert(result.ok)
+
+        const row = await ctx
+          .db('listing')
+          .where({ Id: listing.data.id })
+          .first()
+        expect(row.Status).toBe(ListingStatus.Active)
+        expect(row.RentalRule).toBe('NON_SCORED')
+        expect(new Date(row.PublishedFrom).toISOString().slice(0, 10)).toBe(
+          '2027-03-10'
+        )
+        expect(new Date(row.PublishedTo).toISOString().slice(0, 10)).toBe(
+          '2027-04-30'
+        )
+        expect(
+          new Date(row.TentativeAvailableFrom).toISOString().slice(0, 10)
+        ).toBe('2027-03-01')
+      }))
+
+    it('stores publishedTo as null for "publish until further notice"', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            status: ListingStatus.Draft,
+            publishedTo: new Date('2027-01-31'),
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          {
+            status: ListingStatus.Active,
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: null,
+          },
+          ctx.db
+        )
+        assert(result.ok)
+
+        const row = await ctx
+          .db('listing')
+          .where({ Id: listing.data.id })
+          .first()
+        expect(row.Status).toBe(ListingStatus.Active)
+        expect(row.PublishedTo).toBeNull()
+      }))
+
+    it('accepts publishedTo on the same day as publishedFrom', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build(),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          {
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: new Date('2027-03-10'),
+          },
+          ctx.db
+        )
+        expect(result.ok).toBe(true)
+      }))
+
+    it('does not check the period when the request sends no dates', () =>
+      withContext(async (ctx) => {
+        const listing = await listingAdapter.createListing(
+          factory.listingWithoutRentalObject.build({
+            publishedFrom: new Date('2027-03-10'),
+            publishedTo: new Date('2027-03-01'),
+          }),
+          ctx.db
+        )
+        assert(listing.ok)
+
+        const result = await listingAdapter.updateListing(
+          listing.data.id,
+          { rentalRule: 'NON_SCORED' },
+          ctx.db
+        )
+        expect(result.ok).toBe(true)
+      }))
+
     it('clears reviewedAt/reviewedBy when publishedTo changes without re-confirming the review', () =>
       withContext(async (ctx) => {
         const listing = await listingAdapter.createListing(

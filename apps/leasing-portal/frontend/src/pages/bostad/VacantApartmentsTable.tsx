@@ -23,15 +23,6 @@ import {
   type VacantApartment,
 } from './useVacantApartments'
 
-/** Draft listings are the only ones that can appear here; everything else is excluded upstream. */
-function ListingBadge({ listing }: { listing: VacantApartment['listing'] }) {
-  if (!listing) return <Badge variant="outline">Ingen annons</Badge>
-  if (listing.reviewedAt) {
-    return <Badge variant="success">Redo att publicera</Badge>
-  }
-  return <Badge variant="priority-medium">Behöver granskning</Badge>
-}
-
 // Approximated from the design's colors with the variants @onecore/ui already
 // has — not a 1:1 palette match, but close enough without adding new ones.
 const TENURE_BADGE_VARIANTS: Record<
@@ -119,11 +110,6 @@ const buildColumns = (
     ),
   },
   {
-    key: 'listing',
-    label: 'Status',
-    render: (a) => <ListingBadge listing={a.listing} />,
-  },
-  {
     key: 'attempts',
     label: 'Tidigare försök',
     render: (a) => a.closedListingsSinceLastLease,
@@ -145,8 +131,10 @@ const buildColumns = (
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {/* Not built yet — see UTH-356. */}
-          <DropdownMenuItem disabled>Publicera</DropdownMenuItem>
+          {/* No "Publicera" here or in the bulk action bar below: without a
+              "Redo att publicera" status, the list can't show which listings
+              are actually ready, so publishing only happens from inside
+              Redigera annons, where the current values are visible (UTH-356). */}
           {/* Creates a draft listing first if the apartment doesn't have one yet. */}
           <DropdownMenuItem
             disabled={creatingFor.has(a.rentalObjectCode)}
