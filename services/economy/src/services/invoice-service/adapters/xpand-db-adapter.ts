@@ -19,7 +19,6 @@ import { mapContactFlags } from '@src/services/common/adapters/xpand-db-adapter'
 import {
   getAccountingRuleYears,
   keepLatestAccountingRules,
-  LAST_ACCOUNTING_RULES_YEAR,
 } from '@src/services/common/xpand-accounting-rules'
 import {
   InvoiceRowWithAccounting,
@@ -131,45 +130,32 @@ export const enrichInvoiceWithAccounting = async (
   return invoice
 }
 
+// Building and area rules are resolved separately, so a newer building rule
+// does not hide an older area rule.
+const keepLatestRentalRules = (
+  rows: { hyresid: string; year: string | number; p2: string; p3: string }[]
+) =>
+  keepLatestAccountingRules(
+    rows.map((row) => ({
+      ruleKey: row.hyresid.toString().trimEnd(),
+      ruleYear: row.year,
+      costCode: row.p2?.toString().trimEnd(),
+      property: row.p3?.toString().trimEnd(),
+    }))
+  )
+
 /**
  * Returns the cost code and property of each rental object for the given year.
- * Rental objects without a rule for a year after LAST_ACCOUNTING_RULES_YEAR get
- * their rule for that year instead. Earlier years have no fallback.
+ * An area rule takes precedence over a building rule. Rules missing for the
+ * year use an earlier year, see getAccountingRuleYears.
  */
 export const getRentalSpecificRules = async (
   rentalIds: string[],
   year: string
 ): Promise<RentalSpecificRules> => {
-  const rules = await getRentalSpecificRulesForYear(rentalIds, year)
-  if (Number(year) <= Number(LAST_ACCOUNTING_RULES_YEAR)) {
-    return rules
-  }
-
-  const missingRentalIds = rentalIds.filter((id) => !rules[id.trimEnd()])
-  if (missingRentalIds.length === 0) {
-    return rules
-  }
-
-  logger.info(
-    {
-      year,
-      fallbackYear: LAST_ACCOUNTING_RULES_YEAR,
-      rentalObjects: missingRentalIds.length,
-    },
-    'Using rental specific rules from an earlier year'
-  )
-  const fallbackRules = await getRentalSpecificRulesForYear(
-    missingRentalIds,
-    LAST_ACCOUNTING_RULES_YEAR
-  )
-  return { ...fallbackRules, ...rules }
-}
-
-const getRentalSpecificRulesForYear = async (
-  rentalIds: string[],
-  year: string
-): Promise<RentalSpecificRules> => {
   const specificRules: RentalSpecificRules = {}
+  const years = getAccountingRuleYears(year)
+  const rentalIdsWithEarlierRule = new Set<string>()
 
   // SQL Server tillåter max ~2100 parametrar per fråga, så hyresid-listan
   // måste köras i bitar.
@@ -180,39 +166,42 @@ const getRentalSpecificRulesForYear = async (
   }
 
   for (const chunk of chunks) {
-    const specificRulesBuildingsQuery = db('repsk')
+    const buildingRows = await db('repsk')
       .innerJoin('babyg', 'babyg.keybabyg', 'repsk.keycode')
       .innerJoin('babuf', 'babyg.keycmobj', 'babuf.keyobjbyg')
-      .where('year', year)
+      .whereIn('year', years)
       .andWhereLike('keyrektk', 'INTAKT%')
       .whereIn('hyresid', chunk)
       .distinct()
 
-    const specificRulesBuildings = await specificRulesBuildingsQuery
-
-    specificRulesBuildings.forEach((row) => {
-      specificRules[row['hyresid'].toString().trimEnd()] = {
-        costCode: row['p2'].toString().trimEnd(),
-        property: row['p3'].toString().trimEnd(),
-      }
-    })
-
-    const specificRulesAreasQuery = db('repsk')
+    const areaRows = await db('repsk')
       .innerJoin('bayta', 'bayta.keybayta', 'repsk.keycode')
       .innerJoin('babuf', 'bayta.keycmobj', 'babuf.keyobjyta')
-      .where('year', year)
+      .whereIn('year', years)
       .andWhereLike('keyrektk', 'INTAKT%')
       .whereIn('hyresid', chunk)
       .distinct()
 
-    const specificRulesAreas = await specificRulesAreasQuery
-
-    specificRulesAreas.forEach((row) => {
-      specificRules[row['hyresid'].toString().trimEnd()] = {
-        costCode: row['p2']?.toString().trimEnd(),
-        property: row['p3']?.toString().trimEnd(),
+    // Areas last: they override the building rule of the same rental object.
+    for (const rule of [
+      ...keepLatestRentalRules(buildingRows),
+      ...keepLatestRentalRules(areaRows),
+    ]) {
+      specificRules[rule.ruleKey] = {
+        costCode: rule.costCode,
+        property: rule.property,
       }
-    })
+      if (Number(rule.ruleYear) !== Number(year)) {
+        rentalIdsWithEarlierRule.add(rule.ruleKey)
+      }
+    }
+  }
+
+  if (rentalIdsWithEarlierRule.size > 0) {
+    logger.info(
+      { year, rentalObjects: rentalIdsWithEarlierRule.size },
+      'Using rental specific rules from an earlier year'
+    )
   }
 
   return specificRules

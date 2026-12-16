@@ -76,7 +76,9 @@ const buildInvoice = (projectCode: string | undefined): InvoiceWithAccounting =>
 // buildings query returns a rule that only carries costCode and property
 // (projectCode is never set by that lookup); the areas query returns nothing.
 const enqueueXpandRuleWithoutProjectCode = () => {
-  mockQueryResults.push([{ hyresid: 'RO1', p2: 'CC-XPAND', p3: 'PROP-XPAND' }])
+  mockQueryResults.push([
+    { hyresid: 'RO1', year: '2026', p2: 'CC-XPAND', p3: 'PROP-XPAND' },
+  ])
   mockQueryResults.push([])
 }
 
@@ -162,70 +164,62 @@ describe(adapter.enrichInvoiceWithAccounting, () => {
 })
 
 describe(adapter.getRentalSpecificRules, () => {
-  // Each year is looked up with a buildings query followed by an areas query.
-  const yearsQueried = () =>
-    mockDb.mock.results.map(
-      ({ value }: { value: { where: jest.Mock } }) =>
-        value.where.mock.calls[0][1]
-    )
+  // The buildings query runs first, then the areas query.
+  const enqueueRules = (buildings: unknown[], areas: unknown[] = []) =>
+    mockQueryResults.push(buildings, areas)
 
-  it('uses the 2026 rule for a rental object without a rule for a later year', async () => {
+  it('uses the newest rule of each rental object', async () => {
     // Arrange
-    mockQueryResults.push(
-      [{ hyresid: 'RO1 ', p2: 'CC-2027 ', p3: 'PROP-2027 ' }],
-      [],
-      [],
-      [{ hyresid: 'RO2 ', p2: 'CC-2026 ', p3: 'PROP-2026 ' }]
-    )
+    enqueueRules([
+      { hyresid: 'RO1 ', year: '2027', p2: 'CC-2027 ', p3: 'PROP-2027 ' },
+      { hyresid: 'RO1 ', year: '2026', p2: 'CC-2026 ', p3: 'PROP-2026 ' },
+      { hyresid: 'RO2 ', year: '2026', p2: 'CC-2026 ', p3: 'PROP-2026 ' },
+    ])
 
     // Act
-    const rules = await adapter.getRentalSpecificRules(['RO1', 'RO2'], '2027')
+    const rules = await adapter.getRentalSpecificRules(['RO1', 'RO2'], '2028')
 
     // Assert
     expect(rules).toEqual({
       RO1: { costCode: 'CC-2027', property: 'PROP-2027' },
       RO2: { costCode: 'CC-2026', property: 'PROP-2026' },
     })
-    expect(yearsQueried()).toEqual(['2027', '2027', '2026', '2026'])
-    // Only the rental object without a 2027 rule is looked up again.
-    expect(mockDb.mock.results[2].value.whereIn).toHaveBeenCalledWith(
-      'hyresid',
-      ['RO2']
+  })
+
+  it('keeps the area rule when only the building has a rule for the year', async () => {
+    // Arrange
+    enqueueRules(
+      [
+        { hyresid: 'RO1', year: '2026', p2: 'BUILDING', p3: 'P1' },
+        { hyresid: 'RO1', year: '2027', p2: 'BUILDING', p3: 'P1' },
+      ],
+      [{ hyresid: 'RO1', year: '2026', p2: 'AREA', p3: 'P2' }]
     )
-  })
-
-  it('does not query 2026 when every rental object has a rule for the year', async () => {
-    // Arrange
-    mockQueryResults.push([{ hyresid: 'RO1', p2: 'CC', p3: 'PROP' }], [])
-
-    // Act
-    await adapter.getRentalSpecificRules(['RO1'], '2027')
-
-    // Assert
-    expect(yearsQueried()).toEqual(['2027', '2027'])
-  })
-
-  it('leaves out a rental object that has no 2026 rule either', async () => {
-    // Arrange
-    mockQueryResults.push([], [], [], [])
 
     // Act
     const rules = await adapter.getRentalSpecificRules(['RO1'], '2027')
 
     // Assert
-    expect(rules).toEqual({})
+    expect(rules).toEqual({ RO1: { costCode: 'AREA', property: 'P2' } })
   })
 
-  it.each(['2025', '2026'])('has no fallback for %s', async (year) => {
+  it.each([
+    ['2025', ['2025']],
+    ['2026', ['2026']],
+    ['2028', ['2028', '2027', '2026']],
+  ])('for %s looks for rules in %j', async (year, expectedYears) => {
     // Arrange
-    mockQueryResults.push([], [])
+    enqueueRules([])
 
     // Act
     const rules = await adapter.getRentalSpecificRules(['RO1'], year)
 
     // Assert
     expect(rules).toEqual({})
-    expect(yearsQueried()).toEqual([year, year])
+    expect(mockDb.mock.results).toHaveLength(2)
+    for (const { value } of mockDb.mock.results) {
+      expect(value.whereIn).toHaveBeenCalledWith('year', expectedYears)
+    }
   })
 })
 
