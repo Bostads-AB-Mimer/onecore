@@ -424,6 +424,9 @@ const getXledgerInvoicesMissedForContact = async (
   }
 }
 
+// Invoice lookups still running, by contact code and `from`.
+const invoiceLookupsInFlight = new Map<string, Promise<Invoice[]>>()
+
 /*
  * A contact's invoices from Xledger, Tenfast and Xpand.
  *
@@ -433,8 +436,28 @@ const getXledgerInvoicesMissedForContact = async (
  * adds invoices that predate Xledger (the contact's own, and those billed to
  * a co-holder on a shared lease). For the period and the invoice rows,
  * Tenfast takes precedence over Xpand, and Xpand over Xledger.
+ *
+ * Concurrent calls for the same contact and `from` share one lookup, so a
+ * tenant refreshing a slow page doesn't send more queries to Xledger.
  */
-export const getInvoicesByContactCode = async (
+export const getInvoicesByContactCode = (
+  contactCode: string,
+  filters?: { from?: Date }
+): Promise<Invoice[]> => {
+  // getTime, not toISOString: an invalid date must not throw here.
+  const key = `${contactCode}|${filters?.from?.getTime() ?? ''}`
+  const inFlight = invoiceLookupsInFlight.get(key)
+  if (inFlight) return inFlight
+
+  // Nothing is kept once the lookup settles: the next call fetches fresh data.
+  const lookup = fetchInvoicesByContactCode(contactCode, filters).finally(() =>
+    invoiceLookupsInFlight.delete(key)
+  )
+  invoiceLookupsInFlight.set(key, lookup)
+  return lookup
+}
+
+const fetchInvoicesByContactCode = async (
   contactCode: string,
   filters?: { from?: Date }
 ): Promise<Invoice[]> => {
