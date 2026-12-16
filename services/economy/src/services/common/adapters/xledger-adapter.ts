@@ -94,9 +94,10 @@ export class XledgerUnavailableError extends Error {
 
 /**
  * Thrown when the hourly Xledger API credits are used up. Requests are not
- * sent until the credits reset, so a write never reached Xledger and can be
- * sent again after resetAt. Extends XledgerUnavailableError since callers
- * should treat it as "try again later".
+ * sent until resetAt (at most a minute ahead, see CREDIT_BREAKER_MAX_HOLD_MS),
+ * so a write never reached Xledger and can be sent again after resetAt.
+ * Extends XledgerUnavailableError since callers should treat it as "try again
+ * later".
  */
 export class XledgerInsufficientCreditsError extends XledgerUnavailableError {
   constructor(readonly resetAt: Date) {
@@ -107,7 +108,12 @@ export class XledgerInsufficientCreditsError extends XledgerUnavailableError {
 }
 
 const INSUFFICIENT_CREDITS_CODE = 'BAD_REQUEST.INSUFFICIENT_CREDITS'
-const ONE_HOUR_MS = 60 * 60 * 1000
+// The breaker holds for at most this long, even when Xledger gives a later
+// reset time. Xledger can restore credits before the hourly reset (e.g. when
+// its support resets them manually), so economy probes Xledger again after a
+// minute instead of sitting out the hour. A minute still stops nearly every
+// request during an outage and logs the outage at most once a minute.
+const CREDIT_BREAKER_MAX_HOLD_MS = 60 * 1000
 // Xledger puts the reset time only in the message text, e.g. "Insufficient
 // credits. Your credits will reset at 2026-12-16T09:37:16Z. ...". It is read
 // as data only; whether the breaker trips is decided by the error code.
@@ -120,47 +126,42 @@ export const resetXledgerCreditBreaker = () => {
   creditsResetAt = null
 }
 
-// The reset time while the breaker is open, otherwise null.
+// The time the breaker holds until while it is open, otherwise null.
 const creditBreakerOpenUntil = (now = new Date()): Date | null =>
   creditsResetAt && now < creditsResetAt ? creditsResetAt : null
 
-// Held this long when the reset time Xledger gives has already passed
-// (clock skew or a slow response), so the credits are tried again soon.
-const PAST_RESET_HOLD_MS = 60 * 1000
-
-// Credits are counted per hour. A reset time in the past means a short hold,
-// one more than an hour ahead (clock skew) is capped at an hour, and only a
-// missing reset time falls back to the top of the next hour.
+// Holds until the reset time Xledger gives, but never longer than
+// CREDIT_BREAKER_MAX_HOLD_MS. A reset time that is missing, unreadable or
+// already passed (clock skew or a slow response) holds for the full minute.
 const parseCreditsResetAt = (message: unknown, now = new Date()): Date => {
+  const maxHoldUntil = now.getTime() + CREDIT_BREAKER_MAX_HOLD_MS
   const match =
     typeof message === 'string' ? RESET_AT_PATTERN.exec(message) : null
   const parsed = match ? new Date(match[0]) : null
-  if (!parsed || isNaN(parsed.getTime())) {
-    const nextHour = new Date(now)
-    nextHour.setUTCMinutes(60, 0, 0)
-    return nextHour
+  if (!parsed || isNaN(parsed.getTime()) || parsed <= now) {
+    return new Date(maxHoldUntil)
   }
-  if (parsed <= now) {
-    return new Date(now.getTime() + PAST_RESET_HOLD_MS)
-  }
-  return new Date(Math.min(parsed.getTime(), now.getTime() + ONE_HOUR_MS))
+  return new Date(Math.min(parsed.getTime(), maxHoldUntil))
 }
 
 const openCreditBreaker = (message: unknown): Date => {
   const now = new Date()
-  const wasOpen = creditBreakerOpenUntil(now) !== null
+  const openUntil = creditBreakerOpenUntil(now)
   const resetAt = parseCreditsResetAt(message, now)
-  // Never move the reset time backwards; a later answer may carry an
-  // earlier time than one already recorded.
-  if (!creditsResetAt || resetAt > creditsResetAt) creditsResetAt = resetAt
-  // Requests already in flight may all come back with this error; log once.
-  if (!wasOpen) {
+  // While the breaker is open, never move its end backwards: a request that
+  // was in flight may come back with an earlier time. Once it has expired, a
+  // new opening starts a fresh hold.
+  const holdUntil = openUntil && openUntil > resetAt ? openUntil : resetAt
+  creditsResetAt = holdUntil
+  // Requests already in flight may all come back with this error; log once
+  // per opening, so at most about once a minute.
+  if (!openUntil) {
     logger.error(
-      { resetAt: creditsResetAt.toISOString() },
-      `Xledger API credits exhausted, not calling Xledger until ${creditsResetAt.toISOString()}`
+      { resetAt: holdUntil.toISOString() },
+      `Xledger API credits exhausted, not calling Xledger until ${holdUntil.toISOString()}`
     )
   }
-  return creditsResetAt
+  return holdUntil
 }
 
 const RETRY_ERROR_CODES = new Set([

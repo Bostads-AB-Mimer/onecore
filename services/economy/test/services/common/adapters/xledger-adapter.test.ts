@@ -234,7 +234,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     adapter.setXledgerRequestPolicy(defaultPolicy)
   })
 
-  it('throws XledgerInsufficientCreditsError with the reset time and skips Xledger until then', async () => {
+  it('throws XledgerInsufficientCreditsError and skips Xledger for at most a minute', async () => {
     // Arrange
     nock(origin)
       .post(pathname)
@@ -246,18 +246,42 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     await expect(first).rejects.toBeInstanceOf(
       adapter.XledgerInsufficientCreditsError
     )
-    jest.setSystemTime(new Date('2026-12-16T09:37:15Z'))
+    jest.setSystemTime(new Date('2026-12-16T09:00:59Z'))
     const second = adapter.getInvoiceMatchId('2')
 
     // Assert
     await expect(first).rejects.toMatchObject({
-      resetAt: new Date('2026-12-16T09:37:16Z'),
+      resetAt: new Date('2026-12-16T09:01:00Z'),
     })
     await expect(second).rejects.toMatchObject({
       name: 'XledgerInsufficientCreditsError',
-      resetAt: new Date('2026-12-16T09:37:16Z'),
+      resetAt: new Date('2026-12-16T09:01:00Z'),
     })
     expect(extra.isDone()).toBe(false)
+  })
+
+  it('calls Xledger again after a minute even when the reset time is later', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T09:40:00Z.'
+        )
+      )
+    const probe = nock(origin).post(pathname).reply(200, matchIdBody)
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:01:01Z'))
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(probe.isDone()).toBe(true)
   })
 
   it('calls Xledger again once the reset time has passed', async () => {
@@ -279,7 +303,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     expect(nock.isDone()).toBe(true)
   })
 
-  it('waits until the top of the next hour when the reset time cannot be read', async () => {
+  it('holds for a minute when the reset time cannot be read', async () => {
     // Arrange
     jest.setSystemTime(new Date('2026-12-16T09:12:34Z'))
     nock(origin)
@@ -291,7 +315,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
 
     // Assert
     await expect(result).rejects.toMatchObject({
-      resetAt: new Date('2026-12-16T10:00:00Z'),
+      resetAt: new Date('2026-12-16T09:13:34Z'),
     })
   })
 
@@ -311,7 +335,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
     })
   })
 
-  it('caps a reset time more than an hour ahead at one hour', async () => {
+  it('holds for a minute when the reset time is more than an hour ahead', async () => {
     // Arrange
     nock(origin)
       .post(pathname)
@@ -327,7 +351,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
 
     // Assert
     await expect(result).rejects.toMatchObject({
-      resetAt: new Date('2026-12-16T10:00:00Z'),
+      resetAt: new Date('2026-12-16T09:01:00Z'),
     })
   })
 
@@ -346,7 +370,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
       .reply(
         200,
         insufficientCreditsBody(
-          'Insufficient credits. Your credits will reset at 2026-12-16T09:20:00Z.'
+          'Insufficient credits. Your credits will reset at 2026-12-16T09:00:30Z.'
         )
       )
 
@@ -359,7 +383,7 @@ describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
 
     // Assert
     await expect(next).rejects.toMatchObject({
-      resetAt: new Date('2026-12-16T09:37:16Z'),
+      resetAt: new Date('2026-12-16T09:01:00Z'),
     })
     expect(
       errorLog.mock.calls.filter(
