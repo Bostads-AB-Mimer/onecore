@@ -5,6 +5,15 @@ import {
 } from '@src/services/common/types'
 import { createMockContact } from './__mocks__/tenfast-adapter'
 
+// Post 120 (debtor), 0-based string indexes:
+// 120 | space | personnummer 10 | name 36 | street 36 | postal code 5 |
+// city 28 | phone 12 | J
+const PNR_START = 4
+const NAME_START = PNR_START + 10
+const POSTAL_CODE_START = NAME_START + 36 + 36
+const CITY_START = POSTAL_CODE_START + 5
+const POST_120_LENGTH = CITY_START + 28 + 12 + 1
+
 // Post 130 as agreed with Sergel (EKO-105):
 // 130 | invoice date 6 | expiry date 6 | 5 spaces | A/F | 5 spaces |
 // amount 12 | invoice number 20 | comment 200 | OCR 25
@@ -47,7 +56,62 @@ const getPost130 = (file: string) => {
   return post
 }
 
+const getPost120 = (file: string) => {
+  const post = file.split('\n').find((line) => line.startsWith('120'))
+  if (!post) {
+    throw new Error('No post 120 in the file')
+  }
+  return post
+}
+
 describe('generateInkassoSergelFile', () => {
+  describe('post 120', () => {
+    it.each([
+      ['with century and dash (Tenfast)', '19900101-1234'],
+      ['with century, without dash', '199001011234'],
+      ['without century, with dash (Xpand)', '900101-1234'],
+      ['without century or dash', '9001011234'],
+    ])(
+      'writes a 10-digit personnummer given one %s',
+      (_, nationalRegistrationNumber) => {
+        // Arrange
+        const rentCase = createCase({})
+        rentCase.contact = createMockContact({ nationalRegistrationNumber })
+
+        // Act
+        const post = getPost120(
+          generateInkassoSergelFile([rentCase], new Date())
+        )
+
+        // Assert
+        expect(post).toHaveLength(POST_120_LENGTH)
+        expect(post.slice(PNR_START, NAME_START)).toBe('9001011234')
+        expect(post.slice(NAME_START, NAME_START + 8)).toBe('John Doe')
+      }
+    )
+
+    it('pads a postal code shorter than 5 characters so the city keeps its place', () => {
+      // Arrange
+      const rentCase = createCase({})
+      rentCase.contact = createMockContact({
+        address: {
+          street: 'Test Street 1',
+          number: '1',
+          postalCode: '1234',
+          city: 'Test City',
+        },
+      })
+
+      // Act
+      const post = getPost120(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post).toHaveLength(POST_120_LENGTH)
+      expect(post.slice(POSTAL_CODE_START, CITY_START)).toBe('1234 ')
+      expect(post.slice(CITY_START, CITY_START + 9)).toBe('Test City')
+    })
+  })
+
   describe('post 130', () => {
     it('writes the OCR in its own field after a 200-character comment', () => {
       // Arrange

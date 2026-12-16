@@ -48,6 +48,16 @@ export default (
   )
 }
 
+/**
+ * Sergel's personnummer field in post 120 is 10 characters, without the
+ * century. Tenfast gives the personnummer with the century (12 digits), Xpand
+ * without. A 12-digit number would shift every field after it on the line.
+ */
+export const toTenDigitNationalRegistrationNumber = (value: string) => {
+  const digits = value.replaceAll('-', '').trim()
+  return digits.length === 12 ? digits.slice(2) : digits
+}
+
 const getContactPhoneNumber = (contact: Contact) => {
   if (!contact.phoneNumbers || contact.phoneNumbers.length === 0) {
     return null
@@ -142,10 +152,14 @@ const createDebtorSection = (debtor: DebtorSection): string => {
     joinStrings([
       '120',
       ' ',
-      debtor.contact.nationalRegistrationNumber.replaceAll('-', ''),
+      toTenDigitNationalRegistrationNumber(
+        debtor.contact.nationalRegistrationNumber
+      ),
       rightPad(debtor.contact.fullName, 36, ' '),
       rightPad(debtor.contact.address.street ?? '', 36, ' '),
-      debtor.contact.address.postalCode.replaceAll(' ', ''),
+      // A postal code that isn't 5 characters would shift the city and the
+      // phone number
+      rightPad(debtor.contact.address.postalCode.replaceAll(' ', ''), 5, ' '),
       rightPad(debtor.contact.address.city, 28, ' '),
       rightPad(
         getContactPhoneNumber(debtor.contact)
