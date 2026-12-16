@@ -498,6 +498,9 @@ const createWorkOrderRecord = async (
     const uniqueSpaceCaptions: string[] = []
     const uniqueEquipmentCodes: string[] = []
     const descriptions: string[] = []
+    const componentIds = [
+      ...new Set(details.Rows.flatMap((row) => row.ComponentIds ?? [])),
+    ]
 
     details.Rows.forEach((row) => {
       const spaceCodeParseResult = supportedSpaceCodes.safeParse(
@@ -559,6 +562,7 @@ const createWorkOrderRecord = async (
         uniqueEquipmentCodes
       ),
       creation_origin: 'mimer-nu',
+      ...(componentIds.length ? { onecore_component_ids: componentIds } : {}),
     })
   } catch (err) {
     logger.error({ err }, 'odoo-adapter.createWorkOrderRecord')
