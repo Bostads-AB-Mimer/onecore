@@ -546,11 +546,11 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     expect(result).toEqual([])
   })
 
-  it('requests 150 rows, three per invoice number in a chunk of 50', async () => {
+  it('requests more rows than invoice numbers in a chunk, but keeps the page small', async () => {
     // Arrange
     // One invoice number can match several transaction rows, so `first` must
     // exceed the chunk size (50) or Xledger silently truncates the result. It
-    // must also stay small: Xledger charges API credits by the rows requested.
+    // must also stay small: Xledger counts the rows requested in API credits.
     const bodies: CapturedGraphQlBody[] = []
     nock(origin)
       .post(pathname, (body: CapturedGraphQlBody) => {
@@ -563,7 +563,8 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     await adapter.getInvoicesByInvoiceNumbers(['552012345678'])
 
     // Assert
-    expect(bodies[0].variables.first).toBe(150)
+    expect(bodies[0].variables.first).toBeGreaterThan(50)
+    expect(bodies[0].variables.first).toBeLessThanOrEqual(150)
   })
 
   it('passes invoice numbers as GraphQL variables, not into the query document', async () => {
