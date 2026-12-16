@@ -2,7 +2,10 @@ import type { Context } from 'koa'
 import { OkapiRouter } from 'koa-okapi-router'
 import z from 'zod'
 
+import { leasing } from '@onecore/types'
+
 import { AppModules } from '@src/context'
+import { CoreClient } from '@src/adapters/core-adapter'
 import { getAccessToken } from '@src/middlewares/require-user-token'
 import { forwardCoreError } from '@src/services/common/forward-core-error'
 import {
@@ -81,6 +84,45 @@ const parseId = (
   return id.data
 }
 
+/** Notes belong on apartment listings only: parking listings share core's
+ * `listing` thread, so a note on one would show up in internal-portal. Answers
+ * 404 listing-not-found for a listing that is missing or not an apartment, and
+ * returns false; on a core failure forwards it and returns false. */
+const ensureApartmentListing = async (
+  ctx: Context,
+  coreClient: CoreClient,
+  listingId: number
+): Promise<boolean> => {
+  const result = await coreClient.request(getAccessToken(ctx), {
+    method: 'get',
+    path: `/listings/${listingId}`,
+  })
+  if (!result.ok) {
+    if (result.statusCode === 404) {
+      ctx.status = 404
+      ctx.body = { error: 'listing-not-found' }
+    } else {
+      forwardCoreError(ctx, result)
+    }
+    return false
+  }
+
+  const category = z
+    .object({ content: leasing.ListingSchema.pick({ listingCategory: true }) })
+    .safeParse(result.data)
+  if (!category.success) {
+    ctx.status = 502
+    ctx.body = { error: 'unexpected-core-response' }
+    return false
+  }
+  if (category.data.content.listingCategory !== 'APARTMENT') {
+    ctx.status = 404
+    ctx.body = { error: 'listing-not-found' }
+    return false
+  }
+  return true
+}
+
 const listingIdParam = {
   description: 'The listing id',
   schema: z.string(),
@@ -108,12 +150,14 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
         200: ListingNotesResponseSchema,
         400: ErrorResponseBodySchema,
         401: CoreErrorResponseBodySchema,
+        404: CoreErrorResponseBodySchema, // listing-not-found: missing or not an apartment
         502: CoreErrorResponseBodySchema, // core 5xx, body kept; or unexpected-core-response
       },
     },
     async (ctx) => {
       const listingId = parseId(ctx, ctx.params.listingId, 'invalid-listing-id')
       if (listingId === undefined) return
+      if (!(await ensureApartmentListing(ctx, coreClient, listingId))) return
 
       const result = await coreClient.request(getAccessToken(ctx), {
         method: 'get',
@@ -168,6 +212,7 @@ export const routes = (router: OkapiRouter, { coreClient }: AppModules) => {
         ctx.body = { error: 'invalid-request-body' }
         return
       }
+      if (!(await ensureApartmentListing(ctx, coreClient, listingId))) return
 
       const result = await coreClient.request(getAccessToken(ctx), {
         method: 'post',

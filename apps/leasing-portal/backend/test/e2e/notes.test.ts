@@ -28,10 +28,28 @@ const buildCoreThread = (comments: CoreComment[]) => ({
   content: { id: { targetType: 'listing', targetId: 42 }, comments },
 })
 
+const apartmentListing = {
+  ok: true as const,
+  statusCode: 200,
+  data: { content: { id: 42, listingCategory: 'APARTMENT' } },
+}
+
+const listingCall = {
+  accessToken: 'cookie-token',
+  req: { method: 'get', path: '/listings/42' },
+}
+
+// A test app where listing 42 is an apartment, so notes can be read and written.
+const makeNotesApp = () => {
+  const test = makeTestApp()
+  test.coreClient.respondWithFor('/listings/42', apartmentListing)
+  return test
+}
+
 describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
   it('reads the listing’s thread from core as the user and keeps core’s order', async () => {
     // Arrange
-    const { app, coreClient } = makeTestApp()
+    const { app, coreClient } = makeNotesApp()
     coreClient.respondWith({
       ok: true,
       statusCode: 200,
@@ -78,6 +96,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
       ],
     })
     expect(coreClient.calls).toEqual([
+      listingCall,
       {
         accessToken: 'cookie-token',
         req: { method: 'get', path: '/comments/listing/thread/42' },
@@ -87,7 +106,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
 
   it('passes on isPinned from core, and false when core leaves it out', async () => {
     // Arrange
-    const { app, coreClient } = makeTestApp()
+    const { app, coreClient } = makeNotesApp()
     coreClient.respondWith({
       ok: true,
       statusCode: 200,
@@ -117,7 +136,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
 
   it('answers 502 with core’s body when core fails', async () => {
     // Arrange
-    const { app, coreClient } = makeTestApp()
+    const { app, coreClient } = makeNotesApp()
     coreClient.respondWith({
       ok: false,
       statusCode: 500,
@@ -136,7 +155,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
 
   it('answers 400 invalid-listing-id for an id that is not a number, without calling core', async () => {
     // Arrange
-    const { app, coreClient } = makeTestApp()
+    const { app, coreClient } = makeNotesApp()
 
     // Act
     const res = await request(app.callback())
@@ -149,9 +168,29 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
     expect(coreClient.calls).toHaveLength(0)
   })
 
-  it('rejects requests without a token, without calling core', async () => {
+  it('answers 404 listing-not-found for a listing that is not an apartment, without reading the thread', async () => {
     // Arrange
     const { app, coreClient } = makeTestApp()
+    coreClient.respondWithFor('/listings/42', {
+      ok: true,
+      statusCode: 200,
+      data: { content: { id: 42, listingCategory: 'PARKING_SPACE' } },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+
+    // Assert
+    expect(res.status).toBe(404)
+    expect(res.body).toEqual({ error: 'listing-not-found' })
+    expect(coreClient.calls).toEqual([listingCall])
+  })
+
+  it('rejects requests without a token, without calling core', async () => {
+    // Arrange
+    const { app, coreClient } = makeNotesApp()
 
     // Act
     const res = await request(app.callback()).get(
@@ -167,7 +206,7 @@ describe('GET /leasing-portal/bostad/listings/:listingId/notes', () => {
 describe('POST /leasing-portal/bostad/listings/:listingId/notes', () => {
   it('sends core only the text and the COMMENT type and answers 201', async () => {
     // Arrange
-    const { app, coreClient } = makeTestApp()
+    const { app, coreClient } = makeNotesApp()
     coreClient.respondWith({
       ok: true,
       statusCode: 200,
@@ -183,6 +222,7 @@ describe('POST /leasing-portal/bostad/listings/:listingId/notes', () => {
     // Assert
     expect(res.status).toBe(201)
     expect(coreClient.calls).toEqual([
+      listingCall,
       {
         accessToken: 'cookie-token',
         req: {
@@ -194,9 +234,51 @@ describe('POST /leasing-portal/bostad/listings/:listingId/notes', () => {
     ])
   })
 
-  it('answers 400 for an empty note, without calling core', async () => {
+  it('answers 404 listing-not-found when the listing does not exist, and writes no note', async () => {
     // Arrange
     const { app, coreClient } = makeTestApp()
+    coreClient.respondWithFor('/listings/42', {
+      ok: false,
+      statusCode: 404,
+      err: { error: 'listing-not-found' },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .post('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ comment: 'Ringde Eva' })
+
+    // Assert
+    expect(res.status).toBe(404)
+    expect(res.body).toEqual({ error: 'listing-not-found' })
+    expect(coreClient.calls).toEqual([listingCall])
+  })
+
+  it('answers 404 listing-not-found for a parking listing, and writes no note', async () => {
+    // Arrange
+    const { app, coreClient } = makeTestApp()
+    coreClient.respondWithFor('/listings/42', {
+      ok: true,
+      statusCode: 200,
+      data: { content: { id: 42, listingCategory: 'PARKING_SPACE' } },
+    })
+
+    // Act
+    const res = await request(app.callback())
+      .post('/leasing-portal/bostad/listings/42/notes')
+      .set('Cookie', 'auth_token=cookie-token')
+      .send({ comment: 'Ringde Eva' })
+
+    // Assert
+    expect(res.status).toBe(404)
+    expect(res.body).toEqual({ error: 'listing-not-found' })
+    expect(coreClient.calls).toEqual([listingCall])
+  })
+
+  it('answers 400 for an empty note, without calling core', async () => {
+    // Arrange
+    const { app, coreClient } = makeNotesApp()
 
     // Act
     const res = await request(app.callback())

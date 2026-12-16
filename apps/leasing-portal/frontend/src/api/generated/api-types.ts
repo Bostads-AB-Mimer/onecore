@@ -451,6 +451,16 @@ export interface paths {
             }
           }
         }
+        /** @description Not Found */
+        404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
         /** @description Bad Gateway */
         502: {
           content: {
