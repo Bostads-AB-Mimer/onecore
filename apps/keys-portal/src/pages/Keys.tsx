@@ -19,6 +19,7 @@ import { SearchDropdown } from '@/components/ui/search-dropdown'
 import { LoanMaintenanceKeysDialog } from '@/components/maintenance/dialogs/LoanMaintenanceKeysDialog'
 import { ReturnKeysDialog } from '@/components/loan/dialogs/ReturnKeysDialog'
 import { parseNumberFilter } from '@/utils/parseNumberFilter'
+import { formatKeySystemSearchItem } from '@/utils/formatKeySystem'
 import { Pencil, Trash2, KeyRound, Undo2 } from 'lucide-react'
 
 const Index = () => {
@@ -675,11 +676,7 @@ const Index = () => {
           preSuggestions={[]}
           searchFn={searchKeySystems}
           minSearchLength={1}
-          formatItem={(item: KeySystem) => ({
-            primaryText: item.systemCode,
-            secondaryText: item.name || undefined,
-            searchableText: `${item.systemCode} ${item.name || ''}`,
-          })}
+          formatItem={(item: KeySystem) => formatKeySystemSearchItem(item)}
           getKey={(item: KeySystem) => item.id}
           value={keySystemSearch}
           onChange={setKeySystemSearch}
