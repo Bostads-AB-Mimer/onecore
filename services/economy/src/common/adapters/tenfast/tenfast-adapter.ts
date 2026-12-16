@@ -153,7 +153,10 @@ export const getTenantByContactCode = async (
 
     const parsed = TenfastTenantSchema.safeParse(tenantResponse.data)
     if (!parsed.success) {
-      logger.warn(JSON.stringify(parsed.error, null, 2))
+      logger.warn(
+        { contactCode, issues: parsed.error.issues },
+        'tenfast-adapter.getTenantByContactCode: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
@@ -451,7 +454,10 @@ export const getRentalProperty = async (
 
     const parsed = TenfastRentalPropertySchema.safeParse(result.data)
     if (!parsed.success) {
-      logger.warn(JSON.stringify(parsed.error, null, 2))
+      logger.warn(
+        { rentalPropertyCode, issues: parsed.error.issues },
+        'tenfast-adapter.getRentalProperty: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
@@ -476,14 +482,14 @@ const transformToRentalProperty = (
     type: tenfastRentalProperty.typ,
     rentalPropertyType: tenfastRentalProperty.typ, // ?
     address: {
-      street: tenfastRentalProperty.postadress,
+      street: tenfastRentalProperty.postadress ?? undefined,
       number: tenfastRentalProperty.nummer,
-      postalCode: tenfastRentalProperty.postnummer,
-      city: tenfastRentalProperty.stad,
+      postalCode: tenfastRentalProperty.postnummer ?? '',
+      city: tenfastRentalProperty.stad ?? '',
     },
     additionsIncludedInRent: '',
-    otherInfo: tenfastRentalProperty.description,
-    roomTypes: undefined, // TenfastRentalProperty has roomCount but no room type details
+    otherInfo: tenfastRentalProperty.description ?? undefined,
+    roomTypes: undefined, // Tenfast has no room type details
     lastUpdated: new Date(tenfastRentalProperty.updatedAt),
   }
 }
@@ -506,7 +512,10 @@ export const getLease = async (
 
     const parsed = TenfastLeaseSchema.safeParse(result.data)
     if (!parsed.success) {
-      logger.warn(JSON.stringify(parsed.error, null, 2))
+      logger.warn(
+        { leaseId, issues: parsed.error.issues },
+        'tenfast-adapter.getLease: schema-error'
+      )
       return { ok: false, err: 'schema-error' }
     }
 
