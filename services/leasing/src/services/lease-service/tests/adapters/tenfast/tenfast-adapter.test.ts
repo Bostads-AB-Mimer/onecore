@@ -2146,7 +2146,7 @@ describe(tenfastAdapter.importLease, () => {
     ['a summer period', { from: '05-01', to: '08-15' }],
     ['null', null],
   ])(
-    'sends the rental object\'s rentFreePeriod to Tenfast when it is %s',
+    "sends the rental object's rentFreePeriod to Tenfast when it is %s",
     async (_label, rentFreePeriod) => {
       // Arrange
       const rentalObject = {
