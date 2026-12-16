@@ -27,6 +27,8 @@ import {
   Lease as LeaseSchema,
   LeaseSearchResultContactIds,
   LeaseSearchResultContactIdsSchema,
+  LeaseSearchResultForIntegration,
+  LeaseSearchResultForIntegrationSchema,
 } from './schemas/lease'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
@@ -49,6 +51,10 @@ import {
 
 registerSchema('CustomerScoreCardInfoSchema', CustomerScoreCardInfoSchema)
 registerSchema('LeaseSearchResultContactIds', LeaseSearchResultContactIdsSchema)
+registerSchema(
+  'LeaseSearchResultForIntegration',
+  LeaseSearchResultForIntegrationSchema
+)
 
 // Same cap as the lease search in leasing. Each lease on a page gets a contact
 // and a rental object lookup, so a full page makes about 1000 calls.
@@ -73,15 +79,34 @@ const withContactIds = (
 })
 
 /**
- * The lease without what only staff need: the building manager's name (staff
- * names are not for integrations) and the link to the lease in the leasing
- * system's admin UI.
+ * The lease as an integration may see it. Built field by field, so a field
+ * added to the lease search later reaches integrations only once it is
+ * listed here. Left out on purpose: tenant name, email and phone, the
+ * building manager's name and the link to the leasing system's admin UI.
+ * property and districtName are left out until an integration needs them.
  */
-const withoutStaffFields = ({
-  buildingManager: _buildingManager,
-  externalUrl: _externalUrl,
-  ...lease
-}: LeaseSearchResultContactIds): LeaseSearchResultContactIds => lease
+const toIntegrationLease = (
+  lease: leasing.v1.LeaseSearchResult
+): LeaseSearchResultForIntegration => ({
+  leaseId: lease.leaseId,
+  status: lease.status,
+  leaseType: lease.leaseType,
+  objectTypeCode: lease.objectTypeCode,
+  startDate: lease.startDate,
+  endDate: lease.endDate,
+  lastDebitDate: lease.lastDebitDate,
+  signedAt: lease.signedAt,
+  createdAt: lease.createdAt,
+  noticeDate: lease.noticeDate,
+  rentalObjectCode: lease.rentalObjectCode,
+  address: lease.address,
+  postalCode: lease.postalCode,
+  city: lease.city,
+  contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+    contactCode,
+    contactType,
+  })),
+})
 
 export const routes = (router: KoaRouter) => {
   // TODO: Move move to new microservice governingn organization. for now here just to make it available for the filter in /leases
@@ -424,9 +449,9 @@ export const routes = (router: KoaRouter) => {
    *     description: >
    *       Search leases with comprehensive filtering options.
    *       Requires the realm role leases:read or api-access. Without api-access,
-   *       each contact has contactCode and contactType only, buildingManager
-   *       and externalUrl are left out, and q, name, sortBy=tenantName and
-   *       buildingManager answer 400.
+   *       each lease has only the fields in LeaseSearchResultForIntegration
+   *       (contacts with contactCode and contactType only), and q, name,
+   *       sortBy=tenantName and buildingManager answer 400.
    *     parameters:
    *       - in: query
    *         name: q
@@ -591,11 +616,11 @@ export const routes = (router: KoaRouter) => {
    *       '200':
    *         description: >
    *           Successfully retrieved lease search results with pagination.
-   *           Each item is a LeaseSearchResult, or a LeaseSearchResultContactIds
-   *           (contacts with contactCode and contactType only) for a token
-   *           without api-access or with contactDetails=none. For a token
-   *           without api-access, buildingManager and externalUrl are also
-   *           left out.
+   *           Each item is a LeaseSearchResult for a staff token, a
+   *           LeaseSearchResultContactIds (contacts with contactCode and
+   *           contactType only) for a staff token that sends
+   *           contactDetails=none, or a LeaseSearchResultForIntegration
+   *           (only the fields listed there) for a token without api-access.
    *         content:
    *           application/json:
    *             schema:
@@ -607,6 +632,7 @@ export const routes = (router: KoaRouter) => {
    *                     anyOf:
    *                       - $ref: '#/components/schemas/LeaseSearchResult'
    *                       - $ref: '#/components/schemas/LeaseSearchResultContactIds'
+   *                       - $ref: '#/components/schemas/LeaseSearchResultForIntegration'
    *                 _meta:
    *                   $ref: '#/components/schemas/PaginationMeta'
    *                 _links:
@@ -615,8 +641,9 @@ export const routes = (router: KoaRouter) => {
    *                     $ref: '#/components/schemas/PaginationLinks'
    *       '400':
    *         description: >
-   *           Invalid query parameters, or q, name or sortBy=tenantName from a
-   *           token without api-access (reason person-search-not-allowed)
+   *           Invalid query parameters, or q, name, sortBy=tenantName or
+   *           buildingManager from a token without api-access (reason
+   *           person-search-not-allowed)
    *       '500':
    *         description: Internal server error
    *       '503':
@@ -674,9 +701,6 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
-    const contactIdsOnly =
-      !mayReadContactDetails || parsed.data.contactDetails === 'none'
-
     const resolved = await resolveBuildingManagerToKvvAreaCodes(ctx.query)
     if (!resolved.ok) {
       ctx.status = 500
@@ -688,15 +712,18 @@ export const routes = (router: KoaRouter) => {
       const searchQuery = await resolvePersonnummerInQuery(resolved.query)
       const result = await leasingAdapter.searchLeases(searchQuery)
 
-      if (contactIdsOnly) {
+      if (!mayReadContactDetails) {
         ctx.status = 200
-        const content = result.content.map(withContactIds)
         ctx.body = {
           ...result,
-          content: mayReadContactDetails
-            ? content
-            : content.map(withoutStaffFields),
+          content: result.content.map(toIntegrationLease),
         }
+        return
+      }
+
+      if (parsed.data.contactDetails === 'none') {
+        ctx.status = 200
+        ctx.body = { ...result, content: result.content.map(withContactIds) }
         return
       }
 

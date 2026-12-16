@@ -1144,16 +1144,22 @@ describe('leases routes', () => {
         expect(lookupSpy).not.toHaveBeenCalled()
       })
 
-      it('leaves out the building manager and the external url', async () => {
+      it('returns only the fields listed for integrations, even when leasing sends more', async () => {
         // Arrange
-        jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
-          buildPaginatedResponse([
-            factory.leaseSearchResult.build({
-              buildingManager: 'Kim Exempel',
-              externalUrl: 'https://leasing.example.com/leases/1',
-            }),
-          ])
-        )
+        const lease = factory.leaseSearchResult.build({
+          externalUrl: 'https://leasing.example.com/leases/1',
+          noticeDate: new Date('2026-01-15'),
+          property: 'Exempelfastigheten 1',
+          buildingCode: '123-456',
+          area: '61',
+          buildingManager: 'Kim Exempel',
+          districtName: 'Mitt',
+          parkingSpaceType: 'Garage',
+          totalYearRent: 120000,
+        })
+        jest
+          .spyOn(tenantLeaseAdapter, 'searchLeases')
+          .mockResolvedValue(buildPaginatedResponse([lease]))
 
         // Act
         const res = await request(app.callback()).get(
@@ -1162,8 +1168,32 @@ describe('leases routes', () => {
 
         // Assert
         expect(res.status).toBe(200)
-        expect(res.body.content[0]).not.toHaveProperty('buildingManager')
-        expect(res.body.content[0]).not.toHaveProperty('externalUrl')
+        // Round-trip through JSON so the dates compare as the strings the
+        // response carries.
+        expect(res.body.content[0]).toEqual(
+          JSON.parse(
+            JSON.stringify({
+              leaseId: lease.leaseId,
+              status: lease.status,
+              leaseType: lease.leaseType,
+              objectTypeCode: lease.objectTypeCode,
+              startDate: lease.startDate,
+              endDate: lease.endDate,
+              lastDebitDate: lease.lastDebitDate,
+              signedAt: lease.signedAt,
+              createdAt: lease.createdAt,
+              noticeDate: lease.noticeDate,
+              rentalObjectCode: lease.rentalObjectCode,
+              address: lease.address,
+              postalCode: lease.postalCode,
+              city: lease.city,
+              contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+                contactCode,
+                contactType,
+              })),
+            })
+          )
+        )
       })
 
       it.each([
@@ -1240,13 +1270,15 @@ describe('leases routes', () => {
       expect(lookupSpy).not.toHaveBeenCalled()
     })
 
-    it('keeps the building manager and the external url for a staff token that sends contactDetails=none', async () => {
+    it('keeps all lease fields for a staff token that sends contactDetails=none', async () => {
       // Arrange
       jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
         buildPaginatedResponse([
           factory.leaseSearchResult.build({
             buildingManager: 'Kim Exempel',
             externalUrl: 'https://leasing.example.com/leases/1',
+            property: 'Exempelfastigheten 1',
+            districtName: 'Mitt',
           }),
         ])
       )
@@ -1262,6 +1294,8 @@ describe('leases routes', () => {
       expect(res.body.content[0].externalUrl).toBe(
         'https://leasing.example.com/leases/1'
       )
+      expect(res.body.content[0].property).toBe('Exempelfastigheten 1')
+      expect(res.body.content[0].districtName).toBe('Mitt')
     })
 
     it('returns 400 for a contactDetails value other than none', async () => {
