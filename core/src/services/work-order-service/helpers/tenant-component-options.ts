@@ -3,15 +3,7 @@ import { TenantComponentOption } from '../schemas'
 
 type Room = components['schemas']['Room']
 
-type RoomComponent = {
-  id: string
-  subtype?: {
-    subTypeName: string
-    componentType?: { typeName: string }
-  }
-  model?: { modelName: string } | null
-  componentInstallations?: { installationDate: string | null }[]
-}
+export type RoomComponent = components['schemas']['Component']
 
 // Copy of EQUIPMENT_CODE_COMPONENT_TYPES in onecore-odoo onecore_maintenance_extension/models/constants.py.
 export const EQUIPMENT_CODE_COMPONENT_TYPES: Record<string, string[]> = {
@@ -49,8 +41,7 @@ export const toTenantComponentOptions = (
   rooms: Room[],
   componentsByRoom: Record<string, RoomComponent[]>
 ): TenantComponentOption[] =>
-  rooms
-    .filter((room) => !room.deleted)
+  [...rooms]
     .sort((a, b) => a.sortingOrder - b.sortingOrder)
     .flatMap((room) =>
       (componentsByRoom[room.id] ?? [])

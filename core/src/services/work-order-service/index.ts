@@ -9,7 +9,10 @@ import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as schemas from './schemas'
 import { registerSchema } from '../../utils/openapi'
 import { findActiveHousingContract } from './helpers/active-lease'
-import { toTenantComponentOptions } from './helpers/tenant-component-options'
+import {
+  RoomComponent,
+  toTenantComponentOptions,
+} from './helpers/tenant-component-options'
 
 import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
 import {
@@ -1893,7 +1896,7 @@ export const routes = (router: KoaRouter) => {
       )
     )
 
-    const componentsByRoom: Parameters<typeof toTenantComponentOptions>[1] = {}
+    const componentsByRoom: Record<string, RoomComponent[]> = {}
     for (const [index, result] of componentResults.entries()) {
       if (!result.ok) {
         logger.error(

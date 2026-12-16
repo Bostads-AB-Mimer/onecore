@@ -132,19 +132,6 @@ describe(toTenantComponentOptions, () => {
     ])
   })
 
-  it('skips deleted rooms', () => {
-    // Arrange
-    const room = factory.room.build({ deleted: true })
-
-    // Act
-    const result = toTenantComponentOptions([room], {
-      [room.id]: [buildComponent({ typeName: 'Diskmaskin' })],
-    })
-
-    // Assert
-    expect(result).toEqual([])
-  })
-
   it.each([
     [
       'the room type name when the room name is empty',

@@ -772,6 +772,36 @@ describe('work-order-service index', () => {
       ])
     })
 
+    it('skips deleted rooms without reading their components', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      const kitchen = factory.room.build({ name: 'Kök' })
+      const deletedRoom = factory.room.build({ name: 'Förråd', deleted: true })
+      const dishwasher = applianceComponent('Diskmaskin')
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [kitchen, deletedRoom] })
+      const getComponentsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockResolvedValue({ ok: true, data: [dishwasher] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(getComponentsSpy).toHaveBeenCalledTimes(1)
+      expect(getComponentsSpy).toHaveBeenCalledWith(kitchen.propertyObjectId)
+      expect(res.body.content).toEqual([
+        expect.objectContaining({ id: dishwasher.id, roomId: kitchen.id }),
+      ])
+    })
+
     it('responds 404 without reading rooms when the active lease is on another rental object', async () => {
       // Arrange
       const tenant = tenantWithLeaseOn('999-999-999')
