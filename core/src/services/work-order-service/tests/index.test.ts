@@ -6,6 +6,7 @@ import * as propertyManagementAdapter from '../../../adapters/property-managemen
 import * as leasingAdapter from '../../../adapters/leasing-adapter'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
 import * as workOrderAdapter from '../../../adapters/work-order-adapter'
+import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
 import { routes } from '../index'
 import bodyParser from 'koa-bodyparser'
 import * as factory from '../../../../test/factories'
@@ -596,6 +597,36 @@ describe('work-order-service index', () => {
       expect(getTenantByContactCodeSpy).toHaveBeenCalled()
     })
 
+    it('passes the component ids of a row through to the work-order adapter', async () => {
+      // Arrange
+      jest
+        .spyOn(propertyManagementAdapter, 'getRentalPropertyInfo')
+        .mockResolvedValue(rentalPropertyInfoMock)
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenantMock })
+      const createWorkOrderSpy = jest
+        .spyOn(workOrderAdapter, 'createWorkOrder')
+        .mockResolvedValue({ ok: true, data: { newWorkOrderId: 1 } })
+      const body = {
+        ...createWorkOrderDetailsMock,
+        Rows: [{ ...createWorkOrderDetailsMock.Rows[0], ComponentIds: ['c1'] }],
+      }
+
+      // Act
+      const res = await request(app.callback()).post('/work-orders').send(body)
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(createWorkOrderSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          details: expect.objectContaining({
+            Rows: [expect.objectContaining({ ComponentIds: ['c1'] })],
+          }),
+        })
+      )
+    })
+
     it('should return 400 if ContactCode is missing', async () => {
       const {
         ContactCode: _ContactCode,
@@ -665,6 +696,257 @@ describe('work-order-service index', () => {
       expect(res.body.reason).toBe(
         'Cannot find active lease for rental property'
       )
+    })
+  })
+
+  describe('GET /work-orders/component-options', () => {
+    const rentalObjectCode = '123-456-789'
+
+    const tenantWithLeaseOn = (code: string) => {
+      const tenant = factory.tenant.build()
+      tenant.housingContracts = [
+        factory.lease.build({
+          rentalPropertyId: code,
+          leaseEndDate: undefined,
+        }),
+      ]
+      return tenant
+    }
+
+    const applianceComponent = (typeName: string) =>
+      factory.component.build({
+        subtype: factory.componentSubtype.build({
+          subTypeName: 'Fristående',
+          componentType: factory.componentType.build({ typeName }),
+        }),
+        model: factory.componentModel.build({ modelName: 'Modell X' }),
+        componentInstallations: [
+          factory.componentInstallation.build({
+            installationDate: '2024-01-01T00:00:00.000Z',
+          }),
+        ],
+      })
+
+    const url = (contactCode: string, code: string) =>
+      `/work-orders/component-options?contactCode=${contactCode}&rentalObjectCode=${code}`
+
+    beforeEach(() => {
+      // clearAllMocks, not restoreAllMocks: later describes create their
+      // spies at collection time and must keep them.
+      jest.clearAllMocks()
+    })
+
+    it('returns the trimmed dishwasher of the active lease', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      const kitchen = factory.room.build({ name: 'Kök' })
+      const dishwasher = applianceComponent('Diskmaskin')
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [kitchen] })
+      const getComponentsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockResolvedValue({ ok: true, data: [dishwasher] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(getComponentsSpy).toHaveBeenCalledWith(kitchen.propertyObjectId)
+      expect(res.body.content).toEqual([
+        {
+          id: dishwasher.id,
+          typeName: 'Diskmaskin',
+          subtypeName: 'Fristående',
+          modelName: 'Modell X',
+          roomId: kitchen.id,
+          roomName: 'Kök',
+          equipmentCodes: ['DM'],
+        },
+      ])
+    })
+
+    it('skips deleted rooms without reading their components', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      const kitchen = factory.room.build({ name: 'Kök' })
+      const deletedRoom = factory.room.build({ name: 'Förråd', deleted: true })
+      const dishwasher = applianceComponent('Diskmaskin')
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [kitchen, deletedRoom] })
+      const getComponentsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockResolvedValue({ ok: true, data: [dishwasher] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(getComponentsSpy).toHaveBeenCalledTimes(1)
+      expect(getComponentsSpy).toHaveBeenCalledWith(kitchen.propertyObjectId)
+      expect(res.body.content).toEqual([
+        expect.objectContaining({ id: dishwasher.id, roomId: kitchen.id }),
+      ])
+    })
+
+    it('responds 404 without reading rooms when the active lease is on another rental object', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn('999-999-999')
+      const getTenantSpy = jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      const getRoomsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [] })
+      const getComponentsSpy = jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockResolvedValue({ ok: true, data: [] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(404)
+      expect(getTenantSpy).toHaveBeenCalledWith(tenant.contactCode)
+      expect(getRoomsSpy).not.toHaveBeenCalled()
+      expect(getComponentsSpy).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['contact-not-found', 404],
+      ['contact-not-tenant', 404],
+      ['no-valid-housing-contract', 404],
+      ['unknown', 500],
+    ] as const)(
+      'responds %s from leasing with %i',
+      async (leasingError, expectedStatus) => {
+        // Arrange
+        const contactCode = factory.tenant.build().contactCode
+        const getTenantSpy = jest
+          .spyOn(leasingAdapter, 'getTenantByContactCode')
+          .mockResolvedValue({ ok: false, err: leasingError })
+        const getRoomsSpy = jest
+          .spyOn(propertyBaseAdapter, 'getRooms')
+          .mockResolvedValue({ ok: true, data: [] })
+
+        // Act
+        const res = await request(app.callback()).get(
+          url(contactCode, rentalObjectCode)
+        )
+
+        // Assert
+        expect(res.status).toBe(expectedStatus)
+        expect(getTenantSpy).toHaveBeenCalledWith(contactCode)
+        expect(getRoomsSpy).not.toHaveBeenCalled()
+      }
+    )
+
+    it('responds 500 when the rooms cannot be read', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: false, err: 'unknown' })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
+    })
+
+    it('responds 500 without a partial list when one room fails', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      const kitchen = factory.room.build({ name: 'Kök' })
+      const laundry = factory.room.build({ name: 'Tvätt' })
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [kitchen, laundry] })
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockImplementation(async (roomId: string) =>
+          roomId === kitchen.id
+            ? { ok: true, data: [applianceComponent('Diskmaskin')] }
+            : { ok: false, err: 'upstream_error' }
+        )
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(500)
+      expect(res.body.content).toBeUndefined()
+    })
+
+    it('responds 200 with an empty list when no component is an appliance', async () => {
+      // Arrange
+      const tenant = tenantWithLeaseOn(rentalObjectCode)
+      jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: true, data: tenant })
+      jest
+        .spyOn(propertyBaseAdapter, 'getRooms')
+        .mockResolvedValue({ ok: true, data: [factory.room.build()] })
+      jest
+        .spyOn(propertyBaseAdapter, 'getComponentsByRoomId')
+        .mockResolvedValue({ ok: true, data: [applianceComponent('Golv')] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        url(tenant.contactCode, rentalObjectCode)
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual([])
+    })
+
+    it.each([
+      ['contactCode', `?rentalObjectCode=${rentalObjectCode}`],
+      [
+        'rentalObjectCode',
+        `?contactCode=${factory.tenant.build().contactCode}`,
+      ],
+    ])('responds 400 when %s is missing', async (_param, query) => {
+      // Arrange
+      const getTenantSpy = jest
+        .spyOn(leasingAdapter, 'getTenantByContactCode')
+        .mockResolvedValue({ ok: false, err: 'unknown' })
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/work-orders/component-options${query}`
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(getTenantSpy).not.toHaveBeenCalled()
     })
   })
 

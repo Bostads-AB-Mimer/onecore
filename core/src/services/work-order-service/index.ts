@@ -5,8 +5,14 @@ import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyManagementAdapter from '../../adapters/property-management-adapter'
 import * as workOrderAdapter from '../../adapters/work-order-adapter'
 import * as communicationAdapter from '../../adapters/communication-adapter'
+import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as schemas from './schemas'
 import { registerSchema } from '../../utils/openapi'
+import { findActiveHousingContract } from './helpers/active-lease'
+import {
+  RoomComponent,
+  toTenantComponentOptions,
+} from './helpers/tenant-component-options'
 
 import { ApartmentInfo, Lease, RentalPropertyInfo } from '@onecore/types'
 import {
@@ -58,6 +64,7 @@ export const routes = (router: KoaRouter) => {
     'CreateInspectionWorkOrdersResponse',
     schemas.CreateInspectionWorkOrdersResponseSchema
   )
+  registerSchema('TenantComponentOption', schemas.TenantComponentOptionSchema)
 
   /**
    * @swagger
@@ -1600,6 +1607,12 @@ export const routes = (router: KoaRouter) => {
    *                     LocationCode:
    *                       type: string
    *                       description: The location code of the work order.
+   *                     ComponentIds:
+   *                       type: array
+   *                       nullable: true
+   *                       items:
+   *                         type: string
+   *                       description: Ids of the components the tenant picked for this row, from GET /work-orders/component-options.
    *                     # Add other work order properties here
    *               AccessOptions:
    *                 type: object
@@ -1716,11 +1729,9 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      // Find active lease that matches rental property id
-      const lease = tenant.data.housingContracts.find(
-        (lease: Lease) =>
-          (!lease.leaseEndDate || new Date(lease.leaseEndDate) > new Date()) &&
-          lease.rentalPropertyId === RentalObjectCode
+      const lease = findActiveHousingContract(
+        tenant.data.housingContracts,
+        RentalObjectCode
       )
 
       if (!lease) {
@@ -1767,6 +1778,143 @@ export const routes = (router: KoaRouter) => {
         ...metadata,
       }
     }
+  })
+
+  /**
+   * @swagger
+   * /work-orders/component-options:
+   *   get:
+   *     summary: List the appliance components a tenant can pick in a fault report
+   *     tags:
+   *       - Work Order Service
+   *     description: |
+   *       Returns the components in the rooms of the rental object whose type
+   *       matches an appliance equipment code, with the codes each one matches.
+   *       The contact must have an active lease on the rental object. Prices,
+   *       serial numbers and warranty data are left out.
+   *     parameters:
+   *       - in: query
+   *         name: contactCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The contact code of the tenant.
+   *       - in: query
+   *         name: rentalObjectCode
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The rental object code of the flat.
+   *     responses:
+   *       '200':
+   *         description: The matching components; an empty list when none match.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     $ref: '#/components/schemas/TenantComponentOption'
+   *       '400':
+   *         description: contactCode or rentalObjectCode is missing.
+   *       '404':
+   *         description: The contact is not found, is not a tenant, or has no active lease on the rental object.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   enum: [contact-not-found, contact-not-tenant, no-valid-housing-contract, no-active-lease]
+   *       '500':
+   *         description: Internal server error. Reading the tenant, rooms or components failed.
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/work-orders/component-options', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, [
+      'contactCode',
+      'rentalObjectCode',
+    ])
+
+    const query = schemas.TenantComponentOptionsQuerySchema.safeParse(ctx.query)
+    if (!query.success) {
+      ctx.status = 400
+      ctx.body = { error: query.error.errors, ...metadata }
+      return
+    }
+    const { contactCode, rentalObjectCode } = query.data
+
+    const tenant = await leasingAdapter.getTenantByContactCode(contactCode)
+    if (!tenant.ok) {
+      if (
+        tenant.err === 'contact-not-found' ||
+        tenant.err === 'contact-not-tenant' ||
+        tenant.err === 'no-valid-housing-contract'
+      ) {
+        logger.warn(
+          { reason: tenant.err },
+          'GET /work-orders/component-options: no tenant'
+        )
+        ctx.status = 404
+        ctx.body = { reason: tenant.err, ...metadata }
+        return
+      }
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+      return
+    }
+
+    const lease = findActiveHousingContract(
+      tenant.data.housingContracts,
+      rentalObjectCode
+    )
+    if (!lease) {
+      logger.warn(
+        'GET /work-orders/component-options: no active lease on rental object'
+      )
+      ctx.status = 404
+      ctx.body = { reason: 'no-active-lease', ...metadata }
+      return
+    }
+
+    const rooms = await propertyBaseAdapter.getRooms(rentalObjectCode)
+    if (!rooms.ok) {
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+      return
+    }
+
+    const activeRooms = rooms.data.filter((room) => !room.deleted)
+    const componentResults = await Promise.all(
+      activeRooms.map((room) =>
+        // Installations hang on the room's property object, not on room.id.
+        propertyBaseAdapter.getComponentsByRoomId(room.propertyObjectId)
+      )
+    )
+
+    const componentsByRoom: Record<string, RoomComponent[]> = {}
+    for (const [index, result] of componentResults.entries()) {
+      if (!result.ok) {
+        logger.error(
+          { err: result.err },
+          'GET /work-orders/component-options: reading room components failed'
+        )
+        ctx.status = 500
+        ctx.body = { error: 'Internal server error', ...metadata }
+        return
+      }
+      componentsByRoom[activeRooms[index].id] = result.data
+    }
+
+    ctx.status = 200
+    ctx.body = makeSuccessResponseBody(
+      toTenantComponentOptions(activeRooms, componentsByRoom),
+      metadata
+    )
   })
 
   /**

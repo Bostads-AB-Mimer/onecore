@@ -166,6 +166,78 @@ describe('odoo-adapter createWorkOrder', () => {
     })
     expect(message).toMatch(/maintenance unit code provided but not found/i)
   })
+
+  describe('component ids picked by the tenant', () => {
+    const kitchenRow = (
+      PartOfBuildingCode: string,
+      ComponentIds: string[] | null | undefined
+    ) => ({
+      LocationCode: 'KÖ',
+      PartOfBuildingCode,
+      Description: 'Trasig',
+      ComponentIds,
+    })
+
+    const createRequestValues = async (
+      rows: ReturnType<typeof kitchenRow>[]
+    ) => {
+      setupCreateMocks()
+      odooMock.create.mockResolvedValueOnce(999) // work order
+      const details = factory.CreateWorkOrderDetails.build({ Rows: rows })
+
+      await createWorkOrder(
+        factory.rentalProperty.build(),
+        factory.tenant.build(),
+        factory.lease.build(),
+        details
+      )
+
+      return odooMock.create.mock.calls.find(
+        ([model]) => model === 'maintenance.request'
+      )?.[1]
+    }
+
+    it('sends the ids of a single row as onecore_component_ids', async () => {
+      // Arrange
+      const rows = [kitchenRow('DM', ['c1'])]
+
+      // Act
+      const values = await createRequestValues(rows)
+
+      // Assert
+      expect(values).toMatchObject({ onecore_component_ids: ['c1'] })
+    })
+
+    it('merges the ids of all rows without repeats', async () => {
+      // Arrange
+      const rows = [kitchenRow('DM', ['c1', 'c2']), kitchenRow('SP', ['c2'])]
+
+      // Act
+      const values = await createRequestValues(rows)
+
+      // Assert
+      expect(values?.onecore_component_ids).toEqual(['c1', 'c2'])
+    })
+
+    it.each([
+      ['empty', []],
+      ['undefined', undefined],
+      ['null', null],
+    ])(
+      'omits onecore_component_ids when the ids are %s',
+      async (_label, ComponentIds) => {
+        // Arrange
+        const rows = [kitchenRow('DM', ComponentIds)]
+
+        // Act
+        const values = await createRequestValues(rows)
+
+        // Assert
+        expect(values).toBeDefined()
+        expect(values).not.toHaveProperty('onecore_component_ids')
+      }
+    )
+  })
 })
 
 describe('odoo-adapter getWorkOrderById', () => {

@@ -153,6 +153,7 @@ export const CreateWorkOrderRowSchema = z.object({
   MaintenanceUnitCode: z.string().optional().nullable(),
   // This is not nullable in onecore-types, but it is actually nullable
   MaintenanceUnitCaption: z.string().optional().nullable(),
+  ComponentIds: z.array(z.string()).optional().nullable(),
 })
 
 export const CreateWorkOrderDetailsSchema = z.object({

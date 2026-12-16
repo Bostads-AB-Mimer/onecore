@@ -275,6 +275,64 @@ describe('work-order-service index', () => {
       expect(res.status).toBe(500)
       expect(res.body.error).toBe('Internal server error')
     })
+
+    // The body schema is a plain z.object, which strips keys it doesn't
+    // know — without the field in the row schema the picked components
+    // would silently never reach Odoo.
+    it('passes the component ids of a row through to the adapter', async () => {
+      // Arrange
+      const createSpy = jest
+        .spyOn(odooAdapter, 'createWorkOrder')
+        .mockResolvedValue({ ok: true, data: 1 })
+      createSpy.mockClear()
+      const body = {
+        ...CreateWorkOrderMock,
+        details: {
+          ...CreateWorkOrderMock.details,
+          Rows: [
+            { ...CreateWorkOrderMock.details.Rows[0], ComponentIds: ['c1'] },
+          ],
+        },
+      }
+
+      // Act
+      const res = await request(app.callback()).post('/workOrders').send(body)
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({
+          Rows: [expect.objectContaining({ ComponentIds: ['c1'] })],
+        })
+      )
+    })
+
+    it('accepts a row whose ComponentIds is null', async () => {
+      // Arrange
+      const createSpy = jest
+        .spyOn(odooAdapter, 'createWorkOrder')
+        .mockResolvedValue({ ok: true, data: 1 })
+      createSpy.mockClear()
+      const body = {
+        ...CreateWorkOrderMock,
+        details: {
+          ...CreateWorkOrderMock.details,
+          Rows: [
+            { ...CreateWorkOrderMock.details.Rows[0], ComponentIds: null },
+          ],
+        },
+      }
+
+      // Act
+      const res = await request(app.callback()).post('/workOrders').send(body)
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(createSpy).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('POST /workOrders/:workOrderId/update', () => {

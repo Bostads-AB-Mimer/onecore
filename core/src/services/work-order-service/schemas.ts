@@ -93,6 +93,21 @@ export const GetWorkOrdersFromXpandQuerySchema = z.object({
     .optional(),
 })
 
+export const TenantComponentOptionsQuerySchema = z.object({
+  contactCode: z.string().min(1),
+  rentalObjectCode: z.string().min(1),
+})
+
+export const TenantComponentOptionSchema = z.object({
+  id: z.string(),
+  typeName: z.string(),
+  subtypeName: z.string().nullable(),
+  modelName: z.string().nullable(),
+  roomId: z.string(),
+  roomName: z.string(),
+  equipmentCodes: z.array(z.string()),
+})
+
 export type CoreWorkOrderMessage = z.infer<typeof CoreWorkOrderMessageSchema>
 export type CoreWorkOrder = z.infer<typeof CoreWorkOrderSchema>
 export type CoreXpandWorkOrder = z.infer<typeof CoreXpandWorkOrderSchema>
@@ -106,3 +121,4 @@ export type {
   MaintenanceTeam,
   CreateInspectionWorkOrdersResponse,
 } from '@onecore/types'
+export type TenantComponentOption = z.infer<typeof TenantComponentOptionSchema>

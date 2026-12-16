@@ -972,6 +972,7 @@ export interface components {
           Description: string
           MaintenanceUnitCode?: unknown
           MaintenanceUnitCaption?: unknown
+          ComponentIds?: unknown
         }[]
         Images: {
           Filename: string
@@ -997,6 +998,7 @@ export interface components {
         Description: string
         MaintenanceUnitCode?: unknown
         MaintenanceUnitCaption?: unknown
+        ComponentIds?: unknown
       }[]
       Images: {
         Filename: string
