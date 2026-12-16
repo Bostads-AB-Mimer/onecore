@@ -668,6 +668,7 @@ const updateListing = async (
     | 'invalid-publication-period'
     | 'listing-not-scheduled'
     | 'published-from-required'
+    | 'invalid-status-transition'
     | 'unknown'
   >
 > => {
@@ -679,6 +680,17 @@ const updateListing = async (
     if (!existing) {
       return { ok: false, err: 'not-found' }
     }
+
+    // Activating is only safe from Draft (publishing) or Active itself
+    // (editing an already-scheduled listing, see UTH-402's Schemalagda tab) —
+    // anything else would reopen a Closed/Assigned/Expired listing, bringing
+    // its old applicants and offers back with it. The UI never asks for this
+    // (Redigera annons only opens for drafts), but the backend must refuse
+    // it regardless of caller. Enforced below as part of the UPDATE's WHERE
+    // clause, not as a check here, since checking existing.Status now and
+    // writing later would leave a window for another request (an offer
+    // acceptance, the expire-listings cron) to change the status in between.
+    const activating = 'status' in data && data.status === ListingStatus.Active
 
     // Check the period the listing would end up with, so sending only one
     // of the dates is compared against the stored other one. Only when a
@@ -775,24 +787,47 @@ const updateListing = async (
       .modify((query) => {
         if (clearsPublishedFrom) query.whereNot('Status', ListingStatus.Active)
         if (publishesWithStoredDate) query.whereNotNull('PublishedFrom')
+        // Activating is only allowed from Draft or Active (see above).
+        if (activating)
+          query.whereIn('Status', [ListingStatus.Draft, ListingStatus.Active])
       })
       .update(updateFields)
       .returning('*')
 
     if (updatedRows.length === 0) {
       // The listing existed at the read above, so with a guard in place an
-      // empty result means the guard refused the write.
+      // empty result means a guard refused the write. Only the error is
+      // decided by this re-read, never the write, so it opens no race.
+      const current = await dbConnection<DbListing>('Listing')
+        .where('Id', listingId)
+        .first()
+
+      if (!current) return { ok: false, err: 'not-found' }
+
       return {
         ok: false,
         err:
-          clearsPublishedFrom || publishesWithStoredDate
-            ? 'published-from-required'
-            : 'not-found',
+          activating &&
+          current.Status !== ListingStatus.Draft &&
+          current.Status !== ListingStatus.Active
+            ? 'invalid-status-transition'
+            : 'published-from-required',
       }
     }
 
     return { ok: true, data: transformFromDbListing(updatedRows[0]) }
   } catch (err) {
+    if (
+      err instanceof RequestError &&
+      err.message.includes('unique_rental_object_code_status')
+    ) {
+      logger.info(
+        { listingId },
+        'listingAdapter.updateListing - can not activate, conflicting active listing'
+      )
+      return { ok: false, err: 'invalid-status-transition' }
+    }
+
     logger.error({ err }, 'listingAdapter.updateListing')
     return { ok: false, err: 'unknown' }
   }

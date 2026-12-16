@@ -1141,6 +1141,7 @@ export const routes = (router: KoaRouter) => {
    *         description: Listing not found.
    *       '409':
    *         description: Status 5 (Draft) was sent but the listing is not scheduled — already live, already a draft or otherwise not Active (listing-not-scheduled).
+   *         description: status is Active, but the listing isn't Draft or already Active (invalid-status-transition).
    *       '500':
    *         description: Internal server error.
    */
@@ -1203,6 +1204,15 @@ export const routes = (router: KoaRouter) => {
           ctx.status = 409
           ctx.body = {
             error: UpdateListingErrorCodes.ListingNotScheduled,
+            ...metadata,
+          }
+          return
+        }
+
+        if (result.err === 'invalid-status-transition') {
+          ctx.status = 409
+          ctx.body = {
+            error: UpdateListingErrorCodes.InvalidStatusTransition,
             ...metadata,
           }
           return

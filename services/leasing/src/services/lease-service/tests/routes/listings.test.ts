@@ -792,4 +792,17 @@ describe('PATCH /listings/:listingId', () => {
     expect(res.status).toBe(400)
     expect(spy).not.toHaveBeenCalled()
   })
+
+  it('responds with 409 when activating a listing that is not Draft or Active', async () => {
+    jest
+      .spyOn(listingAdapter, 'updateListing')
+      .mockResolvedValueOnce({ ok: false, err: 'invalid-status-transition' })
+
+    const res = await request(app.callback())
+      .patch('/listings/1337')
+      .send({ status: ListingStatus.Active })
+
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('invalid-status-transition')
+  })
 })

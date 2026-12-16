@@ -5,6 +5,7 @@ enum UpdateListingErrorCodes {
   InvalidPublicationPeriod = 'invalid-publication-period',
   ListingNotScheduled = 'listing-not-scheduled',
   PublishedFromRequired = 'published-from-required',
+  InvalidStatusTransition = 'invalid-status-transition',
   Unknown = 'unknown',
 }
 
