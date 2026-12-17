@@ -140,6 +140,41 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it.each(['/leases/search', '/Leases/Search', '/leases/search/'])(
+    'gates the lease search on leases:read or api-access: %s',
+    (path) => {
+      // Act
+      const roles = requiredRolesFor(path, 'GET')
+
+      // Assert
+      expect(roles).toEqual(['leases:read', 'api-access'])
+    }
+  )
+
+  it.each([
+    ['/leases/search', 'POST'],
+    ['/leases/search/x', 'GET'],
+    ['/x/leases/search', 'GET'],
+    ['/leases/export', 'GET'],
+    ['/leases/by-pnr/198001011234', 'GET'],
+    ['/leases/by-contact-code/P158770', 'GET'],
+    ['/leases/705-001-01-0101/1', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    // Act
+    const roles = requiredRolesFor(path, method)
+
+    // Assert
+    expect(roles).toEqual(['api-access'])
+  })
+
+  it('keeps /leases/for-csc off leases:read', () => {
+    // Act
+    const roles = requiredRolesFor('/leases/for-csc', 'GET')
+
+    // Assert
+    expect(roles).not.toContain('leases:read')
+  })
+
   it.each([
     '/rental-objects/search',
     '/Rental-Objects/SEARCH',

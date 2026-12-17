@@ -57,6 +57,16 @@ export const requiredRolesFor = (rawPath: string, method: string): string[] => {
     return ['properties:read', 'api-access']
   }
 
+  // Lets an integration (Homepal) read every lease, running and ended,
+  // without the broad api-access role. Exact match, so /leases/export,
+  // /leases/by-pnr and the other /leases routes stay on api-access. The route
+  // itself limits what a token without api-access sees: only the fields in
+  // LeaseSearchResultForIntegration, contacts as ids only, and no search on
+  // q, name, sortBy=tenantName or buildingManager.
+  if (/^\/leases\/search\/?$/.test(path) && method === 'GET') {
+    return ['leases:read', 'api-access']
+  }
+
   // Lets an integration (Homepal) page through every rental object without
   // the broad api-access role. Exact match: the route is declared as
   // '(.*)/rental-objects/search', so a prefix rule would also open the Excel
