@@ -11,6 +11,8 @@ const makeContactsStub = (
 
 // A legacy leasing record of a protected identity: leasing leaves the
 // identity fields out, so at runtime they are undefined despite the type.
+// Its e-mail is 'redacted' as leasing sends it when CONTACT_DETAILS__MODE is
+// not 'real', so a test can tell leasing's value from the contacts service's.
 const redactedLegacy = (protectedIdentity: boolean) => ({
   contactCode: 'P158769',
   protectedIdentity,
@@ -19,6 +21,7 @@ const redactedLegacy = (protectedIdentity: boolean) => ({
   fullName: undefined as unknown as string,
   nationalRegistrationNumber: undefined as unknown as string,
   birthDate: undefined as unknown as Date,
+  emailAddress: 'redacted',
   isTenant: true,
 })
 
@@ -55,8 +58,87 @@ describe('withProtectedIdentityDetails', () => {
       fullName: 'Test Testsson',
       nationalRegistrationNumber: '199001011234',
       birthDate: new Date('1990-01-01'),
+      emailAddress: 'test@example.com',
       protectedIdentityDetails: 'shown',
     })
+  })
+
+  it('fills in the primary e-mail address of a protected contact the contacts service shows', async () => {
+    // Arrange
+    const contact = factory.contactsServiceContact.build({
+      protectedIdentity: true,
+      communication: {
+        phoneNumbers: [],
+        emailAddresses: [
+          { emailAddress: 'other@example.com', type: 'work', isPrimary: false },
+          {
+            emailAddress: 'primary@example.com',
+            type: 'private',
+            isPrimary: true,
+          },
+        ],
+        specialAttention: false,
+      },
+    })
+
+    // Act
+    const result = await withProtectedIdentityDetails(
+      makeContactsStub({ ok: true, data: contact }),
+      redactedLegacy(true)
+    )
+
+    // Assert
+    expect(result.emailAddress).toBe('primary@example.com')
+  })
+
+  it('fills in the first e-mail address when none is primary', async () => {
+    // Arrange
+    const contact = factory.contactsServiceContact.build({
+      protectedIdentity: true,
+      communication: {
+        phoneNumbers: [],
+        emailAddresses: [
+          { emailAddress: 'first@example.com', type: 'work', isPrimary: false },
+          {
+            emailAddress: 'second@example.com',
+            type: 'private',
+            isPrimary: false,
+          },
+        ],
+        specialAttention: false,
+      },
+    })
+
+    // Act
+    const result = await withProtectedIdentityDetails(
+      makeContactsStub({ ok: true, data: contact }),
+      redactedLegacy(true)
+    )
+
+    // Assert
+    expect(result.emailAddress).toBe('first@example.com')
+  })
+
+  it('shows no e-mail address when the contacts service has none', async () => {
+    // Arrange
+    const contact = factory.contactsServiceContact.build({
+      protectedIdentity: true,
+      communication: {
+        phoneNumbers: [],
+        emailAddresses: [],
+        specialAttention: false,
+      },
+    })
+
+    // Act
+    const result = await withProtectedIdentityDetails(
+      makeContactsStub({ ok: true, data: contact }),
+      redactedLegacy(true)
+    )
+
+    // Assert
+    expect(result.emailAddress).toBeUndefined()
+    expect(result.protectedIdentityDetails).toBe('shown')
   })
 
   it('marks the details withheld when the contacts service redacts the contact too', async () => {
@@ -72,24 +154,30 @@ describe('withProtectedIdentityDetails', () => {
     })
     const legacy = redactedLegacy(true)
 
-    expect(
-      await withProtectedIdentityDetails(
-        makeContactsStub({ ok: true, data: contact }),
-        legacy
-      )
-    ).toEqual({ ...legacy, protectedIdentityDetails: 'withheld' })
+    const result = await withProtectedIdentityDetails(
+      makeContactsStub({ ok: true, data: contact }),
+      legacy
+    )
+
+    expect(result).toEqual({ ...legacy, protectedIdentityDetails: 'withheld' })
+    // The contact has test@example.com; leasing's value must stay.
+    expect(result.emailAddress).toBe('redacted')
   })
 
   it('fails closed and logs one error when the contacts service fails', async () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {})
     const legacy = redactedLegacy(true)
 
-    expect(
-      await withProtectedIdentityDetails(
-        makeContactsStub({ ok: false, err: 'unknown' }),
-        legacy
-      )
-    ).toEqual({ ...legacy, protectedIdentityDetails: 'unavailable' })
+    const result = await withProtectedIdentityDetails(
+      makeContactsStub({ ok: false, err: 'unknown' }),
+      legacy
+    )
+
+    expect(result).toEqual({
+      ...legacy,
+      protectedIdentityDetails: 'unavailable',
+    })
+    expect(result.emailAddress).toBe('redacted')
     expect(errorSpy).toHaveBeenCalledTimes(1)
   })
 
