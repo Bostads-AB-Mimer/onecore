@@ -412,4 +412,71 @@ describe('rental-objects adapter', () => {
       expect(result.err).toBe('unknown')
     })
   })
+
+  describe(leasingAdapter.getRentRowsByRentalObjectCodes, () => {
+    it('posts the codes and returns the rent rows on 200', async () => {
+      // Arrange
+      const rentRows = factory.rentalObjectRentRows.build({
+        rentalObjectCode: 'R1',
+      })
+      nock(config.tenantsLeasesService.url)
+        .post('/rental-objects/rent-rows/batch', {
+          rentalObjectCodes: ['R1', 'R2'],
+        })
+        .reply(200, { content: [rentRows] })
+
+      // Act
+      const result = await leasingAdapter.getRentRowsByRentalObjectCodes([
+        'R1',
+        'R2',
+      ])
+
+      // Assert
+      assert(result.ok)
+      expect(result.data).toEqual([rentRows])
+    })
+
+    it.each([
+      [400, 'bad-request'],
+      [503, 'unavailable'],
+      [500, 'unknown'],
+    ] as const)('maps %i to %s', async (status, err) => {
+      // Arrange
+      nock(config.tenantsLeasesService.url)
+        .post('/rental-objects/rent-rows/batch')
+        .reply(status, { error: 'whatever' })
+
+      // Act
+      const result = await leasingAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+      // Assert
+      expect(result).toEqual({ ok: false, err })
+    })
+
+    it('returns unavailable when leasing cannot be reached', async () => {
+      // Arrange
+      nock(config.tenantsLeasesService.url)
+        .post('/rental-objects/rent-rows/batch')
+        .replyWithError('Network error')
+
+      // Act
+      const result = await leasingAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+      // Assert
+      expect(result).toEqual({ ok: false, err: 'unavailable' })
+    })
+
+    it('returns unknown when the response does not parse', async () => {
+      // Arrange
+      nock(config.tenantsLeasesService.url)
+        .post('/rental-objects/rent-rows/batch')
+        .reply(200, { content: [{ rentalObjectCode: 'R1' }] })
+
+      // Act
+      const result = await leasingAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+      // Assert
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+    })
+  })
 })

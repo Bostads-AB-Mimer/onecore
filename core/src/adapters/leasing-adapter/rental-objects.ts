@@ -1,9 +1,11 @@
 import { loggedAxios as axios, logger } from '@onecore/utilities'
 import {
+  leasing,
   RentalObject,
   RentalObjectAvailabilityInfo,
   RentalObjectRent,
 } from '@onecore/types'
+import { z } from 'zod'
 
 import config from '../../common/config'
 import { AdapterResult } from '../types'
@@ -225,6 +227,69 @@ const getRentalObjectAvailabilities = async (
   }
 }
 
+// The rent rows of up to one search page of rental objects, in one call.
+// Codes leasing doesn't know are left out of the result.
+const getRentRowsByRentalObjectCodes = async (
+  rentalObjectCodes: string[]
+): Promise<
+  AdapterResult<
+    leasing.v1.RentalObjectRentRows[],
+    'bad-request' | 'unavailable' | 'unknown'
+  >
+> => {
+  try {
+    const response = await axios.post(
+      `${tenantsLeasesServiceUrl}/rental-objects/rent-rows/batch`,
+      { rentalObjectCodes },
+      // leasing-adapter sets validateStatus (<500) for the whole process, so
+      // set it here to read every status below ourselves.
+      { validateStatus: () => true }
+    )
+    if (response.status === 200) {
+      return {
+        ok: true,
+        data: z
+          .array(leasing.v1.RentalObjectRentRowsSchema)
+          .parse(response.data.content),
+      }
+    }
+    if (response.status === 400) {
+      logger.error(
+        { status: response.status, error: response.data?.error },
+        'leasing-adapter.getRentRowsByRentalObjectCodes: leasing rejected the request'
+      )
+      return { ok: false, err: 'bad-request' }
+    }
+    if (response.status === 503) {
+      logger.error(
+        { status: response.status, error: response.data?.error },
+        'leasing-adapter.getRentRowsByRentalObjectCodes: Tenfast unavailable'
+      )
+      return { ok: false, err: 'unavailable' }
+    }
+    logger.error(
+      { status: response.status, error: response.data?.error },
+      'leasing-adapter.getRentRowsByRentalObjectCodes: unexpected status'
+    )
+    return { ok: false, err: 'unknown' }
+  } catch (err: unknown) {
+    // A network error means leasing couldn't be reached at all. A ZodError
+    // means its answer couldn't be read.
+    if (err instanceof z.ZodError) {
+      logger.error(
+        { errors: err.errors },
+        'leasing-adapter.getRentRowsByRentalObjectCodes: response failed validation'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+    logger.error(
+      { error: err instanceof Error ? err.message : String(err) },
+      'leasing-adapter.getRentRowsByRentalObjectCodes: leasing unreachable'
+    )
+    return { ok: false, err: 'unavailable' }
+  }
+}
+
 export {
   getAllVacantParkingSpaces,
   getParkingSpaceByCode,
@@ -233,4 +298,5 @@ export {
   getRentalObjectAvailabilities,
   getRentalObjectLegacyRentByCode,
   getRentalObjectRentByCode,
+  getRentRowsByRentalObjectCodes,
 }

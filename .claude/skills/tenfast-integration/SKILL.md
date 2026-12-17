@@ -391,6 +391,20 @@ not force-zeroed. Confirmed with product (AVTAL-326, 2026-10): existing
 VAT on a rental object's own rows must not be stripped just because a
 particular lease doesn't itself require VAT.
 
+**Rent rows for many objects** (`getRentRowsByRentalObjectCodes`, behind
+`POST /rental-objects/rent-rows/batch`, used by core's
+`/rental-objects/search?includeRentRows=true`) also fails closed: it reads
+`hyror` from one batch-get call (no `includeAvtal`, up to 500 codes) and
+looks each row's article code up in the catalog. If the catalog can't be
+fetched it returns `could-not-fetch-articles` (leasing answers 503) rather
+than rows with Tenfast's internal article id as the code. It sends the
+yearly amount (`amount × 12`, rounded to öre) excluding VAT and the row's
+`vat` as `vatRate`. Read VAT from `vat`, not from a trailing `M`: most `M`
+articles have `vat` 0.25, but `TLADDBOXM` has 0. Checked on production
+2026-12-16: a parking space's own row is `HYRAP` with `vat` 0 even when its
+lease has `HYRAPM`, so parking VAT shows on the lease's rows, not the
+object's.
+
 Tests that exercise the article cache must bust it between cases — unlike
 the tag cache above, these tests use `jest.useFakeTimers()` +
 `jest.setSystemTime()` (a different time per test, `jest.useRealTimers()`

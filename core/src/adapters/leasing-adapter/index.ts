@@ -1079,6 +1079,7 @@ export {
   getRentalObjectAvailabilityByCode,
   getRentalObjectLegacyRentByCode,
   getRentalObjectRentByCode,
+  getRentRowsByRentalObjectCodes,
 } from './rental-objects'
 
 export {

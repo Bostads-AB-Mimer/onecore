@@ -4,6 +4,7 @@ import { generateRouteMetadata } from '@onecore/utilities'
 import { property } from '@onecore/types'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
+import * as leasingAdapter from '../../adapters/leasing-adapter'
 import {
   parseQuery,
   parseUpstream,
@@ -81,6 +82,9 @@ export const SearchRentalObjectsQuerySchema = z
     allProperties: property.BooleanQueryParamSchema.optional(),
     // Adds each row's details (area and base rent) under `details`.
     includeDetails: property.BooleanQueryParamSchema.optional(),
+    // Adds each row's rent rows from leasing under `rentRows`. Core-only: it
+    // is not sent to the property service.
+    includeRentRows: property.BooleanQueryParamSchema.optional(),
   })
   .refine(
     (query) => query.allProperties === true || hasAnyScope(query),
@@ -195,8 +199,12 @@ export const routes = (router: KoaRouter) => {
    *       the operating companies. `includeDetails=true` adds each row's
    *       details (area and base rent) under `details`. Details come from a
    *       cache and can be up to 10 minutes old; a row without a property code
-   *       gets no details. Requires the realm role rental-objects:read or
-   *       api-access.
+   *       gets no details. `includeRentRows=true` adds each row's own rent
+   *       rows from Tenfast under `rentRows`: yearly amounts excluding VAT,
+   *       with the VAT rate beside them. An object Tenfast doesn't have gets
+   *       an empty list. If the rent rows can't be fetched the whole call
+   *       fails with 503, rather than answer without them. Requires the realm
+   *       role rental-objects:read or api-access.
    *     tags:
    *       - Rental objects
    *     parameters:
@@ -211,6 +219,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
    *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies. Counts as a scope and cannot be combined with other scopes.' }
    *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
+   *       - { in: query, name: includeRentRows, schema: { type: boolean }, description: 'Add each row''s rent rows from Tenfast under rentRows' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: q, schema: { type: string } }
@@ -235,6 +244,8 @@ export const routes = (router: KoaRouter) => {
    *         description: Invalid query parameters
    *       500:
    *         description: Internal server error
+   *       503:
+   *         description: With includeRentRows, the rent rows could not be fetched. Try again later.
    *     security:
    *       - bearerAuth: []
    */
@@ -243,7 +254,8 @@ export const routes = (router: KoaRouter) => {
     const query = parseQuery(ctx, SearchRentalObjectsQuerySchema, metadata)
     if (!query) return
 
-    const result = await propertyBaseAdapter.searchRentalObjects(query)
+    const { includeRentRows, ...searchQuery } = query
+    const result = await propertyBaseAdapter.searchRentalObjects(searchQuery)
     if (!result.ok) {
       // The missing-scope case is caught by the schema above, so an upstream
       // 400 is something this schema doesn't check — a malformed uuid, or
@@ -258,6 +270,54 @@ export const routes = (router: KoaRouter) => {
       metadata
     )
     if (!content) return
+
+    if (includeRentRows && content.length > 0) {
+      const rentRowsResult =
+        await leasingAdapter.getRentRowsByRentalObjectCodes(
+          content.map((row) => row.rentalId)
+        )
+      if (!rentRowsResult.ok) {
+        if (rentRowsResult.err === 'unavailable') {
+          ctx.status = 503
+          ctx.body = { reason: 'Rent rows are unavailable', ...metadata }
+          return
+        }
+        ctx.status = 500
+        ctx.body = { reason: 'Internal server error', ...metadata }
+        return
+      }
+
+      // Codes are compared trimmed and upper-cased. The property service
+      // already trims them; this keeps a code from Xpand that differs only
+      // in blanks or case from matching nothing.
+      const normalizeCode = (code: string) => code.trim().toUpperCase()
+      const rowsByCode = new Map(
+        rentRowsResult.data.map((rentalObject) => [
+          normalizeCode(rentalObject.rentalObjectCode),
+          rentalObject.rows,
+        ])
+      )
+      // Parsed again so the rent rows, too, carry only the listed fields.
+      const withRentRows = parseUpstream(
+        ctx,
+        RentalObjectSearchResultSchema.array(),
+        content.map((row) => ({
+          ...row,
+          // Leasing leaves out objects Tenfast doesn't have. Tenfast is the
+          // master for rent rows, so such an object has none.
+          rentRows: rowsByCode.get(normalizeCode(row.rentalId)) ?? [],
+        })),
+        metadata
+      )
+      if (!withRentRows) return
+      ctx.body = {
+        content: withRentRows,
+        totalCount: result.data.totalCount,
+        ...metadata,
+      }
+      return
+    }
+
     ctx.body = { content, totalCount: result.data.totalCount, ...metadata }
   })
 

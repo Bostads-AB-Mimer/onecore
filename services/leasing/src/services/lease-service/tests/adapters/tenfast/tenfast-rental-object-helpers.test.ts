@@ -3,9 +3,13 @@ import {
   getNextLeaseId,
   getVacantFrom,
   isClaimingLease,
+  mapTenfastInvoiceRowToRentRow,
   mapTenfastRentalObjectToAvailabilityInfo,
 } from '../../../adapters/tenfast/tenfast-rental-object-helpers'
-import { TenfastLease } from '../../../adapters/tenfast/schemas'
+import {
+  TenfastLease,
+  toYearMonthDayString,
+} from '../../../adapters/tenfast/schemas'
 import * as factory from '../../factories'
 
 describe('tenfast-rental-object-helpers', () => {
@@ -571,4 +575,82 @@ describe('tenfast-rental-object-helpers', () => {
       expect(getNextLeaseId('p123 ', ['P123/04', 'p123/05m'])).toBe('p123/06')
     })
   })
+})
+
+describe(mapTenfastInvoiceRowToRentRow, () => {
+  const articleCodeById = new Map([['article-hyrag', 'HYRAG']])
+
+  it('gives the yearly amount excluding VAT, rounded to whole öre', () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({ amount: 1611.3, vat: 0.25 })
+
+    // Act
+    const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+    // Assert
+    expect(result.yearlyAmount).toBe(19335.6)
+    expect(result.vatRate).toBe(0.25)
+  })
+
+  it("looks the article code up from the row's article id", () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({
+      article: 'article-hyrag',
+      label: 'Hyra',
+    })
+
+    // Act
+    const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+    // Assert
+    expect(result.code).toBe('HYRAG')
+    expect(result.description).toBe('Hyra')
+  })
+
+  it.each([
+    ['is not in the catalog', 'article-unknown'],
+    ['is missing', null],
+  ])('gives a null code when the article %s', (_case, article) => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({ article })
+
+    // Act
+    const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+    // Assert
+    expect(result.code).toBeNull()
+  })
+
+  it('keeps the dates as days and gives null for a missing one', () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({
+      from: toYearMonthDayString(new Date(2026, 0, 1)),
+      to: null,
+    })
+
+    // Act
+    const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+    // Assert
+    expect(result.fromDate).toBe('2026-01-01')
+    expect(result.toDate).toBeNull()
+  })
+
+  it.each([
+    [false, false],
+    [true, true],
+    [null, true],
+  ])(
+    'gives includedInRent %s when includeInContract is %s',
+    (includeInContract, expected) => {
+      // Arrange
+      const row = factory.tenfastInvoiceRow.build({ includeInContract })
+
+      // Act
+      const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+      // Assert
+      expect(result.includedInRent).toBe(expected)
+    }
+  )
 })

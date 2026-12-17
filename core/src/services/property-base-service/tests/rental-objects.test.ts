@@ -5,6 +5,8 @@ import bodyParser from 'koa-bodyparser'
 
 import { routes as rentalObjectRoutes } from '../rental-objects'
 import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
+import * as leasingAdapter from '../../../adapters/leasing-adapter'
+import * as factory from '../../../../test/factories'
 import type { components } from '../../../adapters/property-base-adapter/generated/api-types'
 
 type RentalObjectSummary = components['schemas']['RentalObjectSummary']
@@ -219,6 +221,225 @@ describe('GET /rental-objects/search', () => {
     // Assert
     expect(res.status).toBe(200)
     expect(res.body.content[0].details).toEqual({ baseRent: 7250, area: 72.5 })
+  })
+
+  describe('includeRentRows', () => {
+    const otherObject: RentalObjectSummary = {
+      ...summary,
+      rentalId: '104-041-01-0102',
+    }
+
+    it.each(['true', 'false'])(
+      'is not forwarded to the property service (includeRentRows=%s)',
+      async (flag) => {
+        // Arrange
+        const spy = okOnce([summary])
+        jest
+          .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+          .mockResolvedValueOnce({ ok: true, data: [] })
+
+        // Act
+        await request(app.callback()).get(
+          `/rental-objects/search?propertyCodes=04101&includeRentRows=${flag}`
+        )
+
+        // Assert
+        expect(spy.mock.calls[0][0]).not.toHaveProperty('includeRentRows')
+      }
+    )
+
+    it('gives each object its own rent rows, fetched in one call for the page', async () => {
+      // Arrange
+      okOnce([summary, otherObject])
+      const ownRows = factory.rentalObjectRentRows.build({
+        rentalObjectCode: summary.rentalId,
+        rows: [factory.rentRow.build({ code: 'HYRAG' })],
+      })
+      const otherRows = factory.rentalObjectRentRows.build({
+        rentalObjectCode: otherObject.rentalId,
+        rows: [factory.rentRow.build({ code: 'HYRAGM', vatRate: 0.25 })],
+      })
+      const leasing = jest
+        .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: true, data: [otherRows, ownRows] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?allProperties=true&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(leasing).toHaveBeenCalledTimes(1)
+      expect(leasing).toHaveBeenCalledWith([
+        summary.rentalId,
+        otherObject.rentalId,
+      ])
+      expect(res.body.content).toEqual([
+        { ...summary, rentRows: ownRows.rows },
+        { ...otherObject, rentRows: otherRows.rows },
+      ])
+    })
+
+    it('matches codes that differ only in trailing blanks and case', async () => {
+      // Arrange
+      okOnce([{ ...summary, rentalId: '104-041-01-010a ' }])
+      const rows = factory.rentalObjectRentRows.build({
+        rentalObjectCode: '104-041-01-010A',
+      })
+      jest
+        .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: true, data: [rows] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.body.content[0].rentRows).toEqual(rows.rows)
+    })
+
+    it('gives an empty list to an object Tenfast does not have', async () => {
+      // Arrange
+      okOnce([summary])
+      jest
+        .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: true, data: [] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content[0].rentRows).toEqual([])
+    })
+
+    it('serves only the listed fields of a rent row even if leasing sends more', async () => {
+      // Arrange
+      okOnce([summary])
+      const row = factory.rentRow.build()
+      // Cast because the shared type doesn't allow the extra field.
+      const rowWithExtraField = {
+        ...row,
+        internalArticleId: 'article-1',
+      } as unknown as typeof row
+      jest
+        .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [
+            factory.rentalObjectRentRows.build({
+              rentalObjectCode: summary.rentalId,
+              rows: [rowWithExtraField],
+            }),
+          ],
+        })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.body.content[0].rentRows).toEqual([row])
+    })
+
+    it('keeps the details beside the rent rows when both flags are given', async () => {
+      // Arrange
+      const searchDetails = { baseRent: 7250, area: 72.5 }
+      okOnce([{ ...summary, details: searchDetails }])
+      const rows = factory.rentalObjectRentRows.build({
+        rentalObjectCode: summary.rentalId,
+      })
+      jest
+        .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: true, data: [rows] })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeDetails=true&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.body.content).toEqual([
+        { ...summary, details: searchDetails, rentRows: rows.rows },
+      ])
+    })
+
+    it('does not call leasing without the flag, and the rows have no rentRows', async () => {
+      // Arrange
+      okOnce([summary])
+      const leasing = jest.spyOn(
+        leasingAdapter,
+        'getRentRowsByRentalObjectCodes'
+      )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(leasing).not.toHaveBeenCalled()
+      expect(res.body.content).toEqual([summary])
+    })
+
+    it('does not call leasing for an empty page', async () => {
+      // Arrange
+      okOnce([], 0)
+      const leasing = jest.spyOn(
+        leasingAdapter,
+        'getRentRowsByRentalObjectCodes'
+      )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeRentRows=true'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual([])
+      expect(leasing).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['unavailable', 503],
+      ['bad-request', 500],
+      ['unknown', 500],
+    ] as const)(
+      'fails the whole call when leasing answers %s, rather than serve rows without rent rows',
+      async (err, status) => {
+        // Arrange
+        okOnce([summary])
+        jest
+          .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+          .mockResolvedValueOnce({ ok: false, err })
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/rental-objects/search?propertyCodes=04101&includeRentRows=true'
+        )
+
+        // Assert
+        expect(res.status).toBe(status)
+        expect(res.body.content).toBeUndefined()
+      }
+    )
+
+    it('returns 400 when includeRentRows is not true or false', async () => {
+      // Act
+      const res = await request(app.callback()).get(
+        '/rental-objects/search?propertyCodes=04101&includeRentRows=yes'
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+    })
   })
 
   it('returns the rows and the total count', async () => {
