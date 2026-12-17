@@ -1556,6 +1556,349 @@ export interface paths {
       }
     }
   }
+  '/lists/{listId}': {
+    /**
+     * Download a list
+     * @description An xlsx file with today's list. X-Row-Count gives the number of rows
+     * below the header.
+     * - securitas: parking spaces vacant (free for a new lease) on or
+     *   before today, picked the same way as the list of vacant parking
+     *   spaces: a space a next tenant has a lease on, signed or not, or
+     *   with a block without an end (also one starting later) is left
+     *   out, and so is one without a type or address. Without Besöksparkering,
+     *   Parkering Centrumanläggning, Parkeringsplats för rörelsehindrade
+     *   (compared ignoring case and surrounding spaces) and test objects
+     *   (rental ids starting with 000-). Columns Hyres-ID, Adress and Typ,
+     *   sorted by address.
+     * - student-apartments: vacant student apartments (category STUD), also
+     *   those vacant from a later date, with the columns of Bostads
+     *   Västerås' Xpand list: Hyresid, Benämning, Typ, Ledig fr.o.m,
+     *   Önskad avflyttning, Uthyrningsspärr fr.o.m./t.o.m.,
+     *   Spärranledning, Fastighet and Bostad.BOA. Ledig fr.o.m is the
+     *   day after the last lease ended, or after a rental block that
+     *   ends later, also one that has already ended, which is shown.
+     *   Objects with a rental block without an end are left out.
+     * - student-parking: vacant standard parking spaces (category STD) in
+     *   the student KVV area 61150, without Besöksparkering,
+     *   Motorcykelgarage and Parkeringsplats för rörelsehindrade, also
+     *   those vacant from a later date, with the same columns, Ledig
+     *   fr.o.m and block rule as student-apartments.
+     */
+    get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      responses: {
+        /** @description The list as an xlsx file. */
+        200: {
+          headers: {
+            'X-Row-Count'?: number
+            /** @description attachment; filename="{name}-yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas) */
+            'Content-Disposition'?: string
+          }
+          content: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': string
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The list's data could not be read (reason
+         * parking-spaces-unavailable for securitas, otherwise
+         * list-unavailable).
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'parking-spaces-unavailable' | 'list-unavailable'
+            }
+          }
+        }
+      }
+    }
+  }
+  '/lists/{listId}/settings': {
+    /**
+     * Who a list is sent to
+     * @description The saved recipient, and who changed it last and when. All three
+     * are null when no recipient has been saved yet.
+     */
+    get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      responses: {
+        /** @description The settings. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                recipient: string | null
+                updatedBy: string | null
+                /** Format: date-time */
+                updatedAt: string | null
+              }
+            }
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The settings could not be read (reason settings-unavailable),
+         * leasing does not know the list (reason unknown-list), or leasing
+         * rejected core's request (reason invalid-request).
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason:
+                'settings-unavailable' | 'unknown-list' | 'invalid-request'
+            }
+          }
+        }
+      }
+    }
+    /**
+     * Change who a list is sent to
+     * @description Saves the recipient (trimmed, lower case) with the logged-in user
+     * as the one who changed it.
+     */
+    put: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            recipient: string
+          }
+        }
+      }
+      responses: {
+        /** @description The saved settings. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                recipient: string | null
+                updatedBy: string | null
+                /** Format: date-time */
+                updatedAt: string | null
+              }
+            }
+          }
+        }
+        /**
+         * @description Not a valid e-mail address (reason invalid-email), or leasing
+         * rejected the request (reason invalid-request).
+         */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'invalid-email' | 'invalid-request'
+            }
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The settings could not be saved (reason settings-unavailable), or
+         * leasing does not know the list (reason unknown-list).
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'settings-unavailable' | 'unknown-list'
+            }
+          }
+        }
+      }
+    }
+  }
+  '/lists/{listId}/settings/log': {
+    /**
+     * Get a list's change log
+     * @description Every change of who the list is sent to, newest first.
+     */
+    get: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      responses: {
+        /** @description The changes, an empty array if there are none. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                previousRecipient: string | null
+                recipient: string
+                changedBy: string | null
+                /** Format: date-time */
+                changedAt: string
+              }[]
+            }
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description The log could not be read (reason settings-unavailable), or
+         * leasing does not know the list (reason unknown-list).
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'settings-unavailable' | 'unknown-list'
+            }
+          }
+        }
+      }
+    }
+  }
+  '/lists/{listId}/send': {
+    /**
+     * Send a list by e-mail
+     * @description Mails today's list as an xlsx file to the saved recipient.
+     * The request names the recipient the user confirmed; if a colleague
+     * has saved another one since, nothing is sent (409 recipient-changed).
+     * The list only ever goes to the saved recipient.
+     */
+    post: {
+      parameters: {
+        path: {
+          listId: 'securitas' | 'student-apartments' | 'student-parking'
+        }
+      }
+      requestBody: {
+        content: {
+          'application/json': {
+            recipient: string
+          }
+        }
+      }
+      responses: {
+        /** @description The list was sent. */
+        200: {
+          content: {
+            'application/json': {
+              content: {
+                recipient: string
+                rowCount: number
+                filename: string
+              }
+            }
+          }
+        }
+        /** @description The confirmed recipient is missing (reason invalid-request). */
+        400: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'invalid-request'
+            }
+          }
+        }
+        /** @description Unknown list (reason unknown-list). */
+        404: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'unknown-list'
+            }
+          }
+        }
+        /**
+         * @description No recipient is saved (reason no-recipient), or the saved one is
+         * not the confirmed one (reason recipient-changed).
+         */
+        409: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason: 'no-recipient' | 'recipient-changed'
+            }
+          }
+        }
+        /**
+         * @description The settings could not be read (reason settings-unavailable,
+         * unknown-list, or invalid-request when leasing rejected core's
+         * request), the list's data could not be read (reason
+         * parking-spaces-unavailable for securitas, otherwise
+         * list-unavailable), or the e-mail service answered with an error
+         * or not at all (reason send-failed). After send-failed the list
+         * may still have been sent.
+         */
+        500: {
+          content: {
+            'application/json': {
+              error: string
+              /** @enum {string} */
+              reason:
+                | 'settings-unavailable'
+                | 'unknown-list'
+                | 'invalid-request'
+                | 'parking-spaces-unavailable'
+                | 'list-unavailable'
+                | 'send-failed'
+            }
+          }
+        }
+      }
+    }
+  }
   '/listings': {
     /**
      * Get listings

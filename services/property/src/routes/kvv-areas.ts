@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import {
   listKvvAreas,
+  listRentalIdsInKvvArea,
   resolveKvvArea,
   updateKvvAreaResponsible,
 } from '../adapters/kvv-area-adapter'
@@ -15,6 +16,10 @@ import {
   PropertyKvvAreaLookupSchema,
   ResolveKvvAreaQuerySchema,
 } from '../types/kvv-area'
+
+const RentalObjectsQuerySchema = z.object({
+  type: z.enum(['parking-space']),
+})
 
 const QuerySchema = z.object({
   responsibleUserId: z
@@ -189,6 +194,94 @@ export const routes = (router: KoaRouter) => {
       ctx.body = {
         reason: 'Internal server error',
         code: 'KVV_AREA_LOOKUP_FAILED',
+        ...metadata,
+      }
+    }
+  })
+
+  /**
+   * @swagger
+   * /kvv-areas/{code}/rental-objects:
+   *   get:
+   *     summary: List the rental ids of the parking spaces in a KVV-area
+   *     description: |
+   *       Returns the rental ids (Xpand `hyresid`) of the parking spaces that
+   *       lie in the KVV-area with the given code. Like /kvv-areas/resolve, a
+   *       building's row in `onecore_kvv_area_exception` wins over its
+   *       property's `onecore_property_kvv_area` link. An area without parking
+   *       spaces gives an empty list.
+   *     tags:
+   *       - Kvv Areas
+   *     parameters:
+   *       - in: path
+   *         name: code
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The KVV-area code, e.g. 61150.
+   *       - in: query
+   *         name: type
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [parking-space]
+   *         description: Which rental objects to list. Only parking spaces today.
+   *     responses:
+   *       200:
+   *         description: The rental ids in the area.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: string
+   *       400:
+   *         description: Missing or unsupported type.
+   *       404:
+   *         description: No KVV-area has the code.
+   *       500:
+   *         description: Internal server error.
+   */
+  router.get('(.*)/kvv-areas/:code/rental-objects', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx, ['type'])
+    const type = RentalObjectsQuerySchema.safeParse(ctx.query)
+    if (!type.success) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'Invalid query parameters',
+        code: 'INVALID_TYPE',
+        data: formatZodIssues(type.error),
+        ...metadata,
+      }
+      return
+    }
+
+    try {
+      const rentalIds = await listRentalIdsInKvvArea(
+        ctx.params.code,
+        type.data.type
+      )
+
+      if (!rentalIds) {
+        ctx.status = 404
+        ctx.body = {
+          reason: 'KVV-area not found',
+          code: 'KVV_AREA_NOT_FOUND',
+          ...metadata,
+        }
+        return
+      }
+
+      ctx.body = { content: rentalIds, ...metadata }
+    } catch (err) {
+      logger.error({ err, code: ctx.params.code }, 'kvv-areas.rental-objects')
+      ctx.status = 500
+      ctx.body = {
+        reason: 'Internal server error',
+        code: 'KVV_AREA_RENTAL_OBJECTS_FAILED',
         ...metadata,
       }
     }

@@ -1375,6 +1375,92 @@ export async function listKvvAreas(
   }
 }
 
+/** Rental ids of the parking spaces in the KVV area with the given code. */
+export async function getRentalIdsInKvvArea(
+  kvvAreaCode: string
+): Promise<AdapterResult<string[], 'kvv-area-not-found' | 'unknown'>> {
+  try {
+    const { data, response } = await client().GET(
+      '/kvv-areas/{code}/rental-objects',
+      {
+        params: {
+          path: { code: kvvAreaCode },
+          query: { type: 'parking-space' },
+        },
+      }
+    )
+
+    if (response.status === 404) {
+      logger.warn(
+        { kvvAreaCode },
+        'property-base-adapter.getRentalIdsInKvvArea'
+      )
+      return { ok: false, err: 'kvv-area-not-found' }
+    }
+    if (!response.ok || !data?.content) {
+      logger.error(
+        { kvvAreaCode, status: response.status },
+        'property-base-adapter.getRentalIdsInKvvArea'
+      )
+      return { ok: false, err: 'unknown' }
+    }
+    return { ok: true, data: data.content }
+  } catch (err) {
+    logger.error(
+      { err, kvvAreaCode },
+      'property-base-adapter.getRentalIdsInKvvArea'
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+type RentalBlockOfRentalId = NonNullable<
+  paths['/residences/rental-blocks/for-rental-ids']['get']['responses']['200']['content']['application/json']['content']
+>[number]
+
+// Rental ids a request: 200 ids of about 20 characters each keep the URL
+// near 4 KB, well under what proxies accept (often 8 KB).
+const RENTAL_BLOCKS_CHUNK_SIZE = 200
+
+/** Blocks on the given rental ids ending on or after the day (yyyy-mm-dd), or never. */
+export async function getRentalBlocksForRentalIds(
+  rentalIds: string[],
+  endedOnOrAfter: string
+): Promise<AdapterResult<RentalBlockOfRentalId[], 'unknown'>> {
+  const chunks: string[][] = []
+  for (let i = 0; i < rentalIds.length; i += RENTAL_BLOCKS_CHUNK_SIZE)
+    chunks.push(rentalIds.slice(i, i + RENTAL_BLOCKS_CHUNK_SIZE))
+
+  try {
+    const answers = await Promise.all(
+      chunks.map((rentalId) =>
+        client().GET('/residences/rental-blocks/for-rental-ids', {
+          params: { query: { rentalId, endedOnOrAfter } },
+        })
+      )
+    )
+
+    const blocks: RentalBlockOfRentalId[] = []
+    for (const { data, response } of answers) {
+      if (!response.ok || !data?.content) {
+        logger.error(
+          { status: response.status, count: rentalIds.length },
+          'property-base-adapter.getRentalBlocksForRentalIds'
+        )
+        return { ok: false, err: 'unknown' }
+      }
+      blocks.push(...data.content)
+    }
+    return { ok: true, data: blocks }
+  } catch (err) {
+    logger.error(
+      { err, count: rentalIds.length },
+      'property-base-adapter.getRentalBlocksForRentalIds'
+    )
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type PropertyKvvAreaLookup = components['schemas']['PropertyKvvAreaLookup']
 
 export async function getKvvAreaByPropertyCode(

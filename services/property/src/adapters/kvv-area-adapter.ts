@@ -190,6 +190,51 @@ export const getKvvAreaExceptions = async (): Promise<
   }
 }
 
+export type KvvAreaRentalObjectType = 'parking-space'
+
+/**
+ * Rental ids of the parking spaces that lie in a KVV area, with the same rule
+ * as resolveKvvArea: a building exception wins over the property's link.
+ * Returns null when no KVV area has the code.
+ */
+export const listRentalIdsInKvvArea = async (
+  kvvAreaCode: string,
+  // Only parking spaces are listed today; the parameter keeps the route
+  // explicit about what it returns.
+  _type: KvvAreaRentalObjectType
+): Promise<string[] | null> => {
+  try {
+    const area = await prisma.onecoreKvvArea.findUnique({
+      where: { code: kvvAreaCode.trim() },
+      select: { id: true },
+    })
+    if (!area) return null
+
+    // 'babps' is Xpand's object type for a parking space. Xpand pads codes
+    // with spaces, so both sides of each join are trimmed.
+    const rows = await prisma.$queryRaw<{ rentalId: string }[]>`
+      SELECT DISTINCT LTRIM(RTRIM(b.hyresid)) AS rentalId
+      FROM dbo.babuf b
+      INNER JOIN dbo.cmobj o ON o.keycmobj = b.keycmobj
+      LEFT JOIN dbo.onecore_kvv_area_exception e
+        ON e.object_type = 'building' AND e.code = LTRIM(RTRIM(b.bygcode))
+      LEFT JOIN dbo.onecore_property_kvv_area p
+        ON p.property_code = LTRIM(RTRIM(b.fstcode))
+      WHERE b.deletemark = 0
+        AND o.keycmobt = 'babps'
+        AND b.hyresid IS NOT NULL
+        AND COALESCE(e.kvv_area_id, p.kvv_area_id) = ${area.id}
+    `
+    return rows.map((row) => row.rentalId)
+  } catch (err) {
+    logger.error(
+      { err, kvvAreaCode },
+      'kvv-area-adapter.listRentalIdsInKvvArea'
+    )
+    throw err
+  }
+}
+
 export type ListKvvAreasFilter = {
   // When given, only areas whose responsible kvartersvärd is one of these
   // Keycloak user ids are returned. Omit to list every area.
