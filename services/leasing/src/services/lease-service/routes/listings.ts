@@ -1140,8 +1140,7 @@ export const routes = (router: KoaRouter) => {
    *       '404':
    *         description: Listing not found.
    *       '409':
-   *         description: Status 5 (Draft) was sent but the listing is not scheduled — already live, already a draft or otherwise not Active (listing-not-scheduled).
-   *         description: status is Active, but the listing isn't Draft or already Active (invalid-status-transition).
+   *         description: Status 5 (Draft) was sent but the listing is not scheduled — already live, already a draft or otherwise not Active (listing-not-scheduled), or status is Active but the listing isn't Draft or already Active (invalid-status-transition).
    *       '500':
    *         description: Internal server error.
    */
