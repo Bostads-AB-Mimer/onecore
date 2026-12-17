@@ -64,8 +64,9 @@ Every read through core passes through `revealProtectedTenants`; a direct read o
 without `verifiedTenants` returns protected tenants redacted. If the lease lookup fails, the
 contact stays redacted (fails closed).
 Names of related contacts (`relatedContacts`) are always redacted for protected identities.
-Leasing's legacy contact model still hides the identity of every protected identity; core's
-`/contacts/:contactCode` and `/tenants/by-contact-code/:contactCode` fill it in from this service
+Leasing's legacy contact model still hides the identity and email address of every protected
+identity; core's `/contacts/:contactCode` and `/tenants/by-contact-code/:contactCode` fill both
+in from this service
 (`withProtectedIdentityDetails` with `tenantAwareContactLookup`), so the kundkort follows the same
 rule. They also set
 `protectedIdentityDetails` (`shown`, `withheld`, or `unavailable` when this service could not be
