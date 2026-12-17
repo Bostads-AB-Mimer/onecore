@@ -197,6 +197,29 @@ export const RentalObjectDetailsSchema = z.object({
 
 export type RentalObjectDetails = z.infer<typeof RentalObjectDetailsSchema>
 
+// The details the search adds per row: the measures only. The search is open
+// to integration roles, so the free text (additionalInfo) and the facility id
+// stay on /rental-objects/details, which needs api-access.
+export const RentalObjectSearchDetailsSchema = RentalObjectDetailsSchema.pick({
+  baseRent: true,
+  area: true,
+})
+
+export type RentalObjectSearchDetails = z.infer<
+  typeof RentalObjectSearchDetailsSchema
+>
+
+// One row of the rental-object search. `details` is present only with
+// includeDetails=true, so an integration gets the area without a second call.
+// Search-only: the tree and the per-property list never carry details.
+export const RentalObjectSearchResultSchema = RentalObjectSummarySchema.extend({
+  details: RentalObjectSearchDetailsSchema.optional(),
+})
+
+export type RentalObjectSearchResult = z.infer<
+  typeof RentalObjectSearchResultSchema
+>
+
 // A subtype caption an object carries, scoped to its object type — the code
 // is only unique within a type, so filters pass `type:code` pairs.
 export const RentalObjectSubtypeSchema = z.object({
