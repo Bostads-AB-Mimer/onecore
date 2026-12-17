@@ -13,7 +13,7 @@ import {
 } from '../constants'
 import type { ActionOption } from '../lib/actionOptions'
 import { CostResponsibilitySelect } from './CostResponsibilitySelect'
-import { PhotoCapture, type InspectionPhotoUploadContext } from './PhotoCapture'
+import { type InspectionPhotoUploadContext, PhotoCapture } from './PhotoCapture'
 
 interface ComponentInspectionCardProps {
   label: string

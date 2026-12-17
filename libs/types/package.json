@@ -28,9 +28,6 @@
     "prettier": "prettier --check ./src",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "release-please": "^16.18.0"
-  },
   "devDependencies": {
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",

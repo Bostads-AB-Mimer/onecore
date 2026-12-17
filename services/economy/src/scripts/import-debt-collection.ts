@@ -7,6 +7,7 @@ import {
   enrichRentInvoices,
   EnrichResponse,
 } from '../services/debt-collection-service/service'
+import { CsvError } from '../services/debt-collection-service/csv-error'
 import { sendEmail } from '../common/adapters/infobip-adapter'
 import SftpClient, { FileInfo } from 'ssh2-sftp-client'
 
@@ -133,6 +134,12 @@ export const createBufferForSergel = (contents: string) => {
   return Buffer.from(contents.replaceAll('\n', '\r\n'), 'latin1')
 }
 
+// The run mail goes to finance, who need to see why a file stopped, e.g. a
+// missing OCR. CsvError messages name a line number and no customer data.
+// Other errors may contain anything, so the mail points to the log instead.
+export const getFailureReason = (error: Error) =>
+  error instanceof CsvError ? error.message : 'oväntat fel, se loggen'
+
 const enrichers: Record<
   DebtCollectionFile['type'],
   (s: string) => Promise<EnrichResponse>
@@ -175,12 +182,12 @@ export const processDebtCollectionFiles = async () => {
 
       if (!response.ok) {
         logger.error(
-          response.error,
-          `Failed to process file ${debtCollectionFile}`
+          { err: response.error, fileName: debtCollectionFile.fileName },
+          'Failed to process debt collection file'
         )
         errors.push(debtCollectionFile.fileName)
         notification.push(
-          'Kunde inte hantera filen ' + debtCollectionFile.fileName
+          `Kunde inte hantera filen ${debtCollectionFile.fileName}: ${getFailureReason(response.error)}`
         )
         continue
       }

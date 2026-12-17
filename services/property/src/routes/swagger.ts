@@ -2,6 +2,7 @@ import KoaRouter from '@koa/router'
 import swaggerJsdoc from 'swagger-jsdoc'
 import zodToJsonSchema from 'zod-to-json-schema'
 import { property } from '@onecore/types'
+import { z } from 'zod'
 
 import * as types from '@src/types'
 
@@ -16,6 +17,10 @@ const schemas = {
     name: 'ResidenceDetails',
     target: 'openApi3',
   }).definitions,
+  ...zodToJsonSchema(property.ResidenceMediaSchema, {
+    name: 'ResidenceMedia',
+    target: 'openApi3',
+  }).definitions,
   ...zodToJsonSchema(types.ResidenceSearchResultSchema, {
     name: 'ResidenceSearchResult',
     target: 'openApi3',
@@ -26,6 +31,10 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.PropertySchema, {
     name: 'Property',
+    target: 'openApi3',
+  }).definitions,
+  ...zodToJsonSchema(property.PropertyAreasSchema, {
+    name: 'PropertyAreas',
     target: 'openApi3',
   }).definitions,
   ...zodToJsonSchema(types.PropertyDetailsSchema, {
@@ -106,6 +115,10 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.BlockReasonSchema, {
     name: 'BlockReason',
+    target: 'openApi3',
+  }).definitions,
+  ...zodToJsonSchema(types.GetRentalIdsWithBlockResponseSchema, {
+    name: 'GetRentalIdsWithBlockResponse',
     target: 'openApi3',
   }).definitions,
   ...zodToJsonSchema(types.ComponentCategorySchema, {
@@ -223,12 +236,23 @@ const schemas = {
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
-  ...zodToJsonSchema(types.AnalyzeComponentImageRequestSchema, {
+  ...zodToJsonSchema(property.AnalyzeComponentImageRequestSchema, {
     name: 'AnalyzeComponentImageRequest',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,
-  ...zodToJsonSchema(types.AIComponentAnalysisSchema, {
+  ...zodToJsonSchema(
+    z.object({
+      error: z.string(),
+      reason: property.AnalyzeComponentImageErrorCodeSchema,
+    }),
+    {
+      name: 'AnalyzeComponentImageError',
+      target: 'openApi3',
+      $refStrategy: 'none',
+    }
+  ).definitions,
+  ...zodToJsonSchema(property.AIComponentAnalysisSchema, {
     name: 'AIComponentAnalysis',
     target: 'openApi3',
     $refStrategy: 'none',
@@ -290,6 +314,11 @@ const schemas = {
   }).definitions,
   ...zodToJsonSchema(types.RentalObjectDetailsSchema, {
     name: 'RentalObjectDetails',
+    target: 'openApi3',
+    $refStrategy: 'none',
+  }).definitions,
+  ...zodToJsonSchema(types.RentalObjectSearchResultSchema, {
+    name: 'RentalObjectSearchResult',
     target: 'openApi3',
     $refStrategy: 'none',
   }).definitions,

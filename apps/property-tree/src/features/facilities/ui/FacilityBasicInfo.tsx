@@ -1,5 +1,7 @@
 import { Loader2 } from 'lucide-react'
 
+import { KvvResponsibleField } from '@/entities/kvv-area'
+
 import { components } from '@/services/api/core/generated/api-types'
 
 import { useIsMobile } from '@/shared/hooks/useMobile'
@@ -10,6 +12,7 @@ interface FacilityBasicInfoProps {
   rent?: number
   isRented?: boolean
   isLoadingLease?: boolean
+  isLoadingRent?: boolean
 }
 
 export const FacilityBasicInfo = ({
@@ -17,6 +20,7 @@ export const FacilityBasicInfo = ({
   rent,
   isRented,
   isLoadingLease,
+  isLoadingRent,
 }: FacilityBasicInfoProps) => {
   const isMobile = useIsMobile()
 
@@ -46,6 +50,13 @@ export const FacilityBasicInfo = ({
                 {facility.rentalInformation?.rentalId || '-'}
               </p>
             </div>
+            <KvvResponsibleField
+              location={
+                facility.rentalInformation?.rentalId
+                  ? { rentalId: facility.rentalInformation.rentalId }
+                  : undefined
+              }
+            />
             <div>
               <p className="text-sm text-muted-foreground">Typ</p>
               <p className="font-medium">{facility.type.name || '-'}</p>
@@ -72,9 +83,9 @@ export const FacilityBasicInfo = ({
               </p>
             </div>
             <div>
-              <p className="text-sm text-muted-foreground">Månadshyra</p>
+              <p className="text-sm text-muted-foreground">Hyra för objekt</p>
               <p className="font-medium">
-                {isLoadingLease ? (
+                {isLoadingRent ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Laddar...

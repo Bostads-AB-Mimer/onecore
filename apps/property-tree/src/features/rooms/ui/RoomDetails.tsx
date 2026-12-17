@@ -1,7 +1,5 @@
 import type { components } from '@/services/api/core/generated/api-types'
 
-import { getOrientationText } from '../lib/getRoomOrientation'
-
 type Room = components['schemas']['Room']
 
 interface RoomDetailsProps {
@@ -10,18 +8,12 @@ interface RoomDetailsProps {
 
 export const RoomDetails = ({ room }: RoomDetailsProps) => {
   const features = [
-    room.features.isHeated && 'Uppvärmt',
-    room.features.hasThermostatValve && 'Termostatventil',
     room.features.hasToilet && 'Toalett',
     room.usage.shared && 'Delat utrymme',
   ].filter(Boolean)
 
   const fields = [
     { label: 'Typ', value: room.roomType?.name || '-' },
-    {
-      label: 'Orientering',
-      value: getOrientationText(room.features.orientation),
-    },
     {
       label: 'Egenskaper',
       value: features.length > 0 ? features.join(', ') : 'Inga',

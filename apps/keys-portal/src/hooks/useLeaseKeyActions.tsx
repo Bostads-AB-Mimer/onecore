@@ -158,7 +158,6 @@ export function useLeaseKeyActions({
         open: ret.open,
         keyIds: ret.keyIds,
         cardIds: ret.cardIds,
-        leaseEndDate: lease.leaseEndDate,
         onOpenChange: (open: boolean) => setRet((r) => ({ ...r, open })),
         onSuccess: async () => {
           await refreshStatuses()

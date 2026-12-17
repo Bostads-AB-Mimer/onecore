@@ -34,6 +34,11 @@ Apart from the core orchestration service, packages belong to one of three categ
     └── economy/
 ```
 
+### Documentation
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — system architecture overview: apps, services, internal structure
+- For external integrations and incident troubleshooting, see `ONECORE-INTEGRATIONS.md` and `ONECORE-TROUBLESHOOTING.md` in the private `mimer-onecore-operations` repo
+
 ### Getting started
 
 #### Requirements
@@ -119,8 +124,8 @@ In the dev cluster, database creation is handled automatically by an init contai
 
 ```sh
 pnpm run dev # runs everything
-pnpm run dev -- --filter='!@onecore/property' # runs everything except for @onecore/property
-pnpm run dev -- --filter='@onecore/property' # runs only @onecore/property
+pnpm run dev --filter='!@onecore/property' # runs everything except for @onecore/property
+pnpm run dev --filter='@onecore/property' # runs only @onecore/property
 ```
 
 Furthermore, turborepo handles different packages dependencies. If we run @onecore/leasing, which uses libs/types and libs/utilities, both of these packages will be built before leasing starts.

@@ -1,4 +1,4 @@
-import { Contact, RentInvoiceRow } from '@onecore/types'
+import { Contact, InvoiceRow, RentalProperty } from '@onecore/types'
 
 export type XledgerRentCase = {
   contactCode: string
@@ -8,8 +8,11 @@ export type XledgerRentCase = {
   totalAmount: number
   remainingAmount: number
   comment?: string
+  // Only in the ströfaktura file, once Xledger sends the OCR column (EKO-105).
+  ocr?: string
 }
 
+// Indexes with the optional OCR column removed, see importInvoicesFromCsv.
 export const XledgerRentCaseColumnIndexes = {
   contactCode: 0,
   invoiceNumber: 1,
@@ -51,21 +54,10 @@ export type EnrichedXledgerBalanceCorrection = XledgerBalanceCorrection &
       }
   )
 
-export type RentalProperty = {
-  rentalPropertyType: 'Residence' | 'ParkingSpace' | 'Facility' | 'Other'
-  rentalId: string
-  address: string
-  code: string
-  postalCode: string | null
-  city: string | null
-  type: string
-  areaSize: number | null
-}
-
 export type RentInvoice = {
   invoiceNumber: string
   reference: string
-  roundoff: number
+  roundoff?: number
   fromDate: Date
   toDate: Date
   invoiceDate: Date
@@ -82,14 +74,15 @@ export type OtherInvoice = {
   expiryDate: Date
   careOf?: string
   comment?: string
+  ocr?: string
 }
 
-export type Invoice = {
+export type DebtCollectionInvoice = {
   invoiceNumber: string
   invoiceDate: Date
   expiryDate: Date
   amount: number
-  rows: RentInvoiceRow[]
+  rows: InvoiceRow[]
   comment: string
   reference?: string
   fromDate?: Date
@@ -97,9 +90,11 @@ export type Invoice = {
   rentalProperties: RentalProperty[]
   lastDebitDate?: Date
   careOf?: string
+  // Written in post 130 when set. Only ströfakturor have one (EKO-105).
+  ocr?: string
 }
 
 export type EnrichedXledgerRentCase = XledgerRentCase & {
   contact: Contact
-  invoice: Invoice
+  invoice: DebtCollectionInvoice
 }

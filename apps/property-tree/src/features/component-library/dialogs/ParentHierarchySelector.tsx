@@ -109,31 +109,36 @@ export function ParentHierarchySelector({
   const selectedType = types?.find((t) => t.id === selectedTypeId)
   const selectedSubtype = subtypes?.find((s) => s.id === selectedSubtypeId)
 
-  // Get the direct parent ID based on entity type
-  const getDirectParentId = (): string | undefined => {
-    switch (entityType) {
-      case 'type':
-        return selectedCategoryId
-      case 'subtype':
-        return selectedTypeId
-      case 'model':
-        return selectedSubtypeId
-      case 'instance':
-        return selectedSubtypeId
-      default:
-        return undefined
-    }
-  }
-
   // Notify parent component when the direct parent changes
   useEffect(() => {
+    // Get the direct parent ID based on entity type
+    const getDirectParentId = (): string | undefined => {
+      switch (entityType) {
+        case 'type':
+          return selectedCategoryId
+        case 'subtype':
+          return selectedTypeId
+        case 'model':
+          return selectedSubtypeId
+        case 'instance':
+          return selectedSubtypeId
+        default:
+          return undefined
+      }
+    }
     const directParentId = getDirectParentId()
     onParentChange(
       directParentId,
       selectedSubtypeId,
       categories?.find((c) => c.id === selectedCategoryId)?.type
     )
-  }, [selectedCategoryId, selectedTypeId, selectedSubtypeId, categories])
+  }, [
+    selectedCategoryId,
+    selectedTypeId,
+    selectedSubtypeId,
+    categories,
+    entityType,
+  ])
 
   // Handle category change - reset all child selections
   const handleCategoryChange = (categoryId: string) => {

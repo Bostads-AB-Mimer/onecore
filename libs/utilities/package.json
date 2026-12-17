@@ -13,6 +13,9 @@
     "url": "https://github.com/Bostads-AB-Mimer/onecore-utilities/issues"
   },
   "author": "Anders Norrback Bornholm",
+  "engines": {
+    "node": ">=20"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -49,8 +52,7 @@
     "pino-elasticsearch": "^8.1.0",
     "pino-multi-stream": "^6.0.0",
     "pino-pretty": "^11.3.0",
-    "prettier": "^3.9.6",
-    "release-please": "^16.18.0"
+    "prettier": "^3.9.6"
   },
   "devDependencies": {
     "@eslint/js": "9.32.0",

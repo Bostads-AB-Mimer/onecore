@@ -20,7 +20,7 @@ interface UnifiedSearchProps {
 const isValidPnr = (value: string) =>
   /^(?:\d{6}|\d{8})-?\d{4}$/.test(value.trim())
 
-// Prefix set mirrors leasing's searchTermAnalyzer: P = person, F = company,
+// Contact code prefixes: P = person, F = company,
 // K = municipal/public sector (e.g. K010000 Västerås Stad), plus I, L, S, Ö.
 const isContactCode = (value: string) => {
   const trimmed = value.trim().toUpperCase()
@@ -84,11 +84,7 @@ export function useUnifiedSearch({ onResultFound }: UnifiedSearchProps) {
             return
           }
           setSearchValue(rentalId)
-          const contracts = await fetchLeasesByRentalPropertyId(rentalId, {
-            includeUpcomingLeases: true,
-            includeTerminatedLeases: true,
-            includeContacts: true,
-          })
+          const contracts = await fetchLeasesByRentalPropertyId(rentalId)
           const tenant = pickPrimaryTenant(contracts)
           onResultFound(tenant, contracts, rentalId, 'object')
         }
@@ -194,11 +190,7 @@ export function useUnifiedSearch({ onResultFound }: UnifiedSearchProps) {
   const handleSearchByObjectId = async (id: string) => {
     setLoading(true)
     try {
-      const contracts = await fetchLeasesByRentalPropertyId(id, {
-        includeUpcomingLeases: true,
-        includeTerminatedLeases: true,
-        includeContacts: true,
-      })
+      const contracts = await fetchLeasesByRentalPropertyId(id)
 
       const tenant = pickPrimaryTenant(contracts)
       onResultFound(tenant, contracts, id, 'object')

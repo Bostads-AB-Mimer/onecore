@@ -4,6 +4,8 @@ import { workOrderService } from '@/services/api/core'
 
 import { ContextType } from '@/shared/types/ui'
 
+import { sortWorkOrdersNewestFirst } from '../lib/sortWorkOrders'
+
 export const useWorkOrders = (id: string, contextType: ContextType) => {
   const getWorkOrdersFn = () => {
     switch (contextType) {
@@ -42,6 +44,11 @@ export const useWorkOrders = (id: string, contextType: ContextType) => {
   const workOrdersQuery = useQuery({
     queryKey: ['workOrders', contextType, id],
     queryFn: getWorkOrdersFn,
+    // Sorted here so every work order list, and the first rows the table
+    // shows before "Visa fler", is newest first across Odoo and Xpand.
+    // `?? []`: getWorkOrdersFn has no case for the context types that are
+    // never enabled, so its type allows undefined.
+    select: (orders) => sortWorkOrdersNewestFirst(orders ?? []),
     enabled: isImplemented,
   })
 

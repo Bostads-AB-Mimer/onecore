@@ -1,12 +1,16 @@
 import KoaRouter from '@koa/router'
+import {
+  logger,
+  generateRouteMetadata,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
+import { LeaseType, property } from '@onecore/types'
 import { z } from 'zod'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
-
-import { logger, generateRouteMetadata } from '@onecore/utilities'
-import { property } from '@onecore/types'
 import { registerSchema } from '../../utils/openapi'
+import { parseUpstream } from '../../utils/route-helpers'
 import * as schemas from './schemas'
 import { calculateResidenceStatus } from './calculate-residence-status'
 
@@ -52,8 +56,10 @@ export const routes = (router: KoaRouter) => {
   registerSchema('Company', schemas.CompanySchema)
   registerSchema('CompanyDetails', schemas.CompanyDetailsSchema)
   registerSchema('Property', schemas.PropertySchema)
+  registerSchema('PropertyListItem', schemas.PropertyListItemSchema)
   registerSchema('Residence', schemas.ResidenceSchema)
   registerSchema('ResidenceDetails', schemas.ResidenceDetailsSchema)
+  registerSchema('ResidenceMedia', property.ResidenceMediaSchema)
   registerSchema('ResidenceSummary', schemas.ResidenceSummarySchema)
   registerSchema('Staircase', schemas.StaircaseSchema)
   registerSchema('Room', schemas.RoomSchema)
@@ -65,6 +71,10 @@ export const routes = (router: KoaRouter) => {
   registerSchema(
     'RentalBlockWithRentalObject',
     schemas.RentalBlockWithRentalObjectSchema
+  )
+  registerSchema(
+    'RentalIdsWithBlockResponse',
+    schemas.RentalIdsWithBlockResponseSchema
   )
   registerSchema('FacilitySearchResult', schemas.FacilitySearchResultSchema)
   registerSchema('ResidenceSearchResult', schemas.ResidenceSearchResultSchema)
@@ -135,9 +145,13 @@ export const routes = (router: KoaRouter) => {
   registerSchema('DocumentWithUrl', schemas.DocumentWithUrlSchema)
   registerSchema(
     'AnalyzeComponentImageRequest',
-    schemas.AnalyzeComponentImageRequestSchema
+    property.AnalyzeComponentImageRequestSchema
   )
-  registerSchema('AIComponentAnalysis', schemas.AIComponentAnalysisSchema)
+  registerSchema('AIComponentAnalysis', property.AIComponentAnalysisSchema)
+  registerSchema(
+    'AnalyzeComponentImageError',
+    schemas.AnalyzeComponentImageErrorSchema
+  )
   registerSchema(
     'ApartmentTemperaturePoint',
     schemas.ApartmentTemperaturePointSchema
@@ -177,6 +191,10 @@ export const routes = (router: KoaRouter) => {
   registerSchema('PatchedKvvArea', schemas.PatchedKvvAreaSchema)
   registerSchema('RentalObjectSummary', schemas.RentalObjectSummarySchema)
   registerSchema('RentalObjectDetails', schemas.RentalObjectDetailsSchema)
+  registerSchema(
+    'RentalObjectSearchResult',
+    schemas.RentalObjectSearchResultSchema
+  )
   registerSchema('RentalObjectSubtype', schemas.RentalObjectSubtypeSchema)
   registerSchema('PropertyTreeGroup', schemas.PropertyTreeGroupSchema)
   registerSchema('PropertyTree', schemas.PropertyTreeSchema)
@@ -228,7 +246,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/buildings', async (ctx) => {
+  router.get('/buildings', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const params = schemas.GetBuildingsQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
@@ -316,7 +334,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/buildings/:id', async (ctx) => {
+  router.get('/buildings/:id', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { id } = ctx.params
 
@@ -401,7 +419,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/buildings/by-building-code/:buildingCode', async (ctx) => {
+  router.get('/buildings/by-building-code/:buildingCode', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { buildingCode } = ctx.params
 
@@ -478,7 +496,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/buildings/by-property-code/:propertyCode', async (ctx) => {
+  router.get('/buildings/by-property-code/:propertyCode', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { propertyCode } = ctx.params
 
@@ -536,7 +554,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/companies', async (ctx) => {
+  router.get('/companies', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     try {
@@ -615,7 +633,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/companies/:organizationNumber', async (ctx) => {
+  router.get('/companies/:organizationNumber', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { organizationNumber } = ctx.params
 
@@ -710,7 +728,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/residences', async (ctx) => {
+  router.get('/residences', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const params = schemas.GetResidencesQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
@@ -770,6 +788,20 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *         description: Optional filter to get properties in a specific tract.
+   *       - in: query
+   *         name: includeAreas
+   *         required: false
+   *         schema:
+   *           type: boolean
+   *         description: |
+   *           When true, each property includes an areas object with its cost
+   *           center (distrikt), KVV-area, market area and city district
+   *           (stadsdel); a level without a link is null. Match areas on code:
+   *           ids differ between environments. A KVV-area's name can be
+   *           null: then use its code as the name. A split property (some
+   *           buildings excepted into another KVV-area) gets the property's own
+   *           KVV-area and cost center; the excepted buildings are not
+   *           reflected. Only true or false is accepted.
    *     responses:
    *       200:
    *         description: Successfully retrieved properties
@@ -781,7 +813,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/Property'
+   *                     $ref: '#/components/schemas/PropertyListItem'
    *       400:
    *         description: Missing company code or invalid query parameters
    *         content:
@@ -804,7 +836,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/properties', async (ctx) => {
+  router.get('/properties', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const params = schemas.GetPropertiesQueryParamsSchema.safeParse(ctx.query)
     if (!params.success) {
@@ -812,10 +844,14 @@ export const routes = (router: KoaRouter) => {
       ctx.body = { error: params.error.errors }
       return
     }
-    const { companyCode, tract } = params.data
+    const { companyCode, tract, includeAreas } = params.data
 
     try {
-      const result = await propertyBaseAdapter.getProperties(companyCode, tract)
+      const result = await propertyBaseAdapter.getProperties(
+        companyCode,
+        tract,
+        includeAreas
+      )
 
       if (!result.ok) {
         logger.error(
@@ -830,10 +866,15 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      ctx.body = {
-        content: result.data satisfies schemas.Property[],
-        ...metadata,
-      }
+      // Parsed at core's boundary: integrations read this list directly.
+      const content = parseUpstream(
+        ctx,
+        schemas.PropertyListItemSchema.array(),
+        result.data,
+        metadata
+      )
+      if (!content) return
+      ctx.body = { content, ...metadata }
     } catch (error) {
       logger.error({ error, metadata }, 'Internal server error')
       ctx.status = 500
@@ -875,7 +916,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/properties/search', async (ctx) => {
+  router.get('/properties/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const params = z.object({ q: z.string() }).safeParse(ctx.query)
 
@@ -962,7 +1003,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/properties/:propertyCode', async (ctx) => {
+  router.get('/properties/:propertyCode', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { propertyCode } = ctx.params
 
@@ -1041,7 +1082,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/residences/by-rental-id/:rentalId', async (ctx) => {
+  router.get('/residences/by-rental-id/:rentalId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { rentalId } = ctx.params
 
@@ -1082,6 +1123,84 @@ export const routes = (router: KoaRouter) => {
       content: schemas.ResidenceDetailsSchema.parse({ ...residence, status }),
       ...metadata,
     }
+  })
+
+  /**
+   * @swagger
+   * /residences/by-rental-id/{rentalId}/media:
+   *   get:
+   *     summary: Get published photos and energy declaration for a residence
+   *     description: |
+   *       Returns 200 with an empty list when nothing is published. imageLevel
+   *       is 'shared' when the photos are published for a coarser code level
+   *       and may show the building rather than this residence.
+   *     tags:
+   *       - Property base Service
+   *     parameters:
+   *       - in: path
+   *         name: rentalId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: Rental id of the residence
+   *     responses:
+   *       200:
+   *         description: The published media, empty when nothing is published.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               required:
+   *                 - content
+   *               properties:
+   *                 content:
+   *                   $ref: '#/components/schemas/ResidenceMedia'
+   *       400:
+   *         description: The rental id does not have the residence code format.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: invalid-rental-id
+   *       500:
+   *         description: Internal server error.
+   *       503:
+   *         description: The public media host could not be reached.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 reason:
+   *                   type: string
+   *                   example: media-unavailable
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.get('/residences/by-rental-id/:rentalId/media', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+
+    const result = await propertyBaseAdapter.getResidenceMedia(
+      ctx.params.rentalId
+    )
+
+    if (result.ok) {
+      ctx.status = 200
+      ctx.body = makeSuccessResponseBody(result.data, metadata)
+      return
+    }
+
+    if (result.err === 'invalid-rental-id') {
+      ctx.status = 400
+    } else if (result.err === 'media-unavailable') {
+      ctx.status = 503
+    } else {
+      ctx.status = 500
+    }
+    ctx.body = { reason: result.err, ...metadata }
   })
 
   /**
@@ -1134,7 +1253,7 @@ export const routes = (router: KoaRouter) => {
    *       - bearerAuth: []
    */
   router.put(
-    '(.*)/residences/by-rental-id/:rentalId/malar-energi-facility-id',
+    '/residences/by-rental-id/:rentalId/malar-energi-facility-id',
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const { rentalId } = ctx.params
@@ -1244,7 +1363,7 @@ export const routes = (router: KoaRouter) => {
    *       - bearerAuth: []
    */
   router.get(
-    '(.*)/residences/rental-blocks/by-rental-id/:rentalId',
+    '/residences/rental-blocks/by-rental-id/:rentalId',
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const { rentalId } = ctx.params
@@ -1367,7 +1486,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/residences/rental-blocks/export', async (ctx) => {
+  router.get('/residences/rental-blocks/export', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     try {
@@ -1516,7 +1635,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/residences/rental-blocks/search', async (ctx) => {
+  router.get('/residences/rental-blocks/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     try {
@@ -1548,7 +1667,9 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get all rental blocks (paginated)
    *     tags:
    *       - Property base Service
-   *     description: Retrieves all rental blocks for residences across the system with pagination support
+   *     description: |
+   *       Retrieves all rental blocks for residences across the system with pagination support.
+   *       Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
    *     parameters:
    *       - in: query
    *         name: active
@@ -1570,7 +1691,7 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: integer
    *           minimum: 1
-   *           maximum: 100
+   *           maximum: 1000
    *           default: 20
    *         description: Number of items per page
    *     responses:
@@ -1606,6 +1727,8 @@ export const routes = (router: KoaRouter) => {
    *                       rel:
    *                         type: string
    *                         enum: [self, first, last, prev, next]
+   *       '400':
+   *         description: Invalid query parameters, e.g. limit above 1000 or page below 1.
    *       '500':
    *         description: Internal server error.
    *         content:
@@ -1619,7 +1742,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/residences/rental-blocks/all', async (ctx) => {
+  router.get('/residences/rental-blocks/all', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const queryParams = schemas.GetAllRentalBlocksQueryParamsSchema.safeParse(
       ctx.query
@@ -1665,12 +1788,84 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
+   * /residences/rental-blocks/rental-ids:
+   *   get:
+   *     summary: Rental ids carrying a matching rental block
+   *     description: >
+   *       Lean bulk lookup - distinct rental ids only, no pagination or
+   *       enrichment. Used by Odoo to render the "Spärr skadedjur" badge on
+   *       every kanban card from a single call.
+   *     tags:
+   *       - Property base Service
+   *     parameters:
+   *       - in: query
+   *         name: blockReason
+   *         schema:
+   *           type: array
+   *           items:
+   *             type: string
+   *         style: form
+   *         explode: true
+   *         description: Filter by block reason caption (supports multiple values)
+   *       - in: query
+   *         name: active
+   *         schema:
+   *           type: boolean
+   *         description: true = not yet ended (toDate >= today or null), false = already ended (toDate < today). If omitted, all blocks.
+   *     responses:
+   *       200:
+   *         description: Successfully retrieved rental ids
+   *         content:
+   *           application/json:
+   *             schema:
+   *               $ref: '#/components/schemas/RentalIdsWithBlockResponse'
+   *       400:
+   *         description: Invalid query parameters
+   *       500:
+   *         description: Internal server error
+   */
+  router.get('/residences/rental-blocks/rental-ids', async (ctx) => {
+    const metadata = generateRouteMetadata(ctx)
+    const queryParams =
+      schemas.GetRentalIdsWithBlockQueryParamsSchema.safeParse(ctx.query)
+
+    if (!queryParams.success) {
+      ctx.status = 400
+      ctx.body = { error: queryParams.error.errors, ...metadata }
+      return
+    }
+
+    try {
+      const result = await propertyBaseAdapter.getRentalIdsWithBlock(
+        queryParams.data
+      )
+
+      if (!result.ok) {
+        logger.error({ err: result.err, metadata }, 'Internal server error')
+        ctx.status = 500
+        ctx.body = { error: 'Internal server error', ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: result.data, ...metadata }
+    } catch (error) {
+      logger.error({ error, metadata }, 'Internal server error')
+      ctx.status = 500
+      ctx.body = { error: 'Internal server error', ...metadata }
+    }
+  })
+
+  /**
+   * @swagger
    * /residences/block-reasons:
    *   get:
    *     summary: Get all block reasons
    *     tags:
    *       - Property base Service
-   *     description: Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *     description: |
+   *       Returns all available block reasons for rental blocks. Used for filtering dropdowns.
+   *       Requires the realm role rental-blocks:read or api-access.
    *     responses:
    *       200:
    *         description: Successfully retrieved block reasons
@@ -1691,7 +1886,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/residences/block-reasons', async (ctx) => {
+  router.get('/residences/block-reasons', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
     try {
@@ -1753,11 +1948,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/residences/search', async (ctx) => {
+  router.get('/residences/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const q = ctx.query.q as string
 
-    logger.info(metadata, `GET /residences/search?q=${q}`)
+    logger.info(`GET /residences/search?q=${q}`)
 
     if (!q) {
       ctx.status = 400
@@ -1833,7 +2028,7 @@ export const routes = (router: KoaRouter) => {
    *       - bearerAuth: []
    */
   router.get(
-    '(.*)/residences/summary/by-building-code/:buildingCode',
+    '/residences/summary/by-building-code/:buildingCode',
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const { buildingCode } = ctx.params
@@ -1934,7 +2129,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/staircases', async (ctx) => {
+  router.get('/staircases', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const queryParams = schemas.StaircasesQueryParamsSchema.safeParse(ctx.query)
     if (!queryParams.success) {
@@ -2006,7 +2201,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/rooms', async (ctx) => {
+  router.get('/rooms', async (ctx) => {
     const queryParams = schemas.GetRoomsQueryParamsSchema.safeParse(ctx.query)
     if (!queryParams.success) {
       ctx.status = 400
@@ -2075,9 +2270,6 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  // Note: literal '/rooms' rather than '(.*)/rooms' — the wildcard prefix
-  // (used elsewhere in this file) would also match e.g.
-  // /inspections/internal/:id/rooms and intercept that route's POST.
   router.post('/rooms', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const parsed = schemas.CreateRoomRequestSchema.safeParse(ctx.request.body)
@@ -2151,7 +2343,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/rooms/by-facility-id/:facilityId', async (ctx) => {
+  router.get('/rooms/by-facility-id/:facilityId', async (ctx) => {
     const { facilityId } = ctx.params
     const metadata = generateRouteMetadata(ctx)
 
@@ -2226,7 +2418,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/parking-spaces/by-rental-id/:rentalId', async (ctx) => {
+  router.get('/parking-spaces/by-rental-id/:rentalId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { rentalId } = ctx.params
 
@@ -2293,7 +2485,7 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/maintenance-units/by-rental-id/:rentalId', async (ctx) => {
+  router.get('/maintenance-units/by-rental-id/:rentalId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { rentalId } = ctx.params
 
@@ -2359,7 +2551,7 @@ export const routes = (router: KoaRouter) => {
    *         description: Internal server error.
    */
   router.get(
-    '(.*)/maintenance-units/by-building-code/:buildingCode',
+    '/maintenance-units/by-building-code/:buildingCode',
     async (ctx) => {
       const metadata = generateRouteMetadata(ctx)
       const { buildingCode } = ctx.params
@@ -2405,97 +2597,6 @@ export const routes = (router: KoaRouter) => {
 
   /**
    * @swagger
-   * /maintenance-units/by-contact-code/{contactCode}:
-   *   get:
-   *     summary: Get maintenance units by contact code.
-   *     description: Returns all maintenance units belonging to a contact code.
-   *     tags:
-   *       - Property base Service
-   *     security:
-   *       - bearerAuth: []
-   *     parameters:
-   *       - in: path
-   *         name: contactCode
-   *         required: true
-   *         schema:
-   *           type: string
-   *         description: The contact code for which to retrieve maintenance units.
-   *     responses:
-   *       200:
-   *         description: Successfully retrieved the maintenance units.
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 content:
-   *                   type: array
-   *                   items:
-   *                     type: object
-   *                     properties:
-   *                       ok:
-   *                         type: boolean
-   *                       data:
-   *                         type: array
-   *                         items:
-   *                           $ref: '#/components/schemas/MaintenanceUnit'
-   *       400:
-   *         description: Invalid query parameters.
-   *       500:
-   *         description: Internal server error.
-   */
-  router.get(
-    '(.*)/maintenance-units/by-contact-code/:contactCode',
-    async (ctx) => {
-      const metadata = generateRouteMetadata(ctx)
-      try {
-        const leases = await leasingAdapter.getLeasesForContactCode(
-          ctx.params.contactCode,
-          {
-            includeUpcomingLeases: true,
-            includeTerminatedLeases: false,
-            includeContacts: false,
-          }
-        )
-        const promises = leases
-          .filter(
-            (lease) =>
-              lease.type.toLocaleLowerCase().trimEnd() === 'bostadskontrakt'
-          )
-          .map((lease) =>
-            propertyBaseAdapter.getMaintenanceUnitsForRentalProperty(
-              lease.rentalPropertyId
-            )
-          )
-
-        const maintenanceUnits = await Promise.all(promises).then((units) =>
-          units.filter((unit) => unit !== undefined).flat()
-        )
-
-        if (maintenanceUnits && maintenanceUnits.length > 0) {
-          ctx.status = 200
-          ctx.body = { content: maintenanceUnits, ...metadata }
-        } else {
-          ctx.status = 200
-          ctx.body = {
-            content: [],
-            reason: 'No maintenance units found',
-            ...metadata,
-          }
-          logger.info('No maintenance units found')
-          return
-        }
-      } catch (error) {
-        console.error('Error:', error)
-        ctx.status = 500
-        ctx.body = { error: 'Internal server error', ...metadata }
-        return
-      }
-    }
-  )
-
-  /**
-   * @swagger
    * /facilities/by-rental-id/{rentalId}:
    *   get:
    *     summary: Get facility by rental id.
@@ -2526,11 +2627,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/facilities/by-rental-id/:rentalId', async (ctx) => {
+  router.get('/facilities/by-rental-id/:rentalId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { rentalId } = ctx.params
 
-    logger.info(metadata, `GET /facilities/by-rental-id/${rentalId}`)
+    logger.info(`GET /facilities/by-rental-id/${rentalId}`)
 
     try {
       const result = await propertyBaseAdapter.getFacilityByRentalId(rentalId)
@@ -2597,11 +2698,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/maintenance-units/by-property-code/:code', async (ctx) => {
+  router.get('/maintenance-units/by-property-code/:code', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { code } = ctx.params
 
-    logger.info(metadata, `GET /maintenance-units/by-property-code/${code}`)
+    logger.info(`GET /maintenance-units/by-property-code/${code}`)
 
     try {
       const result =
@@ -2662,11 +2763,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/maintenance-units/by-code/:code', async (ctx) => {
+  router.get('/maintenance-units/by-code/:code', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { code } = ctx.params
 
-    logger.info(metadata, `GET /maintenance-units/by-code/${code}`)
+    logger.info(`GET /maintenance-units/by-code/${code}`)
 
     try {
       const result = await propertyBaseAdapter.getMaintenanceUnitByCode(code)
@@ -2728,11 +2829,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/maintenance-units/search', async (ctx) => {
+  router.get('/maintenance-units/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const q = ctx.query.q as string
 
-    logger.info(metadata, `GET /maintenance-units/search?q=${q}`)
+    logger.info(`GET /maintenance-units/search?q=${q}`)
 
     if (!q) {
       ctx.status = 400
@@ -2801,11 +2902,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/facilities/by-property-code/:propertyCode', async (ctx) => {
+  router.get('/facilities/by-property-code/:propertyCode', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { propertyCode } = ctx.params
 
-    logger.info(metadata, `GET /facilities/by-property-code/${propertyCode}`)
+    logger.info(`GET /facilities/by-property-code/${propertyCode}`)
 
     try {
       const result =
@@ -2872,11 +2973,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error.
    */
-  router.get('(.*)/facilities/by-building-code/:buildingCode', async (ctx) => {
+  router.get('/facilities/by-building-code/:buildingCode', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const { buildingCode } = ctx.params
 
-    logger.info(metadata, `GET /facilities/by-building-code/${buildingCode}`)
+    logger.info(`GET /facilities/by-building-code/${buildingCode}`)
 
     try {
       const result =
@@ -2943,11 +3044,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/facilities/search', async (ctx) => {
+  router.get('/facilities/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const q = ctx.query.q as string
 
-    logger.info(metadata, `GET /facilities/search?q=${q}`)
+    logger.info(`GET /facilities/search?q=${q}`)
 
     if (!q) {
       ctx.status = 400
@@ -3016,11 +3117,11 @@ export const routes = (router: KoaRouter) => {
    *       500:
    *         description: Internal server error
    */
-  router.get('(.*)/parking-spaces/search', async (ctx) => {
+  router.get('/parking-spaces/search', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const q = ctx.query.q as string
 
-    logger.info(metadata, `GET /parking-spaces/search?q=${q}`)
+    logger.info(`GET /parking-spaces/search?q=${q}`)
 
     if (!q) {
       ctx.status = 400
@@ -3113,7 +3214,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
-  router.get('(.*)/apartments/:objectNumber/temperatures', async (ctx) => {
+  router.get('/apartments/:objectNumber/temperatures', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
     const params = schemas.ApartmentTemperaturesQueryParamsSchema.safeParse(
       ctx.query

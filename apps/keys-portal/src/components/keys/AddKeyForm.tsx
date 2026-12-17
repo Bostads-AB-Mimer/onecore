@@ -26,6 +26,10 @@ import type { KeySystem } from '@/services/types'
 import { X } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { SearchDropdown } from '@/components/ui/search-dropdown'
+import {
+  formatKeySystemLabel,
+  formatKeySystemSearchItem,
+} from '@/utils/formatKeySystem'
 
 interface AddKeyFormProps {
   onSave: (key: Omit<Key, 'id' | 'createdAt' | 'updatedAt'>) => void
@@ -93,7 +97,7 @@ export function AddKeyForm({
   const searchKeySystems = async (query: string): Promise<KeySystem[]> => {
     return await keySystemSearchService.search({
       q: query,
-      fields: ['systemCode'],
+      fields: ['systemCode', 'name'],
     })
   }
 
@@ -115,7 +119,7 @@ export function AddKeyForm({
   const handleSelectKeySystem = (result: KeySystem | null) => {
     if (result) {
       setSelectedKeySystem(result)
-      setKeySystemSearch(result.systemCode)
+      setKeySystemSearch(formatKeySystemLabel(result))
       setFormData((prev) => ({ ...prev, keySystemId: result.id }))
     } else {
       setSelectedKeySystem(null)
@@ -394,11 +398,12 @@ export function AddKeyForm({
                 searchFn={searchKeySystems}
                 minSearchLength={3}
                 debounceMs={500}
-                formatItem={(result) => ({
-                  primaryText: result.systemCode,
-                  secondaryText: `${result.name}${result.manufacturer ? ` · ${result.manufacturer}` : ''} · ${result.type}`,
-                  searchableText: `${result.systemCode} ${result.name} ${result.manufacturer || ''}`,
-                })}
+                formatItem={(result) =>
+                  formatKeySystemSearchItem(result, [
+                    result.manufacturer,
+                    result.type,
+                  ])
+                }
                 getKey={(result) => result.id}
                 value={keySystemSearch}
                 onChange={setKeySystemSearch}

@@ -236,15 +236,18 @@ export async function getCompanyByOrganizationNumber(
   }
 }
 
-type GetPropertiesResponse = components['schemas']['Property'][]
+type GetPropertiesResponse = NonNullable<
+  paths['/properties']['get']['responses'][200]['content']['application/json']['content']
+>
 
 export async function getProperties(
   companyCode: string,
-  tract?: string
+  tract?: string,
+  includeAreas?: boolean
 ): Promise<AdapterResult<GetPropertiesResponse, 'unknown'>> {
   try {
     const fetchResponse = await client().GET('/properties', {
-      params: { query: { companyCode, tract } },
+      params: { query: { companyCode, tract, includeAreas } },
     })
 
     if (fetchResponse.data?.content) {
@@ -382,6 +385,46 @@ export async function getResidenceByRentalId(
     )
   } catch (err) {
     logger.error({ err }, '@onecore/property-adapter.getResidenceByRentalId')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+export async function getResidenceMedia(
+  rentalId: string
+): Promise<
+  AdapterResult<
+    property.ResidenceMedia,
+    'invalid-rental-id' | 'media-unavailable' | 'unknown'
+  >
+> {
+  try {
+    const fetchResponse = await client().GET(
+      '/residences/rental-id/{rentalId}/media',
+      {
+        params: { path: { rentalId } },
+      }
+    )
+
+    if (fetchResponse.data?.content) {
+      return {
+        ok: true,
+        data: property.ResidenceMediaSchema.parse(fetchResponse.data.content),
+      }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return { ok: false, err: 'invalid-rental-id' }
+    }
+
+    if (fetchResponse.response.status === 503) {
+      return { ok: false, err: 'media-unavailable' }
+    }
+
+    throw new Error(
+      `Unexpected response status: ${fetchResponse.response.status}`
+    )
+  } catch (err) {
+    logger.error({ err }, '@onecore/property-adapter.getResidenceMedia')
     return { ok: false, err: 'unknown' }
   }
 }
@@ -926,6 +969,32 @@ export async function searchRentalBlocks(
   }
 }
 
+type GetRentalIdsWithBlockQuery = NonNullable<
+  paths['/residences/rental-blocks/rental-ids']['get']['parameters']['query']
+>
+
+export async function getRentalIdsWithBlock(
+  query: GetRentalIdsWithBlockQuery
+): Promise<AdapterResult<string[], 'unknown'>> {
+  try {
+    // openapi-fetch serializes the query itself: arrays as style "form" with
+    // explode (?blockReason=A&blockReason=B) and undefined values omitted
+    const response = await client().GET(
+      '/residences/rental-blocks/rental-ids',
+      { params: { query } }
+    )
+
+    if (response.data?.content) {
+      return { ok: true, data: response.data.content }
+    }
+
+    throw new Error(`Unexpected response status: ${response.response.status}`)
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.getRentalIdsWithBlock')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 export async function exportRentalBlocksToExcel(
   queryParams: QueryParams
 ): Promise<AdapterResult<ArrayBuffer, 'unknown'>> {
@@ -1117,6 +1186,9 @@ export async function getRentalObjects(
   }
 }
 
+type SearchRentalObjectsResponse =
+  components['schemas']['RentalObjectSearchResult'][]
+
 type SearchRentalObjectsQuery = NonNullable<
   paths['/rental-objects/search']['get']['parameters']['query']
 >
@@ -1125,7 +1197,7 @@ export async function searchRentalObjects(
   query: SearchRentalObjectsQuery
 ): Promise<
   AdapterResult<
-    { content: GetRentalObjectsResponse; totalCount: number },
+    { content: SearchRentalObjectsResponse; totalCount: number },
     'bad-request' | 'unknown'
   >
 > {
@@ -1334,6 +1406,69 @@ export async function getKvvAreaByPropertyCode(
   }
 }
 
+/** Location-level variant for split properties: the property service resolves
+ * a building-level KVV-area exception before the property default. */
+export async function resolveKvvArea(
+  query: property.ResolveKvvAreaQuery
+): Promise<AdapterResult<PropertyKvvAreaLookup, 'not-found' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve', {
+      params: { query },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 404) {
+      return { ok: false, err: 'not-found' }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolveKvvArea')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
+// The property service's error bodies carry a human-readable `reason`; the
+// generated types leave error bodies untyped, hence the runtime check.
+const reasonOf = (body: unknown): string | undefined =>
+  typeof body === 'object' &&
+  body !== null &&
+  'reason' in body &&
+  typeof body.reason === 'string'
+    ? body.reason
+    : undefined
+
+/** Every KVV-area of a property (default plus split-property exceptions). */
+export async function resolvePropertyKvvAreas(
+  propertyCode: string
+): Promise<AdapterResult<PropertyKvvAreaLookup[], 'bad-request' | 'unknown'>> {
+  try {
+    const fetchResponse = await client().GET('/kvv-areas/resolve-property', {
+      params: { query: { propertyCode } },
+    })
+
+    if (fetchResponse.data?.content) {
+      return { ok: true, data: fetchResponse.data.content }
+    }
+
+    if (fetchResponse.response.status === 400) {
+      return {
+        ok: false,
+        err: 'bad-request',
+        detail: reasonOf(fetchResponse.error),
+      }
+    }
+
+    return { ok: false, err: 'unknown' }
+  } catch (err) {
+    logger.error({ err }, 'property-base-adapter.resolvePropertyKvvAreas')
+    return { ok: false, err: 'unknown' }
+  }
+}
+
 type UpdateKvvAreaResponsibleResponse = components['schemas']['KvvArea']
 
 export async function updateKvvAreaResponsible(
@@ -1427,4 +1562,5 @@ export {
   createDocument,
   // AI Analysis
   analyzeComponentImage,
+  type AnalyzeComponentImageError,
 } from './components'

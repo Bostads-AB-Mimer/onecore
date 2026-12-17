@@ -1,3 +1,4 @@
+import { property } from '@onecore/types'
 import { z } from 'zod'
 
 export const propertiesQueryParamsSchema = z.object({
@@ -5,7 +6,13 @@ export const propertiesQueryParamsSchema = z.object({
     message: 'companyCode is required and must be a non-empty string.',
   }),
   tract: z.string().optional(),
+  includeAreas: property.BooleanQueryParamSchema.optional(),
 })
+
+// Shared vocabulary (libs/types) — re-exported so local consumers keep their
+// existing imports; do not re-declare it here.
+export const { PropertyAreasSchema } = property
+export type PropertyAreas = property.PropertyAreas
 
 export const PropertyDesignationSchema = z.object({
   propertyDesignationId: z.string(),

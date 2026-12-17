@@ -1,5 +1,8 @@
-import { Contact, RentInvoiceRow } from '@onecore/types'
-import { EnrichedXledgerRentCase, Invoice } from '../../common/types'
+import { Contact, InvoiceRow } from '@onecore/types'
+import {
+  EnrichedXledgerRentCase,
+  DebtCollectionInvoice,
+} from '../../common/types'
 import {
   formatNumber,
   getDateString,
@@ -13,7 +16,7 @@ const MimerCustomerId = '1681340'
 
 type DebtorSection = {
   contact: Contact
-  invoices: Invoice[]
+  invoices: DebtCollectionInvoice[]
 }
 
 export default (
@@ -45,6 +48,18 @@ export default (
   )
 }
 
+/**
+ * Sergel's personnummer field in post 120 is 10 characters, without the
+ * century. Tenfast gives the personnummer with the century (12 digits), Xpand
+ * without. A number of any other width would shift every field after it on
+ * the line, so the field is always padded or cut to 10.
+ */
+export const toTenDigitNationalRegistrationNumber = (value: string) => {
+  // Drops the dash, spaces and the '+' used for people aged 100 or more
+  const digits = value.replace(/\D/g, '')
+  return rightPad(digits.length === 12 ? digits.slice(2) : digits, 10, ' ')
+}
+
 const getContactPhoneNumber = (contact: Contact) => {
   if (!contact.phoneNumbers || contact.phoneNumbers.length === 0) {
     return null
@@ -53,7 +68,7 @@ const getContactPhoneNumber = (contact: Contact) => {
   return contact.phoneNumbers[0].phoneNumber
 }
 
-const createInvoiceSumRow = (invoice: Invoice): string => {
+const createInvoiceSumRow = (invoice: DebtCollectionInvoice): string => {
   return joinStrings([
     '130',
     getDateString(invoice.invoiceDate),
@@ -64,11 +79,20 @@ const createInvoiceSumRow = (invoice: Invoice): string => {
     ' ', // Över gällande diskonto
     leftPad(formatNumber(invoice.amount), 12, '0'),
     rightPad(invoice.invoiceNumber, 20, ' '),
-    invoice.comment,
+    // With an OCR (ströfakturor, EKO-105) the comment is a fixed 200
+    // characters so that the OCR lands in its own 25-character field, as
+    // agreed with Sergel. Without one the post ends after the comment, as
+    // before.
+    ...(invoice.ocr
+      ? [rightPad(invoice.comment, 200, ' '), rightPad(invoice.ocr, 25, ' ')]
+      : [invoice.comment]),
   ])
 }
 
-const createInvoiceRow = (invoice: Invoice, row: RentInvoiceRow): string => {
+const createInvoiceRow = (
+  invoice: DebtCollectionInvoice,
+  row: InvoiceRow
+): string => {
   const {
     reference = '',
     invoiceDate,
@@ -97,7 +121,7 @@ const createInvoiceRow = (invoice: Invoice, row: RentInvoiceRow): string => {
       ' '
     ),
     '  ',
-    `Avser: ${row.text}`,
+    row.invoiceRowText ? `Avser: ${row.invoiceRowText}` : '',
   ])
 }
 
@@ -130,10 +154,14 @@ const createDebtorSection = (debtor: DebtorSection): string => {
     joinStrings([
       '120',
       ' ',
-      debtor.contact.nationalRegistrationNumber.replaceAll('-', ''),
+      toTenDigitNationalRegistrationNumber(
+        debtor.contact.nationalRegistrationNumber
+      ),
       rightPad(debtor.contact.fullName, 36, ' '),
       rightPad(debtor.contact.address.street ?? '', 36, ' '),
-      debtor.contact.address.postalCode.replaceAll(' ', ''),
+      // A postal code that isn't 5 characters would shift the city and the
+      // phone number
+      rightPad(debtor.contact.address.postalCode.replaceAll(' ', ''), 5, ' '),
       rightPad(debtor.contact.address.city, 28, ' '),
       rightPad(
         getContactPhoneNumber(debtor.contact)

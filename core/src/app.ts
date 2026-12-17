@@ -14,10 +14,10 @@ import { routes as healthRoutes } from './services/health-service'
 import { routes as infobipSmsWebhookRoutes } from './services/communication-service/infobip-sms-webhook'
 
 import { requireAuth, requireRole } from './middlewares/keycloak-auth'
-import { GUIDES_ADMIN_ROLE } from './services/guides-service/constants'
 import { routes as apiRoutes } from './api/index'
 import { routes as swaggerRoutes } from './services/swagger'
 import { extractToken } from './middlewares/extract-token'
+import { requiredRolesFor } from './middlewares/route-roles'
 
 const app = new Koa()
 
@@ -76,51 +76,14 @@ app.use(extractToken)
 // Authentication — verifies the extracted token
 app.use(requireAuth)
 
-// Role-based authorization
-app.use(async (ctx, next) => {
-  if (ctx.path.startsWith('/scan-receipt')) {
-    return requireRole('scanner-upload')(ctx, next)
-  }
-
-  // Infobip email delivery-report webhook — authenticated via a Keycloak
-  // service account (client_credentials) holding the infobip-webhook role.
-  if (ctx.path.startsWith('/webhooks/infobip')) {
-    return requireRole('infobip-webhook')(ctx, next)
-  }
-
-  if (ctx.path.startsWith('/v1/contacts') && ctx.method === 'GET') {
-    return requireRole(['api-access', 'contacts:read'])(ctx, next)
-  }
-
-  return requireRole('api-access')(ctx, next)
-})
-
-// @koa/router matches paths case-insensitively, so these gates compare against
-// a lower-cased path — otherwise /GUIDES would route but skip the role check.
-// Requires 'keys-admin' in addition to 'api-access' for key deletion (single and bulk).
-// Kept as a separate middleware so api-access is always checked first.
-app.use(async (ctx, next) => {
-  const path = ctx.path.toLowerCase()
-  if (
-    (ctx.method === 'DELETE' && /^\/keys\/[^/]+$/.test(path)) ||
-    (ctx.method === 'POST' && path === '/keys/bulk-delete')
-  ) {
-    return requireRole('keys-admin')(ctx, next)
-  }
-  return next()
-})
-
-// Requires 'guides-admin' in addition to 'api-access' for writing guides.
-// Reading guides needs only api-access.
-app.use(async (ctx, next) => {
-  if (
-    ['POST', 'PUT', 'DELETE'].includes(ctx.method) &&
-    /^\/guides(\/|$)/.test(ctx.path.toLowerCase())
-  ) {
-    return requireRole(GUIDES_ADMIN_ROLE)(ctx, next)
-  }
-  return next()
-})
+// Role-based authorization. Path/method → roles lives in route-roles.ts so
+// it can be unit-tested. Picking the role by path only holds while routes
+// have absolute paths: a route like '(.*)/x' would also match under another
+// role's prefix. Routes that need a role on top of these check it themselves
+// with requireRole.
+app.use(async (ctx, next) =>
+  requireRole(requiredRolesFor(ctx.path, ctx.method))(ctx, next)
+)
 
 app.use(api.routes())
 
