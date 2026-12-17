@@ -1,11 +1,18 @@
 jest.mock('@onecore/utilities', () => {
   const axios = jest.requireActual('axios')
-  const { errorName, errorMessage, redactedMessage } =
-    jest.requireActual('@onecore/utilities')
+  const {
+    errorName,
+    errorMessage,
+    redactedMessage,
+    zodToOpenApiSchemas,
+    okapiZod,
+  } = jest.requireActual('@onecore/utilities')
   return {
     errorName,
     errorMessage,
     redactedMessage,
+    zodToOpenApiSchemas,
+    okapiZod,
     logger: {
       info: () => {
         return

@@ -4,7 +4,7 @@ import { z } from 'zod'
 export const optionalDateField = z
   .union([z.string(), z.date(), z.null(), z.undefined()])
   .transform((val) => (!val || val === '' ? null : val))
-  .pipe(z.coerce.date().nullable())
+  .pipe(z.coerce.date<string | Date>().nullable())
 
 export const TenfastInvoiceRowSchema = z.object({
   amount: z.number(),
@@ -253,7 +253,7 @@ export const TenfastTenantSchema = z.object({
   externalId: z.string(),
   signeringsMetod: z.string(),
   displayName: z.string(),
-  onlineInboxes: z.record(z.any()).optional(),
+  onlineInboxes: z.record(z.string(), z.any()).optional(),
   archivedAt: z.string().nullable().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),

@@ -12,7 +12,7 @@ interface ReplyContext {
 }
 
 /** safeParse ctx.query; on failure answers the 400 and returns undefined. */
-export const parseQuery = <T extends z.ZodTypeAny>(
+export const parseQuery = <T extends z.ZodType>(
   ctx: ReplyContext,
   schema: T,
   metadata: RouteMetadata
@@ -22,7 +22,7 @@ export const parseQuery = <T extends z.ZodTypeAny>(
     ctx.status = 400
     ctx.body = {
       reason: 'Invalid query parameters',
-      errors: parsed.error.errors.map(({ path, message }) => ({
+      errors: parsed.error.issues.map(({ path, message }) => ({
         path,
         message,
       })),
@@ -61,7 +61,7 @@ export const replyError = (
  * answer the JSON 500 the routes document, rather than letting a ZodError
  * throw into Koa's text/plain default.
  */
-export const parseUpstream = <T extends z.ZodTypeAny>(
+export const parseUpstream = <T extends z.ZodType>(
   ctx: ReplyContext,
   schema: T,
   data: unknown,
@@ -70,7 +70,7 @@ export const parseUpstream = <T extends z.ZodTypeAny>(
   const parsed = schema.safeParse(data)
   if (!parsed.success) {
     logger.error(
-      { path: ctx.path, errors: parsed.error.errors },
+      { path: ctx.path, errors: parsed.error.issues },
       'upstream payload failed validation'
     )
     ctx.status = 500

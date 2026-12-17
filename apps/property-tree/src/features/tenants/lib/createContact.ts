@@ -61,15 +61,21 @@ const NATIONAL_ID_PATTERN = /^(19|20)?\d{6}[-+]?\d{4}$/
 const applicationProfileSchema = z
   .object({
     numAdults: z.coerce
-      .number({ invalid_type_error: 'Ange antal vuxna' })
+      .number<string | number>({
+        error: (iss) =>
+          iss.code === 'invalid_type' ? 'Ange antal vuxna' : undefined,
+      })
       .int()
       .min(1, 'Minst en vuxen'),
     numChildren: z.coerce
-      .number({ invalid_type_error: 'Ange antal barn' })
+      .number<string | number>({
+        error: (iss) =>
+          iss.code === 'invalid_type' ? 'Ange antal barn' : undefined,
+      })
       .int()
       .min(0),
     housingType: z.enum(HOUSING_TYPES, {
-      required_error: 'Välj boendeform',
+      error: (iss) => (iss.input === undefined ? 'Välj boendeform' : undefined),
     }),
     housingTypeDescription: z.string().nullable().default(null),
     landlord: z.string().nullable().default(null),
@@ -89,7 +95,7 @@ const applicationProfileSchema = z
   .superRefine((profile, ctx) => {
     if (requiresLandlord(profile.housingType) && !profile.landlord?.trim()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['landlord'],
         message: 'Ange hyresvärd',
       })
@@ -99,7 +105,7 @@ const applicationProfileSchema = z
       !profile.housingTypeDescription?.trim()
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['housingTypeDescription'],
         message: 'Beskriv boendet',
       })

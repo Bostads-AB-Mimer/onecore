@@ -1181,14 +1181,14 @@ describe('leases routes', () => {
         ok: false,
         err: 'invalid-request',
         statusCode: 400,
-        detail: 'createdDateFrom: Invalid date',
+        detail: 'createdDateFrom: Invalid ISO date',
       })
 
       const res = await request(app.callback()).get('/leases/export')
 
       expect(res.status).toBe(400)
       expect(res.body.error).toBe('Invalid query parameters')
-      expect(res.body.detail).toBe('createdDateFrom: Invalid date')
+      expect(res.body.detail).toBe('createdDateFrom: Invalid ISO date')
     })
 
     it('exports the created date in the Skapad column', async () => {

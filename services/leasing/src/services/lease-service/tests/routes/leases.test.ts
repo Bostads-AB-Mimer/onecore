@@ -227,7 +227,7 @@ describe('POST /leases/:leaseId/preliminary-termination', () => {
     expect(res.status).toBe(400)
     expect(res.body.data).toMatchObject([
       {
-        message: 'Required',
+        message: 'Invalid input: expected string, received undefined',
         path: ['contactCode'],
       },
     ])
@@ -244,7 +244,7 @@ describe('POST /leases/:leaseId/preliminary-termination', () => {
     expect(res.status).toBe(400)
     expect(res.body.data).toMatchObject([
       {
-        message: 'Required',
+        message: 'Invalid input: expected string, received undefined',
         path: ['lastDebitDate'],
       },
     ])
@@ -261,7 +261,7 @@ describe('POST /leases/:leaseId/preliminary-termination', () => {
     expect(res.status).toBe(400)
     expect(res.body.data).toMatchObject([
       {
-        message: 'Required',
+        message: 'Invalid input: expected string, received undefined',
         path: ['desiredMoveDate'],
       },
     ])
@@ -279,7 +279,7 @@ describe('POST /leases/:leaseId/preliminary-termination', () => {
     expect(res.status).toBe(400)
     expect(res.body.data).toMatchObject([
       {
-        message: 'Invalid datetime',
+        message: 'Invalid ISO datetime',
         path: ['lastDebitDate'],
       },
     ])
@@ -297,7 +297,7 @@ describe('POST /leases/:leaseId/preliminary-termination', () => {
     expect(res.status).toBe(400)
     expect(res.body.data).toMatchObject([
       {
-        message: 'Invalid datetime',
+        message: 'Invalid ISO datetime',
         path: ['desiredMoveDate'],
       },
     ])

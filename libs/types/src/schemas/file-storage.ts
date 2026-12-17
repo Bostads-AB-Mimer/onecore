@@ -17,7 +17,7 @@ export const FileListItemSchema = z.object({
  */
 export const FileMetadataSchema = FileListItemSchema.extend({
   metaData: z
-    .record(z.string())
+    .record(z.string(), z.string())
     .optional()
     .describe('Custom metadata key-value pairs'),
 })

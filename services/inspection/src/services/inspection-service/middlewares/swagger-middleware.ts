@@ -1,16 +1,19 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
 import swaggerJSDoc from 'swagger-jsdoc'
-import zodToJsonSchema from 'zod-to-json-schema'
+import {
+  zodToOpenApiSchemas,
+  type OpenApiSchemaObject,
+} from '@onecore/utilities'
 
-const schemaRegistry: Record<string, ReturnType<typeof zodToJsonSchema>> = {}
+const schemaRegistry: Record<string, OpenApiSchemaObject> = {}
 
 export function registerSchema(name: string, schema: z.ZodType) {
   if (schemaRegistry[name]) {
     throw new Error(`Schema with name ${name} already exists`)
   }
 
-  schemaRegistry[name] = zodToJsonSchema(schema, { $refStrategy: 'none' })
+  schemaRegistry[name] = zodToOpenApiSchemas(name, schema)[name]
 }
 
 export function swaggerMiddleware({

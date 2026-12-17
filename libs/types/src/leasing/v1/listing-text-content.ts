@@ -44,7 +44,7 @@ export const ContentBlockSchema = z.discriminatedUnion('type', [
 ])
 
 export const ListingTextContentSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   rentalObjectCode: z.string(),
   contentBlocks: z.array(ContentBlockSchema),
   createdAt: z.date(),
@@ -66,7 +66,7 @@ export const UpdateListingTextContentRequestSchema =
 // read-only to every housing listing in that area after the object-specific
 // text. Keyed by the market area code (e.g. "VAL" for Vallby).
 export const ListingAreaTextContentSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   marketAreaCode: z.string(),
   contentBlocks: z.array(ContentBlockSchema),
   createdAt: z.date(),

@@ -3177,21 +3177,28 @@ export interface components {
       updatedAt: string
     }
     KeyLoanWithDetails: {
-      id: components['schemas']['KeyLoan']['id']
-      loanType: components['schemas']['KeyLoan']['loanType']
-      contact?: components['schemas']['KeyLoan']['contact']
-      contact2?: components['schemas']['KeyLoan']['contact2']
-      contactPerson?: components['schemas']['KeyLoan']['contactPerson']
-      notes?: components['schemas']['KeyLoan']['notes']
-      returnedAt?: components['schemas']['KeyLoan']['returnedAt']
-      availableToNextTenantFrom?: components['schemas']['KeyLoan']['availableToNextTenantFrom']
-      pickedUpAt?: components['schemas']['KeyLoan']['pickedUpAt']
-      createdAt: components['schemas']['KeyLoan']['createdAt']
-      updatedAt: components['schemas']['KeyLoan']['updatedAt']
-      createdBy?: components['schemas']['KeyLoan']['createdBy']
-      updatedBy?: components['schemas']['KeyLoan']['updatedBy']
-      keyCount?: components['schemas']['KeyLoan']['keyCount']
-      cardCount?: components['schemas']['KeyLoan']['cardCount']
+      /** Format: uuid */
+      id: string
+      /** @enum {string} */
+      loanType: 'TENANT' | 'MAINTENANCE'
+      contact?: string | null
+      contact2?: string | null
+      contactPerson?: string | null
+      notes?: string | null
+      /** Format: date-time */
+      returnedAt?: string | null
+      /** Format: date-time */
+      availableToNextTenantFrom?: string | null
+      /** Format: date-time */
+      pickedUpAt?: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+      createdBy?: string | null
+      updatedBy?: string | null
+      keyCount?: number
+      cardCount?: number
       keysArray: components['schemas']['KeyDetails'][]
       keyCardsArray: components['schemas']['Card'][]
       receipts: components['schemas']['Receipt'][]

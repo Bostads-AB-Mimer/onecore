@@ -80,7 +80,9 @@ export const KeysApi = {
         { params: { query: { rentalObjectCodes } } }
       )
       if (error || !response.ok) return fail(mapFetchError(response))
-      return ok(z.record(z.array(KeyDetailsSchema)).parse(data.content))
+      return ok(
+        z.record(z.string(), z.array(KeyDetailsSchema)).parse(data.content)
+      )
     } catch (e) {
       logger.error(
         { err: e },

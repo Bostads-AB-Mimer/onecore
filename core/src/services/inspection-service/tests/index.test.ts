@@ -7,7 +7,7 @@ import * as propertyBaseAdapter from '../../../adapters/property-base-adapter'
 import * as pdfGenerator from '../helpers/pdf-generator'
 import { routes } from '../index'
 import bodyParser from 'koa-bodyparser'
-import { inspection } from '@onecore/types'
+import { ALL_VALID_TYPE_CODES, inspection } from '@onecore/types'
 
 const { INSPECTION_STATUS_FILTER } = inspection
 import {
@@ -1133,6 +1133,68 @@ describe('inspection-service index', () => {
       )
 
       expect(res.status).toBe(204)
+    })
+  })
+
+  describe('PATCH /inspections/internal/:inspectionId body validation', () => {
+    const statusIssue = (details: Array<{ path: string[]; message: string }>) =>
+      details.find((issue) => issue.path.join('.') === 'status')
+
+    it('returns 400 with our own text when status is not a string', async () => {
+      // Arrange
+      const updateSpy = jest.spyOn(inspectionAdapter, 'updateInspectionStatus')
+
+      // Act
+      const res = await request(app.callback())
+        .patch('/inspections/internal/42')
+        .send({ status: 42 })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('Invalid request body')
+      expect(statusIssue(res.body.details)?.message).toBe(
+        'Invalid status value'
+      )
+      expect(updateSpy).not.toHaveBeenCalled()
+    })
+
+    it('returns 400 with zod’s own text when status is an unknown value', async () => {
+      // Act
+      const res = await request(app.callback())
+        .patch('/inspections/internal/42')
+        .send({ status: 'X' })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('Invalid request body')
+      expect(statusIssue(res.body.details)?.message).toBe(
+        'Invalid option: expected one of "Registrerad"|"Påbörjad"|"Genomförd"'
+      )
+    })
+  })
+
+  describe('POST /inspections/internal/:inspectionId/rooms body validation', () => {
+    it('returns 400 listing the valid codes when roomTypeCode is unknown', async () => {
+      // Arrange
+      const getInspectionSpy = jest.spyOn(
+        inspectionAdapter,
+        'getInternalInspectionById'
+      )
+
+      // Act
+      const res = await request(app.callback())
+        .post('/inspections/internal/42/rooms')
+        .send({ roomTypeCode: 'ZZ' })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.errors).toEqual([
+        expect.objectContaining({
+          path: ['roomTypeCode'],
+          message: `roomTypeCode must be one of: ${ALL_VALID_TYPE_CODES.join(', ')}`,
+        }),
+      ])
+      expect(getInspectionSpy).not.toHaveBeenCalled()
     })
   })
 })

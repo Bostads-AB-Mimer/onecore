@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { zodToJsonSchema } from 'zod-to-json-schema'
+import { zodToOpenApiSchemas } from '@onecore/utilities'
 
 import { Contact, Lease } from '../schemas/lease'
 
@@ -16,13 +16,20 @@ const _assertTenantIsContact = (tenant: TenantType): ContactType => tenant
 void _assertTenantIsContact
 
 describe('Contact / tenant schema sync', () => {
-  const contactJson = zodToJsonSchema(Contact, { target: 'openApi3' }) as {
+  // Converter output is untyped JSON; the casts name the paths this test reads
+  const contactJson = zodToOpenApiSchemas('Contact', Contact).Contact as {
     properties: Record<string, unknown>
   }
-  const leaseJson = zodToJsonSchema(Lease, { target: 'openApi3' }) as {
+  const leaseJson = zodToOpenApiSchemas('Lease', Lease).Lease as {
     properties: { tenants: { items: { properties: Record<string, unknown> } } }
   }
   const tenantProps = leaseJson.properties.tenants.items.properties
+
+  it('lists every Contact field in the converted schema', () => {
+    expect(Object.keys(contactJson.properties).sort()).toEqual(
+      Object.keys(Contact.shape).sort()
+    )
+  })
 
   it('carries every Contact field on a tenant (all tenants are contacts)', () => {
     for (const field of Object.keys(contactJson.properties)) {

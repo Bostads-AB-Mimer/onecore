@@ -17,7 +17,7 @@ const ErrorResponseSchema = z.object({
 })
 
 const idParam = {
-  id: { description: 'Template id (UUID)', schema: z.string().uuid() },
+  id: { description: 'Template id (UUID)', schema: z.guid() },
 }
 
 const TAGS = ['Message templates']

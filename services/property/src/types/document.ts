@@ -4,9 +4,9 @@ import { z } from 'zod'
 
 // Response schema - base document
 export const DocumentSchema = z.object({
-  id: z.string().uuid(),
-  componentModelId: z.string().uuid().nullable(),
-  componentInstanceId: z.string().uuid().nullable(),
+  id: z.guid(),
+  componentModelId: z.guid().nullable(),
+  componentInstanceId: z.guid().nullable(),
   fileId: z.string(),
   createdAt: z
     .union([z.string(), z.date()])
@@ -18,7 +18,7 @@ export const DocumentSchema = z.object({
 
 // Response schema - document with presigned URL and metadata
 export const DocumentWithUrlSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   fileId: z.string(),
   originalName: z.string(),
   mimeType: z.string(),

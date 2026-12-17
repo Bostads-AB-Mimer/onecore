@@ -531,7 +531,9 @@ export interface components {
       status: string
       /** Format: date-time */
       date: string
+      /** Format: date-time */
       startedAt: string | null
+      /** Format: date-time */
       endedAt: string | null
       inspector: string
       type: string
@@ -575,11 +577,15 @@ export interface components {
           remarkGrade: number
           remarkStatus: string | null
           cost: number
-          /** @default null */
-          costResponsibility?: ('tenant' | 'landlord') | null
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
           invoice: boolean
           quantity: number
           isMissing: boolean
+          /** Format: date-time */
           fixedDate: string | null
           workOrderCreated: boolean
           workOrderStatus: number | null
@@ -596,11 +602,15 @@ export interface components {
         remarkGrade: number
         remarkStatus: string | null
         cost: number
-        /** @default null */
-        costResponsibility?: ('tenant' | 'landlord') | null
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
         invoice: boolean
         quantity: number
         isMissing: boolean
+        /** Format: date-time */
         fixedDate: string | null
         workOrderCreated: boolean
         workOrderStatus: number | null
@@ -614,11 +624,15 @@ export interface components {
       remarkGrade: number
       remarkStatus: string | null
       cost: number
-      /** @default null */
-      costResponsibility?: ('tenant' | 'landlord') | null
+      /**
+       * @default null
+       * @enum {string|null}
+       */
+      costResponsibility?: 'tenant' | 'landlord' | null
       invoice: boolean
       quantity: number
       isMissing: boolean
+      /** Format: date-time */
       fixedDate: string | null
       workOrderCreated: boolean
       workOrderStatus: number | null
@@ -627,7 +641,9 @@ export interface components {
       status: string
       /** Format: date-time */
       date: string
+      /** Format: date-time */
       startedAt: string | null
+      /** Format: date-time */
       endedAt: string | null
       inspector: string
       type: string
@@ -655,6 +671,7 @@ export interface components {
           invoice: boolean
           quantity: number
           isMissing: boolean
+          /** Format: date-time */
           fixedDate: string | null
           workOrderCreated: boolean
           workOrderStatus: number | null
@@ -674,8 +691,11 @@ export interface components {
       note: string
       photos: string[]
       cost?: number
-      /** @default null */
-      costResponsibility?: ('tenant' | 'landlord') | null
+      /**
+       * @default null
+       * @enum {string|null}
+       */
+      costResponsibility?: 'tenant' | 'landlord' | null
     }
     InspectionRoom: {
       roomId: string
@@ -697,8 +717,11 @@ export interface components {
         details: string[]
       }
       componentCostResponsibilities: {
-        /** @default null */
-        details?: ('tenant' | 'landlord') | null
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        details?: 'tenant' | 'landlord' | null
       }
       photos: string[]
       isApproved: boolean
@@ -712,8 +735,11 @@ export interface components {
         /** @default */
         condition?: string
         cost?: number
-        /** @default null */
-        costResponsibility?: ('tenant' | 'landlord') | null
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
       }[]
       /** @default [] */
       components?: {
@@ -724,8 +750,11 @@ export interface components {
         note: string
         photos: string[]
         cost?: number
-        /** @default null */
-        costResponsibility?: ('tenant' | 'landlord') | null
+        /**
+         * @default null
+         * @enum {string|null}
+         */
+        costResponsibility?: 'tenant' | 'landlord' | null
       }[]
       /** @default false */
       isAddedInThisInspection?: boolean
@@ -753,7 +782,9 @@ export interface components {
       masterKeyAccess: string | null
       residenceId: string
       isFurnished: boolean
+      /** Format: date-time */
       startedAt: string | null
+      /** Format: date-time */
       endedAt: string | null
       isTenantPresent: boolean
       isNewTenantPresent: boolean
@@ -800,8 +831,11 @@ export interface components {
               details: string[]
             }
             componentCostResponsibilities: {
-              /** @default null */
-              details?: ('tenant' | 'landlord') | null
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              details?: 'tenant' | 'landlord' | null
             }
             photos: string[]
             isApproved: boolean
@@ -815,8 +849,11 @@ export interface components {
               /** @default */
               condition?: string
               cost?: number
-              /** @default null */
-              costResponsibility?: ('tenant' | 'landlord') | null
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
             }[]
             /** @default [] */
             components?: {
@@ -827,8 +864,11 @@ export interface components {
               note: string
               photos: string[]
               cost?: number
-              /** @default null */
-              costResponsibility?: ('tenant' | 'landlord') | null
+              /**
+               * @default null
+               * @enum {string|null}
+               */
+              costResponsibility?: 'tenant' | 'landlord' | null
             }[]
             /** @default false */
             isAddedInThisInspection?: boolean
@@ -857,8 +897,11 @@ export interface components {
           details: string[]
         }
         componentCostResponsibilities: {
-          /** @default null */
-          details?: ('tenant' | 'landlord') | null
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          details?: 'tenant' | 'landlord' | null
         }
         photos: string[]
         isApproved: boolean
@@ -872,8 +915,11 @@ export interface components {
           /** @default */
           condition?: string
           cost?: number
-          /** @default null */
-          costResponsibility?: ('tenant' | 'landlord') | null
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
         }[]
         /** @default [] */
         components?: {
@@ -884,8 +930,11 @@ export interface components {
           note: string
           photos: string[]
           cost?: number
-          /** @default null */
-          costResponsibility?: ('tenant' | 'landlord') | null
+          /**
+           * @default null
+           * @enum {string|null}
+           */
+          costResponsibility?: 'tenant' | 'landlord' | null
         }[]
         /** @default false */
         isAddedInThisInspection?: boolean

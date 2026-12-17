@@ -16,6 +16,8 @@ jest.mock('odoo-await', () => {
 })
 
 jest.mock('@onecore/utilities', () => ({
+  zodToOpenApiSchemas:
+    jest.requireActual('@onecore/utilities').zodToOpenApiSchemas,
   logger: {
     info: jest.fn(),
     error: jest.fn(),

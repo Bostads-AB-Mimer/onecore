@@ -16,7 +16,7 @@ const ErrorResponseSchema = z.object({
 })
 
 const DeletedResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
 })
 
 // OkapiRouter schemas are docs-only, so handlers validate input themselves.
@@ -25,10 +25,10 @@ const ListQuerySchema = z.object({
   includeDrafts: z.enum(['true', 'false']).optional(),
 })
 
-const IdSchema = z.string().uuid()
+const IdSchema = z.guid()
 
 const idParam = {
-  id: { description: 'Release note id (UUID)', schema: z.string().uuid() },
+  id: { description: 'Release note id (UUID)', schema: z.guid() },
 }
 
 const errorMessage = (error: unknown) =>

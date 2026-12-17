@@ -350,7 +350,7 @@ describe('db-adapter', () => {
 
       expect(result.success).toBe(false)
       if (!result.success) {
-        expect(result.error.errors[0].message).toContain(
+        expect(result.error.issues[0].message).toContain(
           'Rooms array is required'
         )
       }
@@ -365,10 +365,32 @@ describe('db-adapter', () => {
 
       expect(result.success).toBe(false)
       if (!result.success) {
-        expect(result.error.errors[0].message).toBe(
+        expect(result.error.issues[0].message).toBe(
           'At least one room is required for an inspection'
         )
       }
+    })
+
+    it('rejects a remark without remarkId with our own text', () => {
+      // Arrange
+      const { rooms } = CreateInspectionParamsFactory.build()
+      const { remarkId: _remarkId, ...remarkWithoutId } = rooms[0].remarks[0]
+      const params = CreateInspectionParamsFactory.build({
+        // @ts-expect-error remarkId is required by the type; the test sends it missing
+        rooms: [{ ...rooms[0], remarks: [remarkWithoutId] }],
+      })
+
+      // Act
+      const result = CreateInspectionSchema.safeParse(params)
+
+      // Assert
+      expect(result.success).toBe(false)
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ['rooms', 0, 'remarks', 0, 'remarkId'],
+          message: 'Remark ID is required',
+        }),
+      ])
     })
   })
 

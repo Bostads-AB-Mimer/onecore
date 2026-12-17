@@ -90,7 +90,9 @@ export const UpdateInspectionStatusRequestSchema = z
   .object({
     status: z
       .enum(['Registrerad', 'Påbörjad', 'Genomförd'], {
-        invalid_type_error: 'Invalid status value',
+        // Undefined falls back to zod's own text
+        error: (iss) =>
+          typeof iss.input !== 'string' ? 'Invalid status value' : undefined,
       })
       .optional(),
     inspector: z.string().min(1).optional(),
@@ -109,9 +111,8 @@ export type UpdateInspectionStatusRequest = z.infer<
 // the inspector flow has no input for them.
 export const AddInspectionRoomRequestSchema = z.object({
   roomTypeCode: z.enum(ALL_VALID_TYPE_CODES, {
-    errorMap: () => ({
-      message: `roomTypeCode must be one of: ${ALL_VALID_TYPE_CODES.join(', ')}`,
-    }),
+    error: () =>
+      `roomTypeCode must be one of: ${ALL_VALID_TYPE_CODES.join(', ')}`,
   }),
   caption: z.string().min(1).max(30).optional(),
 })

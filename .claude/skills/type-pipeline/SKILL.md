@@ -42,7 +42,7 @@ Run these from the relevant package directory. After regeneration, check if the 
 ```
 Zod Schema (service or libs/types)
     |
-    v  zod-to-json-schema (target: openApi3)
+    v  zodToOpenApiSchemas (@onecore/utilities, z.toJSONSchema target openapi-3.0)
 registerSchema() in service routes
     |
     v
@@ -83,7 +83,7 @@ This is the source of truth for API contracts. Type changes to an API's request/
 
 ### core/src/utils/openapi.ts, core/src/swagger.ts — Swagger Registration
 
-This is the glue between Zod schemas and the OpenAPI spec. `registerSchema()` converts Zod schemas to JSON Schema (OpenAPI 3.0 format) and adds them to the schema registry. `updateSwaggerSchemas()` injects registered schemas into the Swagger spec.
+This is the glue between Zod schemas and the OpenAPI spec. `registerSchema()` converts Zod schemas to OpenAPI 3.0 schemas with `zodToOpenApiSchemas` from `@onecore/utilities` and adds them to the schema registry. `updateSwaggerSchemas()` injects registered schemas into the Swagger spec.
 
 If a type exists as a Zod schema but isn't appearing in the Swagger output, it probably hasn't been registered. Add a `registerSchema('TypeName', TypeNameSchema)` call in the relevant route file.
 
@@ -172,7 +172,7 @@ Follow these established conventions when creating new types or schemas:
 ## Key Packages
 
 - `zod` — runtime validation + schema definition
-- `zod-to-json-schema` — converts Zod to OpenAPI 3.0 JSON Schema
+- `zodToOpenApiSchemas` (`@onecore/utilities`) — converts Zod to OpenAPI 3.0 schemas via zod 4's `z.toJSONSchema`; `okapiZod` does the same for koa-okapi-router
 - `swagger-jsdoc` — parses JSDoc comments for API docs
 - `openapi-typescript` — generates TypeScript types from Swagger/OpenAPI specs
 - `openapi-fetch` — type-safe HTTP client consuming generated types

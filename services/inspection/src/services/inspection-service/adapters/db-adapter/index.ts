@@ -95,7 +95,7 @@ function parseDraftRooms(
   const parsed = inspectionTypes.InspectionRoomSchema.array().safeParse(raw)
   if (!parsed.success) {
     logger.error(
-      { inspectionId, errors: parsed.error.errors },
+      { inspectionId, errors: parsed.error.issues },
       'draftRooms payload does not match InspectionRoom schema'
     )
     return null

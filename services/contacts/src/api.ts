@@ -1,5 +1,6 @@
 import KoaRouter from '@koa/router'
 import { makeOkapiRouter } from 'koa-okapi-router'
+import { okapiZod } from '@onecore/utilities'
 import config from './common/config'
 
 import { routes as contactsRoutes } from './services/contacts-service'
@@ -11,6 +12,7 @@ const makeApi = (appContext: AppContext) => {
     openapi: {
       info: { title: `ONECore ${config.applicationName}` },
     },
+    schema: { zod: okapiZod },
   })
 
   const { infrastructure, modules } = appContext

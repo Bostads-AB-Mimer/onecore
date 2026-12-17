@@ -6,8 +6,12 @@ import { StaircaseBaseSchema } from './staircase'
 export const residencesQueryParamsSchema = z.object({
   buildingCode: z
     .string({
-      required_error: 'buildingCode query parameter is required',
-      invalid_type_error: 'buildingCode must be a string',
+      error: (iss) =>
+        iss.input === undefined
+          ? 'buildingCode query parameter is required'
+          : iss.code === 'invalid_type'
+            ? 'buildingCode must be a string'
+            : undefined,
     })
     .min(7, { message: 'buildingCode must be at least 7 characters long.' }),
   staircaseCode: z.string().optional(),

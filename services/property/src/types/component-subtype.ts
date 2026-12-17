@@ -14,7 +14,7 @@ export const QuantityTypeEnum = z.enum([
 
 // Query params for component subtypes
 export const componentSubtypesQueryParamsSchema = z.object({
-  typeId: z.string().uuid().optional(),
+  typeId: z.guid().optional(),
   subtypeName: z.string().optional(), // Search parameter
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -22,9 +22,9 @@ export const componentSubtypesQueryParamsSchema = z.object({
 
 // Response schema
 export const ComponentSubtypeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   subTypeName: z.string(),
-  typeId: z.string().uuid(),
+  typeId: z.guid(),
   xpandCode: z.string().nullable(),
   depreciationPrice: z.number().min(0),
   technicalLifespan: z.number().min(0),
@@ -43,7 +43,7 @@ export const ComponentSubtypeSchema = z.object({
 // Create schema
 export const CreateComponentSubtypeSchema = z.object({
   subTypeName: z.string().trim().min(1, 'Subtype name is required'),
-  typeId: z.string().uuid(),
+  typeId: z.guid(),
   xpandCode: z.string().trim().optional(),
   depreciationPrice: z.number().min(0).optional().default(0),
   technicalLifespan: z.number().min(0).optional().default(0),
@@ -55,7 +55,7 @@ export const CreateComponentSubtypeSchema = z.object({
 // Update schema
 export const UpdateComponentSubtypeSchema = z.object({
   subTypeName: z.string().trim().min(1).optional(),
-  typeId: z.string().uuid().optional(),
+  typeId: z.guid().optional(),
   xpandCode: z.string().trim().min(1).optional(),
   depreciationPrice: z.number().min(0).optional(),
   technicalLifespan: z.number().min(0).optional(),

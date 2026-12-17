@@ -139,11 +139,9 @@ export const InspectionComponentSchema = z.object({
 // the detailComponents array instead. The UI no longer renders these fields.
 //
 // The conditions/actions/componentNotes/componentPhotos/componentCosts/componentCostResponsibilities
-// sub-shapes are intentionally inlined (rather than extracted into reusable z.object consts) so
-// zod-to-json-schema sees independent instances at each site. Reusing a single instance across
-// multiple fields here causes the OpenAPI generator to emit deep-path $refs (e.g.
-// #/components/schemas/Inspection/properties/rooms/items/properties/conditions) which
-// openapi-typescript can't translate, breaking the frontend api-types regen.
+// sub-shapes are inlined at each site. zodToOpenApiSchemas writes a reused instance out in full
+// as well, so the OpenAPI output never holds deep-path $refs (which openapi-typescript can't
+// translate) either way.
 export const InspectionRoomSchema = z.object({
   roomId: z.string(),
   // Populated for ad-hoc rooms created by the inspector when the Xpand room
