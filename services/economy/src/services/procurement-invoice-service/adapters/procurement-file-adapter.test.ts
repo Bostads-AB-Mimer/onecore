@@ -151,6 +151,11 @@ describe('getNewProcurementInvoiceRows', () => {
   const files: Record<string, string> = {
     'valid.xml': validXml,
     'no-period.xml': withoutPeriod,
+    'no-issue-date.xml': validXml.replace(
+      /<cbc:IssueDate>.*<\/cbc:IssueDate>/,
+      ''
+    ),
+    'no-facility.xml': validXml.replace(/<Delivery>.*<\/Delivery>/, ''),
     'not-invoice.xml': '<Other />',
   }
 
@@ -175,13 +180,20 @@ describe('getNewProcurementInvoiceRows', () => {
 
     expect(result.filenames).toEqual(Object.keys(files))
     expect(result.rows).toHaveLength(2)
-    expect(result.invoiceNumbersByFile).toEqual({ 'valid.xml': '225134707226' })
+    expect(result.invoiceNumbersByFile).toEqual({
+      'valid.xml': '225134707226',
+      'no-period.xml': '225134707226',
+      'no-issue-date.xml': '225134707226',
+      'no-facility.xml': '225134707226',
+    })
     expect(result.rows[1]).toMatchObject({
       periodStart: '-1',
       numPeriods: '1',
     })
     expect(result.failedFiles).toEqual({
       'no-period.xml': 'Missing or invalid InvoicingPeriod in XML invoice',
+      'no-issue-date.xml': 'Missing or invalid IssueDate in XML invoice',
+      'no-facility.xml': 'Missing or invalid facility id in XML invoice',
       'not-invoice.xml': 'No Invoice element in XML file',
     })
   })

@@ -9,7 +9,7 @@ import { getNewProcurementInvoiceRows } from '@src/services/procurement-invoice-
 import { enrichProcurementInvoiceRows } from '@src/services/procurement-invoice-service/adapters/xpand-db-adapter'
 import {
   getCounterPartCustomers,
-  getExportedInvoiceNumbers,
+  getHandledInvoiceStatuses,
   getLastVoucherNumber,
 } from '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter'
 import { InvoiceDataRow } from '@src/common/types'
@@ -27,7 +27,7 @@ jest.mock(
   '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter',
   () => ({
     getCounterPartCustomers: jest.fn(),
-    getExportedInvoiceNumbers: jest.fn(),
+    getHandledInvoiceStatuses: jest.fn(),
     getLastVoucherNumber: jest.fn(),
     closeDb: jest.fn(),
   })
@@ -131,7 +131,9 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '1', 'b.xml': '2' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(
+      new Map([['1', 'exported']])
+    )
 
     const result = await importNewFiles()
 
@@ -152,7 +154,7 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '2' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(new Map())
 
     const result = await importNewFiles()
 
@@ -170,7 +172,9 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '1' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(
+      new Map([['1', 'exported']])
+    )
 
     const result = await importNewFiles()
 
@@ -187,7 +191,7 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '1' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(new Map())
     ;(getLastVoucherNumber as jest.Mock).mockImplementation(
       async (prefix: string) => `${prefix}003`
     )
@@ -197,39 +201,6 @@ describe('importNewFiles', () => {
     expect(result.exportedInvoices[0].voucherNo).toBe(
       `${getVoucherPrefix()}004`
     )
-  })
-
-  it('passes on files that could not be read', async () => {
-    const failedFiles = {
-      'c.xml': 'Missing or invalid InvoicingPeriod in XML invoice',
-    }
-    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
-      rows: invoiceRows('1', 100),
-      filenames: ['a.xml', 'c.xml'],
-      invoiceNumbersByFile: { 'a.xml': '1' },
-      failedFiles,
-    })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
-
-    const result = await importNewFiles()
-
-    expect(result.failedFiles).toEqual(failedFiles)
-    expect(result.exportedInvoices.map((i) => i.invoiceNumber)).toEqual(['1'])
-  })
-
-  it('passes on failed files when no invoice rows could be read', async () => {
-    const failedFiles = { 'c.xml': 'No invoice lines in XML invoice' }
-    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
-      rows: [],
-      filenames: ['c.xml'],
-      invoiceNumbersByFile: {},
-      failedFiles,
-    })
-
-    const result = await importNewFiles()
-
-    expect(result.failedFiles).toEqual(failedFiles)
-    expect(result.csvLines).toBeNull()
   })
 
   it('logs the row counts before and after the lookup and the missing facilities', async () => {
@@ -243,7 +214,7 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '1' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(new Map())
     ;(enrichProcurementInvoiceRows as jest.Mock).mockResolvedValue({
       rows: [],
       missingFacilities,
@@ -253,7 +224,7 @@ describe('importNewFiles', () => {
     const result = await importNewFiles()
 
     // Assert
-    expect(result.errors).toEqual(missingFacilities)
+    expect(result.csvLines).toBeNull()
     expect(info).toHaveBeenCalledWith(
       { rowsIn: 2, rowsOut: 0 },
       'Enriched invoice rows'
@@ -273,7 +244,7 @@ describe('importNewFiles', () => {
       invoiceNumbersByFile: { 'a.xml': '1' },
       failedFiles: {},
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(new Map())
 
     // Act
     await importNewFiles()
@@ -282,49 +253,85 @@ describe('importNewFiles', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
-  it('counts only files with an exported or already exported invoice as imported', async () => {
+  it('returns unreadable files and invoices without a facility as failed', async () => {
     // Arrange
     ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
-      rows: [
-        ...invoiceRows('1', 100),
-        ...invoiceRows('2', 200),
-        ...invoiceRows('3', 300),
-      ],
-      filenames: ['old.xml', 'new.xml', 'no-facility.xml', 'unreadable.xml'],
+      rows: [...invoiceRows('1', 100), ...invoiceRows('2', 200)],
+      filenames: ['ok.xml', 'no-facility.xml', 'no-note.xml', 'broken.xml'],
       invoiceNumbersByFile: {
-        'old.xml': '1',
-        'new.xml': '2',
-        'no-facility.xml': '3',
+        'ok.xml': '1',
+        'no-facility.xml': '2',
+        'no-note.xml': '3',
       },
-      failedFiles: { 'unreadable.xml': 'No invoice lines in XML invoice' },
+      failedFiles: { 'no-note.xml': 'no Note', 'broken.xml': 'not XML' },
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(new Map())
     ;(enrichProcurementInvoiceRows as jest.Mock).mockResolvedValue({
-      rows: invoiceRows('2', 200),
-      missingFacilities: { '3': '935999000000000001' },
+      rows: invoiceRows('1', 100),
+      missingFacilities: { '2': '935999000000000001' },
     })
 
     // Act
     const result = await importNewFiles()
 
     // Assert
-    expect(result.importedFilenames).toEqual(['old.xml', 'new.xml'])
+    expect(result.exportedInvoices.map((i) => i.invoiceNumber)).toEqual(['1'])
+    expect(result.failedInvoices).toEqual([
+      {
+        filename: 'no-facility.xml',
+        invoiceNumber: '2',
+        reason: 'Anläggning 935999000000000001 kunde inte konteras via Xpand',
+      },
+      { filename: 'no-note.xml', invoiceNumber: '3', reason: 'no Note' },
+      { filename: 'broken.xml', invoiceNumber: undefined, reason: 'not XML' },
+    ])
   })
 
-  it('counts already exported files as imported when there is nothing new', async () => {
+  it('never exports or reports anew an invoice that failed in an earlier run', async () => {
     // Arrange
     ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
       rows: invoiceRows('1', 100),
-      filenames: ['old.xml', 'unreadable.xml'],
-      invoiceNumbersByFile: { 'old.xml': '1' },
-      failedFiles: { 'unreadable.xml': 'No invoice lines in XML invoice' },
+      filenames: ['resent.xml', 'unreadable.xml'],
+      invoiceNumbersByFile: { 'resent.xml': '1', 'unreadable.xml': '2' },
+      failedFiles: { 'unreadable.xml': 'no Note' },
     })
-    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set(['1']))
+    ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(
+      new Map([
+        ['1', 'failed'],
+        ['2', 'failed'],
+      ])
+    )
 
     // Act
     const result = await importNewFiles()
 
     // Assert
-    expect(result.importedFilenames).toEqual(['old.xml'])
+    expect(result.previouslyFailed).toEqual(['1', '2'])
+    expect(result.failedInvoices).toEqual([])
+    expect(result.csvLines).toBeNull()
   })
+
+  it.each([
+    ['in an earlier run', [], new Map([['1', 'exported']])],
+    ['in the same run', invoiceRows('1', 100), new Map()],
+  ])(
+    'does not report an unreadable file as failed when its invoice was exported %s',
+    async (_case, rows, statuses) => {
+      // Arrange
+      ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+        rows,
+        filenames: ['unreadable.xml'],
+        invoiceNumbersByFile: { 'unreadable.xml': '1' },
+        failedFiles: { 'unreadable.xml': 'no Note' },
+      })
+      ;(getHandledInvoiceStatuses as jest.Mock).mockResolvedValue(statuses)
+
+      // Act
+      const result = await importNewFiles()
+
+      // Assert
+      expect(result.failedInvoices).toEqual([])
+      expect(result.alreadyExported).toEqual(['1'])
+    }
+  )
 })

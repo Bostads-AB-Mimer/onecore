@@ -136,6 +136,13 @@ const getTaxRule = (
 const transformXmlToInvoiceRows = (
   procurementInvoice: any
 ): InvoiceDataRow[] => {
+  if (
+    typeof procurementInvoice.IssueDate !== 'string' ||
+    !isoDatePattern.test(procurementInvoice.IssueDate)
+  ) {
+    throw new Error('Missing or invalid IssueDate in XML invoice')
+  }
+
   const invoiceLines = procurementInvoice['InvoiceLine']
   if (!Array.isArray(invoiceLines) || invoiceLines.length === 0) {
     logger.error(
@@ -195,7 +202,13 @@ const transformXmlToInvoiceRows = (
   const periodInfo = getPeriodInfo(procurementInvoice)
   let invoiceAmount =
     procurementInvoice.LegalTotal.TaxInclusiveTotalAmount['#text']
-  const facilityId = procurementInvoice.Delivery.DeliveryAddress.ID.toString()
+  const facilityId = String(
+    procurementInvoice.Delivery?.DeliveryAddress?.ID ?? ''
+  )
+  // The Xpand lookup only accepts digits and would otherwise stop the whole run
+  if (!/^\d+$/.test(facilityId)) {
+    throw new Error('Missing or invalid facility id in XML invoice')
+  }
   const invoiceNumber = procurementInvoice.ID
   let vatAmount = procurementInvoice.TaxTotal.TotalTaxAmount['#text']
 
@@ -257,13 +270,15 @@ const readXmlFiles = async (xmlFileNames: string[]) => {
 
   // Sort files to be able to group them into the same vouchers later
   xmlFiles.sort(({ invoice: fileA }, { invoice: fileB }) => {
-    // Invoices without a valid InvoicingPeriod sort first and are rejected
-    // when transformed, so compare the raw period strings here.
+    // Invoices without a valid IssueDate or InvoicingPeriod sort first and are
+    // rejected when transformed, so compare the raw strings here.
     const periodA = fileA.InvoicingPeriod ?? {}
     const periodB = fileB.InvoicingPeriod ?? {}
 
     return (
-      (fileA.IssueDate as string).localeCompare(fileB.IssueDate as string) ||
+      String(fileA.IssueDate ?? '').localeCompare(
+        String(fileB.IssueDate ?? '')
+      ) ||
       String(periodA.StartDateTime ?? '').localeCompare(
         String(periodB.StartDateTime ?? '')
       ) ||
@@ -322,7 +337,7 @@ const importedFilename = (filename: string) =>
 export const getNewProcurementInvoiceRows = async (): Promise<{
   rows: InvoiceDataRow[]
   filenames: string[]
-  /** The invoice number of each file that could be read and transformed */
+  /** The invoice number of each file that has one, including failed files */
   invoiceNumbersByFile: Record<string, string>
   /** Files that could not be read or transformed, with the reason */
   failedFiles: Record<string, string>
@@ -341,9 +356,11 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
   const invoiceNumbersByFile: Record<string, string> = {}
 
   for (const { filename, invoice } of xmlFiles) {
+    if (['string', 'number'].includes(typeof invoice.ID)) {
+      invoiceNumbersByFile[filename] = String(invoice.ID)
+    }
     try {
       invoiceRows.push(...transformXmlToInvoiceRows(invoice))
-      invoiceNumbersByFile[filename] = String(invoice.ID)
     } catch (err: unknown) {
       logger.error({ err, filename }, 'Error transforming xml file')
       failedFiles[filename] = errorText(err)
@@ -363,8 +380,8 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
  * single connection, and removes the local copies.
  *
  * Does not throw: a file that cannot be renamed is reported in `failed` and
- * will be picked up again by the next run, where its invoices are skipped
- * because they are already recorded as exported.
+ * will be picked up again by the next run, where its invoice is skipped
+ * because it is already recorded as exported or failed.
  */
 export const markProcurementFilesAsImported = async (
   filenames: string[]

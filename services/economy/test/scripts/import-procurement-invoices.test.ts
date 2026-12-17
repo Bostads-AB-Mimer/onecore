@@ -5,7 +5,11 @@ import {
   ImportResult,
 } from '@src/services/procurement-invoice-service/service'
 import { markProcurementFilesAsImported } from '@src/services/procurement-invoice-service/adapters/procurement-file-adapter'
-import { recordExportedInvoices } from '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter'
+import {
+  FailedProcurementInvoice,
+  recordExportedInvoices,
+  recordFailedInvoices,
+} from '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter'
 import { logger } from '@onecore/utilities'
 
 // Mocked so that the script, which is loaded in an isolated module registry,
@@ -18,7 +22,7 @@ jest.mock('@src/common/config', () => ({
   },
 }))
 jest.mock('@onecore/utilities', () => ({
-  logger: { info: jest.fn(), error: jest.fn() },
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }))
 jest.mock('fs/promises', () => ({
   __esModule: true,
@@ -40,21 +44,29 @@ jest.mock(
 )
 jest.mock(
   '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter',
-  () => ({ recordExportedInvoices: jest.fn() })
+  () => ({ recordExportedInvoices: jest.fn(), recordFailedInvoices: jest.fn() })
 )
 
-const missingFacilities = { '226000000001': '935999000000000001' }
-const missingFacilityText =
-  'Fakturor med fel: 226000000001: anläggning 935999000000000001 kunde inte konteras via Xpand'
+const failedInvoices: FailedProcurementInvoice[] = [
+  {
+    filename: 'water.xml',
+    invoiceNumber: '226000000001',
+    reason: 'Anläggning 935999000000000001 kunde inte konteras via Xpand',
+  },
+  { filename: 'broken.xml', reason: 'No Invoice element in XML file' },
+]
+
+const exportedInvoices = [
+  { invoiceNumber: '1', voucherNo: '326350001', amount: -100 },
+]
 
 const importResult = (overrides: Partial<ImportResult>): ImportResult => ({
-  filenames: ['water.xml', 'one-off.xml'],
-  importedFilenames: [],
-  failedFiles: {},
+  filenames: ['ok.xml', 'water.xml', 'broken.xml'],
+  failedInvoices: [],
   alreadyExported: [],
+  previouslyFailed: [],
   exportedInvoices: [],
-  errors: {},
-  csvLines: ['header'],
+  csvLines: null,
   ...overrides,
 })
 
@@ -70,107 +82,135 @@ const runScript = async (result: ImportResult) => {
   await finished
 }
 
+const emailSubject = () => jest.mocked(sendEmail).mock.calls[0][1]
 const emailBody = () => jest.mocked(sendEmail).mock.calls[0][2]
 
 describe('import-procurement-invoices', () => {
+  const originalExitCode = process.exitCode
+
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.mocked(sendEmail).mockResolvedValue(undefined)
     jest
       .mocked(markProcurementFilesAsImported)
-      .mockResolvedValue({ marked: ['water.xml', 'one-off.xml'], failed: {} })
+      .mockImplementation(async (filenames) => ({
+        marked: filenames,
+        failed: {},
+      }))
   })
 
-  it('reports both unreadable files and missing facilities when no invoice could be imported', async () => {
-    // Arrange
-    const failedFiles = { 'one-off.xml': 'first invoice line has no Note' }
-
-    // Act
-    await runScript(importResult({ failedFiles, errors: missingFacilities }))
-
-    // Assert
-    expect(emailBody()).toContain('Inga fakturor kunde importeras från 2 filer')
-    expect(emailBody()).toContain('one-off.xml: first invoice line has no Note')
-    expect(emailBody()).toContain(missingFacilityText)
-    expect(logger.error).toHaveBeenCalledWith(
-      {
-        filenames: ['water.xml', 'one-off.xml'],
-        failedFiles,
-        missingFacilities,
-      },
-      'No invoices could be imported from the files'
-    )
+  afterEach(() => {
+    process.exitCode = originalExitCode
   })
 
-  it('leaves the files and the database untouched when no invoice could be imported', async () => {
-    // Act
-    await runScript(importResult({ errors: missingFacilities }))
-
-    // Assert
-    expect(recordExportedInvoices).not.toHaveBeenCalled()
-    expect(markProcurementFilesAsImported).not.toHaveBeenCalled()
-  })
-
-  it('reports missing facilities when other invoices were imported', async () => {
-    // Act
-    await runScript(
-      importResult({
-        errors: missingFacilities,
-        csvLines: ['header', 'row'],
-        exportedInvoices: [
-          { invoiceNumber: '1', voucherNo: '326350001', amount: -100 },
-        ],
-      })
-    )
-
-    // Assert
-    expect(emailBody()).toContain('Importerade fakturor: 1')
-    expect(emailBody()).toContain(missingFacilityText)
-  })
-
-  it.each([null, {}])(
-    'reports no invoice errors when the missing facilities are %p',
-    async (errors) => {
+  it.each([
+    ['every invoice failed', {}],
+    [
+      'other invoices were exported',
+      { exportedInvoices, csvLines: ['header', 'row'] },
+    ],
+  ])(
+    'records the failed invoices and marks every file when %s',
+    async (_case, overrides) => {
       // Act
-      await runScript(importResult({ errors }))
+      await runScript(importResult({ failedInvoices, ...overrides }))
 
       // Assert
-      expect(emailBody()).toContain('Fakturor med fel: Inga')
+      expect(recordFailedInvoices).toHaveBeenCalledWith(failedInvoices)
+      expect(markProcurementFilesAsImported).toHaveBeenCalledWith([
+        'ok.xml',
+        'water.xml',
+        'broken.xml',
+      ])
     }
   )
 
-  it('marks only imported files and reports the ones that are kept', async () => {
-    // Arrange
-    jest
-      .mocked(markProcurementFilesAsImported)
-      .mockResolvedValue({ marked: ['water.xml'], failed: {} })
-
+  it('tells economy to handle the failed invoices manually', async () => {
     // Act
-    await runScript(
-      importResult({
-        importedFilenames: ['water.xml'],
-        failedFiles: { 'one-off.xml': 'first invoice line has no Note' },
-        csvLines: ['header', 'row'],
-      })
-    )
+    await runScript(importResult({ failedInvoices }))
 
     // Assert
-    expect(markProcurementFilesAsImported).toHaveBeenCalledWith(['water.xml'])
-    expect(emailBody()).toContain('Filer markerade som importerade: 1')
+    expect(emailSubject()).toContain('fakturor att hantera manuellt')
     expect(emailBody()).toContain(
-      'Filer som ligger kvar och läses igen nästa körning: one-off.xml'
+      'MÅSTE HANTERAS MANUELLT AV EKONOMI: 2 fakturor kunde inte importeras'
+    )
+    expect(emailBody()).toContain(
+      '- Faktura 226000000001 (water.xml): Anläggning 935999000000000001 kunde inte konteras via Xpand'
+    )
+    expect(emailBody()).toContain(
+      '- Faktura (okänt nummer) (broken.xml): No Invoice element in XML file'
     )
   })
 
-  it('does not mention kept files when every file was imported', async () => {
+  it('asks for no manual handling when every invoice was imported', async () => {
+    // Act
+    await runScript(
+      importResult({ exportedInvoices, csvLines: ['header', 'row'] })
+    )
+
+    // Assert
+    expect(recordFailedInvoices).not.toHaveBeenCalled()
+    expect(emailSubject()).not.toContain('manuellt')
+    expect(emailBody()).not.toContain('MÅSTE HANTERAS MANUELLT')
+    expect(emailBody()).toContain('Importerade fakturor: 1')
+  })
+
+  it('lists invoices that failed in an earlier run', async () => {
+    // Act
+    await runScript(importResult({ previouslyFailed: ['226000000001'] }))
+
+    // Assert
+    expect(emailBody()).toContain(
+      'Tidigare misslyckade fakturor som ska hanteras manuellt (hoppades över): 226000000001'
+    )
+  })
+
+  it('leaves all files and records no failures when the upload fails', async () => {
+    // Arrange
+    jest
+      .mocked(recordExportedInvoices)
+      .mockRejectedValueOnce(new Error('SFTP down'))
+
     // Act
     await runScript(
       importResult({
-        importedFilenames: ['water.xml', 'one-off.xml'],
+        failedInvoices,
+        exportedInvoices,
         csvLines: ['header', 'row'],
       })
     )
 
     // Assert
-    expect(emailBody()).not.toContain('Filer som ligger kvar')
+    expect(recordFailedInvoices).not.toHaveBeenCalled()
+    expect(markProcurementFilesAsImported).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('fails the run when economy could not be told about failed invoices', async () => {
+    // Arrange
+    jest.mocked(sendEmail).mockRejectedValue(new Error('Infobip down'))
+
+    // Act
+    await runScript(importResult({ failedInvoices }))
+
+    // Assert
+    expect(process.exitCode).toBe(1)
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ failedInvoices }),
+      'Economy was not notified of invoices to handle manually'
+    )
+  })
+
+  it('does not fail the run when the email fails and nothing needs handling', async () => {
+    // Arrange
+    jest.mocked(sendEmail).mockRejectedValue(new Error('Infobip down'))
+
+    // Act
+    await runScript(
+      importResult({ exportedInvoices, csvLines: ['header', 'row'] })
+    )
+
+    // Assert
+    expect(process.exitCode).toBe(originalExitCode)
   })
 })
