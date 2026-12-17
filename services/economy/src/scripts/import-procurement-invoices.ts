@@ -112,11 +112,20 @@ const importProcurementInvoicesScript = async () => {
     )
   }
 
+  // Files with a failed invoice keep their name, so they are retried in the
+  // next run.
   const { marked, failed } = await markProcurementFilesAsImported(
-    result.filenames
+    result.importedFilenames
+  )
+  const keptFilenames = result.filenames.filter(
+    (filename) => !result.importedFilenames.includes(filename)
   )
   logger.info(
-    { marked: marked.length, failed: Object.keys(failed).length },
+    {
+      marked: marked.length,
+      failed: Object.keys(failed).length,
+      kept: keptFilenames.length,
+    },
     'Marked files as processed'
   )
 
@@ -127,6 +136,11 @@ const importProcurementInvoicesScript = async () => {
   notification.push(failedFilesLine(result.failedFiles))
   notification.push(missingFacilitiesLine(result.errors))
   notification.push(`Filer markerade som importerade: ${marked.length}`)
+  if (keptFilenames.length > 0) {
+    notification.push(
+      `Filer som ligger kvar och läses igen nästa körning: ${keptFilenames.join(', ')}`
+    )
+  }
   if (Object.keys(failed).length > 0) {
     notification.push(
       `Filer som inte kunde markeras som importerade (hämtas igen nästa körning): ${JSON.stringify(failed)}`

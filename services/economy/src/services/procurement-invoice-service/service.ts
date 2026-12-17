@@ -155,6 +155,12 @@ const convertInvoiceRowsToCsv = async (invoiceDataRows: InvoiceDataRow[]) => {
 export type ImportResult = {
   /** XML files downloaded and processed in this run */
   filenames: string[]
+  /**
+   * The files whose invoice is in exportedInvoices or alreadyExported. The
+   * other files still have an invoice to import and must stay on the sftp
+   * server.
+   */
+  importedFilenames: string[]
   /** Files that could not be read or transformed, with the reason */
   failedFiles: Record<string, string>
   /** Invoices skipped because they were exported in an earlier run */
@@ -165,10 +171,21 @@ export type ImportResult = {
   csvLines: string[] | null
 }
 
+const getImportedFilenames = (
+  invoiceNumbersByFile: Record<string, string>,
+  importedInvoiceNumbers: string[]
+) => {
+  const imported = new Set(importedInvoiceNumbers)
+  return Object.entries(invoiceNumbersByFile)
+    .filter(([, invoiceNumber]) => imported.has(invoiceNumber))
+    .map(([filename]) => filename)
+}
+
 export const importNewFiles = async (): Promise<ImportResult> => {
   const {
     rows: importedInvoiceRows,
     filenames,
+    invoiceNumbersByFile,
     failedFiles,
   } = await getNewProcurementInvoiceRows()
   logger.info(
@@ -179,6 +196,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
   if (importedInvoiceRows.length === 0) {
     return {
       filenames,
+      importedFilenames: [],
       failedFiles,
       alreadyExported: [],
       exportedInvoices: [],
@@ -200,6 +218,10 @@ export const importNewFiles = async (): Promise<ImportResult> => {
   if (newInvoiceRows.length === 0) {
     return {
       filenames,
+      importedFilenames: getImportedFilenames(
+        invoiceNumbersByFile,
+        alreadyExported
+      ),
       failedFiles,
       alreadyExported,
       exportedInvoices: [],
@@ -233,11 +255,17 @@ export const importNewFiles = async (): Promise<ImportResult> => {
 
   const csvLines = await convertInvoiceRowsToCsv(batchedInvoiceRows)
 
+  const exportedInvoices = summarizeExportedInvoices(batchedInvoiceRows)
+
   return {
     filenames,
+    importedFilenames: getImportedFilenames(invoiceNumbersByFile, [
+      ...alreadyExported,
+      ...exportedInvoices.map(({ invoiceNumber }) => invoiceNumber),
+    ]),
     failedFiles,
     alreadyExported,
-    exportedInvoices: summarizeExportedInvoices(batchedInvoiceRows),
+    exportedInvoices,
     errors: enrichedInvoiceRows.missingFacilities,
     csvLines,
   }

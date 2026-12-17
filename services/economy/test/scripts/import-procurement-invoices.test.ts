@@ -49,6 +49,7 @@ const missingFacilityText =
 
 const importResult = (overrides: Partial<ImportResult>): ImportResult => ({
   filenames: ['water.xml', 'one-off.xml'],
+  importedFilenames: [],
   failedFiles: {},
   alreadyExported: [],
   exportedInvoices: [],
@@ -136,4 +137,40 @@ describe('import-procurement-invoices', () => {
       expect(emailBody()).toContain('Fakturor med fel: Inga')
     }
   )
+
+  it('marks only imported files and reports the ones that are kept', async () => {
+    // Arrange
+    jest
+      .mocked(markProcurementFilesAsImported)
+      .mockResolvedValue({ marked: ['water.xml'], failed: {} })
+
+    // Act
+    await runScript(
+      importResult({
+        importedFilenames: ['water.xml'],
+        failedFiles: { 'one-off.xml': 'first invoice line has no Note' },
+        csvLines: ['header', 'row'],
+      })
+    )
+
+    // Assert
+    expect(markProcurementFilesAsImported).toHaveBeenCalledWith(['water.xml'])
+    expect(emailBody()).toContain('Filer markerade som importerade: 1')
+    expect(emailBody()).toContain(
+      'Filer som ligger kvar och läses igen nästa körning: one-off.xml'
+    )
+  })
+
+  it('does not mention kept files when every file was imported', async () => {
+    // Act
+    await runScript(
+      importResult({
+        importedFilenames: ['water.xml', 'one-off.xml'],
+        csvLines: ['header', 'row'],
+      })
+    )
+
+    // Assert
+    expect(emailBody()).not.toContain('Filer som ligger kvar')
+  })
 })

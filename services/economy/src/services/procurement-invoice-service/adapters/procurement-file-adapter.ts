@@ -322,6 +322,8 @@ const importedFilename = (filename: string) =>
 export const getNewProcurementInvoiceRows = async (): Promise<{
   rows: InvoiceDataRow[]
   filenames: string[]
+  /** The invoice number of each file that could be read and transformed */
+  invoiceNumbersByFile: Record<string, string>
   /** Files that could not be read or transformed, with the reason */
   failedFiles: Record<string, string>
 }> => {
@@ -336,17 +338,24 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
   const { xmlFiles, failedFiles } = await readXmlFiles(xmlFilenames)
 
   const invoiceRows: InvoiceDataRow[] = []
+  const invoiceNumbersByFile: Record<string, string> = {}
 
   for (const { filename, invoice } of xmlFiles) {
     try {
       invoiceRows.push(...transformXmlToInvoiceRows(invoice))
+      invoiceNumbersByFile[filename] = String(invoice.ID)
     } catch (err: unknown) {
       logger.error({ err, filename }, 'Error transforming xml file')
       failedFiles[filename] = errorText(err)
     }
   }
 
-  return { rows: invoiceRows, filenames: xmlFilenames, failedFiles }
+  return {
+    rows: invoiceRows,
+    filenames: xmlFilenames,
+    invoiceNumbersByFile,
+    failedFiles,
+  }
 }
 
 /**

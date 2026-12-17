@@ -175,6 +175,7 @@ describe('getNewProcurementInvoiceRows', () => {
 
     expect(result.filenames).toEqual(Object.keys(files))
     expect(result.rows).toHaveLength(2)
+    expect(result.invoiceNumbersByFile).toEqual({ 'valid.xml': '225134707226' })
     expect(result.rows[1]).toMatchObject({
       periodStart: '-1',
       numPeriods: '1',
