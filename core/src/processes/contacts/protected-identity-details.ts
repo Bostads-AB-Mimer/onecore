@@ -28,14 +28,16 @@ type LegacyIdentity = {
 /**
  * Fills in the identity fields and e-mail address leasing hides for every
  * protected identity, taking them from the contacts service — the only source
- * allowed to decide what of a protected identity may be shown. Pass `tenantAwareContactLookup`
- * so redaction is lifted for tenants (checked against Tenfast) and invoice
- * recipients, whose data in Xpand is already anonymised.
+ * allowed to decide what of a protected identity may be shown. Pass
+ * `tenantAwareContactLookup` so redaction is lifted for tenants (checked
+ * against Tenfast) and invoice recipients, whose data in Xpand is already
+ * anonymised.
  *
  * A protected identity gets `protectedIdentityDetails` so clients can tell
  * withheld details from a failed lookup. Fails closed: if the contacts
- * service fails, or redacts the contact itself, the identity fields are
- * returned unchanged (still redacted).
+ * service fails, or redacts the contact itself, the identity fields and
+ * e-mail address are returned as leasing sent them — left out, or 'redacted'
+ * when CONTACT_DETAILS__MODE is not 'real'.
  */
 export const withProtectedIdentityDetails = async <T extends LegacyIdentity>(
   contacts: ContactLookup,
