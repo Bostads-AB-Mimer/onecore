@@ -3,6 +3,7 @@ import { logger } from '@onecore/utilities'
 import { contactsAdapter } from './index'
 import { AdapterResult } from '../types'
 import { LeaseQuery } from '../property-base-adapter/lease-query'
+import { revealProtectedTenantList } from '../../processes/contacts'
 
 const PERSONNUMMER_PATTERN = /^(\d{10}|\d{6}-\d{4}|\d{12}|\d{8}-\d{4})$/
 
@@ -31,7 +32,12 @@ const uniqueContactCodes = (contacts: leasing.v1.ContactInfo[]): string[] => [
   ),
 ]
 
-/** Primary phone and e-mail from the contacts service, by trimmed contact code. */
+/**
+ * Primary phone and e-mail from the contacts service, by trimmed contact code.
+ * A protected identity gets them only when it is a tenant or an invoice
+ * recipient, the same rule as everywhere else in core (see
+ * revealProtectedTenants).
+ */
 async function fetchContactDetails(
   contactCodes: string[]
 ): Promise<AdapterResult<Map<string, ContactDetails>, 'unknown'>> {
@@ -42,6 +48,7 @@ async function fetchContactDetails(
       includePhone: true,
       includeEmail: true,
     })
+    .then((r) => revealProtectedTenantList(r))
     .catch(
       (
         err
@@ -76,9 +83,9 @@ async function fetchContactDetails(
 }
 
 // Defers to contacts-service when it has a record, including null — a
-// protected contact is never omitted, only returned with empty fields.
-// No record at all (not yet synced) keeps Tenfast's data; there's
-// nothing to redact.
+// protected contact is never omitted; unless it is a tenant or an invoice
+// recipient it is returned with empty fields. No record at all (not yet
+// synced) keeps Tenfast's data; there's nothing to redact.
 export async function enrichLeaseContacts<
   T extends { contacts?: leasing.v1.ContactInfo[] },
 >(leases: T[], logContext: string): Promise<T[]> {
