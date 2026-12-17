@@ -1596,7 +1596,7 @@ export const routes = (router: KoaRouter) => {
    *       200:
    *         description: Successfully retrieved home insurance.
    *       404:
-   *         description: Lease or home insurance not found.
+   *         description: Lease not found, or no home insurance is in force or to come.
    *       500:
    *         description: Internal server error.
    */
@@ -1632,7 +1632,12 @@ export const routes = (router: KoaRouter) => {
       config.tenfast.leaseRentRows.homeInsurance.articleId
     )
 
-    if (!homeInsurance) {
+    // An ended insurance counts as none, so Mina sidor offers today's price
+    // instead of showing the old row's
+    if (
+      !homeInsurance ||
+      (homeInsurance.to != null && homeInsurance.to < toSwedishDay(new Date()))
+    ) {
       ctx.status = 404
       ctx.body = {
         error: 'Home insurance not found',

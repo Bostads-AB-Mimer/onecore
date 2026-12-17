@@ -642,6 +642,17 @@ describe('POST /leases/:leaseId/home-insurance', () => {
 })
 
 describe('GET /leases/:leaseId/home-insurance', () => {
+  // An insurance that has ended counts as none, so the tests run on a fixed today
+  beforeEach(() => {
+    jest.useFakeTimers({
+      advanceTimers: false,
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick'],
+    })
+    jest.setSystemTime(new Date('2024-09-15T12:00:00Z'))
+  })
+
+  afterEach(() => jest.useRealTimers())
+
   it('returns 404 when lease is not found', async () => {
     jest
       .spyOn(tenfastAdapter, 'getLeaseByExternalId')
@@ -738,6 +749,50 @@ describe('GET /leases/:leaseId/home-insurance', () => {
       monthlyAmount: 70,
       from: toYearMonthDayString(new Date('2020-01-01')),
     })
+  })
+
+  it('returns 404 once the insurance has ended, so the client asks for the current offer', async () => {
+    // Arrange
+    const endedRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-01-01')),
+      to: toYearMonthDayString(new Date('2024-09-14')),
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endedRow] }),
+    })
+
+    // Act
+    const result = await request(app.callback()).get(
+      '/leases/123/home-insurance'
+    )
+
+    // Assert
+    expect(result.status).toBe(404)
+    expect(result.body.error).toBe('Home insurance not found')
+  })
+
+  it('returns an insurance that ends today with its end date', async () => {
+    // Arrange
+    const endingRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-01-01')),
+      to: toYearMonthDayString(new Date('2024-09-15')),
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endingRow] }),
+    })
+
+    // Act
+    const result = await request(app.callback()).get(
+      '/leases/123/home-insurance'
+    )
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(result.body.content.to).toBe('2024-09-15')
   })
 })
 
