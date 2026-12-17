@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { ReturnLoanGroup } from '@/hooks/useReturnKeys'
+import { formatKeySystemLabel } from '@/utils/formatKeySystem'
 
 type SecondaryAction = {
   label: string
@@ -37,12 +38,13 @@ type Props = {
   secondaryAction?: SecondaryAction
 }
 
-const keyMeta = (key: ReturnLoanGroup['keys'][number]) =>
+/** One line of key details for a row in the return dialog. */
+export const keyMeta = (key: ReturnLoanGroup['keys'][number]) =>
   [
     KeyTypeLabels[key.keyType],
-    key.keySystem?.systemCode,
-    key.flexNumber !== undefined ? `Flex: ${key.flexNumber}` : undefined,
-    key.keySequenceNumber !== undefined
+    formatKeySystemLabel(key.keySystem),
+    key.flexNumber != null ? `Flex: ${key.flexNumber}` : undefined,
+    key.keySequenceNumber != null
       ? `Löpnr: ${key.keySequenceNumber}`
       : undefined,
   ]

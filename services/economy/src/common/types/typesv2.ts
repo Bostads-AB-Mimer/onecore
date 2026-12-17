@@ -4,6 +4,10 @@ import { z } from 'zod'
 
 export const TOTAL_ACCOUNT = '2970'
 export const CUSTOMER_LEDGER_ACCOUNT = '1530'
+// Posting of round-off amounts (öresutjämning), the same for every year.
+export const ROUND_OFF_ACCOUNT = '3740'
+// Used unless the company has its own roundOffCostCode in the config.
+export const ROUND_OFF_COST_CODE = '550'
 
 export enum InvoiceDeliveryMethod {
   Email = '14001',
@@ -48,9 +52,6 @@ export type InvoiceWithAccounting = Omit<Invoice, 'invoiceRows'> & {
   totalAccount?: string
   counterPartCode?: string
   roundOffCostCode?: string
-  // ORESUTJ account for the invoice's year, resolved when the invoice is
-  // prepared for accounting. Only set when the invoice has a round-off amount.
-  roundOffAccount?: string
 }
 
 export type RentalLoss = {

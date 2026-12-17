@@ -24,6 +24,7 @@ import {
   updateKeyBundle,
 } from '@/services/api/keyBundleService'
 import { keyService } from '@/services/api/keyService'
+import { formatKeySystemLabel } from '@/utils/formatKeySystem'
 import type {
   KeyLoanWithDetails,
   KeyDetails,
@@ -182,7 +183,7 @@ export default function MaintenanceKeys() {
             uniqueKeySystemIds.map(async (id) => {
               try {
                 const keySystem = await keyService.getKeySystem(id)
-                systemMap[id] = keySystem.systemCode
+                systemMap[id] = formatKeySystemLabel(keySystem)
               } catch (error) {
                 console.error(`Failed to fetch key system ${id}:`, error)
               }

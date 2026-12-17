@@ -5,8 +5,6 @@ import {
   findCounterPartCustomer,
 } from './adapters/invoice-data-db-adapter'
 import {
-  getRoundOffInformation,
-  RoundOffInformationNotFoundError,
   enrichInvoiceWithAccounting,
   getActiveRentalBlocksWithAccounting,
   getRentalSpecificRules,
@@ -18,6 +16,7 @@ import {
   getInvoiceByInvoiceNumber,
   getInvoicesByContactCode as getXledgerInvoicesByContactCode,
   getInvoicesByInvoiceNumbers as getXledgerInvoicesByInvoiceNumbers,
+  INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE,
   ParsedXledgerInvoice,
   getExistingCustomerCodes,
   getPeriodInformationFromDateStrings,
@@ -47,6 +46,8 @@ import {
   ExportedInvoiceRow,
   TOTAL_ACCOUNT,
   CUSTOMER_LEDGER_ACCOUNT,
+  ROUND_OFF_ACCOUNT,
+  ROUND_OFF_COST_CODE,
   AggregatedRow,
   LedgerRow,
   xledgerDateString,
@@ -391,6 +392,36 @@ const hasRentNoticePdf = (tenfastInvoice: Invoice): boolean =>
   tenfastInvoice.invoiceId !== ''
 
 /*
+ * Tenfast invoices reach Xledger only through the nightly accounting export,
+ * so after the monthly run every new rent notice is missing there. One that
+ * was not found is not looked up again for a while, to save Xledger credits.
+ * Holds the expiry time per invoice number.
+ */
+const NOT_IN_XLEDGER_TTL_MS = 30 * 60 * 1000
+const NOT_IN_XLEDGER_MAX_SIZE = 50_000
+const notInXledgerUntil = new Map<string, number>()
+
+// Test-only reset of the remembered invoices.
+export const clearInvoicesNotInXledger = () => notInXledgerUntil.clear()
+
+const isKnownNotInXledger = (invoiceId: string): boolean => {
+  const until = notInXledgerUntil.get(invoiceId)
+  if (until === undefined) return false
+  if (until > Date.now()) return true
+  notInXledgerUntil.delete(invoiceId)
+  return false
+}
+
+const rememberNotInXledger = (invoiceIds: string[]) => {
+  // Bounded: entries that are never asked for again would otherwise stay.
+  if (notInXledgerUntil.size + invoiceIds.length > NOT_IN_XLEDGER_MAX_SIZE) {
+    notInXledgerUntil.clear()
+  }
+  const until = Date.now() + NOT_IN_XLEDGER_TTL_MS
+  invoiceIds.forEach((invoiceId) => notInXledgerUntil.set(invoiceId, until))
+}
+
+/*
  * Tenfast invoices for a shared lease billed to the other lease holder are
  * missed by the contact-scoped Xledger lookup, so they are looked up by
  * invoice number. Best-effort: on failure they stay Tenfast-only.
@@ -407,14 +438,26 @@ const getXledgerInvoicesMissedForContact = async (
   const missedInvoiceIds = tenfastInvoices
     .map((parsed) => parsed.invoice.invoiceId)
     .filter(
-      (invoiceId) => invoiceId !== '' && !xledgerInvoiceIds.has(invoiceId)
+      (invoiceId) =>
+        invoiceId !== '' &&
+        !xledgerInvoiceIds.has(invoiceId) &&
+        !isKnownNotInXledger(invoiceId)
     )
   if (missedInvoiceIds.length === 0) {
     return []
   }
 
   try {
-    return await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+    const found = await getXledgerInvoicesByInvoiceNumbers(missedInvoiceIds)
+    // A failed lookup throws before this. With as many rows as the smallest page
+    // a chunk may have been truncated, so nothing is remembered then.
+    if (found.length < INVOICE_NUMBER_LOOKUP_MIN_PAGE_SIZE) {
+      const foundIds = new Set(found.map((parsed) => parsed.invoice.invoiceId))
+      rememberNotInXledger(
+        missedInvoiceIds.filter((invoiceId) => !foundIds.has(invoiceId))
+      )
+    }
+    return found
   } catch {
     logger.warn(
       { contactCode },
@@ -423,6 +466,9 @@ const getXledgerInvoicesMissedForContact = async (
     return []
   }
 }
+
+// Invoice lookups still running, by contact code and `from`.
+const invoiceLookupsInFlight = new Map<string, Promise<Invoice[]>>()
 
 /*
  * A contact's invoices from Xledger, Tenfast and Xpand.
@@ -433,8 +479,28 @@ const getXledgerInvoicesMissedForContact = async (
  * adds invoices that predate Xledger (the contact's own, and those billed to
  * a co-holder on a shared lease). For the period and the invoice rows,
  * Tenfast takes precedence over Xpand, and Xpand over Xledger.
+ *
+ * Concurrent calls for the same contact and `from` share one lookup, so a
+ * tenant refreshing a slow page doesn't send more queries to Xledger.
  */
-export const getInvoicesByContactCode = async (
+export const getInvoicesByContactCode = (
+  contactCode: string,
+  filters?: { from?: Date }
+): Promise<Invoice[]> => {
+  // getTime, not toISOString: an invalid date must not throw here.
+  const key = `${contactCode}|${filters?.from?.getTime() ?? ''}`
+  const inFlight = invoiceLookupsInFlight.get(key)
+  if (inFlight) return inFlight
+
+  // Nothing is kept once the lookup settles: the next call fetches fresh data.
+  const lookup = fetchInvoicesByContactCode(contactCode, filters).finally(() =>
+    invoiceLookupsInFlight.delete(key)
+  )
+  invoiceLookupsInFlight.set(key, lookup)
+  return lookup
+}
+
+const fetchInvoicesByContactCode = async (
   contactCode: string,
   filters?: { from?: Date }
 ): Promise<Invoice[]> => {
@@ -802,38 +868,17 @@ const prepareInvoicesForAccounting = async (
     try {
       await enrichInvoiceWithAccounting(invoice)
       await setInvoiceRowsTaxRule(invoice)
-      // Resolved here rather than when the rows are built, so a year without
-      // an ORESUTJ account only leaves out the invoices that need one.
-      if (invoice.roundoff) {
-        const roundOffInformation = await getRoundOffInformation(
-          invoice.fromDate.getFullYear().toString()
-        )
-        invoice.roundOffAccount = roundOffInformation.account
-        invoice.roundOffCostCode ??= roundOffInformation.costCode
-      }
     } catch (err: unknown) {
-      if (err instanceof RoundOffInformationNotFoundError) {
-        logger.error(
-          { invoiceNumber: invoice.invoiceId, year: err.year },
-          'Round-off account missing for invoice'
-        )
-        errors.push({
-          invoiceNumber: invoice.invoiceId,
-          code: 'missing-round-off-account',
-          error: err.message,
-        })
-      } else {
-        const message = errorMessage(err)
-        logger.error(
-          { invoiceNumber: invoice.invoiceId, error: message },
-          'Could not add accounting to invoice'
-        )
-        errors.push({
-          invoiceNumber: invoice.invoiceId,
-          code: 'accounting-failed',
-          error: message,
-        })
-      }
+      const message = errorMessage(err)
+      logger.error(
+        { invoiceNumber: invoice.invoiceId, error: message },
+        'Could not add accounting to invoice'
+      )
+      errors.push({
+        invoiceNumber: invoice.invoiceId,
+        code: 'accounting-failed',
+        error: message,
+      })
       continue
     }
 
@@ -1261,17 +1306,9 @@ const createRoundOffRow = (
   totalAccount: string,
   ledgerAccount: string
 ): ExportedInvoiceRow => {
-  if (!invoice.roundOffAccount) {
-    // prepareInvoicesForAccounting sets it for every invoice with a round-off
-    // amount, so this only happens if that step was skipped.
-    throw new Error(
-      `Round-off account not resolved for invoice ${invoice.invoiceId}`
-    )
-  }
-
   return {
-    account: invoice.roundOffAccount,
-    costCode: invoice.roundOffCostCode,
+    account: ROUND_OFF_ACCOUNT,
+    costCode: invoice.roundOffCostCode ?? ROUND_OFF_COST_CODE,
     amount: invoice.roundoff as number,
     totalAmount: invoice.roundoff as number,
     rowTotalAmount: invoice.roundoff as number,

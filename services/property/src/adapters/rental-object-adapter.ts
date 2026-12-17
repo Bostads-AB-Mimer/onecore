@@ -7,6 +7,8 @@ import { openJsonList } from '@src/utils/sql'
 import type {
   RentalObjectDetails,
   RentalObjectScopeParams,
+  RentalObjectSearchDetails,
+  RentalObjectSearchResult,
   RentalObjectSummary,
   RentalObjectType,
   ResolvedScope,
@@ -389,8 +391,8 @@ export const getRentalObjects = async (scope: {
 /**
  * The listing-only values for many properties' objects: grundhyra, BRA,
  * "annan information av vikt" and anläggnings-ID. Deliberately a second query
- * rather than columns on the structure rows — only the object list shows
- * these, so the tree and the picker never carry them.
+ * rather than columns on the structure rows — only the object list and the
+ * search read these, so the tree and the picker never carry them.
  *
  * Every join here is one row per object: hyinf is 1:1 on keycmobj; the BRA
  * value and the anläggnings-ID comment are collapsed with TOP 1, so a
@@ -460,11 +462,13 @@ export const getRentalObjectDetailsByPropertyCodes = async (
           ${DETAILS_FROM}
           WHERE ${rentalObjectWhere()}
             AND ${propertyCodeScope(propertyCodes)}
-          ORDER BY b.hyresid
+          ORDER BY b.hyresid, b.fstcode
         `
       )
       .then(trimStrings)
 
+    // An id that comes back under several properties is kept once, under the
+    // first; fstcode in the ORDER BY makes that the same property every time.
     for (const code of propertyCodes) out.set(code, [])
     const seen = new Set<string>()
     for (const row of rows) {
@@ -483,7 +487,8 @@ export const getRentalObjectDetailsByPropertyCodes = async (
 }
 
 // Its own cache and TTL, separate from the structure one: rent and comments
-// change far more often than the hierarchy does, and only one page reads them.
+// change far more often than the hierarchy does. The object list and the
+// search both read it, so their values agree within one TTL.
 const DETAILS_CACHE_TTL_MS = 10 * 60 * 1000
 
 const detailsCache = cachedBatch<RentalObjectDetails[]>(
@@ -492,7 +497,8 @@ const detailsCache = cachedBatch<RentalObjectDetails[]>(
   () => []
 )
 
-// No caller yet — kept so core can grow a flush hook without a service change.
+// Used by tests to start each one with a cold cache; also the hook core could
+// call to flush it without a service change.
 export const clearRentalObjectDetailsCache = (): void => detailsCache.clear()
 
 /**
@@ -502,13 +508,33 @@ export const clearRentalObjectDetailsCache = (): void => detailsCache.clear()
  */
 export const buildRentalObjectDetails = async (
   propertyCodes: string[]
-): Promise<RentalObjectDetails[]> => {
+): Promise<RentalObjectDetails[]> =>
+  Array.from((await getCachedDetailsByProperty(propertyCodes)).values()).flat()
+
+// The same cached details kept per property code, for callers that must match
+// an object under its own property rather than by rental id alone.
+const getCachedDetailsByProperty = async (
+  propertyCodes: string[]
+): Promise<Map<string, RentalObjectDetails[]>> => {
   const uniqueCodes = Array.from(new Set(propertyCodes))
-  if (uniqueCodes.length === 0) return []
+  if (uniqueCodes.length === 0) return new Map()
 
   const perProperty = await detailsCache.get(uniqueCodes)
-  return perProperty.flat()
+  return new Map(uniqueCodes.map((code, i) => [code, perProperty[i]]))
 }
+
+/**
+ * The search's view of a cached details entry: base rent and area only. The
+ * search is open to integration roles, so the free text and the facility id
+ * stay on /rental-objects/details (see RentalObjectSearchDetailsSchema).
+ * Picks the fields one by one — never spread the cached object.
+ */
+const toSearchDetails = (
+  details: RentalObjectDetails
+): RentalObjectSearchDetails => ({
+  baseRent: details.baseRent,
+  area: details.area,
+})
 
 /**
  * Every rental object of many properties at once. Feeds the per-property cache
@@ -553,8 +579,12 @@ export const getRentalObjectsByPropertyCodes = async (
 export const searchRentalObjects = async (
   params: SearchRentalObjectsQueryParams,
   resolved: ResolvedScope
-): Promise<{ rows: RentalObjectSummary[]; totalCount: number }> => {
-  const scopes = [...resolvedScopes(resolved), ...structureScopes(params)]
+): Promise<{ rows: RentalObjectSearchResult[]; totalCount: number }> => {
+  // allProperties matches every row on purpose: rentalObjectWhere below keeps
+  // it to the operating companies, so sold stock (company 999) stays out.
+  const scopes = params.allProperties
+    ? [Prisma.sql`1 = 1`]
+    : [...resolvedScopes(resolved), ...structureScopes(params)]
 
   if (scopes.length === 0) return { rows: [], totalCount: 0 }
 
@@ -637,6 +667,8 @@ export const searchRentalObjects = async (
     // Phase 2: hydrate the page's ids. rentalObjectWhere again on purpose —
     // rooms/components share their parent's hyresid. The scope too: an id
     // with rows under several properties must display its IN-scope placement.
+    // Ordered by fstcode too, so dedupeByRentalId keeps the lowest property
+    // code: the same placement the details batch query keeps for an id.
     const rows =
       pageIds.length === 0
         ? []
@@ -648,14 +680,40 @@ export const searchRentalObjects = async (
                 WHERE ${rentalObjectWhere(typeColumns)}
                   AND (${scopeSql})
                   AND b.hyresid IN ${openJsonList(pageIds)}
-                ORDER BY b.hyresid
+                ORDER BY b.hyresid, b.fstcode
               `
             )
             .then(trimStrings)
 
+    const summaries = dedupeByRentalId(rows)
+    const totalCount = Number(countRows[0]?.total ?? 0)
+    if (!params.includeDetails) return { rows: summaries, totalCount }
+
+    // Details come from the per-property cache /rental-objects/details reads,
+    // keyed by the page's property codes, so they wait for phase 2. Each row
+    // reads them under its own property: the cache may hold the same rental id
+    // under another property too. A row without a property code gets none.
+    const propertyCodes = summaries.flatMap((s) =>
+      s.propertyCode ? [s.propertyCode] : []
+    )
+    const detailsByProperty = new Map(
+      Array.from(
+        await getCachedDetailsByProperty(propertyCodes),
+        ([code, list]) => [code, new Map(list.map((d) => [d.rentalId, d]))]
+      )
+    )
+
     return {
-      rows: dedupeByRentalId(rows),
-      totalCount: Number(countRows[0]?.total ?? 0),
+      rows: summaries.map((summary) => {
+        const details = summary.propertyCode
+          ? detailsByProperty.get(summary.propertyCode)?.get(summary.rentalId)
+          : undefined
+        return {
+          ...summary,
+          details: details && toSearchDetails(details),
+        }
+      }),
+      totalCount,
     }
   } catch (err) {
     logger.error({ err }, 'rental-object-adapter.searchRentalObjects')

@@ -76,7 +76,9 @@ const buildInvoice = (projectCode: string | undefined): InvoiceWithAccounting =>
 // buildings query returns a rule that only carries costCode and property
 // (projectCode is never set by that lookup); the areas query returns nothing.
 const enqueueXpandRuleWithoutProjectCode = () => {
-  mockQueryResults.push([{ hyresid: 'RO1', p2: 'CC-XPAND', p3: 'PROP-XPAND' }])
+  mockQueryResults.push([
+    { hyresid: 'RO1', year: '2026', p2: 'CC-XPAND', p3: 'PROP-XPAND' },
+  ])
   mockQueryResults.push([])
 }
 
@@ -161,10 +163,72 @@ describe(adapter.enrichInvoiceWithAccounting, () => {
   })
 })
 
+describe(adapter.getRentalSpecificRules, () => {
+  // The buildings query runs first, then the areas query.
+  const enqueueRules = (buildings: unknown[], areas: unknown[] = []) =>
+    mockQueryResults.push(buildings, areas)
+
+  it('uses the newest rule of each rental object', async () => {
+    // Arrange
+    enqueueRules([
+      { hyresid: 'RO1 ', year: '2027', p2: 'CC-2027 ', p3: 'PROP-2027 ' },
+      { hyresid: 'RO1 ', year: '2026', p2: 'CC-2026 ', p3: 'PROP-2026 ' },
+      { hyresid: 'RO2 ', year: '2026', p2: 'CC-2026 ', p3: 'PROP-2026 ' },
+    ])
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1', 'RO2'], '2028')
+
+    // Assert
+    expect(rules).toEqual({
+      RO1: { costCode: 'CC-2027', property: 'PROP-2027' },
+      RO2: { costCode: 'CC-2026', property: 'PROP-2026' },
+    })
+  })
+
+  it('keeps the area rule when only the building has a rule for the year', async () => {
+    // Arrange
+    enqueueRules(
+      [
+        { hyresid: 'RO1', year: '2026', p2: 'BUILDING', p3: 'P1' },
+        { hyresid: 'RO1', year: '2027', p2: 'BUILDING', p3: 'P1' },
+      ],
+      [{ hyresid: 'RO1', year: '2026', p2: 'AREA', p3: 'P2' }]
+    )
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1'], '2027')
+
+    // Assert
+    expect(rules).toEqual({ RO1: { costCode: 'AREA', property: 'P2' } })
+  })
+
+  it.each([
+    ['2025', ['2025']],
+    ['2026', ['2026']],
+    ['2028', ['2028', '2027', '2026']],
+  ])('for %s looks for rules in %j', async (year, expectedYears) => {
+    // Arrange
+    enqueueRules([])
+
+    // Act
+    const rules = await adapter.getRentalSpecificRules(['RO1'], year)
+
+    // Assert
+    expect(rules).toEqual({})
+    expect(mockDb.mock.results).toHaveLength(2)
+    for (const { value } of mockDb.mock.results) {
+      expect(value.whereIn).toHaveBeenCalledWith('year', expectedYears)
+    }
+  })
+})
+
 describe(adapter.getActiveRentalBlocksWithAccounting, () => {
   it('selects and maps all posting columns p1-p5 of the block', async () => {
     mockRaw.mockResolvedValue([
       {
+        ruleKey: 'BLOCK1',
+        ruleYear: '2026',
         p1: '6100 ',
         p2: '0061 ',
         p3: '26001 ',
@@ -200,6 +264,8 @@ describe(adapter.getActiveRentalBlocksWithAccounting, () => {
   it('maps blank or null posting columns to undefined so rental object rules can fill them', async () => {
     mockRaw.mockResolvedValue([
       {
+        ruleKey: 'BLOCK1',
+        ruleYear: '2026',
         p1: '3086 ',
         p2: '      ',
         p3: '',
@@ -238,43 +304,36 @@ describe(adapter.getActiveRentalBlocksWithAccounting, () => {
     // fdate is compared with the end of the range, tdate with the start
     expect(bindings).toEqual(['RO1', to, from, '2026'])
   })
-})
 
-describe(adapter.getRoundOffInformation, () => {
-  // The cache lives for the whole module, so each test uses its own years.
-  it('looks up each year separately and caches per year', async () => {
-    mockQueryResults.push(
-      [{ p1: '3999 ', p2: '100 ' }],
-      [{ p1: '3998 ', p2: '200 ' }]
+  it('uses the 2026 accounting of a block that has none for a later year', async () => {
+    // Arrange
+    const block = {
+      p2: null,
+      p3: null,
+      p4: null,
+      p5: null,
+      fromDate: new Date('2027-01-01T00:00:00.000Z'),
+      toDate: null,
+    }
+    mockRaw.mockResolvedValue([
+      { ...block, ruleKey: 'BOTH', ruleYear: '2026', p1: '3081' },
+      { ...block, ruleKey: 'BOTH', ruleYear: '2027', p1: '3082' },
+      { ...block, ruleKey: 'ONLY2026', ruleYear: '2026', p1: '3086' },
+    ])
+    const from = new Date('2027-01-01T00:00:00.000Z')
+    const to = new Date('2027-01-31T00:00:00.000Z')
+
+    // Act
+    const result = await adapter.getActiveRentalBlocksWithAccounting(
+      'RO1',
+      from,
+      to
     )
 
-    const first = await adapter.getRoundOffInformation('2030')
-    const second = await adapter.getRoundOffInformation('2031')
-    const cached = await adapter.getRoundOffInformation('2030')
-
-    expect(first).toEqual({ account: '3999', costCode: '100' })
-    expect(second).toEqual({ account: '3998', costCode: '200' })
-    expect(cached).toEqual(first)
-    expect(mockDb).toHaveBeenCalledTimes(2)
-  })
-
-  it('throws a typed error and caches nothing when the year has no row', async () => {
-    mockQueryResults.push([], [{ p1: '3997', p2: null }])
-
-    await expect(adapter.getRoundOffInformation('2032')).rejects.toBeInstanceOf(
-      adapter.RoundOffInformationNotFoundError
-    )
-    await expect(adapter.getRoundOffInformation('2032')).resolves.toEqual({
-      account: '3997',
-      costCode: undefined,
-    })
-  })
-
-  it('throws a typed error when the row has no account', async () => {
-    mockQueryResults.push([{ p1: null, p2: '100' }])
-
-    await expect(adapter.getRoundOffInformation('2033')).rejects.toThrow(
-      'Konto för öresutjämning (ORESUTJ) saknas i Xpand för år 2033'
-    )
+    // Assert
+    expect(result.map(({ account }) => account)).toEqual(['3082', '3086'])
+    const [sql, bindings] = mockRaw.mock.calls[0]
+    expect(sql).toMatch(/repsk\.year in \(\?, \?\)/)
+    expect(bindings).toEqual(['RO1', to, from, '2027', '2026'])
   })
 })
