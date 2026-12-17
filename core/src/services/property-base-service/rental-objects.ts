@@ -1,7 +1,7 @@
 import KoaRouter from '@koa/router'
 import { z } from 'zod'
 import { generateRouteMetadata } from '@onecore/utilities'
-import { property } from '@onecore/types'
+import { leasing, property } from '@onecore/types'
 
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
@@ -71,7 +71,14 @@ const SearchFilterShape = {
     .optional()
     .transform((v) => v?.trim() || undefined),
   page: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number().int().positive().max(500).optional(),
+  // With includeRentRows a whole page goes to leasing in one call, so a page
+  // can't be larger than leasing accepts.
+  limit: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(leasing.v1.RENT_ROWS_MAX_CODES)
+    .optional(),
 }
 
 export const SearchRentalObjectsQuerySchema = z
@@ -202,7 +209,8 @@ export const routes = (router: KoaRouter) => {
    *       gets no details. `includeRentRows=true` adds each row's own rent
    *       rows from Tenfast under `rentRows`: yearly amounts excluding VAT,
    *       with the VAT rate beside them. An object Tenfast doesn't have gets
-   *       an empty list. If the rent rows can't be fetched the whole call
+   *       an empty list. Rows are not filtered by date, so rows that have
+   *       ended are included. If the rent rows can't be fetched the whole call
    *       fails with 503, rather than answer without them. Requires the realm
    *       role rental-objects:read or api-access.
    *     tags:
@@ -272,9 +280,13 @@ export const routes = (router: KoaRouter) => {
     if (!content) return
 
     if (includeRentRows && content.length > 0) {
+      // Codes are sent and compared trimmed and upper-cased. The property
+      // service already trims them; this keeps a code from Xpand that differs
+      // only in blanks or case from matching nothing.
+      const normalizeCode = (code: string) => code.trim().toUpperCase()
       const rentRowsResult =
         await leasingAdapter.getRentRowsByRentalObjectCodes(
-          content.map((row) => row.rentalId)
+          content.map((row) => normalizeCode(row.rentalId))
         )
       if (!rentRowsResult.ok) {
         if (rentRowsResult.err === 'unavailable') {
@@ -287,10 +299,6 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      // Codes are compared trimmed and upper-cased. The property service
-      // already trims them; this keeps a code from Xpand that differs only
-      // in blanks or case from matching nothing.
-      const normalizeCode = (code: string) => code.trim().toUpperCase()
       const rowsByCode = new Map(
         rentRowsResult.data.map((rentalObject) => [
           normalizeCode(rentalObject.rentalObjectCode),

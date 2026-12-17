@@ -466,6 +466,19 @@ describe('rental-objects adapter', () => {
       expect(result).toEqual({ ok: false, err: 'unavailable' })
     })
 
+    it('returns unknown for a 200 whose body is null', async () => {
+      // Arrange
+      nock(config.tenantsLeasesService.url)
+        .post('/rental-objects/rent-rows/batch')
+        .reply(200, 'null', { 'Content-Type': 'application/json' })
+
+      // Act
+      const result = await leasingAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+      // Assert
+      expect(result).toEqual({ ok: false, err: 'unknown' })
+    })
+
     it('returns unknown when the response does not parse', async () => {
       // Arrange
       nock(config.tenantsLeasesService.url)

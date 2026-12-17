@@ -592,6 +592,17 @@ describe(mapTenfastInvoiceRowToRentRow, () => {
     expect(result.vatRate).toBe(0.25)
   })
 
+  it('rounds the yearly amount, not the monthly one', () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({ amount: 1611.333 })
+
+    // Act
+    const result = mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+
+    // Assert
+    expect(result.yearlyAmount).toBe(19336)
+  })
+
   it("looks the article code up from the row's article id", () => {
     // Arrange
     const row = factory.tenfastInvoiceRow.build({

@@ -4898,8 +4898,8 @@ describe(tenfastAdapter.getRentRowsByRentalObjectCodes, () => {
   })
 
   it.each([
-    [500, 'could-not-find-rental-objects'],
-    [503, 'could-not-find-rental-objects'],
+    [500, 'rent-rows-unavailable'],
+    [503, 'rent-rows-unavailable'],
     [400, 'rent-rows-request-rejected'],
     [401, 'rent-rows-request-rejected'],
   ])('maps a %i from Tenfast to "%s"', async (status, err) => {
@@ -4913,7 +4913,7 @@ describe(tenfastAdapter.getRentRowsByRentalObjectCodes, () => {
     expect(result).toEqual({ ok: false, err })
   })
 
-  it('returns "could-not-find-rental-objects" when the call to Tenfast throws', async () => {
+  it('returns "rent-rows-unavailable" when the call to Tenfast throws', async () => {
     // Arrange
     ;(request as jest.Mock).mockImplementation(({ url }: { url: string }) =>
       url.includes('/hyresvard/articles')
@@ -4925,7 +4925,7 @@ describe(tenfastAdapter.getRentRowsByRentalObjectCodes, () => {
     const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
 
     // Assert
-    expect(result).toEqual({ ok: false, err: 'could-not-find-rental-objects' })
+    expect(result).toEqual({ ok: false, err: 'rent-rows-unavailable' })
   })
 
   it('returns "could-not-parse-rental-objects" when a row has a date that is not a day', async () => {

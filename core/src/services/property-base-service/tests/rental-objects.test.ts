@@ -234,9 +234,10 @@ describe('GET /rental-objects/search', () => {
       async (flag) => {
         // Arrange
         const spy = okOnce([summary])
-        jest
-          .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
-          .mockResolvedValueOnce({ ok: true, data: [] })
+        if (flag === 'true')
+          jest
+            .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
+            .mockResolvedValueOnce({ ok: true, data: [] })
 
         // Act
         await request(app.callback()).get(
@@ -281,13 +282,13 @@ describe('GET /rental-objects/search', () => {
       ])
     })
 
-    it('matches codes that differ only in trailing blanks and case', async () => {
+    it('sends and matches codes trimmed and upper-cased', async () => {
       // Arrange
       okOnce([{ ...summary, rentalId: '104-041-01-010a ' }])
       const rows = factory.rentalObjectRentRows.build({
         rentalObjectCode: '104-041-01-010A',
       })
-      jest
+      const leasing = jest
         .spyOn(leasingAdapter, 'getRentRowsByRentalObjectCodes')
         .mockResolvedValueOnce({ ok: true, data: [rows] })
 
@@ -297,6 +298,7 @@ describe('GET /rental-objects/search', () => {
       )
 
       // Assert
+      expect(leasing).toHaveBeenCalledWith(['104-041-01-010A'])
       expect(res.body.content[0].rentRows).toEqual(rows.rows)
     })
 

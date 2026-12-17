@@ -1668,7 +1668,7 @@ describe('parking spaces', () => {
   describe('POST /rental-objects/rent-rows/batch', () => {
     it('responds with the rent rows of the given codes', async () => {
       // Arrange
-      const rentRows = [{ rentalObjectCode: 'R1', rows: [] }]
+      const rentRows = [factory.rentalObjectRentRows.build()]
       const adapter = jest
         .spyOn(tenfastAdapter, 'getRentRowsByRentalObjectCodes')
         .mockResolvedValueOnce({ ok: true, data: rentRows })
@@ -1705,7 +1705,7 @@ describe('parking spaces', () => {
     })
 
     it.each([
-      ['could-not-find-rental-objects', 503],
+      ['rent-rows-unavailable', 503],
       ['could-not-fetch-articles', 503],
       ['rent-rows-request-rejected', 500],
       ['could-not-parse-rental-objects', 500],

@@ -1261,7 +1261,7 @@ export const getRentRowsByRentalObjectCodes = async (
   AdapterResult<
     leasing.v1.RentalObjectRentRows[],
     // Tenfast could not be reached, timed out or answered 5xx: worth retrying.
-    | 'could-not-find-rental-objects'
+    | 'rent-rows-unavailable'
     // Tenfast answered 4xx, such as a refused payload or api token: retrying
     // won't help.
     | 'rent-rows-request-rejected'
@@ -1296,7 +1296,7 @@ export const getRentRowsByRentalObjectCodes = async (
         },
         rentalObjectResponse.status >= 400 && rentalObjectResponse.status < 500
           ? 'rent-rows-request-rejected'
-          : 'could-not-find-rental-objects'
+          : 'rent-rows-unavailable'
       )
 
     if (!articles) return { ok: false, err: 'could-not-fetch-articles' }
@@ -1349,7 +1349,7 @@ export const getRentRowsByRentalObjectCodes = async (
     return { ok: true, data: rentRows.data }
   } catch (err: unknown) {
     // A network error or timeout: Tenfast's answer is unknown.
-    return handleTenfastError(err, 'could-not-find-rental-objects')
+    return handleTenfastError(err, 'rent-rows-unavailable')
   }
 }
 

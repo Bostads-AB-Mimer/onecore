@@ -798,7 +798,8 @@ export const routes = (router: KoaRouter) => {
    *       and add-ons, for up to 500 rental objects in one call. The rows
    *       belong to the object, not to a lease, so vacant objects have rows
    *       too. Amounts are yearly and exclude VAT; vatRate gives the rate.
-   *       Codes Tenfast doesn't have are left out of the response.
+   *       Codes Tenfast doesn't have are left out of the response. Rows are
+   *       not filtered by date, so rows that have ended are included.
    *     tags:
    *       - Lease service
    *     requestBody:

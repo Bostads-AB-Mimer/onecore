@@ -249,8 +249,8 @@ const getRentRowsByRentalObjectCodes = async (
       return {
         ok: true,
         data: z
-          .array(leasing.v1.RentalObjectRentRowsSchema)
-          .parse(response.data.content),
+          .object({ content: z.array(leasing.v1.RentalObjectRentRowsSchema) })
+          .parse(response.data).content,
       }
     }
     if (response.status === 400) {
