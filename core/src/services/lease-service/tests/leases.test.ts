@@ -914,6 +914,56 @@ describe('leases routes', () => {
       expect(res.body.content[0].contacts[0].phone).toBeNull()
     })
 
+    it('shows phone and e-mail of a protected contact who is a tenant', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          buildLeaseSearchResult({
+            contacts: [
+              {
+                contactCode: 'P158771',
+                name: 'Skyddad Skyddad',
+                email: null,
+                phone: null,
+              },
+            ],
+          }),
+        ])
+      )
+      const batchSpy = jest
+        .spyOn(contactsAdapter, 'getByContactCodeBatch')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [factory.contactsServiceRedactedContact('P158771')],
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [
+            factory.contactsServiceContact.build({
+              contactCode: 'P158771',
+              protectedIdentity: true,
+            }),
+          ],
+        })
+      jest
+        .spyOn(leasesAdapter, 'getLeasesByContactCode')
+        .mockResolvedValue([
+          factory.lease.build({ status: LeaseStatus.Current }),
+        ])
+
+      // Act
+      const res = await request(app.callback()).get('/leases/search')
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(batchSpy).toHaveBeenLastCalledWith(
+        ['P158771'],
+        expect.objectContaining({ verifiedTenants: true })
+      )
+      expect(res.body.content[0].contacts[0].email).toBe('test@example.com')
+      expect(res.body.content[0].contacts[0].phone).toBe('0701234567')
+    })
+
     it('redacts contact info to null when contacts-service returns an error status', async () => {
       jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
         buildPaginatedResponse([

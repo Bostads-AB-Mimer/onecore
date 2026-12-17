@@ -6,10 +6,12 @@ import {
   ConsumerReport,
   ReplyToOfferErrorCodes,
   GetActiveOfferByListingIdErrorCodes,
+  LeaseStatus,
 } from '@onecore/types'
 
 import { routes } from '../index'
 import * as tenantLeaseAdapter from '../../../adapters/leasing-adapter'
+import * as leasesAdapter from '../../../adapters/leasing-adapter/leases'
 import * as propertyManagementAdapter from '../../../adapters/property-management-adapter'
 import { contactsAdapter } from '../../../adapters/contacts-adapter'
 import * as replyToOffer from '../../../processes/parkingspaces/internal/reply-to-offer'
@@ -143,34 +145,105 @@ describe('lease-service', () => {
       ])
     })
 
-    it('returns a protected contact without phone or e-mail', async () => {
+    it('returns phone and e-mail of a protected contact who is a tenant', async () => {
+      // Arrange
       jest.spyOn(tenantLeaseAdapter, 'getContactsByFilters').mockResolvedValue({
         ok: true,
-        data: [
-          leaseContact('P000002', {
-            email: 'from-leasing@example.com',
-            phone: '0700000000',
-          }),
-        ],
+        data: [leaseContact('P000003')],
       })
-      jest.spyOn(contactsAdapter, 'getByContactCodeBatch').mockResolvedValue({
-        ok: true,
-        data: [
-          factory.contactsServiceContact.build({
-            contactCode: 'P000002',
-            protectedIdentity: true,
-            communication: { phoneNumbers: [], emailAddresses: [] },
-          }),
-        ],
-      })
+      const batchSpy = jest
+        .spyOn(contactsAdapter, 'getByContactCodeBatch')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [factory.contactsServiceRedactedContact('P000003')],
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [
+            factory.contactsServiceContact.build({
+              contactCode: 'P000003',
+              protectedIdentity: true,
+            }),
+          ],
+        })
+      jest
+        .spyOn(leasesAdapter, 'getLeasesByContactCode')
+        .mockResolvedValue([
+          factory.lease.build({ status: LeaseStatus.Current }),
+        ])
 
+      // Act
       const res = await request(app.callback()).get(
         '/contacts/from-lease-search'
       )
 
+      // Assert
       expect(res.status).toBe(200)
-      expect(res.body.content).toEqual([leaseContact('P000002')])
+      expect(batchSpy).toHaveBeenLastCalledWith(
+        ['P000003'],
+        expect.objectContaining({ verifiedTenants: true })
+      )
+      expect(res.body.content).toEqual([
+        leaseContact('P000003', {
+          email: 'test@example.com',
+          phone: '0701234567',
+        }),
+      ])
     })
+
+    // The second response is unredacted, so a reveal that ran when it
+    // should not would show up as phone and e-mail in the response.
+    it.each([
+      ['is not a tenant', () => Promise.resolve([])],
+      [
+        'cannot be checked against Tenfast',
+        () => Promise.reject(new Error('connect ECONNREFUSED')),
+      ],
+    ])(
+      'returns no phone or e-mail for a protected contact who %s',
+      async (_, leasesForContact) => {
+        // Arrange
+        jest
+          .spyOn(tenantLeaseAdapter, 'getContactsByFilters')
+          .mockResolvedValue({
+            ok: true,
+            data: [
+              leaseContact('P000002', {
+                email: 'from-leasing@example.com',
+                phone: '0700000000',
+              }),
+            ],
+          })
+        const batchSpy = jest
+          .spyOn(contactsAdapter, 'getByContactCodeBatch')
+          .mockResolvedValueOnce({
+            ok: true,
+            data: [factory.contactsServiceRedactedContact('P000002')],
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            data: [
+              factory.contactsServiceContact.build({
+                contactCode: 'P000002',
+                protectedIdentity: true,
+              }),
+            ],
+          })
+        jest
+          .spyOn(leasesAdapter, 'getLeasesByContactCode')
+          .mockImplementation(leasesForContact)
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/contacts/from-lease-search'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(batchSpy).toHaveBeenCalledTimes(1)
+        expect(res.body.content).toEqual([leaseContact('P000002')])
+      }
+    )
 
     it('drops phone and e-mail from leasing for a contact the contacts service has no record of', async () => {
       jest.spyOn(tenantLeaseAdapter, 'getContactsByFilters').mockResolvedValue({

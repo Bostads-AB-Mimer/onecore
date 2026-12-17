@@ -71,3 +71,29 @@ export const ContactsServiceContactFactory = Factory.define<IndividualContact>(
     ],
   })
 )
+
+/**
+ * A protected identity as the contacts service returns it without
+ * `verifiedTenants`: every personal field 'redacted', and no phone numbers,
+ * e-mail addresses or addresses.
+ */
+export const contactsServiceRedactedContact = (
+  contactCode: string
+): IndividualContact =>
+  ContactsServiceContactFactory.build({
+    contactCode,
+    protectedIdentity: true,
+    personal: {
+      nationalId: 'redacted',
+      birthDate: 'redacted',
+      firstName: 'redacted',
+      lastName: 'redacted',
+      fullName: 'redacted',
+    },
+    communication: {
+      phoneNumbers: [],
+      emailAddresses: [],
+      specialAttention: false,
+    },
+    addresses: [],
+  })
