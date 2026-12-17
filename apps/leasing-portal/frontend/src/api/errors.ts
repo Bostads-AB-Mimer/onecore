@@ -31,6 +31,8 @@ export const describeBffError = (error: unknown): string => {
       return 'Annonsen är redan publicerad.'
     if (error.code === 'published-from-required')
       return 'En publicerad annons måste ha ett Publicera från-datum.'
+    if (error.code === 'invalid-status-transition')
+      return 'Annonsen har ändrat status och kan inte publiceras längre. Ladda om sidan och försök igen.'
   }
   return 'Kunde inte nå uthyrningstjänsten.'
 }
