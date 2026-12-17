@@ -10,6 +10,7 @@ import { useState, useMemo, useCallback } from 'react'
 import * as utils from '../../../../utils'
 import { useSearchContacts } from '../../hooks/useSearchContacts'
 import { ContactSearchData } from './types'
+import { formatContactSearchName } from './contactSearchName'
 import { mdTheme } from '../../../../theme'
 
 type SearchContactProps = {
@@ -38,7 +39,7 @@ export const SearchContact = ({
   return (
     <Box paddingTop="1rem">
       <Autocomplete<ContactSearchData>
-        getOptionLabel={(v) => v.fullName}
+        getOptionLabel={formatContactSearchName}
         filterOptions={(v) => v}
         options={contactsQuery.data ?? []}
         onInputChange={(_, v) => handleSearch(v)}
@@ -50,7 +51,7 @@ export const SearchContact = ({
         loading={contactsQuery.fetchStatus === 'fetching'}
         renderOption={(props, v) => (
           <MenuItem {...props} key={v.contactCode}>
-            {v.fullName}
+            {formatContactSearchName(v)}
           </MenuItem>
         )}
         renderInput={(params) => (

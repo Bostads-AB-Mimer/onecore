@@ -224,7 +224,7 @@ export const parseNotesFromText = (text: string): Note[] => {
  * Formats a note with timestamp and author signature
  * Pattern: YYYY-MM-DD HH:MM AUTHOR: content
  *
- * @param author - 6-letter uppercase author code
+ * @param author - The author's signature (1-50 characters, no whitespace)
  * @param content - Plain text content of the note
  * @param timestamp - Optional timestamp (defaults to current time)
  * @returns Formatted note string

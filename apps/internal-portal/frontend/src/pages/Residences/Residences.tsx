@@ -225,6 +225,9 @@ const ResidencesPage: React.FC = () => {
       setSelectedContact({
         contactCode: contactCodeFromUrl,
         fullName: '', // Will be fetched by the useCustomerCard hook
+        // Unknown until the customer card loads; the search box then shows
+        // the contact code instead of the empty name
+        protectedIdentity: false,
       })
     }
   }, [contactCodeFromUrl, selectedContact])

@@ -23,7 +23,10 @@ export const CoreWorkOrderSchema = z.object({
   dueDate: z.union([z.null(), z.coerce.date()]),
   rentalObjectCode: z.string(),
   status: z.string(),
+  maintenanceTeam: z.string().nullable().optional(),
   hiddenFromMyPages: z.boolean().optional(),
+  // True while the tenant's request to close the case awaits a decision in Odoo.
+  closeRequestPending: z.boolean(),
   workOrderRows: z.array(
     z.object({
       description: z.string().nullable(),
@@ -82,6 +85,7 @@ export {
   MaintenanceTeamSchema,
   CreateInspectionWorkOrdersRequestSchema,
   CreateInspectionWorkOrdersResponseSchema,
+  CloseWorkOrderRequestSchema,
 } from '@onecore/types'
 
 export const GetWorkOrdersFromXpandQuerySchema = z.object({
@@ -122,3 +126,14 @@ export type {
   CreateInspectionWorkOrdersResponse,
 } from '@onecore/types'
 export type TenantComponentOption = z.infer<typeof TenantComponentOptionSchema>
+
+export const LogCallRequestSchema = z.object({
+  // od-<odoo id> of the errand the call was about, e.g. od-12345.
+  workOrderCode: z.string().min(1),
+  contactCode: z.string().min(1),
+  phoneNumber: z.string().min(1),
+  // Taken from the body: source systems authenticate with a service account.
+  triggeredByUser: z.string().optional(),
+  // The system the call was made from, stored as the dispatch provider.
+  source: z.string().min(1).optional(),
+})

@@ -1,11 +1,7 @@
 import { z } from 'zod'
+import { property } from '@onecore/types'
 import { createGenericResponseSchema } from './response'
 import { StaircaseBaseSchema } from './staircase'
-
-// Boolean schema for rental block active filtering
-const booleanStringSchema = z
-  .union([z.boolean(), z.enum(['true', 'false'])])
-  .transform((val) => val === true || val === 'true')
 
 export const residencesQueryParamsSchema = z.object({
   buildingCode: z
@@ -249,7 +245,7 @@ export const BlockReasonSchema = z.object({
 })
 
 export const getAllRentalBlocksQueryParamsSchema = z.object({
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(1000).optional().default(100),
 })
@@ -268,7 +264,7 @@ const rentalBlocksFilterSchema = z.object({
   fastighet: arrayQueryParam,
   fromDateGte: z.string().optional(),
   toDateLte: z.string().optional(),
-  active: booleanStringSchema.optional(),
+  active: property.BooleanQueryParamSchema.optional(),
 })
 
 // Search adds pagination
@@ -282,6 +278,18 @@ export type SearchRentalBlocksQueryParams = z.infer<
   typeof searchRentalBlocksQueryParamsSchema
 >
 
+// Derived from the shared filter schema so the two filters the lean endpoint
+// exposes keep identical semantics to /rental-blocks/search
+export const rentalIdsWithBlockQueryParamsSchema =
+  rentalBlocksFilterSchema.pick({
+    blockReason: true,
+    active: true,
+  })
+
+export type RentalIdsWithBlockQueryParams = z.infer<
+  typeof rentalIdsWithBlockQueryParamsSchema
+>
+
 // Export uses base filters only (no pagination)
 export const exportRentalBlocksQueryParamsSchema = rentalBlocksFilterSchema
 
@@ -291,6 +299,10 @@ export type ExportRentalBlocksQueryParams = z.infer<
 
 export const GetRentalBlocksByRentalIdResponseSchema =
   createGenericResponseSchema(z.array(RentalBlockSchema))
+
+export const GetRentalIdsWithBlockResponseSchema = createGenericResponseSchema(
+  z.array(z.string())
+)
 
 export type ExternalResidence = z.infer<typeof ResidenceSchema>
 export type Residence = ExternalResidence
@@ -306,4 +318,7 @@ export type RentalBlockWithRentalObject = z.infer<
 export type BlockReason = z.infer<typeof BlockReasonSchema>
 export type GetRentalBlocksByRentalIdResponse = z.infer<
   typeof GetRentalBlocksByRentalIdResponseSchema
+>
+export type GetRentalIdsWithBlockResponse = z.infer<
+  typeof GetRentalIdsWithBlockResponseSchema
 >

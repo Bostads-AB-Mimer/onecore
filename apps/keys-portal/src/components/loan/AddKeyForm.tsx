@@ -9,6 +9,10 @@ import { keySystemSearchService } from '@/services/api/keySystemSearchService'
 import { SearchDropdown } from '@/components/ui/search-dropdown'
 import { ConfirmDialog } from '@/components/shared/dialogs/ConfirmDialog'
 import { useToast } from '@/hooks/use-toast'
+import {
+  formatKeySystemLabel,
+  formatKeySystemSearchItem,
+} from '@/utils/formatKeySystem'
 
 type AddKeyButtonProps = {
   onClick: () => void
@@ -74,7 +78,7 @@ export function AddKeyForm({
     async (query: string): Promise<KeySystem[]> => {
       return await keySystemSearchService.search({
         q: query,
-        fields: ['systemCode'],
+        fields: ['systemCode', 'name'],
       })
     },
     []
@@ -83,7 +87,7 @@ export function AddKeyForm({
   const handleSelectKeySystem = useCallback((result: KeySystem | null) => {
     setSelectedKeySystem(result)
     if (result) {
-      setKeySystemSearch(result.systemCode)
+      setKeySystemSearch(formatKeySystemLabel(result))
       // Update all rows with the selected key system
       setRows((prevRows) =>
         prevRows.map((row) => ({ ...row, keySystemId: result.id }))
@@ -463,11 +467,12 @@ export function AddKeyForm({
                 searchFn={searchKeySystems}
                 minSearchLength={3}
                 debounceMs={500}
-                formatItem={(result) => ({
-                  primaryText: result.systemCode,
-                  secondaryText: `${result.name}${result.manufacturer ? ` · ${result.manufacturer}` : ''} · ${result.type}`,
-                  searchableText: `${result.systemCode} ${result.name} ${result.manufacturer || ''}`,
-                })}
+                formatItem={(result) =>
+                  formatKeySystemSearchItem(result, [
+                    result.manufacturer,
+                    result.type,
+                  ])
+                }
                 getKey={(result) => result.id}
                 value={keySystemSearch}
                 onChange={setKeySystemSearch}

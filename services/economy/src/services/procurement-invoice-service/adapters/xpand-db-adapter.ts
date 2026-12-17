@@ -1,6 +1,10 @@
 import knex from 'knex'
 import config from '../../../common/config'
 import { InvoiceDataRow } from '../../../common/types'
+import {
+  getAccountingRuleYears,
+  keepLatestAccountingRules,
+} from '../../common/xpand-accounting-rules'
 
 type FacilityDistributions = Record<
   string,
@@ -35,7 +39,13 @@ const getDistributions = async (
   }
 
   const query = db('cmval')
-    .select('value', 'p3', 'p2')
+    .select(
+      'value',
+      'p3',
+      'p2',
+      'babyg.keybabyg as ruleKey',
+      'repsk.year as ruleYear'
+    )
     .innerJoin('cmvat', 'cmval.keycmvat', 'cmvat.keycmvat')
     .innerJoin('cmvap', 'cmvap.keycmvat', 'cmvat.keycmvat')
     .innerJoin('babyg', 'keycode', 'babyg.keycmobj')
@@ -53,10 +63,12 @@ const getDistributions = async (
     .whereNull('keyobjvan')
     .whereNull('keyobjsys')
     .where('repsk.keydbtbl', 'babyg')
-    .where('repsk.year', year)
+    .whereIn('repsk.year', getAccountingRuleYears(year))
     .where('repsk.keyrektk', 'INKOP')
 
-  const areaTemps = await query
+  // Decided per building, so a building without rules for the year still gets
+  // its share when another building of the facility has them.
+  const areaTemps = keepLatestAccountingRules(await query)
 
   const distributions: FacilityDistributions = {}
 

@@ -5,7 +5,7 @@
   "author": "Bostads AB Mimer",
   "packageManager": "pnpm@10.28.1",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
     "build": "pnpm -r build",
@@ -47,8 +47,14 @@
   "pnpm": {
     "overrides": {
       "is-generator-function": "1.1.0",
-      "@types/koa__router": "12.0.4"
-    }
+      "@types/koa__router": "12.0.4",
+      "@elastic/transport@8>undici": "^6.29.1",
+      "tedious@18>@azure/identity": "^4.14.1",
+      "uuid@<11": "^11.1.1"
+    },
+    "ignoredBuiltDependencies": [
+      "core-js"
+    ]
   },
   "dependencies": {
     "@azure/msal-node": "^2.16.3"

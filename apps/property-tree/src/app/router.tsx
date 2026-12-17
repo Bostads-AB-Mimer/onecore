@@ -4,14 +4,18 @@ import BuildingView from '@/pages/BuildingPage'
 import { CompanyPage } from '@/pages/CompanyPage'
 import ComponentLibraryPage from '@/pages/ComponentLibraryPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import DispatchCentrePage from '@/pages/DispatchCentrePage'
 import { EconomyPage } from '@/pages/EconomyPage'
 import { FacilityPage } from '@/pages/FacilityPage'
+import { GuideCategoryPage } from '@/pages/GuideCategoryPage'
 import { GuideEditorPage } from '@/pages/GuideEditorPage'
 import { GuidePage } from '@/pages/GuidePage'
 import { GuidesPage } from '@/pages/GuidesPage'
+import { ImdPage } from '@/pages/ImdPage'
 import InspectionsView from '@/pages/InspectionsPage'
 import LeasesPage from '@/pages/LeasesPage'
 import { MaintenanceUnitPage } from '@/pages/MaintenanceUnitPage'
+import { MessageTemplatesPage } from '@/pages/MessageTemplatesPage'
 import { MiscellaneousInvoicesPage } from '@/pages/MiscellaneousInvoicesPage'
 import { ParkingSpacePage } from '@/pages/ParkingSpacePage'
 import { PropertyAreasPage } from '@/pages/PropertyAreasPage'
@@ -139,9 +143,24 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             handle: { title: 'Hyreskontrakt' },
           },
           {
+            path: routes.dispatchCentre,
+            element: <DispatchCentrePage />,
+            handle: { title: 'Utskick' },
+          },
+          {
+            path: routes.messageTemplates,
+            element: <MessageTemplatesPage />,
+            handle: { title: 'Mallar' },
+          },
+          {
             path: 'economy',
             element: <EconomyPage />,
             handle: { title: 'Ekonomi' },
+          },
+          {
+            path: routes.imd,
+            element: <ImdPage />,
+            handle: { title: 'IMD' },
           },
           {
             path: routes.miscellaneousInvoices,
@@ -178,6 +197,14 @@ export const router: RouterProviderProps['router'] = createBrowserRouter([
             path: routes.guideEdit,
             element: <GuideEditorPage />,
             handle: { title: 'Redigera guide' },
+          },
+          {
+            // "kategori" is a reserved slug (RESERVED_SLUGS in @onecore/types),
+            // so no guide route can shadow this one.
+            path: routes.guideCategory,
+            element: <GuideCategoryPage />,
+            // The title is the category's name, which only the page knows.
+            handle: { ownsDocumentTitle: true },
           },
         ],
       },

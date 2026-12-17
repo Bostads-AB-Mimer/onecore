@@ -42,6 +42,43 @@ export const createRentInvoiceCsv = (
   return createCsvContent(headers, dataRows)
 }
 
+// The ströfaktura file once Xledger adds the OCR column after Fakturanr
+// (EKO-105), with Xledger's own column headers.
+export const createOtherInvoiceCsvWithOcr = (
+  rows: Array<{
+    contactCode: string
+    invoiceNumber: string
+    ocr: string
+    invoiceDate: string
+    expiryDate: string
+    totalAmount: string
+    remainingAmount: string
+    comment?: string
+  }>
+) => {
+  const headers = [
+    'Kundnr',
+    'Fakturanr',
+    'OCR',
+    'Fakturadatum',
+    'Förfallodatum',
+    'Fakturabelopp',
+    'Kvarstående belopp',
+    'Kommentar',
+  ]
+  const dataRows = rows.map((row) => [
+    row.contactCode,
+    row.invoiceNumber,
+    row.ocr,
+    row.invoiceDate,
+    row.expiryDate,
+    row.totalAmount,
+    row.remainingAmount,
+    row.comment || '',
+  ])
+  return createCsvContent(headers, dataRows)
+}
+
 export const createBalanceCorrectionCsv = (
   rows: Array<{
     contactCode: string

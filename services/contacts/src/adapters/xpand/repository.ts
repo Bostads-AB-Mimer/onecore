@@ -1,4 +1,4 @@
-import { type Resource } from '@onecore/utilities'
+import { type Resource, logger } from '@onecore/utilities'
 import knex from 'knex'
 import {
   ContactListParams,
@@ -9,27 +9,109 @@ import {
   Contact,
   ContactCode,
   NationalIdNumber,
+  RelatedContact,
+  RelatedContactRole,
 } from '@src/domain'
 import {
+  cmlogContactChanges,
+  contactCodeForNationalId,
   contactObjectKeysForEmailAddress,
   contactObjectKeysForPhoneNumber,
   contactsQuery,
 } from './query'
+import { parseNationalId } from '@src/domain/national-id'
 import { contactsByCodesQuery, ContactIncludeOptions } from './batch-query'
 import { transformDbContactRows } from './transform'
 import { DbContactRow } from './db-model'
+import { contactExists } from './contact-lookup-query'
+import {
+  relatedContactsFor,
+  relatedContactsForMany,
+  relatedContactsInRole,
+} from '@src/adapters/related-contacts'
+import { invoiceRecipientCodes } from '@src/adapters/contact-relations'
 
 /**
- * Creates a ContactsRepository that interacts with the Xpand database,
- * using the provided Knex database resource.
+ * Creates a ContactsRepository that reads contact data from the Xpand
+ * database and related contacts from the contacts service's own database.
  *
- * @param db - A Resource wrapping a Knex database connection.
+ * @param db - A Resource wrapping a Knex connection to the Xpand database.
+ * @param contactsDb - A Resource wrapping a Knex connection to the contacts
+ *                     service's own database.
  *
  * @returns An implementation of the ContactsRepository interface.
  */
 export const xpandContactsRepository = (
-  db: Resource<knex.Knex>
+  db: Resource<knex.Knex>,
+  contactsDb: Resource<knex.Knex>
 ): ContactsRepository => {
+  /**
+   * Transforms rows to contacts, first deciding which protected identities are
+   * exempt from redaction: all of them when the caller has verified the
+   * contacts as tenants (`verifiedTenants`), otherwise those that are an annan
+   * fakturamottagare. Whether someone is a tenant is decided by core against
+   * Tenfast, the master for leases — this service cannot ask Tenfast itself.
+   */
+  const toContacts = async (
+    rows: DbContactRow[],
+    verifiedTenants = false
+  ): Promise<Contact[]> => {
+    const candidates = [
+      ...new Set(
+        rows
+          .filter((r) => r.protectedIdentity !== null)
+          .map((r) => r.contactCode.trim())
+      ),
+    ]
+    if (candidates.length === 0 || verifiedTenants) {
+      return transformDbContactRows(rows, new Set(candidates))
+    }
+    const invoiceRecipients = await invoiceRecipientCodes(
+      contactsDb.get(),
+      candidates
+    )
+    return transformDbContactRows(rows, invoiceRecipients)
+  }
+
+  /**
+   * Populates `relatedContacts` on a batch of contacts using a single grouped
+   * relation query (not N+1). Contacts with no relations get an empty array.
+   */
+  const withRelatedContacts = async (
+    contacts: Contact[]
+  ): Promise<Contact[]> => {
+    if (contacts.length === 0) return contacts
+    const byCode = await relatedContactsForMany(
+      db.get(),
+      contactsDb.get(),
+      contacts.map((c) => c.contactCode)
+    )
+    for (const c of contacts) {
+      c.relatedContacts = byCode.get(c.contactCode) ?? []
+    }
+    return contacts
+  }
+
+  /**
+   * The subject's related contacts filtered to one role. Null when the
+   * subject does not exist in Xpand; empty array when it exists but has no
+   * relations in that role.
+   */
+  const relationsByRole = async (
+    contactCode: ContactCode,
+    role: RelatedContactRole
+  ): Promise<RelatedContact[] | null> => {
+    // Resolve both handles before creating any promise, so a resource that is
+    // not ready throws without leaving the other call unawaited.
+    const xpand = db.get()
+    const relations = contactsDb.get()
+    const [exists, related] = await Promise.all([
+      contactExists(xpand, contactCode),
+      relatedContactsInRole(xpand, relations, contactCode, role),
+    ])
+    return exists ? related : null
+  }
+
   return {
     /**
      * Retrieve a paginated and, optionally, filtered list of contacts
@@ -58,7 +140,7 @@ export const xpandContactsRepository = (
       ])
 
       return {
-        content: transformDbContactRows(rows),
+        content: await toContacts(rows),
         totalRecords,
       }
     },
@@ -76,13 +158,20 @@ export const xpandContactsRepository = (
         .hasContactCode(contactCode)
         .getOne(db.get())
 
-      return transformDbContactRows(dbContactRows)[0]
+      const [contact] = await toContacts(dbContactRows)
+      if (!contact) return null
+      contact.relatedContacts = await relatedContactsFor(
+        db.get(),
+        contactsDb.get(),
+        contact.contactCode
+      )
+      return contact
     },
 
     /**
      * Batch lookup of contacts by their contact codes. Uses the lean
      * `contactsByCodesQuery` which omits phone/email/address joins by
-     * default — only base `cmctc` columns plus the trustee self-join.
+     * default — only base `cmctc` columns.
      */
     getByContactCodeBatch: async (
       contactCodes: ContactCode[],
@@ -90,23 +179,83 @@ export const xpandContactsRepository = (
     ) => {
       if (contactCodes.length === 0) return []
 
-      const rows = await contactsByCodesQuery(db.get(), contactCodes, options)
-      return transformDbContactRows(rows)
+      // MSSQL caps WHERE IN at 2100 parameters — chunk to stay well under
+      const CHUNK_SIZE = 1000
+      const allRows: DbContactRow[] = []
+      for (let i = 0; i < contactCodes.length; i += CHUNK_SIZE) {
+        const chunk = contactCodes.slice(i, i + CHUNK_SIZE)
+        const rows = await contactsByCodesQuery(db.get(), chunk, options)
+        allRows.push(...rows)
+      }
+
+      const contacts = await toContacts(allRows, options?.verifiedTenants)
+
+      return options?.includeRelations
+        ? withRelatedContacts(contacts)
+        : contacts
     },
+
+    getAdministrators: (contactCode) =>
+      relationsByRole(contactCode, 'administrator'),
+
+    getAdministratorsFor: (contactCode) =>
+      relationsByRole(contactCode, 'administratorFor'),
+
+    getTrustees: (contactCode) => relationsByRole(contactCode, 'trustee'),
+
+    getTrusteesFor: (contactCode) => relationsByRole(contactCode, 'trusteeFor'),
+
+    getOtherInvoiceRecipients: (contactCode) =>
+      relationsByRole(contactCode, 'otherInvoiceRecipient'),
+
+    getOtherInvoiceRecipientsFor: (contactCode) =>
+      relationsByRole(contactCode, 'otherInvoiceRecipientFor'),
 
     /**
      * Retrieves a contact by their national ID number.
+     *
+     * Matches both the ten- and twelve-digit form of a personnummer, since
+     * Xpand stores a mix of both — see `parseNationalId`. Falls back to a
+     * plain digit match for input it doesn't recognise (e.g. an orgnr).
      *
      * @param nid - The national ID number to search for.
      *
      * @returns A promise that resolves to the Contact object if found,
      */
     getByNationalIdNumber: async (nid: NationalIdNumber) => {
+      const forms = parseNationalId(nid)
+      const candidates = forms
+        ? [forms.twelveDigits, forms.tenDigits]
+        : [nid.replaceAll(/[^0-9]/g, '')]
+
       const dbContactRows = await contactsQuery()
-        .hasNationalId(nid.replaceAll(/[^0-9]/g, ''))
+        .hasNationalId(candidates)
         .getOne(db.get())
 
-      return transformDbContactRows(dbContactRows)[0]
+      const [contact] = await toContacts(dbContactRows)
+      if (!contact) return null
+      contact.relatedContacts = await relatedContactsFor(
+        db.get(),
+        contactsDb.get(),
+        contact.contactCode
+      )
+      return contact
+    },
+
+    existsByNationalIdNumber: async (nid: NationalIdNumber) => {
+      const forms = parseNationalId(nid)
+
+      // Not a valid identity number, so it cannot match an existing contact.
+      // The caller validates and reports that separately; returning null here
+      // simply means "no duplicate found", which is correct.
+      if (!forms) return null
+
+      try {
+        return await contactCodeForNationalId(db.get(), forms)
+      } catch (err) {
+        logger.error({ err }, 'contactsRepository.existsByNationalIdNumber')
+        throw err
+      }
     },
 
     /**
@@ -134,7 +283,7 @@ export const xpandContactsRepository = (
           .withObjectKeyIn(contactObjectKeys)
           .getPage(db.get())
 
-        return transformDbContactRows(rows)
+        return withRelatedContacts(await toContacts(rows))
       }
 
       return []
@@ -164,10 +313,52 @@ export const xpandContactsRepository = (
           .withObjectKeyIn(contactObjectKeys)
           .getPage(db.get())
 
-        return transformDbContactRows(rows)
+        return withRelatedContacts(await toContacts(rows))
       }
 
       return []
+    },
+
+    /**
+     * Retrieves full Contact objects for the given list of contact codes in a single batch.
+     *
+     * @param codes - The contact codes to fetch.
+     * @returns A promise that resolves to an array of Contact objects.
+     */
+    getByContactCodes: async (
+      codes: ContactCode[],
+      options?: { includeRelations?: boolean }
+    ): Promise<Contact[]> => {
+      if (codes.length === 0) return []
+      const rows = await contactsQuery()
+        .withContactCodeIn(codes)
+        .getPage(db.get(), { page: 0, pageSize: codes.length })
+      const contacts = await toContacts(rows)
+      return options?.includeRelations
+        ? withRelatedContacts(contacts)
+        : contacts
+    },
+
+    /**
+     * Retrieves the current contact codes of contacts updated since the given
+     * timestamp, each paired with the latest logtime for that contact. Results are ordered
+     * by timestamp ascending so callers can checkpoint per item. If no
+     * timestamp is provided, returns all matching rows.
+     *
+     * @param since - The timestamp to query changes from, or null for all rows.
+     * @returns A promise that resolves to contact codes with timestamps, ordered ascending.
+     */
+    getChangedContactCodes: async (
+      since: Date | null
+    ): Promise<{ contactCode: string; timestamp: Date }[]> => {
+      const contactCodes = await cmlogContactChanges(db.get(), since)
+
+      logger.info(
+        { contactCodes: contactCodes.map((c) => c.contactCode) },
+        'cmlog contact codes updated since last sync'
+      )
+
+      return contactCodes
     },
   }
 }

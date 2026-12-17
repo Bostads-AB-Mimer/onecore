@@ -1,7 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { LeaseInfo } from '@/entities/lease'
-import { TenantLeaseCard, formatTenantName } from '@/entities/tenant'
+import { findActiveLease, LeaseInfo } from '@/entities/lease'
+import {
+  formatTenantName,
+  sortLeaseContacts,
+  TenantLeaseCard,
+} from '@/entities/tenant'
 
 import { leaseService } from '@/services/api/core'
 import type { Lease } from '@/services/api/core/leaseService'
@@ -56,9 +60,7 @@ export function CurrentTenant({
     )
   }
 
-  const lease =
-    leases.find((lease) => lease.status === 'Current') ??
-    leases.find((lease) => lease.status === 'AboutToEnd')
+  const lease = findActiveLease(leases)
 
   if (!lease) {
     return (
@@ -75,7 +77,7 @@ export function CurrentTenant({
       <div className="pt-6 space-y-6">
         <LeaseInfo lease={lease} />
         <div className="space-y-6">
-          {lease.tenants?.map((tenant, i) => (
+          {sortLeaseContacts(lease.tenants ?? []).map((tenant, i) => (
             <div key={tenant.contactCode}>
               {i > 0 && <Separator />}
               <TenantLeaseCard

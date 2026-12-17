@@ -3,7 +3,7 @@ import { generateRouteMetadata, logger } from '@onecore/utilities'
 
 import {
   resolveDetailsPropertyCodes,
-  resolveSearchPropertyCodes,
+  resolveSearchScope,
 } from '@src/adapters/property-grouping-adapter'
 import {
   buildRentalObjectDetails,
@@ -108,10 +108,16 @@ export const routes = (router: KoaRouter) => {
    *       parkeringsområden — narrowed by object type, subtype and a free-text
    *       match on rental id, address or property name. At least one scope is
    *       required; a district-wide search is thousands of objects, so results
-   *       are paginated.
+   *       are paginated. `allProperties=true` counts as a scope and covers
+   *       every object of the operating companies, never sold stock.
+   *       `includeDetails=true` adds each row's details (area and base rent)
+   *       under `details`, read from the same per-property cache as
+   *       /rental-objects/details, so the values can be up to 10 minutes old.
    *
    *       Cost centres and marknadsområden are resolved to property codes
-   *       first, since the structure table carries neither.
+   *       first, since the structure table carries neither. A split property
+   *       (building-level KVV-area exception) resolves to only the side the
+   *       scope covers.
    *     tags:
    *       - Rental objects
    *     parameters:
@@ -119,10 +125,13 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: kvvAreaIds, schema: { type: array, items: { type: string, format: uuid } } }
    *       - { in: query, name: marketAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: propertyCodes, schema: { type: array, items: { type: string } } }
+   *       - { in: query, name: propertyShares, schema: { type: array, items: { type: string } }, description: 'One KVV-area''s share of a split property, as kvvAreaId:propertyCode' }
    *       - { in: query, name: buildingCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: staircaseCodes, schema: { type: array, items: { type: string } }, description: 'Composite buildingCode-staircaseCode' }
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: rentalIds, schema: { type: array, items: { type: string } }, description: 'Individually picked objects, max 200' }
+   *       - { in: query, name: allProperties, schema: { type: boolean }, description: 'Every object of the operating companies (001 and 006). Counts as a scope and cannot be combined with other scopes.' }
+   *       - { in: query, name: includeDetails, schema: { type: boolean }, description: 'Add each row''s details (area and base rent) under details' }
    *       - { in: query, name: types, schema: { type: array, items: { type: string, enum: [residence, parkingSpace, facility, other] } } }
    *       - { in: query, name: subtypes, schema: { type: array, items: { type: string } }, description: 'type:code pairs, e.g. residence:12' }
    *       - { in: query, name: q, schema: { type: string } }
@@ -139,7 +148,7 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/RentalObjectSummary'
+   *                     $ref: '#/components/schemas/RentalObjectSearchResult'
    *                 totalCount:
    *                   type: integer
    *       400:
@@ -155,11 +164,8 @@ export const routes = (router: KoaRouter) => {
       const params = ctx.request.parsedQuery
 
       try {
-        const propertyCodes = await resolveSearchPropertyCodes(params)
-        const { rows, totalCount } = await searchRentalObjects(
-          params,
-          propertyCodes
-        )
+        const scope = await resolveSearchScope(params)
+        const { rows, totalCount } = await searchRentalObjects(params, scope)
         ctx.status = 200
         ctx.body = { content: rows, totalCount, ...metadata }
       } catch (err) {
@@ -197,6 +203,7 @@ export const routes = (router: KoaRouter) => {
    *       - { in: query, name: kvvAreaIds, schema: { type: array, items: { type: string, format: uuid } } }
    *       - { in: query, name: marketAreaCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: propertyCodes, schema: { type: array, items: { type: string } } }
+   *       - { in: query, name: propertyShares, schema: { type: array, items: { type: string } }, description: 'One KVV-area''s share of a split property, as kvvAreaId:propertyCode' }
    *       - { in: query, name: buildingCodes, schema: { type: array, items: { type: string } } }
    *       - { in: query, name: staircaseCodes, schema: { type: array, items: { type: string } }, description: 'Composite buildingCode-staircaseCode' }
    *       - { in: query, name: parkingAreaCodes, schema: { type: array, items: { type: string } } }

@@ -33,8 +33,11 @@ export type GetRentalObjectsQueryParams = z.infer<
   typeof GetRentalObjectsQueryParamsSchema
 >
 
-export const { RentalObjectDetailsSchema } = property
+export const { RentalObjectDetailsSchema, RentalObjectSearchResultSchema } =
+  property
 export type RentalObjectDetails = property.RentalObjectDetails
+export type RentalObjectSearchResult = property.RentalObjectSearchResult
+export type RentalObjectSearchDetails = property.RentalObjectSearchDetails
 
 const repeatable = <T extends z.ZodTypeAny>(schema: T) =>
   z
@@ -55,6 +58,18 @@ export const RentalObjectScopeParamsSchema = z.object({
   kvvAreaIds: repeatable(z.string().uuid()),
   marketAreaCodes: repeatable(z.string().min(1)),
   propertyCodes: repeatable(z.string().min(1)),
+  // One KVV-area's share of a split property, as `<kvvAreaId>:<propertyCode>`:
+  // the property minus its excepted buildings, or just the buildings excepted
+  // into that area. A whole property is `propertyCodes`.
+  propertyShares: repeatable(
+    z
+      .string()
+      .regex(/^[^:]+:[^:]+$/)
+      // Refined here so a bad id is a 400, not a uniqueidentifier error (500).
+      .refine((v) => z.string().uuid().safeParse(v.split(':')[0]).success, {
+        message: 'propertyShares must be <kvvAreaId uuid>:<propertyCode>',
+      })
+  ),
   buildingCodes: repeatable(z.string().min(1)),
   staircaseCodes: repeatable(z.string().min(1)),
   parkingAreaCodes: repeatable(z.string().min(1)),
@@ -71,6 +86,22 @@ export type RentalObjectScopeParams = z.infer<
   typeof RentalObjectScopeParamsSchema
 >
 
+/**
+ * Grouping scopes resolved to what babuf can match on. Split properties
+ * (building-level KVV-area exceptions) make this more than property codes: a
+ * default-side share is its property MINUS the excepted buildings, an inbound
+ * share is bare building codes. A property named whole anywhere wins over its
+ * partial form.
+ */
+export type ResolvedScope = {
+  propertyCodes: string[]
+  partialProperties: Array<{
+    propertyCode: string
+    excludedBuildingCodes: string[]
+  }>
+  buildingCodes: string[]
+}
+
 const SCOPE_KEYS = Object.keys(
   RentalObjectScopeParamsSchema.shape
 ) as (keyof RentalObjectScopeParams)[]
@@ -81,6 +112,9 @@ const hasAnyScope = (query: RentalObjectScopeParams): boolean =>
   SCOPE_KEYS.some((key) => (query[key]?.length ?? 0) > 0)
 
 const NO_SCOPE = { message: 'Provide at least one scope to search within.' }
+const ALL_PROPERTIES_ALONE = {
+  message: 'allProperties cannot be combined with other scopes.',
+}
 
 /**
  * The listing-only values for a selection's objects. Takes the same scopes as
@@ -100,15 +134,37 @@ export type GetRentalObjectDetailsQueryParams = z.infer<
  *
  * Subtypes are given as `type:code` pairs because a subtype code is only
  * unique within its object type.
+ *
+ * `allProperties=true` counts as a scope and means every object in the
+ * operating companies, for an integration that pages through the whole stock.
+ * Search only: /rental-objects/details does not take it.
+ *
+ * With `includeDetails`, the details are read from the same per-property cache
+ * /rental-objects/details uses, so an `allProperties` walk fills that cache
+ * with the whole stock. That is accepted: the values are at most 10 minutes
+ * old, and both endpoints share one source.
  */
 export const SearchRentalObjectsQueryParamsSchema =
   RentalObjectScopeParamsSchema.extend({
+    allProperties: property.BooleanQueryParamSchema.optional(),
+    // Adds each row's details (area and base rent) to the same response.
+    includeDetails: property.BooleanQueryParamSchema.optional(),
     types: repeatable(RentalObjectTypeSchema),
     subtypes: repeatable(z.string().min(1)),
     q: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().positive().optional().default(1),
     limit: z.coerce.number().int().positive().max(500).optional().default(50),
-  }).refine(hasAnyScope, NO_SCOPE)
+  })
+    .refine(
+      (query) => query.allProperties === true || hasAnyScope(query),
+      NO_SCOPE
+    )
+    // Scopes are OR-ed, so another scope beside allProperties would be
+    // silently swallowed by the whole stock; reject it rather than surprise.
+    .refine(
+      (query) => !(query.allProperties === true && hasAnyScope(query)),
+      ALL_PROPERTIES_ALONE
+    )
 
 export type SearchRentalObjectsQueryParams = z.infer<
   typeof SearchRentalObjectsQueryParamsSchema

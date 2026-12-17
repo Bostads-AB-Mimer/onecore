@@ -6,43 +6,56 @@ import {
   XledgerContact,
   XledgerProject,
 } from '@onecore/types'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
 
 import { useLeasesByContactCode } from '@/entities/lease'
 import { useRentalProperties } from '@/entities/rental-property'
-import { useTenant } from '@/entities/tenant'
+import { formatContactSearchName, useTenant } from '@/entities/tenant'
 import { TenantSearchResult } from '@/entities/tenant/hooks/useTenantSearch'
 import { useUser } from '@/entities/user'
 
-import { SubmitMiscellaneousInvoiceErrorCodes } from '@onecore/types'
-
 import { Lease as CoreLease } from '@/services/api/core'
-import { ApiError } from '@/services/api/core/baseApi'
 import { economyService } from '@/services/api/core/economyService'
 
+import { useLeavePageGuard } from '@/shared/hooks/useLeavePageGuard'
 import { useToast } from '@/shared/hooks/useToast'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/Button'
 import { Calendar } from '@/shared/ui/Calendar'
 import { Card } from '@/shared/ui/Card'
 import { Label } from '@/shared/ui/Label'
+import { LeavePageDialog } from '@/shared/ui/LeavePageDialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/Popover'
 import { SearchableSelect } from '@/shared/ui/SearchableSelect'
 import { Separator } from '@/shared/ui/Separator'
 
-import { getArticleById } from '@/data/articles/miscellaneousInvoiceArticles'
-
 import { useMiscellaneousInvoiceDataForLease } from '../hooks/useMiscellaneousInvoiceDataForLease'
+import { miscellaneousInvoicesQueryKey } from '../hooks/useMiscellaneousInvoices'
 import { useXledgerContacts } from '../hooks/useXledgerContacts'
 import { useXledgerProjects } from '../hooks/useXledgerProjects'
+import {
+  buildInvoiceRowsForSubmission,
+  sumEnteredInvoiceRows,
+} from '../lib/invoiceRows'
+import { isImplicitSubmitKey } from '../lib/isImplicitSubmitKey'
 import { MergeFileError, mergeFilesToPdf } from '../lib/mergeFilesToPdf'
+import { getSubmitOutcome } from '../lib/submitOutcome'
 import { AdditionalInfoSection } from './AdditionalInfoSection'
 import { ArticleSection } from './ArticleSection'
 import { LeaseContractSection } from './LeaseContractSection'
+import {
+  MiscellaneousInvoiceReceipt,
+  MiscellaneousInvoiceReceiptData,
+} from './MiscellaneousInvoiceReceipt'
 import { TenantSearchSection } from './TenantSearchSection'
+import { UnknownSubmitOutcomeAlert } from './UnknownSubmitOutcomeAlert'
+
+// The customer is picked in the search or comes from the URL as a full
+// tenant; the form only needs the code and the name.
+type SelectedCustomer = Pick<TenantSearchResult, 'contactCode' | 'fullName'>
 
 interface FormErrors {
   reference?: string
@@ -51,61 +64,97 @@ interface FormErrors {
   articles?: string
 }
 
+// Wait a tick before scrolling up since other page updates can interfere with the scroll
+function scrollToTop() {
+  setTimeout(() => {
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' })
+  }, 0)
+}
+
 export function MiscellaneousInvoiceForm() {
   const userState = useUser()
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
+  // Shown instead of the form after a successful send, until the user starts a new one
+  const [receipt, setReceipt] =
+    useState<MiscellaneousInvoiceReceiptData | null>(null)
+  // The last send failed in a way where the invoice may still have been created
+  const [unknownOutcome, setUnknownOutcome] =
+    useState<MiscellaneousInvoiceReceiptData | null>(null)
 
   const submitInvoiceMutation = useMutation({
-    mutationFn: async (invoice: MiscellaneousInvoicePayload) => {
+    mutationFn: async ({
+      invoice,
+    }: {
+      invoice: MiscellaneousInvoicePayload
+      receipt: MiscellaneousInvoiceReceiptData
+    }) => {
       return await economyService.submitMiscellaneousInvoice(invoice)
     },
-    onSuccess: (data, variables) => {
-      toast({
-        title: 'Underlag skickat',
-        description: `Ströfaktura-underlag för ${variables.contactCode} har skickats.`,
-      })
-      handleReset()
+    onSuccess: (_data, variables) => {
+      setReceipt(variables.receipt)
+      // A reload on the receipt must not prefill the same customer again
+      setContactCodeParam(null)
+      scrollToTop()
     },
-    onError: (error: unknown) => {
-      const customerNotFoundInXledger =
-        error instanceof ApiError &&
-        error.message ===
-          SubmitMiscellaneousInvoiceErrorCodes.XledgerCustomerNotFound
+    onError: (error: unknown, variables) => {
+      const outcome = getSubmitOutcome(error)
+
+      if (outcome.kind === 'unknown') {
+        // Never suggest sending again here: the invoice may already exist
+        setUnknownOutcome(variables.receipt)
+        scrollToTop()
+        return
+      }
 
       toast({
-        title: 'Fel',
-        description: customerNotFoundInXledger
-          ? 'Kunden finns inte upplagd i Xledger ännu, vilket ofta gäller hyresgäster med enbart kommande kontrakt. Kontakta ekonomiavdelningen för att lägga upp kunden och försök sedan igen.'
-          : 'Kunde inte skicka underlaget. Försök igen.',
+        title: 'Underlaget skickades inte',
+        description: outcome.message,
         variant: 'destructive',
       })
     },
     onSettled: () => {
       setIsSubmitting(false)
+      // Staff are sent to the list to check the result, so it must not show a cached page
+      queryClient.invalidateQueries({ queryKey: miscellaneousInvoicesQueryKey })
     },
   })
+
+  // isSubmitting already covers merging the attachments, before the mutation starts
+  const isSending = isSubmitting || submitInvoiceMutation.isPending
+  // Leaving mid-send loses the receipt or unknown-outcome warning even though
+  // the invoice may still be created, which leads to duplicate invoices
+  const { blocker } = useLeavePageGuard(isSending)
+  const leavePageDialog = (
+    <LeavePageDialog
+      blocker={blocker}
+      title="Underlaget skickas"
+      description="Om du lämnar sidan nu ser du inte om underlaget gick iväg. Fakturan kan skapas ändå."
+    />
+  )
 
   const { data: contacts, isLoading: isLoadingContacts } = useXledgerContacts()
   const { data: projects, isLoading: isLoadingProjects } = useXledgerProjects()
 
   const [reference, setReference] = useState<XledgerContact | null>(null)
 
+  const userEmail = userState.tag === 'success' ? userState.user.email : null
+
   useEffect(() => {
-    if (userState.tag === 'success' && contacts) {
-      setReference(
-        contacts.find((c) => c.email === userState.user.email) ?? null
-      )
+    if (userEmail && contacts) {
+      setReference(contacts.find((c) => c.email === userEmail) ?? null)
     }
-  }, [JSON.stringify(userState), contacts])
+  }, [userEmail, contacts])
 
   const [errors, setErrors] = useState<FormErrors>({})
 
   // Form state
   const [invoiceDate, setInvoiceDate] = useState<Date>(new Date())
-  const [selectedTenant, setSelectedTenant] =
-    useState<TenantSearchResult | null>(null)
+  const [selectedTenant, setSelectedTenant] = useState<SelectedCustomer | null>(
+    null
+  )
   const { data: leases } = useLeasesByContactCode(selectedTenant?.contactCode)
 
   const { data: rentalProperties } = useRentalProperties(
@@ -154,7 +203,7 @@ export function MiscellaneousInvoiceForm() {
   )
 
   const handleSelectTenant = useCallback(
-    (tenant: TenantSearchResult | null) => {
+    (tenant: SelectedCustomer | null) => {
       setSelectedTenant(tenant)
       setLeaseId(null)
       setCostCentre(undefined)
@@ -163,6 +212,19 @@ export function MiscellaneousInvoiceForm() {
       setContactCodeParam(tenant?.contactCode ?? null)
     },
     [setContactCodeParam]
+  )
+
+  // The form keeps the name to show on the receipt, so a protected identity
+  // gets its label instead of the empty name the search returns
+  const handleSelectSearchHit = useCallback(
+    (hit: TenantSearchResult | null) =>
+      handleSelectTenant(
+        hit && {
+          contactCode: hit.contactCode,
+          fullName: formatContactSearchName(hit),
+        }
+      ),
+    [handleSelectTenant]
   )
 
   const contactCodeFromUrl = searchParams.get('contactCode')
@@ -269,30 +331,9 @@ export function MiscellaneousInvoiceForm() {
       return
     }
 
-    const rows = invoiceRows.map((row) => {
-      // Some articles should be sent to Xledger with VAT excluded
-      if (row.article?.vatExcluded) {
-        const vat = 0.25
+    const rows = buildInvoiceRowsForSubmission(invoiceRows, administrativeCosts)
 
-        return {
-          ...row,
-          price: (parseFloat(row.price) / (1 + vat)).toString(),
-        }
-      }
-
-      return row
-    })
-    if (administrativeCosts) {
-      const article = getArticleById('329000')
-      if (article) {
-        rows.push({
-          article,
-          price: article.standardPrice.toString(),
-          amount: 1,
-        })
-      }
-    }
-
+    setUnknownOutcome(null)
     setIsSubmitting(true)
 
     // Xledger only accepts one attachment, so multiple files are merged into
@@ -332,7 +373,33 @@ export function MiscellaneousInvoiceForm() {
       attachment,
     }
 
-    submitInvoiceMutation.mutate(invoicePayload)
+    const rentalProperty = selectedLease
+      ? rentalProperties[selectedLease.rentalPropertyId]
+      : null
+
+    submitInvoiceMutation.mutate({
+      invoice: invoicePayload,
+      receipt: {
+        tenantName: invoicePayload.tenantName,
+        contactCode: invoicePayload.contactCode,
+        leaseId: invoicePayload.leaseId,
+        rentalObject: rentalProperty
+          ? `${rentalProperty.property.address}: ${rentalProperty.type}`
+          : undefined,
+        invoiceDate,
+        rowCount: rows.length,
+        total: sumEnteredInvoiceRows(invoiceRows, administrativeCosts),
+      },
+    })
+  }
+
+  const handleFormKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    // Only the send button may submit the invoice basis, never Enter in a field
+    const tagName =
+      e.target instanceof HTMLElement ? e.target.tagName : undefined
+    if (isImplicitSubmitKey(e.key, tagName)) {
+      e.preventDefault()
+    }
   }
 
   const handleReset = () => {
@@ -347,24 +414,42 @@ export function MiscellaneousInvoiceForm() {
     setAttachedFiles([])
     setErrors({})
     setContactCodeParam(null)
+    // The unknown-outcome warning is kept on purpose: clearing the form does
+    // not tell us whether the last invoice basis reached Xledger
+    setReceipt(null)
+    scrollToTop()
+  }
 
-    // Wait a tick before scrolling up since other page updates can interfere with the scroll
-    setTimeout(() => {
-      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' })
-    }, 0)
+  if (receipt) {
+    // The receipt renders in onSuccess, while the mutation is still pending,
+    // so the dialog must exist here too or a blocked navigation would hang
+    return (
+      <>
+        <MiscellaneousInvoiceReceipt
+          receipt={receipt}
+          onCreateNew={handleReset}
+        />
+        {leavePageDialog}
+      </>
+    )
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
       <Card className="p-4">
         Nytt ströfaktura-underlag
         <div className="space-y-6">
+          {unknownOutcome && (
+            <UnknownSubmitOutcomeAlert invoice={unknownOutcome} />
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-3">
               <Label>Datum</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
+                    type="button"
                     variant="outline"
                     className={cn(
                       'w-full justify-start text-left font-normal',
@@ -434,7 +519,8 @@ export function MiscellaneousInvoiceForm() {
                   ? 'Laddar kund...'
                   : selectedTenant?.fullName
               }
-              onSelectTenant={handleSelectTenant}
+              selectedContactCode={selectedTenant?.contactCode}
+              onSelectTenant={handleSelectSearchHit}
               error={errors.contactCode}
             />
           </div>
@@ -501,20 +587,14 @@ export function MiscellaneousInvoiceForm() {
             </Button>
             <Button
               type="submit"
-              disabled={
-                isSubmitting ||
-                submitInvoiceMutation.isPending ||
-                !selectedTenant ||
-                !leaseId
-              }
+              disabled={isSending || !selectedTenant || !leaseId}
             >
-              {isSubmitting || submitInvoiceMutation.isPending
-                ? 'Skickar...'
-                : 'Skicka underlag'}
+              {isSending ? 'Skickar...' : 'Skicka underlag'}
             </Button>
           </div>
         </div>
       </Card>
+      {leavePageDialog}
     </form>
   )
 }

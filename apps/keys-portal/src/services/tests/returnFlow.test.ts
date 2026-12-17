@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { mergePdfBlobs } from '@/lib/pdf-merge'
 
-import { returnLoan, partialReturnLoan } from '../loans/returnFlow'
+import {
+  isReturnFailure,
+  returnLoan,
+  partialReturnLoan,
+  type ReturnFailure,
+} from '../loans/returnFlow'
+import { ReceiptBlockedError } from '../loans/receiptErrors'
 import { keyLoanService } from '../api/keyLoanService'
 import { receiptService } from '../api/receiptService'
 import { createReceiptWithPdf } from '../loans/receiptIO'
@@ -28,6 +34,20 @@ vi.mock('../loans/receiptResolution', () => ({
 vi.mock('@/lib/pdf-merge', () => ({ mergePdfBlobs: vi.fn() }))
 
 const RETURN_BLOB = new Blob(['r'])
+
+// What an openapi-fetch client throws on a failed request: the parsed response body.
+// Its text must never reach the user.
+const SERVER_ERROR = { message: 'SqlException: internal detail' }
+
+/** Narrows a return result to its success, failing the test otherwise. */
+function expectSuccess<T extends { success: true }>(
+  result: T | ReturnFailure
+): T {
+  if (isReturnFailure(result)) {
+    throw new Error(`expected success, got ${result.reason}`)
+  }
+  return result
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -129,6 +149,70 @@ describe('returnLoan', () => {
     expect(result.success).toBe(false)
     expect(keyLoanService.update).not.toHaveBeenCalled()
   })
+
+  it('reports our own explanation when the receipt is blocked', async () => {
+    // Arrange
+    vi.mocked(buildReturnReceiptBlob).mockRejectedValueOnce(
+      new ReceiptBlockedError('Lånet saknar en registrerad låntagare.')
+    )
+
+    // Act
+    const result = await returnLoan(
+      makeLoan({ id: 'L1', keysArray: [makeKey({ id: 'k1' })] }),
+      { selectedKeyIds: new Set(['k1']), selectedCardIds: new Set() },
+      {}
+    )
+
+    // Assert
+    expect(result).toEqual({
+      success: false,
+      reason: 'receipt-blocked',
+      message: 'Lånet saknar en registrerad låntagare.',
+    })
+  })
+
+  it.each([
+    {
+      reason: 'receipt-build',
+      fail: () =>
+        vi
+          .mocked(buildReturnReceiptBlob)
+          .mockRejectedValueOnce(new TypeError('Failed to fetch')),
+      closesLoan: false,
+    },
+    {
+      reason: 'receipt-save',
+      fail: () =>
+        vi.mocked(createReceiptWithPdf).mockRejectedValueOnce(SERVER_ERROR),
+      closesLoan: false,
+    },
+    {
+      reason: 'loan-close',
+      fail: () =>
+        vi.mocked(keyLoanService.update).mockRejectedValueOnce(SERVER_ERROR),
+      closesLoan: true,
+    },
+  ])(
+    'reports $reason with our own text when that step fails',
+    async ({ reason, fail, closesLoan }) => {
+      // Arrange
+      fail()
+
+      // Act
+      const result = await returnLoan(
+        makeLoan({ id: 'L1', keysArray: [makeKey({ id: 'k1' })] }),
+        { selectedKeyIds: new Set(['k1']), selectedCardIds: new Set() },
+        {}
+      )
+
+      // Assert
+      expect(result).toMatchObject({ success: false, reason })
+      expect(isReturnFailure(result) && result.message).not.toMatch(
+        /SqlException|Failed to fetch/
+      )
+      expect(keyLoanService.update).toHaveBeenCalledTimes(closesLoan ? 1 : 0)
+    }
+  )
 })
 
 describe('partialReturnLoan', () => {
@@ -157,7 +241,7 @@ describe('partialReturnLoan', () => {
     })
     const createArg = vi.mocked(keyLoanService.create).mock.calls[0][0]
     expect(createArg.keys).toEqual(['k2']) // k1 returned, k3 disposed → only k2
-    expect(result.newLoanId).toBe('loan-new')
+    expect(expectSuccess(result).newLoanId).toBe('loan-new')
   })
 
   it('refuses a partial return on a loan that was never picked up', async () => {
@@ -170,8 +254,11 @@ describe('partialReturnLoan', () => {
       { selectedKeyIds: new Set(['k1']), selectedCardIds: new Set() },
       {}
     )
-    expect(result.success).toBe(false)
-    expect(result.message).toMatch(/upphämtat/i)
+    expect(result).toMatchObject({
+      success: false,
+      reason: 'not-picked-up',
+      message: expect.stringMatching(/upphämtat/i),
+    })
     expect(keyLoanService.update).not.toHaveBeenCalled() // nothing closed
   })
 
@@ -185,14 +272,52 @@ describe('partialReturnLoan', () => {
     expect(keyLoanService.update).not.toHaveBeenCalled()
   })
 
-  it('reports orphaned items when the continuation loan fails after the old loan is closed', async () => {
+  it('asks to check the remaining keys when the continuation loan fails after the old loan is closed', async () => {
     vi.mocked(keyLoanService.create).mockRejectedValue(new Error('network'))
 
     const result = await partialReturnLoan(loan, selection, {})
 
     expect(keyLoanService.update).toHaveBeenCalled() // old loan was closed
-    expect(result.success).toBe(false)
-    expect(result.message).toMatch(/saknar nu ett aktivt lån/i)
+    expect(result).toMatchObject({
+      success: false,
+      reason: 'continuation-create',
+      message: expect.stringMatching(/kontrollera om de har ett aktivt lån/i),
+    })
+  })
+
+  it('warns about the remaining keys when the old loan may not have closed', async () => {
+    // Arrange
+    vi.mocked(keyLoanService.update).mockRejectedValueOnce(SERVER_ERROR)
+
+    // Act
+    const result = await partialReturnLoan(loan, selection, {})
+
+    // Assert
+    expect(keyLoanService.create).not.toHaveBeenCalled()
+    expect(result).toMatchObject({
+      success: false,
+      reason: 'partial-loan-close',
+      message: expect.stringMatching(
+        /saknar de kvarvarande nycklarna ett aktivt lån/i
+      ),
+    })
+  })
+
+  it('reports the continuation receipt when only that step fails', async () => {
+    // Arrange: the return receipt saves, the continuation loan's receipt doesn't.
+    vi.mocked(createReceiptWithPdf)
+      .mockResolvedValueOnce({ id: 'r-return' } as never)
+      .mockRejectedValueOnce(SERVER_ERROR)
+
+    // Act
+    const result = await partialReturnLoan(loan, selection, {})
+
+    // Assert
+    expect(keyLoanService.create).toHaveBeenCalled() // continuation loan exists
+    expect(result).toMatchObject({
+      success: false,
+      reason: 'continuation-receipt-save',
+    })
   })
 
   it('merges the original loan receipt with the return PDF for the continuation loan', async () => {
@@ -219,7 +344,7 @@ describe('partialReturnLoan', () => {
       MERGED,
       'loan'
     )
-    expect(result.fellBackToReturnOnly).toBeUndefined()
+    expect(expectSuccess(result).fellBackToReturnOnly).toBeUndefined()
   })
 
   it('falls back to the return PDF alone when the old loan has no loan receipt', async () => {
@@ -232,6 +357,6 @@ describe('partialReturnLoan', () => {
       RETURN_BLOB,
       'loan'
     )
-    expect(result.fellBackToReturnOnly).toBe(true)
+    expect(expectSuccess(result).fellBackToReturnOnly).toBe(true)
   })
 })

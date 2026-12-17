@@ -194,7 +194,7 @@ export function LeaseKeys({
         cardIds={dialogs.return.cardIds}
         allKeys={keys}
         allCards={cards}
-        availability={{ leaseEndDate: dialogs.return.leaseEndDate }}
+        offerAvailabilityDate
         onSuccess={dialogs.return.onSuccess}
       />
     </>

@@ -343,7 +343,7 @@ export const routes = (router: KoaRouter) => {
    *                   items:
    *                     $ref: '#/components/schemas/KeyLoan'
    *       500:
-   *         $ref: '#/components/responses/InternalServerError'
+   *         description: Internal server error
    *     security:
    *       - bearerAuth: []
    */

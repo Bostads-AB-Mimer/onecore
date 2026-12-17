@@ -10,6 +10,7 @@ import {
   isPlainBase64,
   isUuidParam,
   matchesImageMagicBytes,
+  requireGuidesAdmin,
   upstreamErrorBody,
   withImageUrl,
 } from './helpers'
@@ -88,6 +89,9 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
+  // Guards registered on their own layer so the role is checked before the
+  // long handler, without re-indenting it.
+  router.post('/guides/:id/steps/:stepId/images', requireGuidesAdmin)
   router.post('/guides/:id/steps/:stepId/images', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
@@ -251,6 +255,7 @@ export const routes = (router: KoaRouter) => {
    *     security:
    *       - bearerAuth: []
    */
+  router.delete('/guides/:id/images/:imageId', requireGuidesAdmin)
   router.delete('/guides/:id/images/:imageId', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
 
