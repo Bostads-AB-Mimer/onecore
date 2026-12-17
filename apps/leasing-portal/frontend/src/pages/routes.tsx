@@ -13,7 +13,7 @@ export const leasingRoutes: RouteObject[] = [
   // The module root is not a page of its own.
   { index: true, element: <Navigate to="bostad" replace /> },
   {
-    path: 'bostad',
+    path: 'bostad/:tab?',
     element: <BostadPage />,
     handle: { title: 'Bostad' },
   },

@@ -1130,16 +1130,17 @@ export const routes = (router: KoaRouter) => {
    *                 enum: [SCORED, NON_SCORED]
    *               status:
    *                 type: number
-   *                 description: Only 1 (Active) is accepted, to publish. Whether it's already live or merely scheduled is read off publishedFrom, not stored separately.
+   *                 enum: [1, 5]
+   *                 description: 1 (Active) publishes; whether it's already live or merely scheduled is read off publishedFrom, not stored separately, and an Active listing must have a publishedFrom. 5 (Draft) cancels a scheduled publication (Active with publishedFrom in the future) and clears publishedFrom.
    *     responses:
    *       '200':
    *         description: Successfully updated listing.
    *       '400':
-   *         description: No recognized fields present in the request body (no-fields), or publishedTo is before publishedFrom (invalid-publication-period).
+   *         description: No recognized fields present in the request body (no-fields), publishedTo is before publishedFrom (invalid-publication-period), or the listing would be Active without a publishedFrom (published-from-required).
    *       '404':
    *         description: Listing not found.
    *       '409':
-   *         description: status is Active, but the listing isn't Draft or already Active (invalid-status-transition).
+   *         description: Status 5 (Draft) was sent but the listing is not scheduled — already live, already a draft or otherwise not Active (listing-not-scheduled), or status is Active but the listing isn't Draft or already Active (invalid-status-transition).
    *       '500':
    *         description: Internal server error.
    */
@@ -1184,6 +1185,24 @@ export const routes = (router: KoaRouter) => {
           ctx.status = 400
           ctx.body = {
             error: UpdateListingErrorCodes.InvalidPublicationPeriod,
+            ...metadata,
+          }
+          return
+        }
+
+        if (result.err === 'published-from-required') {
+          ctx.status = 400
+          ctx.body = {
+            error: UpdateListingErrorCodes.PublishedFromRequired,
+            ...metadata,
+          }
+          return
+        }
+
+        if (result.err === 'listing-not-scheduled') {
+          ctx.status = 409
+          ctx.body = {
+            error: UpdateListingErrorCodes.ListingNotScheduled,
             ...metadata,
           }
           return

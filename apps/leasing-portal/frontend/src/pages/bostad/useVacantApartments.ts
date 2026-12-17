@@ -13,7 +13,8 @@ export const vacantApartmentsQueryKey = [
   'vacant-apartments',
 ]
 
-/** The apartments on the Publicera step. Slow upstream (Tenfast paging), so cached a while. */
+/** The apartments on the Publicera and Schemalagda tabs (one list, split by
+ * splitVacantApartments). Slow upstream (Tenfast paging), so cached a while. */
 export function useVacantApartments() {
   const { api } = useLeasingHost()
 

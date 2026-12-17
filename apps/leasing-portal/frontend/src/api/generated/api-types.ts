@@ -227,7 +227,7 @@ export interface paths {
     }
     /**
      * Update a listing
-     * @description Partially updates publishedFrom, publishedTo, reviewedAt, reviewedBy and tentativeAvailableFrom on a listing. Passthrough to core.
+     * @description Partially updates publishedFrom, publishedTo, reviewedAt, reviewedBy, tentativeAvailableFrom and status on a listing. Status 1 (Active) publishes, now or scheduled by publishedFrom; status 5 (Draft) cancels a scheduled publication and clears publishedFrom (409 listing-not-scheduled if it is not scheduled). Passthrough to core.
      */
     patch: {
       parameters: {
@@ -249,6 +249,9 @@ export interface paths {
             reviewedBy?: string | null
             /** Format: date-time */
             tentativeAvailableFrom?: string | null
+            /** @enum {string} */
+            rentalRule?: 'SCORED' | 'NON_SCORED'
+            status?: 1 | 5
           }
         }
       }
@@ -299,6 +302,16 @@ export interface paths {
         }
         /** @description Not Found */
         404: {
+          content: {
+            'application/json': {
+              error?: string
+              message?: string
+              [key: string]: unknown
+            }
+          }
+        }
+        /** @description Conflict */
+        409: {
           content: {
             'application/json': {
               error?: string

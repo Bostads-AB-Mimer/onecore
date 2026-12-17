@@ -138,7 +138,7 @@ describe('ListingPage', () => {
     ).toBe('page')
     expect(
       screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
-    ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu')
+    ).toBe('/uthyrning/bostad/publicerat-nu')
   })
 
   it('follows the listing when it has moved on since the link was shared', async () => {
@@ -154,20 +154,20 @@ describe('ListingPage', () => {
     ).toBe('page')
     expect(
       screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
-    ).toBe('/uthyrning/bostad/poangsatt/erbjud-visning')
+    ).toBe('/uthyrning/bostad/erbjud-visning')
   })
 
   it('goes back to the list that linked here', async () => {
     stubFetch(json({ content: listing }))
 
     renderAt(url, {
-      from: '/uthyrning/bostad/poangsatt/publicerat-nu?sok=jarnvag',
+      from: '/uthyrning/bostad/publicerat-nu?sok=jarnvag',
     })
     await screen.findByRole('heading', { name: 'Järnvägsgatan 28' })
 
     expect(
       screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
-    ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu?sok=jarnvag')
+    ).toBe('/uthyrning/bostad/publicerat-nu?sok=jarnvag')
   })
 
   it('ignores a back target that is not a path on this site', async () => {
@@ -178,7 +178,7 @@ describe('ListingPage', () => {
 
     expect(
       screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
-    ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu')
+    ).toBe('/uthyrning/bostad/publicerat-nu')
   })
 
   it('ignores a back target a browser reads as another host', async () => {
@@ -190,7 +190,7 @@ describe('ListingPage', () => {
 
     expect(
       screen.getByRole('link', { name: 'Tillbaka' }).getAttribute('href')
-    ).toBe('/uthyrning/bostad/poangsatt/publicerat-nu')
+    ).toBe('/uthyrning/bostad/publicerat-nu')
   })
 
   it('links to the listing on mimer.nu only while it is published', async () => {

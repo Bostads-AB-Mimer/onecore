@@ -516,14 +516,17 @@ export const routes = (router: KoaRouter) => {
    *                 enum: [SCORED, NON_SCORED]
    *               status:
    *                 type: number
-   *                 description: Only 1 (Active) is accepted, to publish. Whether it's already live or merely scheduled is read off publishedFrom, not stored separately.
+   *                 enum: [1, 5]
+   *                 description: 1 (Active) publishes; whether it's already live or merely scheduled is read off publishedFrom, not stored separately, and an Active listing must have a publishedFrom. 5 (Draft) cancels a scheduled publication (Active with publishedFrom in the future) and clears publishedFrom.
    *     responses:
    *       '200':
    *         description: Successfully updated listing.
    *       '400':
-   *         description: No recognized fields present in the request body (no-fields), or publishedTo is before publishedFrom (invalid-publication-period).
+   *         description: No recognized fields present in the request body (no-fields), publishedTo is before publishedFrom (invalid-publication-period), or the listing would be Active without a publishedFrom (published-from-required).
    *       '404':
-   *         description: Listing not found.
+   *         description: Listing not found (not-found).
+   *       '409':
+   *         description: Status 5 (Draft) was sent but the listing is not scheduled — already live, already a draft or otherwise not Active (listing-not-scheduled).
    *       '500':
    *         description: Internal server error.
    *     security:

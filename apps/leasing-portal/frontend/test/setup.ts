@@ -30,3 +30,13 @@ globalThis.Request = class extends NodeRequest {
     super(input, init && { ...init, signal: undefined })
   }
 }
+
+// jsdom evaluates `:modal` very slowly (~0.5 s per call). floating-ui (used by
+// Radix dropdowns and popovers) checks it for every ancestor on each position
+// update, which stalls tests for seconds. Nothing in jsdom is ever a modal
+// top-layer element, so answer it directly.
+const nativeMatches = Element.prototype.matches
+Element.prototype.matches = function (this: Element, selector: string) {
+  if (selector === ':modal') return false
+  return nativeMatches.call(this, selector)
+}

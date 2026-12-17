@@ -666,6 +666,8 @@ const updateListing = async (
     | 'not-found'
     | 'no-fields'
     | 'invalid-publication-period'
+    | 'listing-not-scheduled'
+    | 'published-from-required'
     | 'invalid-status-transition'
     | 'unknown'
   >
@@ -706,6 +708,21 @@ const updateListing = async (
       }
     }
 
+    // A published (Active) listing always has a publishedFrom — without one
+    // it would be neither live nor scheduled. Only checked when the request
+    // touches status or publishedFrom, like the period check above.
+    if (
+      data.status !== ListingStatus.Draft &&
+      ('status' in data || 'publishedFrom' in data)
+    ) {
+      const status = data.status ?? existing.Status
+      const publishedFrom =
+        'publishedFrom' in data ? data.publishedFrom : existing.PublishedFrom
+      if (status === ListingStatus.Active && !publishedFrom) {
+        return { ok: false, err: 'published-from-required' }
+      }
+    }
+
     const updateFields: Partial<DbListing> = {}
     if ('publishedFrom' in data)
       updateFields.PublishedFrom = data.publishedFrom ?? null
@@ -737,23 +754,64 @@ const updateListing = async (
       return { ok: false, err: 'no-fields' }
     }
 
-    const updateQuery = dbConnection<DbListing>('Listing').where(
-      'Id',
-      listingId
-    )
-    if (activating) {
-      updateQuery.whereIn('Status', [ListingStatus.Draft, ListingStatus.Active])
+    // Draft is only for cancelling a scheduled publication (UTH-402), which
+    // also clears publishedFrom. Decided in the UPDATE itself, so a listing
+    // that went live (or was cancelled) since the read above isn't touched.
+    if (data.status === ListingStatus.Draft) {
+      updateFields.PublishedFrom = null
+      const cancelledRows = await dbConnection<DbListing>('Listing')
+        .where('Id', listingId)
+        .andWhere('Status', ListingStatus.Active)
+        .andWhere('PublishedFrom', '>', new Date())
+        .update(updateFields)
+        .returning('*')
+
+      if (cancelledRows.length === 0) {
+        return { ok: false, err: 'listing-not-scheduled' }
+      }
+
+      return { ok: true, data: transformFromDbListing(cancelledRows[0]) }
     }
 
-    const updatedRows = await updateQuery.update(updateFields).returning('*')
+    // The publishedFrom rule above was checked against the row as read; the
+    // row may have changed since (e.g. a colleague published it). Repeat the
+    // rule in the UPDATE itself so no write can leave an Active listing
+    // without a publishedFrom.
+    const clearsPublishedFrom =
+      'publishedFrom' in data && !data.publishedFrom && !('status' in data)
+    const publishesWithStoredDate =
+      data.status === ListingStatus.Active && !('publishedFrom' in data)
+
+    const updatedRows = await dbConnection<DbListing>('Listing')
+      .where('Id', listingId)
+      .modify((query) => {
+        if (clearsPublishedFrom) query.whereNot('Status', ListingStatus.Active)
+        if (publishesWithStoredDate) query.whereNotNull('PublishedFrom')
+        // Activating is only allowed from Draft or Active (see above).
+        if (activating)
+          query.whereIn('Status', [ListingStatus.Draft, ListingStatus.Active])
+      })
+      .update(updateFields)
+      .returning('*')
 
     if (updatedRows.length === 0) {
-      // Distinguishes a listing that's gone from one that's merely in the
-      // wrong status for activation — the WHERE above folds both into zero
-      // rows, since checking which one first would reopen the same race.
+      // The listing existed at the read above, so with a guard in place an
+      // empty result means a guard refused the write. Only the error is
+      // decided by this re-read, never the write, so it opens no race.
+      const current = await dbConnection<DbListing>('Listing')
+        .where('Id', listingId)
+        .first()
+
+      if (!current) return { ok: false, err: 'not-found' }
+
       return {
         ok: false,
-        err: activating ? 'invalid-status-transition' : 'not-found',
+        err:
+          activating &&
+          current.Status !== ListingStatus.Draft &&
+          current.Status !== ListingStatus.Active
+            ? 'invalid-status-transition'
+            : 'published-from-required',
       }
     }
 

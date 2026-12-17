@@ -15,7 +15,20 @@ type Block = property.RentalBlock
 
 // A listing at these stages means the apartment is already being let:
 // published now, or publishing is over and it sits in visning/erbjudande.
+// A scheduled listing (Active, publishedFrom still ahead) is the exception:
+// it isn't published yet, so its apartment stays for the Schemalagda tab.
 const LETTING_IN_PROGRESS = [ListingStatus.Active, ListingStatus.Expired]
+
+/** Active with a publishedFrom after now: published later, not live yet.
+ * Same rule as leasing's live check (PublishedFrom <= now), inverted. */
+export const isScheduledListing = (
+  listing: leasing.ListingRecord | null | undefined,
+  now: Date = new Date()
+): boolean =>
+  !!listing &&
+  listing.status === ListingStatus.Active &&
+  !!listing.publishedFrom &&
+  new Date(listing.publishedFrom) > now
 
 // Tenure types (Xpand hyresobjektstyp, mirrored as Tenfast category) that never
 // go through this queue: övernattning, Västerås Stad's stock and student flats.
@@ -40,11 +53,15 @@ export const toVacantApartment = ({
   if (!availability.rent.amount) return null
 
   const listing = summary.currentListing
-  if (listing && LETTING_IN_PROGRESS.includes(listing.status)) return null
+  // A scheduled listing was already set up to publish, so the block and
+  // vacancy checks below don't take it off the Schemalagda tab.
+  const scheduled = isScheduledListing(listing)
+  if (listing && !scheduled && LETTING_IN_PROGRESS.includes(listing.status))
+    return null
 
   // An open-ended block, started or not, has no date to let from.
   const block = governingBlock(blocks)
-  if (block && block.toDate === null) return null
+  if (!scheduled && block && block.toDate === null) return null
 
   // Same rule as parking spaces and the listing page: the day after the
   // block ends, or the leases' date if later. None means the leases hold the
@@ -54,7 +71,7 @@ export const toVacantApartment = ({
     block?.fromDate,
     block?.toDate
   )
-  if (!vacantFrom) return null
+  if (!scheduled && !vacantFrom) return null
 
   return {
     rentalObjectCode: availability.rentalObjectCode,
@@ -74,7 +91,7 @@ export const toVacantApartment = ({
     rent: availability.rent.amount,
     rentalTenureType: availability.rentalTenureType ?? null,
     rentalTags: availability.rentalTags ?? [],
-    vacantFrom,
+    vacantFrom: vacantFrom ?? null,
     block: block
       ? {
           fromDate: block.fromDate,
@@ -93,7 +110,7 @@ export type GetVacantApartmentsError =
   | 'get-rental-blocks-failed'
   | 'get-listing-summaries-failed'
 
-/** Apartments for the "Publicera" step; see toVacantApartment for the rules.
+/** Apartments for the "Publicera" and "Schemalagda" steps; see toVacantApartment for the rules.
  * Codes Tenfast knows but property does not are logged and dropped. */
 export const getVacantApartments = async (): Promise<
   AdapterResult<leasing.VacantApartment[], GetVacantApartmentsError>

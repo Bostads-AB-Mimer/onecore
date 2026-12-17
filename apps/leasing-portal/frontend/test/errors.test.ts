@@ -19,6 +19,18 @@ describe('describeBffError', () => {
     ).toBe('Slutdatumet kan inte vara tidigare än startdatumet.')
   })
 
+  // UTH-402: Avbryt schemaläggning and publishing without a start date.
+  it.each([
+    [409, 'listing-not-scheduled', 'Annonsen är redan publicerad.'],
+    [
+      400,
+      'published-from-required',
+      'En publicerad annons måste ha ett Publicera från-datum.',
+    ],
+  ])('words a %i %s by its error code', (status, code, message) => {
+    expect(describeBffError(new BffRequestError(status, code))).toBe(message)
+  })
+
   it('names an invalid status transition by its error code', () => {
     expect(
       describeBffError(new BffRequestError(409, 'invalid-status-transition'))

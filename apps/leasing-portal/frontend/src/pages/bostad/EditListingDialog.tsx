@@ -40,6 +40,7 @@ import { format, startOfToday } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
 
+import { isScheduled } from './scheduled'
 import { LISTING_STATUS_ACTIVE, useUpdateListing } from './useUpdateListing'
 import type { VacantApartment } from './useVacantApartments'
 
@@ -255,6 +256,8 @@ export function EditListingDialog({
 
   const publishUntilFurtherNotice = form.watch('publishUntilFurtherNotice')
   const publishedFromValue = form.watch('publishedFrom')
+  // Opened from Schemalagda: saving keeps it scheduled, not a draft.
+  const scheduled = isScheduled(apartment)
 
   const handleOpenChange = (open: boolean) => {
     if (open) return
@@ -302,6 +305,22 @@ export function EditListingDialog({
     return false
   }
 
+  // A scheduled listing is already published (Active) and stays so on a plain
+  // save, so it needs a Publicera från after today; clearing it or picking
+  // today means publishing now, which is the Publicera button's job, behind
+  // its confirmation (UTH-402).
+  const validateScheduledStart = (values: ListingFormValues): boolean => {
+    if (
+      !scheduled ||
+      (values.publishedFrom && isFutureDate(values.publishedFrom))
+    )
+      return true
+    form.setError('publishedFrom', {
+      message: 'Välj ett datum, eller publicera nu.',
+    })
+    return false
+  }
+
   const onSaveDraft = (values: ListingFormValues) => {
     // The menu item that opens this dialog creates a draft listing first if
     // the apartment doesn't have one yet (see VacantApartmentsTable's
@@ -309,11 +328,14 @@ export function EditListingDialog({
     // type-narrowing guard.
     if (!apartment.listing) return
     if (!validatePublicationPeriod(values)) return
+    if (!validateScheduledStart(values)) return
+    // No status in the payload: a draft stays a draft, a scheduled listing
+    // stays scheduled.
     updateListing.mutate(
       { listingId: apartment.listing.id, ...buildPayload(values) },
       {
         onSuccess: () => {
-          toast({ title: 'Utkast sparat' })
+          toast({ title: scheduled ? 'Annonsen sparad' : 'Utkast sparat' })
           onClose()
         },
       }
@@ -519,6 +541,7 @@ export function EditListingDialog({
                     // An end date before the new start would be rejected by
                     // the backend, so drop it instead of leaving it invalid.
                     onPick={(date) => {
+                      if (date) form.clearErrors('publishedFrom')
                       const end = form.getValues('publishedTo')
                       if (
                         date &&
@@ -645,7 +668,11 @@ export function EditListingDialog({
                   className={FOOTER_BUTTON_CLASS}
                   onClick={form.handleSubmit(onSaveDraft)}
                 >
-                  {savingDraft ? 'Sparar...' : 'Spara utkast'}
+                  {savingDraft
+                    ? 'Sparar...'
+                    : scheduled
+                      ? 'Spara'
+                      : 'Spara utkast'}
                 </Button>
                 <Button
                   type="button"

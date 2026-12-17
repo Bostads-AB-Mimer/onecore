@@ -5,7 +5,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import { Toaster } from '@onecore/ui'
 import { format } from 'date-fns'
+import { sv } from 'date-fns/locale'
 
 import { EditListingDialog } from '../src/pages/bostad/EditListingDialog'
 import type { VacantApartment } from '../src/pages/bostad/useVacantApartments'
@@ -460,5 +462,119 @@ describe('EditListingDialog', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // UTH-402: Redigera annons opened from Schemalagda. A scheduled listing is
+  // already Active, so saving keeps it scheduled instead of making a draft.
+  describe('on a scheduled listing', () => {
+    const start = new Date()
+    start.setDate(start.getDate() + 7)
+    const scheduledApartment: VacantApartment = {
+      ...apartmentWithEndDate,
+      listing: {
+        ...apartmentWithEndDate.listing!,
+        status: 1,
+        publishedFrom: start.toISOString(),
+      },
+    }
+
+    // Text queries, not role queries: with the date popover open, every
+    // getByRole walks the whole dialog and takes seconds in jsdom.
+    const clearStartDate = () => {
+      fireEvent.click(
+        screen.getByText(format(start, 'd MMMM yyyy', { locale: sv }))
+      )
+      fireEvent.click(screen.getByText('Publicera omgående'))
+      // Close the popover the way a user would before using the footer;
+      // with it still open, focus handling stalls jsdom.
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: 'Escape',
+      })
+    }
+
+    it('saves with "Spara", keeping it scheduled', async () => {
+      const calls = stubFetch(
+        json({ content: { ...scheduledApartment.listing } })
+      )
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={scheduledApartment}
+            onClose={() => {}}
+          />
+          <Toaster />
+        </TestHost>
+      )
+
+      expect(screen.queryByText('Spara utkast')).toBeNull()
+      fireEvent.click(screen.getByText('Spara'))
+
+      await waitFor(() => expect(calls).toHaveLength(1))
+      const body = await bodyOf(calls[0])
+      expect(body.status).toBeUndefined()
+      expect(await screen.findByText('Annonsen sparad')).toBeTruthy()
+    })
+
+    it('blocks "Spara" once the start date is cleared', async () => {
+      const calls = stubFetch(json({ content: {} }))
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={scheduledApartment}
+            onClose={() => {}}
+          />
+        </TestHost>
+      )
+
+      clearStartDate()
+      fireEvent.click(screen.getByText('Spara'))
+
+      expect(
+        await screen.findByText('Välj ett datum, eller publicera nu.')
+      ).toBeTruthy()
+      expect(calls).toHaveLength(0)
+    })
+
+    // Today means "live now": that must go through Publicera's confirmation,
+    // not a plain save.
+    it('blocks "Spara" when the start date is moved to today', async () => {
+      const calls = stubFetch(json({ content: {} }))
+
+      render(
+        <TestHost>
+          <EditListingDialog
+            apartment={scheduledApartment}
+            onClose={() => {}}
+          />
+        </TestHost>
+      )
+
+      fireEvent.click(
+        screen.getByText(format(start, 'd MMMM yyyy', { locale: sv }))
+      )
+      // The calendar opens on the scheduled month; step back if today is in
+      // the month before.
+      const todayButton = () =>
+        document.querySelector<HTMLButtonElement>('[data-today="true"] button')
+      if (!todayButton()) {
+        const previous = document.querySelector<HTMLButtonElement>(
+          '[class*="button_previous"]'
+        )
+        // The previous-month control always renders in react-day-picker.
+        fireEvent.click(previous as HTMLButtonElement)
+      }
+      fireEvent.click(todayButton() as HTMLButtonElement)
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: 'Escape',
+      })
+      fireEvent.click(screen.getByText('Spara'))
+
+      expect(
+        await screen.findByText('Välj ett datum, eller publicera nu.')
+      ).toBeTruthy()
+      expect(calls).toHaveLength(0)
+    })
   })
 })

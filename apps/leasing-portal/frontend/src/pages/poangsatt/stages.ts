@@ -1,6 +1,7 @@
 import type { BostadListing } from './useBostadListing'
 
 // The queue-based (poängsatt) letting process, one tab per stage after publishing.
+// Shown on the Bostad page after Publicera and Schemalagda (BOSTAD_TABS).
 export const POANGSATT_TABS = [
   { value: 'publicerat-nu', label: 'Publicerat nu' },
   { value: 'erbjud-visning', label: 'Erbjud visning' },
@@ -10,6 +11,16 @@ export const POANGSATT_TABS = [
 ] as const
 
 export type PoangsattStage = (typeof POANGSATT_TABS)[number]['value']
+
+// Every tab on the Bostad page, as in the design: the two steps before
+// publishing (UTH-402), then the stages after it.
+export const BOSTAD_TABS = [
+  { value: 'publicera', label: 'Publicera' },
+  { value: 'schemalagda', label: 'Schemalagda' },
+  ...POANGSATT_TABS,
+] as const
+
+export type BostadTab = (typeof BOSTAD_TABS)[number]['value']
 
 // Listing status (ListingStatus in @onecore/types) to the stage it is shown
 // under. Draft listings are not published yet and live on the Bostad page.

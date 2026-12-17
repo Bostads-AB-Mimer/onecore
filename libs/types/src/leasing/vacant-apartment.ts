@@ -16,8 +16,9 @@ export const VacantApartmentTagSchema = z.object({
   name: z.string(),
 })
 
-// One row on the "Publicera" step, composed in core from Tenfast (vacancy,
-// rent), property (object, blocks) and leasing (listing history).
+// One row on the "Publicera" or "Schemalagda" step, composed in core from
+// Tenfast (vacancy, rent), property (object, blocks) and leasing (listing
+// history).
 export const VacantApartmentSchema = z.object({
   rentalObjectCode: z.string(),
   address: ResidenceAddressSchema.nullable(),
@@ -38,7 +39,7 @@ export const VacantApartmentSchema = z.object({
   rentalTags: z.array(VacantApartmentTagSchema), // Tenfast tags, e.g. student
   vacantFrom: z.coerce.date().nullable(),
   block: VacantApartmentBlockSchema.nullable(), // latest block, if any
-  listing: ListingSchema.nullable(), // Draft listing, when one exists
+  listing: ListingSchema.nullable(), // Draft or scheduled listing, when one exists
   closedListingsSinceLastLease: z.number().int(), // failed rounds for this vacancy
 })
 

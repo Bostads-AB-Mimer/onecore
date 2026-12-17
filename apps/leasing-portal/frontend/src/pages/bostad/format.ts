@@ -14,3 +14,12 @@ const TENURE_LABELS: Record<string, string> = {
 
 export const tenureLabel = (tenure: { id: string; name: string } | null) =>
   tenure ? (TENURE_LABELS[tenure.id] ?? tenure.name) : '–'
+
+// Same wording as the Uthyrningsmetod choice in Redigera annons.
+const RENTAL_RULE_LABELS: Record<'SCORED' | 'NON_SCORED', string> = {
+  SCORED: 'Köpoäng',
+  NON_SCORED: 'Poängfri',
+}
+
+export const rentalRuleLabel = (rule: 'SCORED' | 'NON_SCORED' | undefined) =>
+  rule ? RENTAL_RULE_LABELS[rule] : '–'

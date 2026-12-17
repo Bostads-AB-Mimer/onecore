@@ -27,6 +27,10 @@ export const describeBffError = (error: unknown): string => {
     if (error.status === 403) return 'Du saknar behörighet till uthyrning.'
     if (error.code === 'invalid-publication-period')
       return 'Slutdatumet kan inte vara tidigare än startdatumet.'
+    if (error.code === 'listing-not-scheduled')
+      return 'Annonsen är redan publicerad.'
+    if (error.code === 'published-from-required')
+      return 'En publicerad annons måste ha ett Publicera från-datum.'
     if (error.code === 'invalid-status-transition')
       return 'Annonsen har ändrat status och kan inte publiceras längre. Ladda om sidan och försök igen.'
   }
