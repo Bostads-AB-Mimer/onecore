@@ -7,6 +7,7 @@ export { TenantPersonalInfo } from './ui/TenantPersonalInfo'
 // Formatting utilities
 export {
   formatContactSearchAddress,
+  formatContactSearchDetails,
   formatContactSearchName,
   formatTenantAddress,
   formatTenantName,
