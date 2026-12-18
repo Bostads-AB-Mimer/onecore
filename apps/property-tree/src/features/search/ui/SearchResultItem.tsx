@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowRight, type LucideIcon } from 'lucide-react'
 
@@ -21,8 +22,16 @@ export function SearchResultItem({
   isSelected,
   onClick,
 }: SearchResultItemProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  // Arrow keys can select a row outside the visible part of the list.
+  useEffect(() => {
+    if (isSelected) buttonRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [isSelected])
+
   return (
     <motion.button
+      ref={buttonRef}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={`w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-sm ${
@@ -36,14 +45,18 @@ export function SearchResultItem({
         <Icon className="h-4 w-4" />
         {prefix && prefix}
       </div>
-      <div className="flex-1 min-w-0 text-left [overflow-wrap:anywhere]">
+      <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center space-x-3">
           {subtitle && (
             <span className="text-xs text-gray-400">{subtitle}</span>
           )}
           <span>{label}</span>
         </div>
-        {details && <div className="text-xs text-gray-400">{details}</div>}
+        {details && (
+          <div className="text-xs text-gray-500 dark:text-gray-400 [overflow-wrap:anywhere]">
+            {details}
+          </div>
+        )}
       </div>
       <ArrowRight className="h-4 w-4 opacity-50" />
     </motion.button>
