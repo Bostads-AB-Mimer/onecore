@@ -1,6 +1,22 @@
 /** @type {import('ts-jest/dist/types').InitialOptionsTsJest} */
 module.exports = {
   preset: 'ts-jest',
+  transform: {
+    '^.+\\.js$': [
+      'ts-jest',
+      {
+        tsconfig: {
+          allowJs: true,
+          module: 'commonjs',
+          moduleResolution: 'node10',
+        },
+      },
+    ],
+  },
+  // htmlparser2 and its dependencies ship only as ES modules
+  transformIgnorePatterns: [
+    '/node_modules/(?!(\\.pnpm/)?(htmlparser2|domhandler|domutils|domelementtype|dom-serializer|entities)[@/])',
+  ],
   testEnvironment: 'node',
   modulePathIgnorePatterns: ['<rootDir>/build/'],
   extensionsToTreatAsEsm: ['.d.ts, .ts'],

@@ -78,7 +78,7 @@
     "dayjs": "^1.11.23",
     "dotenv": "^16.6.1",
     "exceljs": "^4.4.0",
-    "fast-xml-parser": "^5.11.1",
+    "fast-xml-parser": "^5.12.1",
     "graphql-request": "^7.4.0",
     "http-errors": "^2.0.1",
     "jsonwebtoken": "^9.0.3",
