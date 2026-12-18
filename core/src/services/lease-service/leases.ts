@@ -30,7 +30,10 @@ import {
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as propertyManagementAdapter from '../../adapters/property-management-adapter'
-import { getHomeInsuranceOfferMonthlyAmount } from './helpers/lease'
+import {
+  getHomeInsuranceOfferMonthlyAmount,
+  getHomeInsurancePricePeriods,
+} from './helpers/lease'
 import { mapLeasesWithTenants } from './helpers/lease-tenants'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
@@ -2151,6 +2154,13 @@ export const routes = (router: KoaRouter) => {
    *         schema:
    *           type: string
    *         description: The ID of the lease.
+   *       - in: query
+   *         name: from
+   *         required: false
+   *         schema:
+   *           type: string
+   *           format: date
+   *         description: The date the insurance would start. The price that applies on that date is returned. Defaults to today.
    *     responses:
    *       200:
    *         description: Home insurance offer retrieved.
@@ -2194,8 +2204,14 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      const fromQuery =
+        typeof ctx.query.from === 'string' ? new Date(ctx.query.from) : null
+      const priceDate =
+        fromQuery && !isNaN(fromQuery.getTime()) ? fromQuery : new Date()
+
       const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-        residenceResponse.data.type.roomCount
+        residenceResponse.data.type.roomCount,
+        priceDate
       )
 
       if (!monthlyAmount) {
@@ -2290,11 +2306,12 @@ export const routes = (router: KoaRouter) => {
           }
         }
 
-        const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-          residenceResponse.data.type.roomCount
+        const pricePeriods = getHomeInsurancePricePeriods(
+          residenceResponse.data.type.roomCount,
+          ctx.request.body.from
         )
 
-        if (!monthlyAmount) {
+        if (!pricePeriods) {
           throw {
             error: 'No monthly amount found for residence',
             residence: JSON.stringify(residenceResponse.data, null, 2),
@@ -2303,7 +2320,13 @@ export const routes = (router: KoaRouter) => {
 
         const result = await leasingAdapter.addLeaseHomeInsurance(
           ctx.params.leaseId,
-          { from: ctx.request.body.from, monthlyAmount }
+          {
+            from: ctx.request.body.from,
+            monthlyAmount: pricePeriods.monthlyAmount,
+            ...(pricePeriods.priceChanges.length > 0 && {
+              priceChanges: pricePeriods.priceChanges,
+            }),
+          }
         )
 
         if (!result.ok) {

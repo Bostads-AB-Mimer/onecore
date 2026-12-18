@@ -574,6 +574,53 @@ describe('POST /leases/:leaseId/home-insurance', () => {
       })
     )
   })
+
+  it('adds a row per price period when a price change follows the start', async () => {
+    mockLeaseRead([])
+    // The lease as read back after the write.
+    mockLeaseRead([
+      homeInsuranceRow({
+        _id: 'a',
+        from: day('2026-12-17'),
+        to: day('2026-12-31'),
+        amount: 80,
+      }),
+      homeInsuranceRow({
+        _id: 'b',
+        from: day('2027-01-01'),
+        to: null,
+        amount: 81,
+      }),
+    ])
+
+    const updateSpy = jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance')
+      .send({
+        from: '2026-12-17',
+        monthlyAmount: 80,
+        priceChanges: [{ from: '2027-01-01', monthlyAmount: 81 }],
+      })
+
+    expect(result.status).toBe(201)
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rowsToDelete: [],
+        rowsToAdd: [
+          expect.objectContaining({
+            amount: 80,
+            from: '2026-12-17',
+            to: '2026-12-31',
+          }),
+          expect.objectContaining({ amount: 81, from: '2027-01-01' }),
+        ],
+      })
+    )
+    expect(updateSpy.mock.calls[0][0].rowsToAdd[1]).not.toHaveProperty('to')
+  })
 })
 
 describe('GET /leases/:leaseId/home-insurance', () => {

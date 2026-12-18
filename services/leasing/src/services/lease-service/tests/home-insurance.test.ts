@@ -5,6 +5,7 @@ import {
   planHomeInsuranceCancel,
   planHomeInsuranceEnd,
   selectCurrentHomeInsuranceRow,
+  toHomeInsuranceAddRows,
   withEndDate,
 } from '../services/home-insurance'
 import {
@@ -377,5 +378,123 @@ describe(checkHomeInsuranceWrite, () => {
       reason: 'rows-differ',
       addedRowIds: ['theirs', 'ours'],
     })
+  })
+
+  it('accepts an add that wrote a row per price period', () => {
+    const [first, ...laterRows] = toHomeInsuranceAddRows(
+      {
+        from: new Date('2026-12-17T00:00:00'),
+        monthlyAmount: 80,
+        priceChanges: [
+          { from: new Date('2027-01-01T00:00:00'), monthlyAmount: 81 },
+        ],
+      },
+      ARTICLE_ID
+    )
+    const addedFirst = { ...first, _id: 'a' }
+    const addedLater = { ...laterRows[0], _id: 'b' }
+
+    const result = checkHomeInsuranceWrite({
+      rowsBefore: [],
+      rowsAfter: [addedFirst, addedLater],
+      articleId: ARTICLE_ID,
+      removedRowIds: [],
+      written: first,
+      laterRows,
+    })
+
+    expect(result).toEqual({ ok: true, row: addedFirst })
+  })
+
+  it('fails an add of two price periods when only the first row was written', () => {
+    const [first, ...laterRows] = toHomeInsuranceAddRows(
+      {
+        from: new Date('2026-12-17T00:00:00'),
+        monthlyAmount: 80,
+        priceChanges: [
+          { from: new Date('2027-01-01T00:00:00'), monthlyAmount: 81 },
+        ],
+      },
+      ARTICLE_ID
+    )
+
+    const result = checkHomeInsuranceWrite({
+      rowsBefore: [],
+      rowsAfter: [{ ...first, _id: 'a' }],
+      articleId: ARTICLE_ID,
+      removedRowIds: [],
+      written: first,
+      laterRows,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'rows-differ' })
+  })
+})
+
+describe(toHomeInsuranceAddRows, () => {
+  const local = (value: string) => new Date(`${value}T00:00:00`)
+
+  it('writes one open-ended row without price changes', () => {
+    expect(
+      toHomeInsuranceAddRows(
+        { from: local('2027-02-01'), monthlyAmount: 126 },
+        ARTICLE_ID
+      )
+    ).toEqual([
+      {
+        amount: 126,
+        article: ARTICLE_ID,
+        label: 'Hemförsäkring',
+        vat: 0,
+        from: '2027-02-01',
+      },
+    ])
+  })
+
+  it('ends the first row the day before a price change and opens a row at the new price', () => {
+    expect(
+      toHomeInsuranceAddRows(
+        {
+          from: local('2026-12-17'),
+          monthlyAmount: 80,
+          priceChanges: [{ from: local('2027-01-01'), monthlyAmount: 81 }],
+        },
+        ARTICLE_ID
+      )
+    ).toEqual([
+      expect.objectContaining({
+        amount: 80,
+        from: '2026-12-17',
+        to: '2026-12-31',
+      }),
+      {
+        amount: 81,
+        article: ARTICLE_ID,
+        label: 'Hemförsäkring',
+        vat: 0,
+        from: '2027-01-01',
+      },
+    ])
+  })
+
+  it('sorts price changes and ignores those on or before the start', () => {
+    const rows = toHomeInsuranceAddRows(
+      {
+        from: local('2026-12-17'),
+        monthlyAmount: 80,
+        priceChanges: [
+          { from: local('2028-01-01'), monthlyAmount: 83 },
+          { from: local('2026-12-17'), monthlyAmount: 79 },
+          { from: local('2027-01-01'), monthlyAmount: 81 },
+        ],
+      },
+      ARTICLE_ID
+    )
+
+    expect(rows.map(({ from, to, amount }) => ({ from, to, amount }))).toEqual([
+      { from: '2026-12-17', to: '2026-12-31', amount: 80 },
+      { from: '2027-01-01', to: '2027-12-31', amount: 81 },
+      { from: '2028-01-01', to: undefined, amount: 83 },
+    ])
   })
 })

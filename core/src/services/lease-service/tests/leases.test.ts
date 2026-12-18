@@ -653,6 +653,28 @@ describe('leases routes', () => {
         schemas.v1.LeaseHomeInsuranceOfferSchema.parse(res.body.content)
       ).not.toThrow()
     })
+
+    it.each([
+      ['2026-12-31', 125],
+      ['2027-01-01', 126],
+    ])('returns the price that applies on ?from=%s', async (from, price) => {
+      jest.spyOn(tenantLeaseAdapter, 'getLease').mockResolvedValue(leaseMock)
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValue({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 5 },
+          }),
+        })
+
+      const res = await request(app.callback()).get(
+        `/leases/1337/home-insurance/offer?from=${from}`
+      )
+
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual({ monthlyAmount: price })
+    })
   })
 
   describe('POST /leases/:leaseId/home-insurance', () => {
@@ -684,6 +706,7 @@ describe('leases routes', () => {
       expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
         from: expect.any(Date),
         monthlyAmount: 69,
+        priceChanges: [{ from: expect.any(Date), monthlyAmount: 70 }],
       })
     })
 
@@ -718,8 +741,38 @@ describe('leases routes', () => {
       expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
         from: expect.any(Date),
         monthlyAmount: 69,
+        priceChanges: [{ from: expect.any(Date), monthlyAmount: 70 }],
       })
       expect(res.body.content).toEqual(null)
+    })
+
+    it('sends only the 2027 price for a start from 2027-01-01', async () => {
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+
+      const addHomeInsuranceSpy = jest
+        .spyOn(tenantLeaseAdapter, 'addLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: true, data: null })
+
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 5 },
+          }),
+        })
+
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance')
+        .send({ from: '2027-02-01' })
+
+      expect(res.status).toBe(200)
+      expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
+        from: expect.any(Date),
+        monthlyAmount: 126,
+      })
     })
   })
 

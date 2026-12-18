@@ -60,27 +60,70 @@ export const decideParkingSpaceVat = (
   }
 }
 
-export function getHomeInsuranceOfferMonthlyAmount(
-  roomCount: number | null
-): number | null {
-  switch (roomCount) {
-    case 1:
-      return 69
-    case 2:
-      return 80
-    case 3:
-      return 93
-    case 4:
-      return 114
-    case 5:
-      return 125
-    case 6:
-      return 125
-    case 7:
-      return 125
-    case 8:
-      return 125
-    default:
-      return null
+/**
+ * Monthly home insurance price per room count, by the date each price list
+ * starts. The first list also covers every date before it. Add a new list
+ * here when the price changes; dates are local Swedish dates (yyyy-MM-dd).
+ *
+ * prices[0] is 1 room, prices[1] 2 rooms ... prices[4] 5 rooms and larger.
+ */
+const HOME_INSURANCE_PRICE_LISTS: { from: string; prices: number[] }[] = [
+  { from: '2026-01-01', prices: [69, 80, 93, 114, 125] },
+  { from: '2027-01-01', prices: [70, 81, 94, 115, 126] },
+]
+
+const MAX_ROOM_COUNT = 8
+
+function toLocalDateString(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function priceForRoomCount(prices: number[], roomCount: number | null) {
+  if (roomCount == null || roomCount < 1 || roomCount > MAX_ROOM_COUNT) {
+    return null
   }
+  return prices[Math.min(roomCount, prices.length) - 1] ?? null
+}
+
+/**
+ * The monthly price that applies on `date` (default today).
+ */
+export function getHomeInsuranceOfferMonthlyAmount(
+  roomCount: number | null,
+  date: Date = new Date()
+): number | null {
+  const day = toLocalDateString(date)
+  const list =
+    [...HOME_INSURANCE_PRICE_LISTS].reverse().find((l) => l.from <= day) ??
+    HOME_INSURANCE_PRICE_LISTS[0]
+  return priceForRoomCount(list.prices, roomCount)
+}
+
+/**
+ * The price that applies from `from`, plus every later price change, so an
+ * insurance that starts before a price change gets one row per price.
+ */
+export function getHomeInsurancePricePeriods(
+  roomCount: number | null,
+  from: Date
+): {
+  monthlyAmount: number
+  priceChanges: { from: Date; monthlyAmount: number }[]
+} | null {
+  const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(roomCount, from)
+  if (monthlyAmount == null) return null
+
+  const day = toLocalDateString(from)
+  const priceChanges: { from: Date; monthlyAmount: number }[] = []
+  let current = monthlyAmount
+  for (const list of HOME_INSURANCE_PRICE_LISTS.filter((l) => l.from > day)) {
+    const amount = priceForRoomCount(list.prices, roomCount) as number
+    if (amount === current) continue // same price, no new row needed
+    const [y, m, d] = list.from.split('-').map(Number)
+    priceChanges.push({ from: new Date(y, m - 1, d), monthlyAmount: amount })
+    current = amount
+  }
+
+  return { monthlyAmount, priceChanges }
 }

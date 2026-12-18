@@ -61,6 +61,16 @@ export const PreliminaryTerminateLeaseResponseSchema = z.object({
 export const AddLeaseHomeInsuranceRequestSchema = z.object({
   from: z.coerce.date(),
   monthlyAmount: z.number(),
+  // Later price changes. Each one ends the previous row the day before and
+  // starts a new row with the new amount.
+  priceChanges: z
+    .array(
+      z.object({
+        from: z.coerce.date(),
+        monthlyAmount: z.number(),
+      })
+    )
+    .optional(),
 })
 
 export const CancelLeaseHomeInsuranceRequestSchema = z.object({

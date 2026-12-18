@@ -40,6 +40,7 @@ import {
   planHomeInsuranceCancel,
   planHomeInsuranceEnd,
   selectCurrentHomeInsuranceRow,
+  toHomeInsuranceAddRows,
   toHomeInsuranceRow,
 } from '../services/home-insurance'
 
@@ -177,6 +178,7 @@ const readBackHomeInsuranceWrite = async (params: {
   rowsBefore: TenfastInvoiceRow[]
   removedRowIds: string[]
   written: HomeInsuranceReplacementRow | null
+  laterRows?: HomeInsuranceReplacementRow[]
 }): Promise<
   { ok: true; check: HomeInsuranceWriteCheck } | { ok: false; err: unknown }
 > => {
@@ -195,6 +197,7 @@ const readBackHomeInsuranceWrite = async (params: {
       articleId: params.articleId,
       removedRowIds: params.removedRowIds,
       written: params.written,
+      laterRows: params.laterRows,
     }),
   }
 }
@@ -1846,18 +1849,17 @@ export const routes = (router: KoaRouter) => {
       const removedRowIds = existingHomeInsurance
         ? [existingHomeInsurance._id]
         : []
-      const written: HomeInsuranceReplacementRow = {
-        amount: ctx.request.body.monthlyAmount,
-        article: articleId,
-        label: 'Hemförsäkring',
-        vat: 0, // No VAT on insurance
-        from: toYearMonthDayString(ctx.request.body.from),
-      }
+      // One row per price period: a start before a price change gets a row
+      // that ends the day before it and an open-ended row at the new price.
+      const [written, ...laterRows] = toHomeInsuranceAddRows(
+        ctx.request.body,
+        articleId
+      )
 
       const updateHomeInsuranceResult = await writeHomeInsuranceRows({
         leaseId: ctx.params.leaseId,
         rowsToDelete: removedRowIds,
-        rowsToAdd: [written],
+        rowsToAdd: [written, ...laterRows],
       })
 
       if (!updateHomeInsuranceResult.ok) {
@@ -1876,6 +1878,7 @@ export const routes = (router: KoaRouter) => {
           rowsBefore: getCurrentLease.data.hyror,
           removedRowIds,
           written,
+          laterRows,
         }),
         { leaseId: ctx.params.leaseId, route: 'add' }
       )

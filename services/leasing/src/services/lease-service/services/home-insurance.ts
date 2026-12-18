@@ -4,6 +4,7 @@ import {
   TenfastLease,
   TenfastTenant,
   YearMonthDayString,
+  toYearMonthDayString,
 } from '../adapters/tenfast/schemas'
 import {
   isRentRowInForceOn,
@@ -101,6 +102,54 @@ export const hasOpenOrUpcomingHomeInsuranceRow = (
   )
 
 export type HomeInsuranceReplacementRow = Omit<TenfastInvoiceRow, '_id'>
+
+/**
+ * The rows that add home insurance from `from`: one row per price period.
+ * Each price change after `from` (sent by core when a new price list starts,
+ * such as on 1 January) starts a new row, and the row before it ends the day
+ * before. The last row is open-ended. Price changes on or before `from` are
+ * ignored, since `monthlyAmount` is already the price on that day.
+ */
+export const toHomeInsuranceAddRows = (
+  body: {
+    from: Date
+    monthlyAmount: number
+    priceChanges?: { from: Date; monthlyAmount: number }[]
+  },
+  articleId: string
+): HomeInsuranceReplacementRow[] => {
+  const start = toYearMonthDayString(body.from)
+  const changes = (body.priceChanges ?? [])
+    .map((change) => ({
+      from: toYearMonthDayString(change.from),
+      monthlyAmount: change.monthlyAmount,
+    }))
+    .filter((change) => change.from > start)
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+  const periods = [
+    { from: start, monthlyAmount: body.monthlyAmount },
+    ...changes,
+  ]
+
+  return periods.map((period, index) => {
+    const next = periods[index + 1]
+    return {
+      amount: period.monthlyAmount,
+      article: articleId,
+      label: 'Hemförsäkring',
+      vat: 0, // No VAT on insurance
+      from: period.from,
+      ...(next && { to: dayBefore(next.from) }),
+    }
+  })
+}
+
+// The day before a yyyy-mm-dd day, computed in UTC so no time zone can move it.
+const dayBefore = (day: YearMonthDayString): YearMonthDayString => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - 1)
+  return date.toISOString().slice(0, 10) as YearMonthDayString
+}
 
 export type HomeInsuranceEndPlan =
   | { kind: 'delete' }
@@ -242,6 +291,8 @@ export type HomeInsuranceWriteCheck =
  * writeHomeInsuranceRows in the routes).
  *
  * On success, row is the written row as Tenfast stored it, with its new _id.
+ * laterRows are further rows the same write added after it, such as the row
+ * that takes over at a price change; they are expected too.
  */
 export const checkHomeInsuranceWrite = (params: {
   rowsBefore: TenfastInvoiceRow[]
@@ -249,8 +300,9 @@ export const checkHomeInsuranceWrite = (params: {
   articleId: string
   removedRowIds: string[]
   written: HomeInsuranceReplacementRow | null
+  laterRows?: HomeInsuranceReplacementRow[]
 }): HomeInsuranceWriteCheck => {
-  const { articleId, written } = params
+  const { articleId, written, laterRows = [] } = params
   const removed = new Set(params.removedRowIds)
   const before = params.rowsBefore.filter((row) => row.article === articleId)
   const after = params.rowsAfter.filter((row) => row.article === articleId)
@@ -267,6 +319,7 @@ export const checkHomeInsuranceWrite = (params: {
     .filter((row) => !removed.has(row._id))
     .map(rowContentKey)
   if (written) expectedKeys.push(rowContentKey(written))
+  expectedKeys.push(...laterRows.map(rowContentKey))
   const actualKeys = after.map(rowContentKey)
 
   expectedKeys.sort()
