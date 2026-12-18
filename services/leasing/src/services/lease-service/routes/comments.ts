@@ -31,6 +31,15 @@ export const routes = (router: KoaRouter) => {
    *           type: number
    *         description: |
    *           The object id that the comment thread belongs to.
+   *       - in: query
+   *         name: pinnedBy
+   *         required: false
+   *         schema:
+   *           type: string
+   *         description: |
+   *           A user id. When given, each comment gets isPinned for that
+   *           user and that user's pinned comments are listed first.
+   *           Without it the comments are newest first and have no isPinned.
    *     responses:
    *       200:
    *         description: Comment thread object
@@ -54,7 +63,14 @@ export const routes = (router: KoaRouter) => {
       targetId: Number(ctx.params.targetId),
     }
 
-    const thread = await commentAdapter.getCommentThreadById(threadId)
+    const { pinnedBy } = ctx.query
+    if (pinnedBy !== undefined && typeof pinnedBy !== 'string') {
+      ctx.status = 400
+      ctx.body = { error: 'invalid-pinned-by', ...metadata }
+      return
+    }
+
+    const thread = await commentAdapter.getCommentThreadById(threadId, pinnedBy)
     if (thread == undefined) {
       ctx.status = 200
       ctx.body = { content: { id: threadId, comments: [] }, ...metadata }
@@ -311,6 +327,143 @@ export const routes = (router: KoaRouter) => {
 
       ctx.status = 200
       ctx.body = { content: updated, ...metadata }
+    }
+  )
+
+  /**
+   * @swagger
+   * /comments/{targetType}/thread/{targetId}/{commentId}/pins/{userId}:
+   *   put:
+   *     summary: Pin a comment for a user
+   *     description: |
+   *       Pins a comment in a comment thread for one user. Pins are
+   *       personal. Pinning an already pinned comment succeeds.
+   *     tags: [Comment]
+   *     parameters:
+   *       - in: path
+   *         name: targetType
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The object type that the comment thread belongs to.
+   *       - in: path
+   *         name: targetId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The object id that the comment thread belongs to.
+   *       - in: path
+   *         name: commentId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The unique ID of the comment to pin.
+   *       - in: path
+   *         name: userId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The id of the user who pins the comment.
+   *     responses:
+   *       200:
+   *         description: The comment is pinned for the user
+   *       404:
+   *         description: |
+   *           comment-not-found - the comment is not in the given thread
+   *       500:
+   *         description: database-error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.put(
+    '(.*)/comments/:targetType/thread/:targetId/:commentId/pins/:userId',
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      const { targetType, targetId, commentId, userId } = ctx.params
+      const threadId = { targetType, targetId: Number(targetId) }
+
+      const result = await commentAdapter.pinComment(
+        threadId,
+        Number(commentId),
+        userId
+      )
+
+      if (!result.ok) {
+        ctx.status = result.err === 'comment-not-found' ? 404 : 500
+        ctx.body = { error: result.err, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: null, ...metadata }
+    }
+  )
+
+  /**
+   * @swagger
+   * /comments/{targetType}/thread/{targetId}/{commentId}/pins/{userId}:
+   *   delete:
+   *     summary: Unpin a comment for a user
+   *     description: |
+   *       Removes one user's pin on a comment in a comment thread.
+   *       Unpinning a comment that is not pinned succeeds.
+   *     tags: [Comment]
+   *     parameters:
+   *       - in: path
+   *         name: targetType
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The object type that the comment thread belongs to.
+   *       - in: path
+   *         name: targetId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The object id that the comment thread belongs to.
+   *       - in: path
+   *         name: commentId
+   *         required: true
+   *         schema:
+   *           type: number
+   *         description: The unique ID of the comment to unpin.
+   *       - in: path
+   *         name: userId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The id of the user whose pin is removed.
+   *     responses:
+   *       200:
+   *         description: The comment is not pinned for the user
+   *       500:
+   *         description: database-error
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.delete(
+    '(.*)/comments/:targetType/thread/:targetId/:commentId/pins/:userId',
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+
+      const { targetType, targetId, commentId, userId } = ctx.params
+      const threadId = { targetType, targetId: Number(targetId) }
+
+      const result = await commentAdapter.unpinComment(
+        threadId,
+        Number(commentId),
+        userId
+      )
+
+      if (!result.ok) {
+        ctx.status = 500
+        ctx.body = { error: result.err, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: null, ...metadata }
     }
   )
 }

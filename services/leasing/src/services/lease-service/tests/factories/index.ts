@@ -29,3 +29,4 @@ export { TenfastInvoiceRowFactory as tenfastInvoiceRow } from './tenfast-rental-
 export { TenfastArticleFactory as tenfastArticle } from './tenfast-article'
 export { LeaseChangeFactory as leaseChange } from './lease-change'
 export { ListingAreaTextContentFactory as listingAreaTextContent } from './listing-area-text-content'
+export { CommentRowFactory as commentRow } from './comment-row'

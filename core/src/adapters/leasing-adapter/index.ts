@@ -1001,6 +1001,8 @@ export {
   addComment,
   removeComment,
   updateComment,
+  pinComment,
+  unpinComment,
 } from './comments'
 
 export {
