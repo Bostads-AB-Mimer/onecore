@@ -6,12 +6,14 @@ const buildComponent = ({
   typeName,
   subTypeName = 'Fristående',
   modelName = 'Modell X',
+  manufacturer = 'Electrolux',
   installationDate = '2024-01-01T00:00:00.000Z',
 }: {
   id?: string
   typeName: string
   subTypeName?: string
   modelName?: string
+  manufacturer?: string
   installationDate?: string
 }) =>
   factory.component.build({
@@ -20,7 +22,7 @@ const buildComponent = ({
       subTypeName,
       componentType: factory.componentType.build({ typeName }),
     }),
-    model: factory.componentModel.build({ modelName }),
+    model: factory.componentModel.build({ modelName, manufacturer }),
     componentInstallations: [
       factory.componentInstallation.build({ installationDate }),
     ],
@@ -48,11 +50,80 @@ describe(toTenantComponentOptions, () => {
         typeName: 'Diskmaskin',
         subtypeName: 'Integrerad',
         modelName: 'Modell X',
+        manufacturer: 'Electrolux',
         roomId: kitchen.id,
         roomName: 'Kök',
         equipmentCodes: ['DM'],
       },
     ])
+  })
+
+  it('gives a fridge the manufacturer of its model', () => {
+    // Arrange
+    const room = factory.room.build()
+    const fridge = buildComponent({ typeName: 'Kyl', manufacturer: 'Cylinda' })
+
+    // Act
+    const result = toTenantComponentOptions([room], {
+      [room.id]: [fridge],
+    })
+
+    // Assert
+    expect(result.map((option) => option.manufacturer)).toEqual(['Cylinda'])
+  })
+
+  it.each([['Unknown'], [''], ['   ']])(
+    'gives a null manufacturer when the model manufacturer is %j',
+    (manufacturer) => {
+      // Arrange
+      const room = factory.room.build()
+      const fridge = buildComponent({ typeName: 'Kyl', manufacturer })
+
+      // Act
+      const result = toTenantComponentOptions([room], {
+        [room.id]: [fridge],
+      })
+
+      // Assert
+      expect(result.map((option) => option.manufacturer)).toEqual([null])
+    }
+  )
+
+  it('trims the manufacturer', () => {
+    // Arrange
+    const room = factory.room.build()
+    const fridge = buildComponent({
+      typeName: 'Kyl',
+      manufacturer: '  Cylinda ',
+    })
+
+    // Act
+    const result = toTenantComponentOptions([room], {
+      [room.id]: [fridge],
+    })
+
+    // Assert
+    expect(result.map((option) => option.manufacturer)).toEqual(['Cylinda'])
+  })
+
+  it('gives a null manufacturer and model name when the component has no model', () => {
+    // Arrange
+    const room = factory.room.build()
+    const fridge = factory.component.build({
+      subtype: factory.componentSubtype.build({
+        componentType: factory.componentType.build({ typeName: 'Kyl' }),
+      }),
+      componentInstallations: [factory.componentInstallation.build()],
+    })
+
+    // Act
+    const [option] = toTenantComponentOptions([room], {
+      [room.id]: [fridge],
+    })
+
+    // Assert
+    expect(option.manufacturer).toBeNull()
+    expect(option.modelName).toBeNull()
   })
 
   it.each([
@@ -124,6 +195,7 @@ describe(toTenantComponentOptions, () => {
     expect(Object.keys(option).sort()).toEqual([
       'equipmentCodes',
       'id',
+      'manufacturer',
       'modelName',
       'roomId',
       'roomName',
