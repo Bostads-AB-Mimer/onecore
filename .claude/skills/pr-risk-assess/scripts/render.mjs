@@ -140,14 +140,23 @@ export function renderComment({
       ''
     )
   }
-  if (rules.length > 0) {
+  // An empty diff (say the branch is already merged into its base) has no
+  // rules and no size to show.
+  const empty = stats.files === 0 && rules.length === 0
+  if (empty) {
+    lines.push('No changes compared with the base.', '')
+  } else if (rules.length > 0) {
     lines.push(...rulesTable(rules), '')
   } else {
     lines.push('No rule fired: the diff changes UI, tests or docs only.', '')
   }
+  if (!empty) {
+    lines.push(
+      `**Size:** ${plural(stats.logic_lines ?? 0, 'logic line')} in ${plural(stats.logic_files ?? 0, 'logic file')}${(stats.packages ?? []).length > 0 ? `; packages ${stats.packages.map(codeSpan).join(', ')}` : ''}. Tests, docs, generated files and the lockfile don't count.`,
+      ''
+    )
+  }
   lines.push(
-    `**Size:** ${plural(stats.logic_lines ?? 0, 'logic line')} in ${plural(stats.logic_files ?? 0, 'logic file')}${(stats.packages ?? []).length > 0 ? `; packages ${stats.packages.map(codeSpan).join(', ')}` : ''}. Tests, docs, generated files and the lockfile don't count.`,
-    '',
     `**Ticket:** ${ticket}`,
     '',
     ...llmSection(llm, llmNote),

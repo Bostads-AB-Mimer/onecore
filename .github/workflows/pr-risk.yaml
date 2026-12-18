@@ -3,11 +3,20 @@
 #
 # Rules: .claude/skills/pr-risk-assess/references/signals.md
 #
-# - Runs the rule scripts from main, not from the PR, so a PR can't change
-#   the rules that label it. Only the PR that first adds them runs its own.
+# - The signals job checks out main and runs the rule scripts from main, so
+#   the rules, the git attributes and the Node version that score a PR are
+#   main's, not the PR's. This keeps a PR's own drift out of its label. It is
+#   not a security boundary: a pull_request run uses the PR's copy of this
+#   workflow file, so a change to it is only caught by review (it fires the
+#   `governance` rule, high). Only the PR that first adds the scripts, while
+#   main has none, runs its own copies.
 # - The PR's title and branches come from the event file or `gh pr view`
 #   into shell variables, never through ${{ }} inside a run: block.
-# - Only the apply job can write, and it runs no code from the PR.
+# - Only the apply job can write. It runs render.mjs and apply.mjs from the
+#   signals job's artifact: main's copies, except in that first PR, where
+#   they are the PR's own.
+# - The test-rules job runs the rule tests from the PR with a read-only
+#   token. It never gates the label.
 # - workflow_dispatch (pr_number) is for the one-off backfill of PRs that
 #   were open when this workflow landed: scripts/backfill.mjs --apply.
 
@@ -29,8 +38,12 @@ on:
 
 permissions: {}
 
+# One run per PR; a new push cancels the run in progress. A description-only
+# `edited` event does nothing (see the job conditions), so it gets a group of
+# its own (the run id) and can never cancel a real run: concurrency is
+# decided before a job's `if`.
 concurrency:
-  group: pr-risk-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: pr-risk-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.action == 'edited' && github.event.changes.title == null && github.event.changes.base == null && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -56,9 +69,13 @@ jobs:
       pr_number: ${{ steps.pr.outputs.number }}
       apply: ${{ steps.pr.outputs.apply }}
     steps:
-      - name: Checkout
+      # main, not the PR's merge commit: git diff reads .gitattributes from
+      # the working tree, and .nvmrc comes from here too. The PR's commits
+      # are fetched as refs in "Load the rule scripts from main".
+      - name: Checkout main
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
 
@@ -106,8 +123,8 @@ jobs:
         run: |
           number=$(jq -r .number "$RUNNER_TEMP/pr.json")
           base=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")
-          # The PR head, its base and main as they are now (the checkout may
-          # predate a push, and a dispatch run checks out main only).
+          # The PR head, its base and main as they are now (the checkout is
+          # main only, and may predate a push).
           refspecs=(
             "+refs/pull/$number/head:refs/remotes/pr-risk/head"
             "+refs/heads/main:refs/remotes/origin/main"
@@ -157,6 +174,47 @@ jobs:
           name: pr-risk
           path: ${{ runner.temp }}/out/
           retention-days: 7
+          # "Re-run all jobs" uploads under the same name again.
+          overwrite: true
+
+  test-rules:
+    name: Rule tests
+    # The PR's own tests for the rule scripts. Not needed by apply: a
+    # failure shows as a red check and never blocks the label. Runs on the
+    # same events as signals (a title edit shares the concurrency group and
+    # may cancel a run in progress), but not on a backfill dispatch.
+    if: >
+      github.event_name == 'pull_request' && (
+        github.event.action != 'edited' ||
+        github.event.changes.title != null ||
+        github.event.changes.base != null
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.nvmrc'
+
+      # Each file by name: `node --test <dir>` breaks on Node 21 and later.
+      # A base branch that predates the scripts has nothing to test.
+      - name: Run the tests
+        run: |
+          scripts=.claude/skills/pr-risk-assess/scripts
+          if [ ! -f "$scripts/signals.test.mjs" ]; then
+            echo "No rule scripts in this PR's merge commit; nothing to test."
+            exit 0
+          fi
+          cd "$scripts"
+          node --test signals.test.mjs render.test.mjs apply.test.mjs backfill.test.mjs
 
   # --- Claude step (MIM-2214 step 2; add once ANTHROPIC_API_KEY or workload
   # identity federation exists) ---------------------------------------------

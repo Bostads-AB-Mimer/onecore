@@ -4,6 +4,9 @@
 //   node signals.mjs --base origin/main [--head HEAD] [--branch <name>]
 //                    [--base-branch main] [--title "<PR title>"]
 //
+// Pass a real PR title through the PR_TITLE environment variable rather
+// than --title: it is untrusted text and shouldn't be pasted into a shell.
+//
 // Prints JSON: the risk floor (low/medium/high), the rules that fired,
 // size stats and the Linear ticket id. The LLM step may raise the floor,
 // never lower it.
@@ -45,9 +48,13 @@ const XPAND_PATH = new RegExp(
 const TENFAST_PATH = /^(services|core)\/.*tenfast/i
 const XLEDGER_PATH = /^(services|core)\/.*xledger/i
 // The parts of libs/utilities every service runs on: the logger, the shared
-// middlewares, contact-detail masking and the DB resource and health plumbing.
-const UTILITIES_RUNTIME =
-  /^libs\/utilities\/src\/(logging|middlewares|contact-details|resource|health-check)\//
+// middlewares, contact-detail masking, service-to-service auth and the DB
+// resource and health plumbing.
+const UTILITIES_RUNTIME_DIRS =
+  'logging|middlewares|contact-details|service-auth|resource|health-check'
+const UTILITIES_RUNTIME = new RegExp(
+  `^libs\\/utilities\\/src\\/(${UTILITIES_RUNTIME_DIRS})\\/`
+)
 
 // knex .raw( and its builder variants (.whereRaw(, .orderByRaw(, ...).
 const RAW_SQL = /\.(\w*Raw|raw)\s*\(|\$(query|execute)Raw(Unsafe)?\b/
@@ -117,8 +124,9 @@ const FILE_RULES = [
     rule: 'auth',
     floor: 'high',
     reason:
-      'Changes the auth layer (public router, role gates and route-roles, token checks)',
-    path: /^(core|apps\/[^/]+\/backend)\/src\/(app\.ts$|middlewares\/|services\/auth-service\/)/,
+      'Changes the auth layer (public router, role gates and route-roles, token checks, service app setup)',
+    // A service's app.ts is where its auth middleware is wired in.
+    path: /^(core|apps\/[^/]+\/backend)\/src\/(app\.ts$|middlewares\/|services\/auth-service\/)|^services\/[^/]+\/src\/app\.ts$/,
   },
   {
     rule: 'role-gate',
@@ -168,7 +176,7 @@ const FILE_RULES = [
     rule: 'shared-utilities',
     floor: 'high',
     reason:
-      'Shared runtime utilities (logger, middlewares, contact-detail masking, DB resources) used by every service',
+      'Shared runtime utilities (logger, middlewares, contact-detail masking, service auth, DB resources) used by every service',
     path: UTILITIES_RUNTIME,
   },
   {
@@ -202,12 +210,15 @@ const FILE_RULES = [
   },
   {
     // What runs: workflows, actions, Claude settings, hooks and skill
-    // scripts. Agent docs are `agent-instructions`.
+    // scripts. Agent docs are `agent-instructions`. A .gitattributes file
+    // can change how git diffs a path (e.g. mark it binary), which is what
+    // every rule here reads.
     rule: 'governance',
     floor: 'high',
-    reason: 'Changes CI workflows, Claude settings, hooks or skill scripts',
+    reason:
+      'Changes CI workflows, Claude settings, hooks, skill scripts or .gitattributes',
     categories: ALL_CATEGORIES,
-    path: /^\.github\/(workflows|actions)\/|^\.github\/CODEOWNERS$|^\.claude\/(?!.*\.md$)/,
+    path: /^\.github\/(workflows|actions)\/|^\.github\/CODEOWNERS$|^\.claude\/(?!.*\.md$)|(^|\/)\.gitattributes$/,
   },
   {
     rule: 'infra',
@@ -227,7 +238,9 @@ const FILE_RULES = [
     rule: 'shared-utilities-other',
     floor: 'medium',
     reason: 'Shared helper in libs/utilities with one or a few callers',
-    path: /^libs\/utilities\/(?!src\/(logging|middlewares|contact-details|resource|health-check)\/)/,
+    path: new RegExp(
+      `^libs\\/utilities\\/(?!src\\/(${UTILITIES_RUNTIME_DIRS})\\/)`
+    ),
   },
   {
     rule: 'xpand-adapter',
@@ -446,6 +459,13 @@ export function parseDiff(text) {
     }
   }
 
+  // With `git diff --text` binary content comes through as lines. A NUL byte
+  // is how git itself tells binary from text; such files keep their lines
+  // for the line rules but don't count towards the size.
+  for (const f of files) {
+    if (changedLines(f).some((l) => l.includes('\0'))) f.binary = true
+  }
+
   return files
 }
 
@@ -579,7 +599,8 @@ export function assess(
     )
   }
 
-  const lineCount = (f) => f.addedLines.length + f.removedLines.length
+  const lineCount = (f) =>
+    f.binary ? 0 : f.addedLines.length + f.removedLines.length
   const logicLines = logicFiles.reduce((sum, f) => sum + lineCount(f), 0)
   const packages = [...new Set(logicFiles.map((f) => packageOf(f.path)))].sort()
   const countedPackages = packages.filter(
@@ -689,12 +710,15 @@ export function assessRefs({
 
   // Explicit prefixes and no textconv, so a user's diff.noprefix,
   // diff.mnemonicPrefix or Windows textconv drivers can't change the output.
+  // --text, so a .gitattributes `-diff` or `binary` can't turn source files
+  // into "Binary files differ" and hide their lines from the rules.
   const diff = git(
     [
       'diff',
       '--no-color',
       '--no-ext-diff',
       '--no-textconv',
+      '--text',
       '--no-relative',
       '--src-prefix=a/',
       '--dst-prefix=b/',
@@ -706,10 +730,9 @@ export function assessRefs({
     ],
     cwd
   )
+  // An empty diff (the PR's changes are already in its base) is a valid
+  // result: no rules fire and the floor is low.
   const files = parseDiff(diff)
-  if (files.length === 0) {
-    throw new Error(`No changes between ${base} and ${head}`)
-  }
   return {
     base,
     head,

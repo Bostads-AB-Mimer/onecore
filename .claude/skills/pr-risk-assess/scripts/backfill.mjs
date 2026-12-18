@@ -2,7 +2,7 @@
 // One-off: risk-label the PRs that are open when the pr-risk workflow lands.
 //
 //   node backfill.mjs [--dry-run] [--apply] [--pr <number>]
-//                     [--max-age-days 90] [--include-drafts]
+//                     [--max-age-days 90] [--exclude-drafts]
 //                     [--repo owner/name] [--out <dir>]
 //
 // --dry-run (the default) changes nothing: it scores every open PR into
@@ -11,18 +11,26 @@
 // once per PR (workflow_dispatch), so labels and comments come from the
 // workflow's bot account, exactly as on a push. Run it from the repo root,
 // after pr-risk.yaml is on main.
+//
+// Drafts are included, as the workflow labels them on every push too
+// (--exclude-drafts leaves them out). A PR whose base branch doesn't have
+// .github/workflows/pr-risk.yaml yet is skipped: pushes to it run no
+// workflow, so a one-off label would never be updated.
 
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { ghRequest, labelName } from './apply.mjs'
 import { assess, assessRefs, parseDiff } from './signals.mjs'
-import { MARKER, renderComment } from './render.mjs'
+import { MARKER, TIERS, renderComment } from './render.mjs'
 
 const DEFAULT_REPO = 'Bostads-AB-Mimer/onecore'
 const BASES = /^(main|epic\/.+|release\/.+)$/
 const WORKFLOW = 'pr-risk.yaml'
+const WORKFLOW_PATH = `.github/workflows/${WORKFLOW}`
+const TIER_LABELS = TIERS.map(labelName)
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const run = (command, args) =>
@@ -35,7 +43,7 @@ const run = (command, args) =>
 // Which open PRs the backfill covers, and why the others are skipped.
 export function selectPrs(
   prs,
-  { now, maxAgeDays = 90, includeDrafts = false, only = null }
+  { now, maxAgeDays = 90, excludeDrafts = false, only = null }
 ) {
   const selected = []
   const skipped = []
@@ -44,7 +52,7 @@ export function selectPrs(
     if (only !== null && pr.number !== only) continue
     if (!BASES.test(pr.baseRefName)) skip(`base ${pr.baseRefName}`)
     else if (pr.isCrossRepository) skip('fork')
-    else if (pr.isDraft && !includeDrafts) skip('draft')
+    else if (pr.isDraft && excludeDrafts) skip('draft')
     else if (now - Date.parse(pr.updatedAt) > maxAgeDays * DAY_MS)
       skip(`not updated in ${maxAgeDays} days`)
     else selected.push(pr)
@@ -52,8 +60,49 @@ export function selectPrs(
   return { selected, skipped }
 }
 
+// Whether `base` has the workflow file, so pushes to its PRs run it. Decided
+// by HTTP status: 200 yes, 404 no (no file, or no such branch); anything else
+// throws, since the answer is unknown.
+export function baseHasWorkflow(repo, base, request = ghRequest) {
+  const response = request([
+    `repos/${repo}/contents/${WORKFLOW_PATH}?ref=${encodeURIComponent(base)}`,
+  ])
+  if (response.status === 200) return true
+  if (response.status === 404) return false
+  throw new Error(`HTTP ${response.status} checking ${base} for ${WORKFLOW}`)
+}
+
+// Keeps the PRs whose base has the workflow; skips the others and lists the
+// PRs whose base could not be checked. `hasWorkflow(base)` runs once per base.
+export function splitByWorkflow(prs, hasWorkflow) {
+  const bases = new Map()
+  const selected = []
+  const skipped = []
+  const failed = []
+  for (const pr of prs) {
+    const base = pr.baseRefName
+    if (!bases.has(base)) {
+      try {
+        bases.set(base, { has: hasWorkflow(base) })
+      } catch (err) {
+        bases.set(base, { error: err.message })
+      }
+    }
+    const check = bases.get(base)
+    if (check.error) failed.push({ pr, error: check.error })
+    else if (check.has) selected.push(pr)
+    else
+      skipped.push({
+        number: pr.number,
+        reason: `base ${base} does not have ${WORKFLOW_PATH} yet`,
+      })
+  }
+  return { selected, skipped, failed }
+}
+
+// The PR's current tier label; other risk:* labels are not ours.
 export const currentRiskLabel = (pr) =>
-  (pr.labels ?? []).map((l) => l.name).find((n) => n.startsWith('risk:')) ??
+  (pr.labels ?? []).map((l) => l.name).find((n) => TIER_LABELS.includes(n)) ??
   null
 
 // One line per PR for the dry-run table.
@@ -110,7 +159,8 @@ function scorePr(pr, repo) {
 }
 
 export function parseArgs(argv) {
-  const flags = new Set(['dry-run', 'apply', 'include-drafts'])
+  const flags = new Set(['dry-run', 'apply', 'exclude-drafts'])
+  const options = new Set(['pr', 'max-age-days', 'repo', 'out'])
   const args = {}
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--'))
@@ -118,9 +168,11 @@ export function parseArgs(argv) {
     const key = argv[i].slice(2)
     if (flags.has(key)) {
       args[key] = true
-    } else {
+    } else if (options.has(key)) {
       args[key] = argv[i + 1] ?? ''
       i += 1
+    } else {
+      throw new Error(`Unknown option: ${argv[i]}`)
     }
   }
   if (args.apply && args['dry-run'])
@@ -148,14 +200,25 @@ function main() {
       'number,title,headRefName,baseRefName,isDraft,isCrossRepository,updatedAt,labels',
     ])
   )
-  const { selected, skipped } = selectPrs(open, {
+  const candidates = selectPrs(open, {
     now: Date.now(),
     maxAgeDays: Number(args['max-age-days'] || 90),
-    includeDrafts: Boolean(args['include-drafts']),
+    excludeDrafts: Boolean(args['exclude-drafts']),
     only: args.pr ? Number(args.pr) : null,
   })
+  const withWorkflow = splitByWorkflow(candidates.selected, (base) =>
+    baseHasWorkflow(repo, base)
+  )
+  const selected = withWorkflow.selected
+  const skipped = [...candidates.skipped, ...withWorkflow.skipped]
 
-  const results = selected.map((pr) => {
+  const unchecked = withWorkflow.failed.map(({ pr, error }) => ({
+    number: pr.number,
+    title: pr.title,
+    base: pr.baseRefName,
+    error,
+  }))
+  const scoredResults = selected.map((pr) => {
     const base = pr.baseRefName
     try {
       const signals = scorePr(pr, repo)
@@ -173,6 +236,7 @@ function main() {
       return { number: pr.number, title: pr.title, base, error: err.message }
     }
   })
+  const results = [...scoredResults, ...unchecked]
 
   const scored = results.filter((r) => !r.error)
   const counts = { low: 0, medium: 0, high: 0 }
@@ -180,7 +244,7 @@ function main() {
   const report = [
     `# pr-risk backfill (${apply ? 'apply' : 'dry run'}), ${new Date().toISOString()}`,
     '',
-    `${open.length} open PRs; ${selected.length} selected, ${skipped.length} skipped, ${results.length - scored.length} could not be scored.`,
+    `${open.length} open PRs; ${results.length} selected, ${skipped.length} skipped, ${results.length - scored.length} could not be scored.`,
     `Tiers: low ${counts.low}, medium ${counts.medium}, high ${counts.high}.`,
     '',
     '| PR | Base | Tier | Label | Rules (source) |',

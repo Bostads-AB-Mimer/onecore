@@ -79,6 +79,31 @@ test('a low PR with no rules says so, and a missing ticket is named', () => {
   assert.match(body, /\*\*Ticket:\*\* none found/)
 })
 
+test('an empty diff says there are no changes, with no rules table or size', () => {
+  const body = renderComment({
+    signals: signals({
+      floor: 'low',
+      triggered_rules: [],
+      stats: {
+        lines_added: 0,
+        lines_deleted: 0,
+        logic_lines: 0,
+        files: 0,
+        logic_files: 0,
+        packages: [],
+      },
+    }),
+    final: 'low',
+  })
+
+  assert.ok(body.startsWith(`${MARKER}\n### Risk: low`))
+  assert.match(body, /No changes compared with the base\./)
+  assert.doesNotMatch(body, /\| Rule \|/)
+  assert.doesNotMatch(body, /No rule fired/)
+  assert.doesNotMatch(body, /\*\*Size:\*\*/)
+  assert.match(body, /\*\*Ticket:\*\* \[MIM-2214\]/)
+})
+
 test('long file lists are cut at five with a count', () => {
   const files = Array.from({ length: 8 }, (_, i) => `services/x/src/f${i}.ts`)
   const body = renderComment({

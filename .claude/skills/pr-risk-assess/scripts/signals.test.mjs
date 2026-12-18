@@ -82,6 +82,20 @@ test('parseDiff keeps binary files with zero line counts', () => {
   assert.equal(file.addedLines.length, 0)
 })
 
+test('a file with a NUL byte is binary: line rules see it, size does not count it', () => {
+  const text = fileDiff('libs/assets/logo.png', {
+    added: ['\u0089PNG\u0000', ...Array.from({ length: 900 }, () => 'x')],
+  })
+
+  const files = parseDiff(text)
+  const result = assess(files)
+
+  assert.equal(files[0].binary, true)
+  assert.equal(files[0].addedLines.length, 901)
+  assert.equal(result.stats.logic_lines, 0)
+  assert.equal(result.floor, 'low')
+})
+
 test('parseDiff starts a new file on a quoted header and unquotes its path', () => {
   const text = [
     fileDiff('apps/x/a.ts', { added: ['a'] }),
@@ -280,6 +294,7 @@ test('messaging, contacts and shared runtime utilities are high', () => {
     'libs/utilities/src/logging/logger.ts',
     'libs/utilities/src/middlewares/error-handler.ts',
     'libs/utilities/src/contact-details/index.ts',
+    'libs/utilities/src/service-auth/index.ts',
   ]) {
     assert.equal(run([fileDiff(path, { added: ['x'] })]).floor, 'high', path)
   }
@@ -373,6 +388,19 @@ test('inline role checks in backends are role gates, frontend ones are not', () 
   assert.equal(frontend.floor, 'low')
 })
 
+test("a service's app.ts is auth, its other source is not", () => {
+  const app = run([fileDiff('services/keys/src/app.ts', { added: ['x'] })])
+  const route = run([
+    fileDiff('services/keys/src/services/keys-service/routes/keys.ts', {
+      added: ['x'],
+    }),
+  ])
+
+  assert.deepEqual(ruleIds(app), ['auth'])
+  assert.equal(app.floor, 'high')
+  assert.deepEqual(ruleIds(route), ['backend-logic'])
+})
+
 test('the internal-portal backend auth layer is auth', () => {
   const result = run([
     fileDiff(
@@ -428,6 +456,8 @@ test('governance and infra files are high', () => {
     '.github/actions/pnpm-setup/action.yml',
     '.claude/settings.json',
     '.claude/skills/pr-risk-assess/scripts/signals.mjs',
+    '.gitattributes',
+    'services/keys/.gitattributes',
     'services/keys/Dockerfile',
     'services/property/k8s/deployment.yaml',
     'turbo.json',
@@ -1011,9 +1041,9 @@ function featureRepo(t) {
       ],
       { cwd: dir, encoding: 'utf8' }
     )
-  const commit = (path, message) => {
+  const commit = (path, message, content = 'x\n') => {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
-    writeFileSync(join(dir, path), 'x\n')
+    writeFileSync(join(dir, path), content)
     git('add', '.')
     git('commit', '-q', '-m', message)
   }
@@ -1022,7 +1052,7 @@ function featureRepo(t) {
   commit('apps/x/a.ts', 'base')
   git('checkout', '-q', '-b', 'feature/mim-1-auth')
   commit('core/src/middlewares/auth.ts', 'auth')
-  return { dir, git }
+  return { dir, git, commit }
 }
 
 // Runs the CLI without the CI variables a real Actions run would set.
@@ -1076,13 +1106,44 @@ test('--head scores that branch, not the checked-out one', (t) => {
   assert.equal(result.floor, 'high')
 })
 
-test('the CLI fails with one line on a bad ref, an option-like ref or no changes', (t) => {
+test('a .gitattributes in the PR does not hide its lines from the rules', (t) => {
+  const { dir, commit } = featureRepo(t)
+  commit('.gitattributes', 'attributes', '*.ts -diff\n*.js binary\n')
+  commit(
+    'services/leasing/src/config.ts',
+    'config',
+    "export const isProd = process.env.NODE_ENV === 'production'\n"
+  )
+
+  const out = cli(dir, ['--base', 'main'])
+
+  assert.equal(out.status, 0, out.stderr)
+  const result = JSON.parse(out.stdout)
+  assert.ok(ruleIds(result).includes('node-env'))
+  assert.ok(ruleIds(result).includes('governance'))
+  assert.ok(result.stats.logic_lines > 0)
+})
+
+test('an empty diff is low with no rules, not an error', (t) => {
+  const { dir } = featureRepo(t)
+
+  const out = cli(dir, ['--base', 'HEAD'])
+
+  assert.equal(out.status, 0, out.stderr)
+  const result = JSON.parse(out.stdout)
+  assert.equal(result.floor, 'low')
+  assert.deepEqual(result.triggered_rules, [])
+  assert.equal(result.stats.files, 0)
+  assert.equal(result.stats.logic_lines, 0)
+  assert.deepEqual(result.stats.packages, [])
+})
+
+test('the CLI fails with one line on a bad ref or an option-like ref', (t) => {
   const { dir } = featureRepo(t)
 
   for (const args of [
     ['--base', 'no-such-branch'],
     ['--base', '--src-prefix=X/'],
-    ['--base', 'HEAD'],
   ]) {
     const out = cli(dir, args)
     assert.equal(out.status, 1, args.join(' '))

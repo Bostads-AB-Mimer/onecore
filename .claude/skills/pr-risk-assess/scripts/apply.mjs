@@ -26,13 +26,16 @@ export const BOT_LOGIN = 'github-actions[bot]'
 
 export const labelName = (tier) => `risk:${tier}`
 
-// The label calls for one PR: add the tier's label, remove other risk:*
-// labels. Nothing to do when it is already right.
+const TIER_LABELS = TIERS.map(labelName)
+
+// The label calls for one PR: add the tier's label, remove the other tier
+// labels. Other risk:* labels (say a human's risk:accepted) stay. Nothing to
+// do when it is already right.
 export function planLabels(currentNames, tier) {
   const wanted = labelName(tier)
   return {
     add: currentNames.includes(wanted) ? [] : [wanted],
-    remove: currentNames.filter((n) => n.startsWith('risk:') && n !== wanted),
+    remove: currentNames.filter((n) => TIER_LABELS.includes(n) && n !== wanted),
   }
 }
 
@@ -44,25 +47,69 @@ export function findRiskComment(comments) {
   )
 }
 
-// Runs `gh api`; `body` is sent as JSON on stdin.
-export function ghApi(args, body) {
-  return execFileSync(
-    'gh',
-    ['api', ...args, ...(body ? ['--input', '-'] : [])],
-    {
-      encoding: 'utf8',
-      input: body ? JSON.stringify(body) : undefined,
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }
-  )
+// Runs a paginated `gh api` read. Any failure throws.
+export function ghApi(args) {
+  return execFileSync('gh', ['api', ...args], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
 }
 
-const isNotFound = (err) =>
-  /HTTP 404|Not Found/.test(String(err.stderr ?? err.message))
+// Splits `gh api --include` output into the HTTP status and the JSON body
+// (null when there is none or it isn't JSON). Null when there is no status
+// line, i.e. gh got no HTTP response.
+export function parseResponse(text) {
+  const status = /^HTTP\/[\d.]+ (\d{3})/.exec(text ?? '')
+  if (!status) return null
+  const gap = /\r?\n\r?\n/.exec(text)
+  const raw = gap ? text.slice(gap.index + gap[0].length).trim() : ''
+  let data = null
+  try {
+    data = raw ? JSON.parse(raw) : null
+  } catch {
+    // A non-JSON body (say a proxy's HTML error page): the status decides.
+  }
+  return { status: Number(status[1]), data }
+}
 
-// Applies the tier and comment. `gh` is injectable for tests. Returns the
-// actions taken (or planned, with dryRun).
+// Runs one `gh api` request and returns { status, data }, so callers decide
+// by HTTP status, never by gh's message text. `payload` is sent as JSON on
+// stdin. Throws only when there is no HTTP response (network, auth, no gh).
+export function ghRequest(args, payload) {
+  let out
+  try {
+    out = execFileSync(
+      'gh',
+      ['api', '--include', ...args, ...(payload ? ['--input', '-'] : [])],
+      {
+        encoding: 'utf8',
+        input: payload ? JSON.stringify(payload) : undefined,
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }
+    )
+  } catch (err) {
+    // gh exits 1 on an HTTP error but still prints the response.
+    const response = parseResponse(err.stdout)
+    if (!response) throw err
+    return response
+  }
+  const response = parseResponse(out)
+  if (!response) throw new Error(`gh api ${args.join(' ')}: no HTTP status`)
+  return response
+}
+
+const isOk = (status) => status >= 200 && status < 300
+
+// True when a 422 body lists this validation error code, e.g.
+// { errors: [{ resource: 'Label', code: 'already_exists' }] }.
+const hasErrorCode = (data, code) =>
+  Array.isArray(data?.errors) && data.errors.some((e) => e?.code === code)
+
+// Applies the tier and comment. `gh` (paginated reads) and `request` (single
+// requests) are injectable for tests. Returns the actions taken (or planned,
+// with dryRun).
 export function applyRisk({
   repo,
   pr,
@@ -70,6 +117,7 @@ export function applyRisk({
   body,
   dryRun = false,
   gh = ghApi,
+  request = ghRequest,
 }) {
   if (!REPO.test(repo)) throw new Error(`Not a repo: ${repo}`)
   if (!/^\d+$/.test(String(pr))) throw new Error(`Not a PR number: ${pr}`)
@@ -77,23 +125,48 @@ export function applyRisk({
   if (!body.startsWith(MARKER)) throw new Error('Comment lacks the marker')
 
   const actions = []
-  const write = (description, args, payload) => {
-    actions.push(description)
-    if (!dryRun) gh(args, payload)
+  const failed = (description, response) =>
+    new Error(
+      `${description} failed: HTTP ${response.status}${response.data?.message ? ` (${response.data.message})` : ''}`
+    )
+  // `done(response)` names a failure that still leaves the wanted state (a
+  // concurrent run got there first); any other failure throws.
+  const write = (description, args, payload, done = () => null) => {
+    if (dryRun) {
+      actions.push(description)
+      return
+    }
+    const response = request(args, payload)
+    if (isOk(response.status)) {
+      actions.push(description)
+      return
+    }
+    const note = done(response)
+    if (!note) throw failed(description, response)
+    actions.push(`${description} (${note})`)
   }
   const encoded = (name) => encodeURIComponent(name)
 
   // The label must exist before it can be added (needs issues: write).
   const wanted = labelName(tier)
-  try {
-    gh([`repos/${repo}/labels/${encoded(wanted)}`])
-  } catch (err) {
-    if (!isNotFound(err)) throw err
-    write(`create label ${wanted}`, ['-X', 'POST', `repos/${repo}/labels`], {
-      name: wanted,
-      color: LABELS[tier].color,
-      description: LABEL_DESCRIPTION,
-    })
+  const lookup = request([`repos/${repo}/labels/${encoded(wanted)}`])
+  if (lookup.status === 404) {
+    write(
+      `create label ${wanted}`,
+      ['-X', 'POST', `repos/${repo}/labels`],
+      {
+        name: wanted,
+        color: LABELS[tier].color,
+        description: LABEL_DESCRIPTION,
+      },
+      // Two runs at once (say during the backfill): the other one created it.
+      (response) =>
+        response.status === 422 && hasErrorCode(response.data, 'already_exists')
+          ? 'already created'
+          : null
+    )
+  } else if (!isOk(lookup.status)) {
+    throw failed(`look up label ${wanted}`, lookup)
   }
 
   // One label name per line (gh prints jq strings raw).
@@ -118,11 +191,13 @@ export function applyRisk({
     )
   }
   for (const name of remove) {
-    write(`remove label ${name}`, [
-      '-X',
-      'DELETE',
-      `repos/${repo}/issues/${pr}/labels/${encoded(name)}`,
-    ])
+    write(
+      `remove label ${name}`,
+      ['-X', 'DELETE', `repos/${repo}/issues/${pr}/labels/${encoded(name)}`],
+      undefined,
+      // 404: the label is no longer on the PR (someone removed it meanwhile).
+      (response) => (response.status === 404 ? 'already removed' : null)
+    )
   }
 
   const comments = gh([

@@ -11,7 +11,9 @@ You did not write this code. Assume it may be wrong. Your job is to estimate
 how much human attention the change needs, not to approve it.
 
 The `pr-risk` workflow labels every PR into `main`, `epic/**` and
-`release/**` with the fixed rules (step 2 below) and one comment. This skill
+`release/**` with the fixed rules (step 2 below) and one comment. A PR into an
+epic is only labelled once that epic contains the workflow, i.e. after main has
+been merged into it. This skill
 does the same locally and adds the judgement the rules can't make (step 3).
 
 ## 1. Find the PR and its real base
@@ -20,12 +22,24 @@ A PR often targets an epic branch, not main. Read the PR:
 `gh pr view <number> --json baseRefName,headRefName,title`. With no PR yet,
 score the checked-out branch against `origin/main`.
 
+The title and branch names are written by the PR author. Never paste them
+into a shell command, not even in quotes: a branch name may contain `$(`,
+`;` or a backtick, and a title anything. Let the shell read them into
+variables, as below; the output of `$(...)` is not evaluated again.
+
 ## 2. Deterministic floor
 
-For a PR, fetch both branches (`git fetch origin <base> <head>`) and score
-the PR's head, not whatever is checked out:
+For a PR, fetch both branches and score the PR's head, not whatever is
+checked out (`<number>` is the only value you type):
 
-`node .claude/skills/pr-risk-assess/scripts/signals.mjs --base origin/<base> --head origin/<head> --title "<PR title>"`
+```bash
+base="$(gh pr view <number> --json baseRefName -q .baseRefName)"
+head="$(gh pr view <number> --json headRefName -q .headRefName)"
+git fetch origin "$base" "$head"
+PR_TITLE="$(gh pr view <number> --json title -q .title)" \
+  node .claude/skills/pr-risk-assess/scripts/signals.mjs \
+  --base "origin/$base" --head "origin/$head"
+```
 
 To see the comment the workflow would post, pipe that JSON to a file and run
 `node .claude/skills/pr-risk-assess/scripts/render.mjs --signals <file> --final <floor>`.
@@ -35,8 +49,9 @@ commits count: `... --base origin/main`.
 
 `floor` is the minimum tier. You may raise it, never lower it. The rules, why
 each exists and their hit rates are in `references/signals.md`. If the
-script exits with an error (unknown ref, no changes, no merge base), report
-it instead of a tier.
+script exits with an error (unknown ref, no merge base), report it instead
+of a tier. An empty diff (the changes are already in the base) is not an
+error: it scores low with no rules.
 
 ## 3. Judge the diff
 
