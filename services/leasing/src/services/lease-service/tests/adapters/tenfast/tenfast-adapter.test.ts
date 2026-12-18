@@ -38,6 +38,29 @@ describe(tenfastAdapter.getRentalObject, () => {
     })
   })
 
+  it.each([
+    ['a summer period', { from: '05-01', to: '08-15' }],
+    ['null', null],
+  ])(
+    'should keep rentFreePeriod when Tenfast answers with %s',
+    async (_label, rentFreePeriod) => {
+      // Arrange
+      ;(request as jest.Mock).mockResolvedValue({
+        status: 200,
+        data: { ...factory.tenfastRentalObject.build(), rentFreePeriod },
+      })
+
+      // Act
+      const result = await tenfastAdapter.getRentalObject('RENTAL_CODE')
+
+      // Assert
+      expect(result).toEqual({
+        ok: true,
+        data: expect.objectContaining({ rentFreePeriod }),
+      })
+    }
+  )
+
   it('should return null when status is 404', async () => {
     // Arrange
     const mockResponse = {
@@ -2094,6 +2117,70 @@ describe(tenfastAdapter.importLease, () => {
       signed: true,
     })
     expect(call.data.hyror[0].consolidationLabel).toBe('Hyra bostad')
+  })
+
+  const importWithRentalObject = (
+    rentalObject: ReturnType<typeof factory.tenfastRentalObject.build>
+  ) => {
+    jest.spyOn(tenfastAdapter, 'getTenantByContactCode').mockResolvedValue({
+      ok: true,
+      data: factory.tenfastTenant.build(),
+    })
+    jest.spyOn(tenfastAdapter, 'getRentalObject').mockResolvedValue({
+      ok: true,
+      data: rentalObject,
+    })
+    ;(request as jest.Mock).mockResolvedValue({
+      status: 201,
+      data: { _id: 'created-lease-id' },
+    })
+    return tenfastAdapter.importLease(
+      leaseId,
+      'P12345',
+      rentalObjectCode,
+      fromDate
+    )
+  }
+
+  it.each([
+    ['a summer period', { from: '05-01', to: '08-15' }],
+    ['null', null],
+  ])(
+    "sends the rental object's rentFreePeriod to Tenfast when it is %s",
+    async (_label, rentFreePeriod) => {
+      // Arrange
+      const rentalObject = {
+        ...factory.tenfastRentalObject.build(),
+        rentFreePeriod,
+      }
+
+      // Act
+      const result = await importWithRentalObject(rentalObject)
+
+      // Assert
+      expect(result).toEqual({
+        ok: true,
+        data: { _id: 'created-lease-id', hasContractFile: false },
+      })
+      const call = (request as jest.Mock).mock.calls[0][0]
+      expect(call.data).toHaveProperty('rentFreePeriod', rentFreePeriod)
+    }
+  )
+
+  it('sends no rentFreePeriod to Tenfast when the rental object has none', async () => {
+    // Arrange
+    const rentalObject = factory.tenfastRentalObject.build()
+
+    // Act
+    const result = await importWithRentalObject(rentalObject)
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      data: { _id: 'created-lease-id', hasContractFile: false },
+    })
+    const call = (request as jest.Mock).mock.calls[0][0]
+    expect(call.data).not.toHaveProperty('rentFreePeriod')
   })
 
   it('returns "could-not-retrieve-tenant" when getTenantByContactCode fails', async () => {
