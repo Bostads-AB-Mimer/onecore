@@ -107,6 +107,7 @@ export const TenantComponentOptionSchema = z.object({
   typeName: z.string(),
   subtypeName: z.string().nullable(),
   modelName: z.string().nullable(),
+  manufacturer: z.string().nullable(),
   roomId: z.string(),
   roomName: z.string(),
   equipmentCodes: z.array(z.string()),

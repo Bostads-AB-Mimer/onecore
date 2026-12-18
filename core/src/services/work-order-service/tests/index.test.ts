@@ -742,7 +742,10 @@ describe('work-order-service index', () => {
           subTypeName: 'Fristående',
           componentType: factory.componentType.build({ typeName }),
         }),
-        model: factory.componentModel.build({ modelName: 'Modell X' }),
+        model: factory.componentModel.build({
+          modelName: 'Modell X',
+          manufacturer: 'Electrolux',
+        }),
         componentInstallations: [
           factory.componentInstallation.build({
             installationDate: '2024-01-01T00:00:00.000Z',
@@ -788,6 +791,7 @@ describe('work-order-service index', () => {
           typeName: 'Diskmaskin',
           subtypeName: 'Fristående',
           modelName: 'Modell X',
+          manufacturer: 'Electrolux',
           roomId: kitchen.id,
           roomName: 'Kök',
           equipmentCodes: ['DM'],

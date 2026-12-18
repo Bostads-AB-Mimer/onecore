@@ -32,6 +32,12 @@ const equipmentCodesFor = (typeName: string): string[] =>
 const roomNameOf = (room: Room): string =>
   room.name?.trim() || room.roomType?.name?.trim() || room.code
 
+// 'Unknown' is the placeholder the Xpand import writes when the brand is missing.
+const manufacturerOf = (component: RoomComponent): string | null => {
+  const manufacturer = component.model?.manufacturer?.trim()
+  return manufacturer && manufacturer !== 'Unknown' ? manufacturer : null
+}
+
 const installationTime = (component: RoomComponent): number => {
   const date = component.componentInstallations?.[0]?.installationDate
   return date ? new Date(date).getTime() : Number.POSITIVE_INFINITY
@@ -59,6 +65,7 @@ export const toTenantComponentOptions = (
                 typeName,
                 subtypeName: component.subtype?.subTypeName ?? null,
                 modelName: component.model?.modelName ?? null,
+                manufacturer: manufacturerOf(component),
                 roomId: room.id,
                 roomName: roomNameOf(room),
                 equipmentCodes,
