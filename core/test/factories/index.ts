@@ -52,7 +52,10 @@ export { XpandInspectionFactory as XpandInspection } from './inspection'
 export { DetailedXpandInspectionFactory as DetailedXpandInspection } from './inspection'
 export { DetailedXpandInspectionRemarkFactory as DetailedXpandInspectionRemark } from './inspection'
 export { DetailedXpandInspectionRoomFactory as DetailedXpandInspectionRoom } from './inspection'
-export { RentalBlockFactory as rentalBlock } from './rental-block'
+export {
+  RentalBlockFactory as rentalBlock,
+  RentalBlockWithRentalObjectFactory as rentalBlockWithRentalObject,
+} from './rental-block'
 export { ComponentCategoryFactory as componentCategory } from './component-category'
 export { ComponentTypeFactory as componentType } from './component-type'
 export { ComponentSubtypeFactory as componentSubtype } from './component-subtype'
