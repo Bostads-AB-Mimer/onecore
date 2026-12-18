@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import config from '../../../common/config'
-import { XMLParser } from 'fast-xml-parser'
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import path from 'path'
 import { InvoiceDataRow } from '../../../common/types'
 import { logger } from '@onecore/utilities'
@@ -64,6 +64,31 @@ const accountMap: Record<ProcurementInvoiceType, { costAccount: string }> = {
 }
 
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}/
+
+/**
+ * A file that could not be read, as opposed to one whose content is wrong.
+ * The import stops without recording or marking anything, so the run is
+ * retried, since the cause (e.g. a full disk or a file still being uploaded)
+ * may be gone next time.
+ */
+export class ProcurementFileReadError extends Error {
+  readonly code = 'procurement-file-unreadable'
+
+  constructor(
+    readonly filename: string,
+    reason: string
+  ) {
+    super(`Could not read ${filename}: ${reason}`)
+    this.name = 'ProcurementFileReadError'
+  }
+}
+
+/** The invoice number, or undefined when it is missing or not digits only. */
+const getInvoiceNumber = (procurementInvoice: { ID?: unknown }) => {
+  // An <ID> with attributes parses to an object, which fails the test too
+  const id = String(procurementInvoice.ID ?? '')
+  return /^\d+$/.test(id) ? id : undefined
+}
 
 /**
  * Cost period for the invoice, taken from <InvoicingPeriod> and expressed
@@ -136,6 +161,10 @@ const getTaxRule = (
 const transformXmlToInvoiceRows = (
   procurementInvoice: any
 ): InvoiceDataRow[] => {
+  if (!getInvoiceNumber(procurementInvoice)) {
+    throw new Error('Missing or invalid invoice number (ID) in XML invoice')
+  }
+
   if (
     typeof procurementInvoice.IssueDate !== 'string' ||
     !isoDatePattern.test(procurementInvoice.IssueDate)
@@ -252,12 +281,29 @@ const readXmlFiles = async (xmlFileNames: string[]) => {
   const failedFiles: Record<string, string> = {}
 
   for (const xmlFileName of xmlFileNames) {
+    let xmlText: string
     try {
-      const xmlFile = await fs.readFile(
-        path.join(config.procurementInvoices.importDirectory, xmlFileName)
+      xmlText = (
+        await fs.readFile(
+          path.join(config.procurementInvoices.importDirectory, xmlFileName)
+        )
+      ).toString('utf8')
+    } catch (err: unknown) {
+      throw new ProcurementFileReadError(xmlFileName, errorText(err))
+    }
+
+    // Not well-formed XML is usually a file that was still being uploaded
+    const validation = XMLValidator.validate(xmlText)
+    if (validation !== true) {
+      throw new ProcurementFileReadError(
+        xmlFileName,
+        `not well-formed XML (${validation.err.msg})`
       )
+    }
+
+    try {
       const parser = new XMLParser(xmlParserOptions)
-      const xmlContents = parser.parse(xmlFile)['Invoice']
+      const xmlContents = parser.parse(xmlText)['Invoice']
       if (!xmlContents) {
         throw new Error('No Invoice element in XML file')
       }
@@ -339,7 +385,7 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
   filenames: string[]
   /** The invoice number of each file that has one, including failed files */
   invoiceNumbersByFile: Record<string, string>
-  /** Files that could not be read or transformed, with the reason */
+  /** Files whose content could not be used, with the reason */
   failedFiles: Record<string, string>
 }> => {
   const xmlFilenames = await getXmlFilenames()
@@ -356,8 +402,9 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
   const invoiceNumbersByFile: Record<string, string> = {}
 
   for (const { filename, invoice } of xmlFiles) {
-    if (['string', 'number'].includes(typeof invoice.ID)) {
-      invoiceNumbersByFile[filename] = String(invoice.ID)
+    const invoiceNumber = getInvoiceNumber(invoice)
+    if (invoiceNumber) {
+      invoiceNumbersByFile[filename] = invoiceNumber
     }
     try {
       invoiceRows.push(...transformXmlToInvoiceRows(invoice))
@@ -383,7 +430,7 @@ export const getNewProcurementInvoiceRows = async (): Promise<{
  * will be picked up again by the next run, where its invoice is skipped
  * because it is already recorded as exported or failed.
  */
-export const markProcurementFilesAsImported = async (
+export const markProcurementFilesAsHandled = async (
   filenames: string[]
 ): Promise<{ marked: string[]; failed: Record<string, string> }> => {
   const marked: string[] = []

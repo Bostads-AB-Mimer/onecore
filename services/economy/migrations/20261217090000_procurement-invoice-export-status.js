@@ -20,14 +20,21 @@ exports.up = async function (knex) {
 }
 
 /**
- * Deletes the failed invoices, since the table cannot hold them without a
- * voucher number.
+ * Refuses while failed invoices are recorded: they were handled manually, and
+ * without their rows the old code would import them again.
  *
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> }
  */
 exports.down = async function (knex) {
-  await knex('procurement_invoice_export').where('Status', 'failed').delete()
+  const [{ failed }] = await knex('procurement_invoice_export')
+    .where('Status', 'failed')
+    .count({ failed: '*' })
+  if (Number(failed) > 0) {
+    throw new Error(
+      `procurement_invoice_export has ${failed} failed invoices. They were handled manually and must not be imported again, so they cannot be deleted by a rollback.`
+    )
+  }
   // SQL Server cannot make an indexed column NOT NULL
   await knex.schema.alterTable('procurement_invoice_export', (table) => {
     table.dropIndex(['VoucherNo'])

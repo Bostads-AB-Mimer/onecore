@@ -34,6 +34,11 @@ export type FailedProcurementInvoice = {
 /** 'failed' invoices are handled manually and must not be imported later. */
 export type ProcurementInvoiceStatus = 'exported' | 'failed'
 
+export type HandledProcurementInvoice = {
+  status: ProcurementInvoiceStatus
+  failureReason: string | null
+}
+
 const maxFailureReasonLength = 500
 
 export const closeDb = () => {
@@ -47,24 +52,32 @@ export const getCounterPartCustomers = async () => {
 }
 
 /**
- * Returns the status of those of the given invoices that were exported to
- * Xledger or failed in an earlier run.
+ * Returns those of the given invoices that were exported to Xledger or failed
+ * in an earlier run.
  */
-export const getHandledInvoiceStatuses = async (
+export const getHandledInvoices = async (
   invoiceNumbers: string[]
-): Promise<Map<string, ProcurementInvoiceStatus>> => {
-  const statuses = new Map<string, ProcurementInvoiceStatus>()
+): Promise<Map<string, HandledProcurementInvoice>> => {
+  const handled = new Map<string, HandledProcurementInvoice>()
 
   for (let i = 0; i < invoiceNumbers.length; i += whereInChunkSize) {
-    const rows: { InvoiceNumber: string; Status: ProcurementInvoiceStatus }[] =
-      await db(exportTable)
-        .select('InvoiceNumber', 'Status')
-        .whereIn('InvoiceNumber', invoiceNumbers.slice(i, i + whereInChunkSize))
+    const rows: {
+      InvoiceNumber: string
+      Status: ProcurementInvoiceStatus
+      FailureReason: string | null
+    }[] = await db(exportTable)
+      .select('InvoiceNumber', 'Status', 'FailureReason')
+      .whereIn('InvoiceNumber', invoiceNumbers.slice(i, i + whereInChunkSize))
 
-    rows.forEach((row) => statuses.set(row.InvoiceNumber, row.Status))
+    rows.forEach((row) =>
+      handled.set(row.InvoiceNumber, {
+        status: row.Status,
+        failureReason: row.FailureReason,
+      })
+    )
   }
 
-  return statuses
+  return handled
 }
 
 /**

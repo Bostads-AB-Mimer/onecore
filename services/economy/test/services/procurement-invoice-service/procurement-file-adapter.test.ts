@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import SftpClient from 'ssh2-sftp-client'
-import { markProcurementFilesAsImported } from '@src/services/procurement-invoice-service/adapters/procurement-file-adapter'
+import { markProcurementFilesAsHandled } from '@src/services/procurement-invoice-service/adapters/procurement-file-adapter'
 
 jest.mock('ssh2-sftp-client')
 jest.mock('fs/promises', () => ({
@@ -10,7 +10,7 @@ jest.mock('fs/promises', () => ({
 
 const MockSftpClient = SftpClient as jest.MockedClass<typeof SftpClient>
 
-describe('markProcurementFilesAsImported', () => {
+describe('markProcurementFilesAsHandled', () => {
   let connect: jest.Mock
   let rename: jest.Mock
   let end: jest.Mock
@@ -26,7 +26,7 @@ describe('markProcurementFilesAsImported', () => {
   })
 
   it('renames all files over a single connection', async () => {
-    const result = await markProcurementFilesAsImported([
+    const result = await markProcurementFilesAsHandled([
       'a.xml',
       'b.xml',
       'c.xml',
@@ -44,7 +44,7 @@ describe('markProcurementFilesAsImported', () => {
       if (from.endsWith('b.xml')) throw new Error('No such file')
     })
 
-    const result = await markProcurementFilesAsImported([
+    const result = await markProcurementFilesAsHandled([
       'a.xml',
       'b.xml',
       'c.xml',
@@ -57,7 +57,7 @@ describe('markProcurementFilesAsImported', () => {
   it('reports all files as failed without throwing when the connection fails', async () => {
     connect.mockRejectedValue(new Error('Connection refused'))
 
-    const result = await markProcurementFilesAsImported(['a.xml', 'b.xml'])
+    const result = await markProcurementFilesAsHandled(['a.xml', 'b.xml'])
 
     expect(result.marked).toEqual([])
     expect(result.failed).toEqual({
@@ -67,7 +67,7 @@ describe('markProcurementFilesAsImported', () => {
   })
 
   it('does nothing when there are no files', async () => {
-    const result = await markProcurementFilesAsImported([])
+    const result = await markProcurementFilesAsHandled([])
 
     expect(connect).not.toHaveBeenCalled()
     expect(result).toEqual({ marked: [], failed: {} })

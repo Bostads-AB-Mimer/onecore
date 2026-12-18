@@ -5,7 +5,7 @@ import {
 } from './adapters/xpand-db-adapter'
 import {
   getCounterPartCustomers,
-  getHandledInvoiceStatuses,
+  getHandledInvoices,
   getLastVoucherNumber,
   closeDb as closeInvoiceDb,
   ExportedProcurementInvoice,
@@ -142,7 +142,7 @@ export type ImportResult = {
   /** Invoices skipped because they are already exported to Xledger */
   alreadyExported: string[]
   /** Invoices skipped because they failed in an earlier run */
-  previouslyFailed: string[]
+  previouslyFailed: FailedProcurementInvoice[]
   /** Invoices included in csvLines */
   exportedInvoices: ExportedProcurementInvoice[]
   csvLines: string[] | null
@@ -193,13 +193,13 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     'Read invoice rows from files'
   )
 
-  const handledStatuses = await getHandledInvoiceStatuses([
+  const handledInvoices = await getHandledInvoices([
     ...new Set(Object.values(invoiceNumbersByFile)),
   ])
   const { exportedInvoices, missingFacilities, csvLines } =
     await exportInvoiceRows(
       importedInvoiceRows.filter(
-        (row) => !handledStatuses.has(String(row.invoiceNumber))
+        (row) => !handledInvoices.has(String(row.invoiceNumber))
       )
     )
 
@@ -207,31 +207,41 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     exportedInvoices.map(({ invoiceNumber }) => invoiceNumber)
   )
   const alreadyExported = new Set<string>()
-  const previouslyFailed = new Set<string>()
+  const previouslyFailed = new Map<string, FailedProcurementInvoice>()
   const failedInvoices: FailedProcurementInvoice[] = []
 
   for (const filename of filenames) {
     const invoiceNumber: string | undefined = invoiceNumbersByFile[filename]
-    const status = handledStatuses.get(invoiceNumber)
+    const handled = invoiceNumber
+      ? handledInvoices.get(invoiceNumber)
+      : undefined
     const readError: string | undefined = failedFiles[filename]
+    const facilityId: string | undefined = invoiceNumber
+      ? missingFacilities[invoiceNumber]
+      : undefined
 
-    if (status === 'failed') {
-      previouslyFailed.add(invoiceNumber)
-    } else if (
-      status === 'exported' ||
-      // Another file in this run had a working version of the same invoice.
-      // Reporting it as failed would get it booked a second time by hand.
-      (readError && exportedNow.has(invoiceNumber))
-    ) {
+    if (invoiceNumber && handled?.status === 'failed') {
+      previouslyFailed.set(invoiceNumber, {
+        filename,
+        invoiceNumber,
+        reason: handled.failureReason ?? '',
+      })
+    } else if (invoiceNumber && handled?.status === 'exported') {
       alreadyExported.add(invoiceNumber)
-    } else if (readError) {
-      failedInvoices.push({ filename, invoiceNumber, reason: readError })
-    } else if (missingFacilities[invoiceNumber]) {
+    } else if (invoiceNumber && exportedNow.has(invoiceNumber)) {
+      // Another file in this run had a working version of the same invoice.
+      // Reporting this one as failed would get it booked a second time by hand.
+      if (readError || facilityId) alreadyExported.add(invoiceNumber)
+    } else {
       failedInvoices.push({
         filename,
         invoiceNumber,
         // Swedish: shown to economy staff in the notification email
-        reason: `Anläggning ${missingFacilities[invoiceNumber]} kunde inte konteras via Xpand`,
+        reason:
+          readError ??
+          (facilityId
+            ? `Anläggning ${facilityId} kunde inte konteras via Xpand`
+            : 'Fakturan exporterades inte (okänd orsak)'),
       })
     }
   }
@@ -240,7 +250,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     logger.warn(
       {
         alreadyExported: [...alreadyExported],
-        previouslyFailed: [...previouslyFailed],
+        previouslyFailed: [...previouslyFailed.keys()],
       },
       'Skipping invoices that have already been handled'
     )
@@ -250,7 +260,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     filenames,
     failedInvoices,
     alreadyExported: [...alreadyExported],
-    previouslyFailed: [...previouslyFailed],
+    previouslyFailed: [...previouslyFailed.values()],
     exportedInvoices,
     csvLines,
   }
