@@ -8,47 +8,87 @@ import {
 } from '../services/procurement-invoice-service/service'
 import { uploadInvoiceFile } from '../services/invoice-service/service'
 import { sendEmail } from '../common/adapters/infobip-adapter'
-import { markProcurementFilesAsImported } from '../services/procurement-invoice-service/adapters/procurement-file-adapter'
-import { recordExportedInvoices } from '../services/procurement-invoice-service/adapters/invoice-data-db-adapter'
+import {
+  markProcurementFilesAsHandled,
+  ProcurementFileReadError,
+} from '../services/procurement-invoice-service/adapters/procurement-file-adapter'
+import {
+  FailedProcurementInvoice,
+  recordExportedInvoices,
+  recordFailedInvoices,
+} from '../services/procurement-invoice-service/adapters/invoice-data-db-adapter'
 
 const timestamp = () => new Date().toLocaleString('sv').replace('T', ' ')
 
-const sendNotification = async (notification: string[]) => {
-  if (!config.scriptNotificationEmailAddresses) return
+const subject = 'Körning: import av fakturor från Mälarenergi'
+
+/**
+ * Sends the run report. When it asks economy to handle invoices manually, a
+ * report that cannot be delivered fails the run: the invoices are not retried,
+ * so the email is the only way anyone learns about them.
+ */
+const sendNotification = async (
+  notification: string[],
+  { subjectSuffix, mustArrive }: { subjectSuffix?: string; mustArrive: boolean }
+) => {
+  const notDelivered = (err?: unknown) => {
+    if (!mustArrive) return
+    logger.error(
+      { err, notification },
+      'Economy was not notified of invoices to handle manually'
+    )
+    process.exitCode = 1
+  }
+
+  if (!config.scriptNotificationEmailAddresses) {
+    notDelivered()
+    return
+  }
 
   try {
     await sendEmail(
       config.scriptNotificationEmailAddresses,
-      'Körning: import av fakturor från Mälarenergi',
+      subjectSuffix ? `${subject} - ${subjectSuffix}` : subject,
       notification.join('\n')
     )
-  } catch {
-    // Do not fail script even if email fails
+  } catch (err: unknown) {
+    notDelivered(err)
   }
 }
 
-const failedFilesLine = (failedFiles: Record<string, string>) =>
-  `Filer som inte kunde läsas (fakturan är inte importerad): ${
-    Object.keys(failedFiles).length > 0
-      ? Object.entries(failedFiles)
-          .map(([filename, reason]) => `${filename}: ${reason}`)
-          .join(', ')
-      : 'Inga'
-  }`
+const failedInvoicesSection = (
+  failedInvoices: FailedProcurementInvoice[],
+  unmarkedFiles: Record<string, string>
+) => [
+  `MÅSTE HANTERAS MANUELLT AV EKONOMI: ${failedInvoices.length} fakturor kunde inte importeras`,
+  'Fakturorna är inte skickade till Xledger och importeras inte automatiskt senare.',
+  ...failedInvoices.map(
+    ({ filename, invoiceNumber, reason }) =>
+      `- Faktura ${invoiceNumber ?? '(okänt nummer)'} (${filename}): ${reason}${
+        // Without an invoice number the failure is not recorded, so a file
+        // that keeps its name is reported as new in the next run.
+        !invoiceNumber && unmarkedFiles[filename]
+          ? '. OBS: filen kunde inte markeras som hanterad och rapporteras igen nästa körning. Hantera fakturan bara en gång.'
+          : ''
+      }`
+  ),
+  '',
+]
 
-const missingFacilitiesLine = (
-  missingFacilities: Record<string, string> | null
-) =>
-  `Fakturor med fel: ${
-    missingFacilities && Object.keys(missingFacilities).length > 0
-      ? Object.entries(missingFacilities)
-          .map(
-            ([invoiceNumber, facilityId]) =>
-              `${invoiceNumber}: anläggning ${facilityId} kunde inte konteras via Xpand`
-          )
-          .join(', ')
-      : 'Inga'
-  }`
+const previouslyFailedSection = (
+  previouslyFailed: FailedProcurementInvoice[]
+) => [
+  `TIDIGARE MISSLYCKADE FAKTUROR: ${previouslyFailed.length} fakturor misslyckades i en tidigare körning och importeras inte`,
+  'Hantera dem manuellt om det inte redan är gjort.',
+  ...previouslyFailed.map(
+    ({ filename, invoiceNumber, reason }) =>
+      `- Faktura ${invoiceNumber} (${filename}): ${reason}`
+  ),
+  '',
+]
+
+const listOrNone = (items: string[]) =>
+  items.length > 0 ? items.join(', ') : 'Inga'
 
 const importProcurementInvoicesScript = async () => {
   const notification: string[] = [`Körning startad: ${timestamp()}\n`]
@@ -61,33 +101,8 @@ const importProcurementInvoicesScript = async () => {
     return
   }
 
-  const invoiceLines = result.csvLines
-  const hasNewInvoices = !!invoiceLines && invoiceLines.length > 1
-
-  if (!hasNewInvoices && result.alreadyExported.length === 0) {
-    // Every invoice failed, either when its file was read or because its
-    // facility was not found in Xpand. Leave the files on the sftp server so
-    // they are retried in the next run.
-    logger.error(
-      {
-        filenames: result.filenames,
-        failedFiles: result.failedFiles,
-        missingFacilities: result.errors,
-      },
-      'No invoices could be imported from the files'
-    )
-    notification.push(
-      `Inga fakturor kunde importeras från ${result.filenames.length} filer. Filerna ligger kvar och läses igen nästa körning.`
-    )
-    notification.push(failedFilesLine(result.failedFiles))
-    notification.push(missingFacilitiesLine(result.errors))
-    notification.push(`Körning avslutad: ${timestamp()}\n---\n`)
-    await sendNotification(notification)
-    return
-  }
-
-  if (hasNewInvoices) {
-    const csvContent = invoiceLines.join('\n')
+  if (result.csvLines) {
+    const csvContent = result.csvLines.join('\n')
     const dateString = new Date()
       .toISOString()
       .substring(0, 10)
@@ -112,7 +127,16 @@ const importProcurementInvoicesScript = async () => {
     )
   }
 
-  const { marked, failed } = await markProcurementFilesAsImported(
+  if (result.failedInvoices.length > 0) {
+    await recordFailedInvoices(result.failedInvoices)
+    logger.warn(
+      { failedInvoices: result.failedInvoices },
+      'Invoices must be handled manually'
+    )
+  }
+
+  // Failed invoices are handled manually, so their files are marked too.
+  const { marked, failed } = await markProcurementFilesAsHandled(
     result.filenames
   )
   logger.info(
@@ -120,26 +144,51 @@ const importProcurementInvoicesScript = async () => {
     'Marked files as processed'
   )
 
+  if (result.failedInvoices.length > 0) {
+    notification.push(...failedInvoicesSection(result.failedInvoices, failed))
+  }
+  if (result.previouslyFailed.length > 0) {
+    notification.push(...previouslyFailedSection(result.previouslyFailed))
+  }
   notification.push(`Importerade fakturor: ${result.exportedInvoices.length}`)
   notification.push(
-    `Redan exporterade fakturor (hoppades över): ${result.alreadyExported.length > 0 ? result.alreadyExported.join(', ') : 'Inga'}`
+    `Redan exporterade fakturor (hoppades över): ${listOrNone(result.alreadyExported)}`
   )
-  notification.push(failedFilesLine(result.failedFiles))
-  notification.push(missingFacilitiesLine(result.errors))
-  notification.push(`Filer markerade som importerade: ${marked.length}`)
+  notification.push(`Filer markerade som hanterade: ${marked.length}`)
   if (Object.keys(failed).length > 0) {
     notification.push(
-      `Filer som inte kunde markeras som importerade (hämtas igen nästa körning): ${JSON.stringify(failed)}`
+      `Filer som inte kunde markeras som hanterade (hämtas igen nästa körning): ${JSON.stringify(failed)}`
     )
   }
   notification.push(`Körning avslutad: ${timestamp()}\n---\n`)
 
-  await sendNotification(notification)
+  const mustArrive =
+    result.failedInvoices.length > 0 || result.previouslyFailed.length > 0
+  await sendNotification(notification, {
+    subjectSuffix: mustArrive ? 'fakturor att hantera manuellt' : undefined,
+    mustArrive,
+  })
 }
 
+const abortedNotification = (err: unknown) => [
+  `Körningen avbröts: ${timestamp()}\n`,
+  ...(err instanceof ProcurementFileReadError
+    ? [
+        `Filen ${err.filename} kunde inte läsas. Inga fakturor har importerats eller markerats som hanterade, och körningen görs om nästa gång.`,
+      ]
+    : [
+        'Körningen avbröts av ett oväntat fel. Kontrollera loggarna innan någon faktura hanteras manuellt, eftersom en del kan ha hunnit importeras.',
+      ]),
+  '---\n',
+]
+
 importProcurementInvoicesScript()
-  .catch((err) => {
+  .catch(async (err: unknown) => {
     logger.error({ err }, 'Import of procurement invoices failed')
     process.exitCode = 1
+    await sendNotification(abortedNotification(err), {
+      subjectSuffix: 'körningen avbröts',
+      mustArrive: false,
+    })
   })
   .finally(() => closeDatabases())
