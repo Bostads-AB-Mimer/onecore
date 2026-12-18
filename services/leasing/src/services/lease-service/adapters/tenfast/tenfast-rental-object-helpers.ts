@@ -1,4 +1,8 @@
-import { RentalObjectAvailabilityInfo, RentalTag } from '@onecore/types'
+import {
+  leasing,
+  RentalObjectAvailabilityInfo,
+  RentalTag,
+} from '@onecore/types'
 import currency from 'currency.js'
 import { logger } from '@onecore/utilities'
 import {
@@ -185,6 +189,24 @@ export const getNextLeaseId = (
 export const isIncludedInRent = (
   row: Pick<TenfastInvoiceRow, 'includeInContract'>
 ): boolean => row.includeInContract !== false
+
+// A Tenfast rent row as an integration reads it. Tenfast gives a monthly
+// amount excluding VAT; the row carries the yearly amount, rounded to whole
+// öre after multiplying so a monthly amount with more decimals isn't rounded
+// twelve times, with the VAT rate beside it. The row's article is Tenfast's internal
+// id, so the code is looked up in the article catalog.
+export const mapTenfastInvoiceRowToRentRow = (
+  row: TenfastInvoiceRow,
+  articleCodeById: Map<string, string>
+): leasing.v1.RentRow => ({
+  code: (row.article && articleCodeById.get(row.article)) ?? null,
+  description: row.label,
+  yearlyAmount: currency(row.amount * 12).value,
+  vatRate: row.vat,
+  fromDate: row.from ?? null,
+  toDate: row.to ?? null,
+  includedInRent: isIncludedInRent(row),
+})
 
 export const mapTenfastRentalObjectToAvailabilityInfo = (
   includeVAT: boolean,

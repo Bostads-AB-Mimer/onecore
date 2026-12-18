@@ -4805,3 +4805,202 @@ describe(tenfastAdapter.tenfastErrorLogFields, () => {
     ).toEqual({ error: { status: 500, error: 'x' } })
   })
 })
+
+describe(tenfastAdapter.getRentRowsByRentalObjectCodes, () => {
+  // The article catalog is cached at module level for 5 minutes. Each test
+  // moves the clock a day on so it fetches its own catalog.
+  let articleCacheDay = 0
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(2200, 0, 1 + ++articleCacheDay))
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  const hyrag = factory.tenfastArticle.build({ code: 'HYRAG' })
+
+  const mockTenfast = (
+    batchGet: { status: number; data: unknown },
+    articles: { status: number; data: unknown } = {
+      status: 200,
+      data: [hyrag],
+    }
+  ) =>
+    (request as jest.Mock).mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve(url.includes('/hyresvard/articles') ? articles : batchGet)
+    )
+
+  it('asks batch-get for all codes in one call, without leases', async () => {
+    // Arrange
+    mockTenfast({ status: 200, data: [] })
+
+    // Act
+    await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1', 'R2'])
+
+    // Assert
+    const batchGetCalls = (request as jest.Mock).mock.calls.filter(([call]) =>
+      call.url.includes('/hyresobjekt/batch-get?')
+    )
+    expect(batchGetCalls).toHaveLength(1)
+    expect(batchGetCalls[0][0].url).not.toContain('includeAvtal')
+    expect(batchGetCalls[0][0].data).toEqual({ externalIds: ['R1', 'R2'] })
+  })
+
+  it("gives each object its rows with the article's code", async () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({
+      article: hyrag._id,
+      amount: 8000,
+      vat: 0,
+    })
+    mockTenfast({
+      status: 200,
+      data: [
+        factory.tenfastRentalObject.build({ externalId: 'R1', hyror: [row] }),
+        factory.tenfastRentalObject.build({ externalId: 'R2', hyror: [] }),
+      ],
+    })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes([
+      'R1',
+      'R2',
+    ])
+
+    // Assert
+    assert(result.ok)
+    expect(result.data).toEqual([
+      {
+        rentalObjectCode: 'R1',
+        rows: [expect.objectContaining({ code: 'HYRAG', yearlyAmount: 96000 })],
+      },
+      { rentalObjectCode: 'R2', rows: [] },
+    ])
+  })
+
+  it('leaves out codes Tenfast does not have', async () => {
+    // Arrange
+    mockTenfast({
+      status: 200,
+      data: [factory.tenfastRentalObject.build({ externalId: 'R1' })],
+    })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes([
+      'R1',
+      'NOPE',
+    ])
+
+    // Assert
+    assert(result.ok)
+    expect(result.data.map((o) => o.rentalObjectCode)).toEqual(['R1'])
+  })
+
+  it.each([
+    [500, 'rent-rows-unavailable'],
+    [503, 'rent-rows-unavailable'],
+    [400, 'rent-rows-request-rejected'],
+    [401, 'rent-rows-request-rejected'],
+  ])('maps a %i from Tenfast to "%s"', async (status, err) => {
+    // Arrange
+    mockTenfast({ status, data: { error: 'whatever' } })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    expect(result).toEqual({ ok: false, err })
+  })
+
+  it('returns "rent-rows-unavailable" when the call to Tenfast throws', async () => {
+    // Arrange
+    ;(request as jest.Mock).mockImplementation(({ url }: { url: string }) =>
+      url.includes('/hyresvard/articles')
+        ? Promise.resolve({ status: 200, data: [hyrag] })
+        : Promise.reject(new Error('timeout of 10000ms exceeded'))
+    )
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'rent-rows-unavailable' })
+  })
+
+  it('returns "could-not-parse-rental-objects" when a row has a date that is not a day', async () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({
+      from: toYearMonthDayString(new Date(2026, 0, 1)),
+    })
+    mockTenfast({
+      status: 200,
+      data: [
+        {
+          externalId: 'R1',
+          hyror: [{ ...row, from: '2026-01-01T00:00:00Z' }],
+        },
+      ],
+    })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'could-not-parse-rental-objects' })
+  })
+
+  it('logs the article ids missing from the catalog', async () => {
+    // Arrange
+    const warn = jest.spyOn(logger, 'warn')
+    const row = factory.tenfastInvoiceRow.build({ article: 'article-new' })
+    mockTenfast({
+      status: 200,
+      data: [
+        factory.tenfastRentalObject.build({ externalId: 'R1', hyror: [row] }),
+      ],
+    })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    assert(result.ok)
+    expect(result.data[0].rows[0].code).toBeNull()
+    expect(warn).toHaveBeenCalledWith(
+      { unknownArticleIds: ['article-new'] },
+      expect.any(String)
+    )
+  })
+
+  it('returns "could-not-fetch-articles" when the article catalog fails, rather than rows without codes', async () => {
+    // Arrange
+    mockTenfast(
+      {
+        status: 200,
+        data: [factory.tenfastRentalObject.build({ externalId: 'R1' })],
+      },
+      { status: 500, data: { error: 'Internal server error' } }
+    )
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'could-not-fetch-articles' })
+  })
+
+  it('returns "could-not-parse-rental-objects" when a row does not parse', async () => {
+    // Arrange
+    mockTenfast({
+      status: 200,
+      data: [{ externalId: 'R1', hyror: [{ amount: 'not a number' }] }],
+    })
+
+    // Act
+    const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(['R1'])
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'could-not-parse-rental-objects' })
+  })
+})

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { property } from '@onecore/types'
+import { leasing, property } from '@onecore/types'
 
 export { CreateRoomRequestSchema, type CreateRoomRequest } from '@onecore/types'
 
@@ -1256,8 +1256,14 @@ export const RentalObjectTypeSchema = property.RentalObjectTypeSchema
 export const RentalObjectSummarySchema = property.RentalObjectSummarySchema
 export type RentalObjectSummary = property.RentalObjectSummary
 export const RentalObjectDetailsSchema = property.RentalObjectDetailsSchema
+// The search row as core serves it: the property service's row, plus the
+// object's rent rows from leasing under `rentRows` with includeRentRows=true.
+// Parsing through this schema keeps only the listed fields, so an integration
+// never gets a field the services add later.
 export const RentalObjectSearchResultSchema =
-  property.RentalObjectSearchResultSchema
+  property.RentalObjectSearchResultSchema.extend({
+    rentRows: z.array(leasing.v1.RentRowSchema).optional(),
+  })
 export const RentalObjectSubtypeSchema = property.RentalObjectSubtypeSchema
 
 // ---- Property tree (any grouping) ----

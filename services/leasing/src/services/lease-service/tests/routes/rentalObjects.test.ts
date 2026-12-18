@@ -1664,4 +1664,65 @@ describe('parking spaces', () => {
       expect(res.body.error).toBe('unknown')
     })
   })
+
+  describe('POST /rental-objects/rent-rows/batch', () => {
+    it('responds with the rent rows of the given codes', async () => {
+      // Arrange
+      const rentRows = [factory.rentalObjectRentRows.build()]
+      const adapter = jest
+        .spyOn(tenfastAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: true, data: rentRows })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/rental-objects/rent-rows/batch')
+        .send({ rentalObjectCodes: ['R1', 'R2'] })
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual(rentRows)
+      expect(adapter).toHaveBeenCalledWith(['R1', 'R2'])
+    })
+
+    it.each([
+      ['no codes', []],
+      ['more than 500 codes', Array.from({ length: 501 }, (_, i) => `R${i}`)],
+    ])('responds with 400 for %s', async (_case, rentalObjectCodes) => {
+      // Arrange
+      const adapter = jest.spyOn(
+        tenfastAdapter,
+        'getRentRowsByRentalObjectCodes'
+      )
+
+      // Act
+      const res = await request(app.callback())
+        .post('/rental-objects/rent-rows/batch')
+        .send({ rentalObjectCodes })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(adapter).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['rent-rows-unavailable', 503],
+      ['could-not-fetch-articles', 503],
+      ['rent-rows-request-rejected', 500],
+      ['could-not-parse-rental-objects', 500],
+    ] as const)('responds to %s with %i', async (err, status) => {
+      // Arrange
+      jest
+        .spyOn(tenfastAdapter, 'getRentRowsByRentalObjectCodes')
+        .mockResolvedValueOnce({ ok: false, err })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/rental-objects/rent-rows/batch')
+        .send({ rentalObjectCodes: ['R1'] })
+
+      // Assert
+      expect(res.status).toBe(status)
+      expect(res.body.error).toBe(err)
+    })
+  })
 })

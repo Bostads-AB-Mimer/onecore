@@ -1,6 +1,6 @@
 import { logger } from '@onecore/utilities'
 import { decodeTenfastQueryString } from './tenfast-helpers'
-import { Contact, RentalObjectAvailabilityInfo } from '@onecore/types'
+import { Contact, leasing, RentalObjectAvailabilityInfo } from '@onecore/types'
 import { isAxiosError } from 'axios'
 import z from 'zod'
 
@@ -14,6 +14,7 @@ import {
   TenfastLeaseSchema,
   TenfastInvoiceRow,
   TenfastRentalObjectSchema,
+  TenfastRentalObjectRentRowsSchema,
   TenfastPaginatedLeaseResponseSchema,
   TenfastPaginatedLeaseRentalObjectsResponseSchema,
   TenfastPaginatedLeaseStagesResponseSchema,
@@ -35,6 +36,7 @@ import {
   getVacantFrom,
   isClaimingLease,
   LeaseStageInfo,
+  mapTenfastInvoiceRowToRentRow,
   mapTenfastRentalObjectToAvailabilityInfo,
 } from './tenfast-rental-object-helpers'
 
@@ -1244,6 +1246,110 @@ export const getRentalObjectAvailabilityInfo = async (
     }
 
     return handleTenfastError(err, 'unknown')
+  }
+}
+
+/**
+ * The rent rows of up to 500 rental objects, in one batch-get call. Codes
+ * Tenfast doesn't have are left out of the result. The article catalog is
+ * fetched alongside to give each row its article code; if it can't be
+ * fetched the call fails rather than return rows without codes.
+ */
+export const getRentRowsByRentalObjectCodes = async (
+  rentalObjectCodes: string[]
+): Promise<
+  AdapterResult<
+    leasing.v1.RentalObjectRentRows[],
+    // Tenfast could not be reached, timed out or answered 5xx: worth retrying.
+    | 'rent-rows-unavailable'
+    // Tenfast answered 4xx, such as a refused payload or api token: retrying
+    // won't help.
+    | 'rent-rows-request-rejected'
+    | 'could-not-parse-rental-objects'
+    | 'could-not-fetch-articles'
+  >
+> => {
+  try {
+    const [rentalObjectResponse, articles] = await Promise.all([
+      tenfastApi.request({
+        method: 'post',
+        url: `${tenfastBaseUrl}/v1/hyresvard/extras/hyresobjekt/batch-get?hyresvard=${tenfastCompanyId}`,
+        data: { externalIds: rentalObjectCodes },
+      }),
+      getArticles().catch((err: unknown) => {
+        logger.error(
+          tenfastErrorLogFields(err),
+          'tenfast-adapter.getRentRowsByRentalObjectCodes: failed to fetch article catalog'
+        )
+        return null
+      }),
+    ])
+
+    if (
+      rentalObjectResponse.status !== 200 &&
+      rentalObjectResponse.status !== 201
+    )
+      return handleTenfastError(
+        {
+          error: rentalObjectResponse.data?.error,
+          status: rentalObjectResponse.status,
+        },
+        rentalObjectResponse.status >= 400 && rentalObjectResponse.status < 500
+          ? 'rent-rows-request-rejected'
+          : 'rent-rows-unavailable'
+      )
+
+    if (!articles) return { ok: false, err: 'could-not-fetch-articles' }
+
+    const parsed = z
+      .array(TenfastRentalObjectRentRowsSchema)
+      .safeParse(rentalObjectResponse.data)
+    if (!parsed.success)
+      return handleTenfastError(parsed.error, 'could-not-parse-rental-objects')
+
+    const articleCodeById = new Map(
+      articles.map((article) => [article._id, article.code])
+    )
+
+    // An article missing from the catalog gives the row a null code. Logged
+    // once per call so a null code in the integration's data can be traced;
+    // the catalog is cached for 5 minutes, so a new article can be missing.
+    const unknownArticleIds = new Set(
+      parsed.data.flatMap((rentalObject) =>
+        (rentalObject.hyror ?? [])
+          .map((row) => row.article)
+          .filter(
+            (article): article is string =>
+              !!article && !articleCodeById.has(article)
+          )
+      )
+    )
+    if (unknownArticleIds.size > 0)
+      logger.warn(
+        { unknownArticleIds: [...unknownArticleIds] },
+        'tenfast-adapter.getRentRowsByRentalObjectCodes: rent rows with an article not in the catalog get a null code'
+      )
+
+    // Validated against the shared schema here, so a row core can't read
+    // (such as a date that isn't a day) fails in the service that read it.
+    const rentRows = z.array(leasing.v1.RentalObjectRentRowsSchema).safeParse(
+      parsed.data.map((rentalObject) => ({
+        rentalObjectCode: rentalObject.externalId,
+        rows: (rentalObject.hyror ?? []).map((row) =>
+          mapTenfastInvoiceRowToRentRow(row, articleCodeById)
+        ),
+      }))
+    )
+    if (!rentRows.success)
+      return handleTenfastError(
+        rentRows.error,
+        'could-not-parse-rental-objects'
+      )
+
+    return { ok: true, data: rentRows.data }
+  } catch (err: unknown) {
+    // A network error or timeout: Tenfast's answer is unknown.
+    return handleTenfastError(err, 'rent-rows-unavailable')
   }
 }
 

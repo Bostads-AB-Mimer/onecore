@@ -4,6 +4,10 @@ export { ListingFactory as listing } from './listing'
 export { RentalObjectFactory as rentalObject } from './rental-object'
 export { RentalObjectAvailabilityInfoFactory as rentalObjectAvailabilityInfo } from './rental-object-availability-info'
 export { RentalObjectRentFactory as rentalObjectRent } from './rental-object-rent'
+export {
+  RentRowFactory as rentRow,
+  RentalObjectRentRowsFactory as rentalObjectRentRows,
+} from './rental-object-rent-rows'
 export { ParkingSpaceFactory as parkingSpace } from './parking-space'
 export { VacantParkingSpaceFactory as vacantParkingSpace } from './vacant-parkingspace'
 export { OfferFactory as offer } from './offer'

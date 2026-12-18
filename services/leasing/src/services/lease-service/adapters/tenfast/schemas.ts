@@ -85,6 +85,13 @@ export const TenfastRentalObjectSchema = z.object({
   displayName: z.string().optional(),
 })
 
+// Only the fields the rent rows are read from, so a change to a field we don't
+// read can't fail a whole page of rent rows.
+export const TenfastRentalObjectRentRowsSchema = z.object({
+  externalId: z.string(),
+  hyror: z.array(TenfastInvoiceRowSchema).nullish(),
+})
+
 export const TenfastRentalObjectWithEstateSchema =
   TenfastRentalObjectSchema.extend({
     fastighet: z

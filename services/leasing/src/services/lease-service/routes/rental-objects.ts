@@ -4,6 +4,7 @@ import * as xpandAdapter from '../adapters/xpand/rental-object-adapter'
 
 import * as tenfastAdapter from '../adapters/tenfast/tenfast-adapter'
 import { parseRequestBody } from '../../../middlewares/parse-request-body'
+import { boundTenfastCalls } from '../adapters/tenfast/tenfast-api'
 import { leasing, RentalObjectAvailabilityInfo } from '@onecore/types'
 import {
   determineVacantFrom,
@@ -784,6 +785,118 @@ export const routes = (router: KoaRouter) => {
         content: { rentalObjectCode, rent: result.data },
         ...metadata,
       }
+    }
+  )
+
+  /**
+   * @swagger
+   * /rental-objects/rent-rows/batch:
+   *   post:
+   *     summary: Get the rent rows of many rental objects
+   *     description: |
+   *       The rental objects' own rent rows in Tenfast, such as the base rent
+   *       and add-ons, for up to 500 rental objects in one call. The rows
+   *       belong to the object, not to a lease, so vacant objects have rows
+   *       too. Amounts are yearly and exclude VAT; vatRate gives the rate.
+   *       Codes Tenfast doesn't have are left out of the response. Rows are
+   *       not filtered by date, so rows that have ended are included.
+   *     tags:
+   *       - Lease service
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [rentalObjectCodes]
+   *             properties:
+   *               rentalObjectCodes:
+   *                 type: array
+   *                 minItems: 1
+   *                 maxItems: 500
+   *                 items:
+   *                   type: string
+   *                 example: ["104-030-04-0002"]
+   *     responses:
+   *       '200':
+   *         description: The rent rows per rental object.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 content:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       rentalObjectCode:
+   *                         type: string
+   *                       rows:
+   *                         type: array
+   *                         items:
+   *                           type: object
+   *                           properties:
+   *                             code:
+   *                               type: string
+   *                               nullable: true
+   *                               description: Article code, such as HYRAGM. Null when the article is not in Tenfast's catalog.
+   *                             description:
+   *                               type: string
+   *                               nullable: true
+   *                             yearlyAmount:
+   *                               type: number
+   *                               description: Amount per year, excluding VAT.
+   *                             vatRate:
+   *                               type: number
+   *                               description: VAT rate as a decimal, 0.25 is 25 %.
+   *                             fromDate:
+   *                               type: string
+   *                               format: date
+   *                               nullable: true
+   *                             toDate:
+   *                               type: string
+   *                               format: date
+   *                               nullable: true
+   *                               description: Null means the row applies until further notice.
+   *                             includedInRent:
+   *                               type: boolean
+   *       '400':
+   *         description: The request body is invalid, such as no codes or more than 500.
+   *       '500':
+   *         description: Tenfast refused the request (4xx) or its response could not be read.
+   *       '503':
+   *         description: Tenfast or its article catalog could not be reached, timed out or answered 5xx.
+   */
+  router.post(
+    '/rental-objects/rent-rows/batch',
+    // An integration pages through the whole stock, so a hanging Tenfast call
+    // must not hold the request open.
+    boundTenfastCalls,
+    parseRequestBody(leasing.v1.RentRowsRequestSchema),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      // Parsed by parseRequestBody above; koa's ctx doesn't carry its type.
+      const body = ctx.request.body as leasing.v1.RentRowsRequest
+
+      const result = await tenfastAdapter.getRentRowsByRentalObjectCodes(
+        body.rentalObjectCodes
+      )
+
+      if (!result.ok) {
+        // A request Tenfast refused or an answer we can't read won't get
+        // better by retrying; anything else might.
+        ctx.status =
+          result.err === 'could-not-parse-rental-objects' ||
+          result.err === 'rent-rows-request-rejected'
+            ? 500
+            : 503
+        ctx.body = { error: result.err, ...metadata }
+        return
+      }
+
+      ctx.status = 200
+      ctx.body = { content: result.data, ...metadata }
     }
   )
 
