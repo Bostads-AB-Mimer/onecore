@@ -210,7 +210,13 @@ export const importNewFiles = async (): Promise<ImportResult> => {
 
   const enrichedInvoiceRows = await enrichProcurementInvoiceRows(newInvoiceRows)
 
-  logger.info({ rows: newInvoiceRows.length }, 'Enriched invoice rows')
+  logger.info(
+    {
+      rowsIn: newInvoiceRows.length,
+      rowsOut: enrichedInvoiceRows.rows.length,
+    },
+    'Enriched invoice rows'
+  )
   const voucherPrefix = getVoucherPrefix()
   const batchedInvoiceRows = createVoucherNumbers(
     enrichedInvoiceRows.rows,
@@ -218,7 +224,7 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     await getFirstChunkNumber(voucherPrefix)
   )
 
-  if (enrichedInvoiceRows.missingFacilities) {
+  if (Object.keys(enrichedInvoiceRows.missingFacilities).length > 0) {
     logger.error(
       { missingFacilities: enrichedInvoiceRows.missingFacilities },
       'Missing facilities'
