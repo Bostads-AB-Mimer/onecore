@@ -95,7 +95,7 @@ The script is idempotent (upserts on natural unique keys).
 ### Batch reads by rental id
 
 `POST /residences/batch` is the one batch projection of a residence (address,
-property, building, market area, type, floor, elevator, BOA). When a consumer
+property, building, market area, type, floor, elevator, BOA, district). When a consumer
 needs another field, extend it rather than adding a sibling endpoint per
 consumer. Rental blocks are state, not description, so they have their own
 `POST /rental-blocks/batch`. Both take `{ rentalIds }` (1–5000) in

@@ -83,6 +83,7 @@ export const toVacantApartment = ({
     constructionYear: residence.building?.constructionYear ?? null,
     marketAreaCode: residence.marketArea?.code ?? null,
     marketAreaName: residence.marketArea?.name ?? null,
+    district: residence.district ?? null,
     residenceTypeName: residence.residenceType?.name ?? null,
     roomCount: residence.residenceType?.roomCount ?? null,
     floor: residence.floor,

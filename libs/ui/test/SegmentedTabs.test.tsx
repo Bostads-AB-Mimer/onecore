@@ -57,6 +57,31 @@ describe('SegmentedTabs', () => {
     expect(link(/Historik/).textContent).toBe('Historik')
   })
 
+  // UTH-405: a filtered list shows "3 av 12" in the same badge.
+  it.each([
+    [
+      'a countLabel in place of the count',
+      { count: 12, countLabel: '3 av 12' },
+      '3 av 12',
+    ],
+    ['a count alone as the number', { count: 5 }, '5'],
+    ['no badge without count or countLabel', {}, null],
+  ])('renders %s', (_, badge, expected) => {
+    render(
+      <MemoryRouter initialEntries={['/uthyrning']}>
+        <SegmentedTabs
+          tabs={[{ value: 'publicera', label: 'Publicera', ...badge }]}
+          value="publicera"
+          basePath="/uthyrning"
+        />
+      </MemoryRouter>
+    )
+
+    const tab = link(/Publicera/)
+    expect(tab.querySelector('span')?.textContent ?? null).toBe(expected)
+    expect(tab.textContent).toBe(`Publicera${expected ?? ''}`)
+  })
+
   it('carries navigation state across a tab click', async () => {
     const ShowState = () => (
       <output>

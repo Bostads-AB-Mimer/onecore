@@ -20,8 +20,12 @@ const TODAY = new Date('2026-10-09T00:00:00.000Z')
 const day = (offset: number) =>
   new Date(TODAY.getTime() + offset * 24 * 60 * 60 * 1000)
 
+// district is typed and spread on its own so the fixture compiles whether or
+// not ResidenceBatchItem has the field yet (UTH-405 adds it).
 const residence = (
-  overrides: Partial<property.ResidenceBatchItem> = {}
+  overrides: Partial<property.ResidenceBatchItem> & {
+    district?: string | null
+  } = {}
 ): property.ResidenceBatchItem => ({
   rentalId: 'apt-1',
   code: '1203',
@@ -40,6 +44,7 @@ const residence = (
   floor: '4',
   elevator: true,
   area: 102,
+  ...{ district: null },
   ...overrides,
 })
 
@@ -129,6 +134,31 @@ describe(toVacantApartment, () => {
     })
 
     expect(row?.listing).toEqual(draft)
+  })
+
+  // UTH-405: the district the Bostad page filters on.
+  it('copies the residence district', () => {
+    const row = toVacantApartment({
+      availability: availability(),
+      residence: residence({ district: 'Mitt' }),
+      blocks: [],
+      summary: summary(),
+    })
+
+    expect(row).toMatchObject({ rentalObjectCode: 'apt-1', district: 'Mitt' })
+  })
+
+  // guard: no district is no reason to drop the apartment.
+  it('keeps an apartment whose residence has no district', () => {
+    const row = toVacantApartment({
+      availability: availability(),
+      residence: residence({ district: null }),
+      blocks: [],
+      summary: summary(),
+    })
+
+    expect(row?.rentalObjectCode).toBe('apt-1')
+    expect(row).not.toHaveProperty('district', expect.any(String))
   })
 
   it.each([ListingStatus.Active, ListingStatus.Expired])(

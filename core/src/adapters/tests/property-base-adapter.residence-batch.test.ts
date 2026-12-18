@@ -42,6 +42,7 @@ describe(propertyBaseAdapter.getResidencesBatch, () => {
               floor: '2',
               elevator: false,
               area: 55.5,
+              district: 'Norr',
             },
           ],
         })
@@ -58,6 +59,7 @@ describe(propertyBaseAdapter.getResidencesBatch, () => {
         address: { street: 'Gatan 1', city: 'Västerås' },
         residenceType: { roomCount: 2 },
         area: 55.5,
+        district: 'Norr',
       })
     }
   })
