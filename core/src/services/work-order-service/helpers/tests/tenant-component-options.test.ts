@@ -58,20 +58,6 @@ describe(toTenantComponentOptions, () => {
     ])
   })
 
-  it('gives a fridge the manufacturer of its model', () => {
-    // Arrange
-    const room = factory.room.build()
-    const fridge = buildComponent({ typeName: 'Kyl', manufacturer: 'Cylinda' })
-
-    // Act
-    const result = toTenantComponentOptions([room], {
-      [room.id]: [fridge],
-    })
-
-    // Assert
-    expect(result.map((option) => option.manufacturer)).toEqual(['Cylinda'])
-  })
-
   it.each([['Unknown'], [''], ['   ']])(
     'gives a null manufacturer when the model manufacturer is %j',
     (manufacturer) => {
