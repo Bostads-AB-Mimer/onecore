@@ -508,7 +508,80 @@ describe('POST /leases/:leaseId/home-insurance', () => {
 
     expect(result.status).toBe(422)
     expect(result.body.error).toBe(
-      'Home insurance already exists and is not cancelled for this lease'
+      'Home insurance is already in force on or after this date for this lease'
+    )
+  })
+
+  it.each([
+    [
+      'an open row follows an ended one',
+      [
+        { from: '2026-01-01', to: '2026-12-31' },
+        { from: '2027-01-01', to: null },
+      ],
+    ],
+    [
+      'a cancelled row ends after the start date',
+      [{ from: '2026-01-01', to: '2027-03-31' }],
+    ],
+  ])('returns 422 without writing when %s', async (_, periods) => {
+    // Arrange
+    const lease = factory.tenfastLease.build({
+      hyror: periods.map(({ from, to }) =>
+        factory.tenfastInvoiceRow.build({
+          article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+          from: toYearMonthDayString(new Date(from)),
+          to: to ? toYearMonthDayString(new Date(to)) : null,
+        })
+      ),
+    })
+    jest
+      .spyOn(tenfastAdapter, 'getLeaseByExternalId')
+      .mockResolvedValueOnce({ ok: true, data: lease })
+    const updateRowsSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance')
+      .send({ from: new Date('2027-02-01'), monthlyAmount: 115 })
+
+    // Assert
+    expect(result.status).toBe(422)
+    expect(updateRowsSpy).not.toHaveBeenCalled()
+  })
+
+  it('adds a new row and keeps the ended rows', async () => {
+    // Arrange
+    const endedRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2026-01-01')),
+      to: toYearMonthDayString(new Date('2026-12-31')),
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endedRow] }),
+    })
+    const updateRowsSpy = jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance')
+      .send({ from: new Date('2027-02-01'), monthlyAmount: 115 })
+
+    // Assert
+    expect(result.status).toBe(201)
+    expect(updateRowsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rowsToDelete: [],
+        rowsToAdd: [
+          expect.objectContaining({
+            amount: 115,
+            from: toYearMonthDayString(new Date('2027-02-01')),
+          }),
+        ],
+      })
     )
   })
 
@@ -569,6 +642,17 @@ describe('POST /leases/:leaseId/home-insurance', () => {
 })
 
 describe('GET /leases/:leaseId/home-insurance', () => {
+  // An insurance that has ended counts as none, so the tests run on a fixed today
+  beforeEach(() => {
+    jest.useFakeTimers({
+      advanceTimers: false,
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick'],
+    })
+    jest.setSystemTime(new Date('2024-09-15T12:00:00Z'))
+  })
+
+  afterEach(() => jest.useRealTimers())
+
   it('returns 404 when lease is not found', async () => {
     jest
       .spyOn(tenfastAdapter, 'getLeaseByExternalId')
@@ -634,9 +718,96 @@ describe('GET /leases/:leaseId/home-insurance', () => {
       schemas.v1.LeaseHomeInsuranceSchema.parse(result.body.content)
     ).not.toThrow()
   })
+
+  it('returns the price in force and the first day across a price change', async () => {
+    // Arrange
+    const endedRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      amount: 69,
+      from: toYearMonthDayString(new Date('2020-01-01')),
+      to: toYearMonthDayString(new Date('2020-12-31')),
+    })
+    const rowInForce = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      amount: 70,
+      from: toYearMonthDayString(new Date('2021-01-01')),
+      to: null,
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endedRow, rowInForce] }),
+    })
+
+    // Act
+    const result = await request(app.callback()).get(
+      '/leases/123/home-insurance'
+    )
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(result.body.content).toEqual({
+      monthlyAmount: 70,
+      from: toYearMonthDayString(new Date('2020-01-01')),
+    })
+  })
+
+  it('returns 404 once the insurance has ended, so the client asks for the current offer', async () => {
+    // Arrange
+    const endedRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-01-01')),
+      to: toYearMonthDayString(new Date('2024-09-14')),
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endedRow] }),
+    })
+
+    // Act
+    const result = await request(app.callback()).get(
+      '/leases/123/home-insurance'
+    )
+
+    // Assert
+    expect(result.status).toBe(404)
+    expect(result.body.error).toBe('Home insurance not found')
+  })
+
+  it('returns an insurance that ends today with its end date', async () => {
+    // Arrange
+    const endingRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-01-01')),
+      to: toYearMonthDayString(new Date('2024-09-15')),
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [endingRow] }),
+    })
+
+    // Act
+    const result = await request(app.callback()).get(
+      '/leases/123/home-insurance'
+    )
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(result.body.content.to).toBe('2024-09-15')
+  })
 })
 
 describe('POST /leases/:leaseId/home-insurance/cancel', () => {
+  // End dates before today are refused, so the tests run on a fixed today
+  beforeEach(() => {
+    jest.useFakeTimers({
+      advanceTimers: false,
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick'],
+    })
+    jest.setSystemTime(new Date('2024-09-15T12:00:00Z'))
+  })
+
+  afterEach(() => jest.useRealTimers())
+
   it('cancels and returns null', async () => {
     const homeInsuranceRow = factory.tenfastInvoiceRow.build({
       article: config.tenfast.leaseRentRows.homeInsurance.articleId,
@@ -670,6 +841,7 @@ describe('POST /leases/:leaseId/home-insurance/cancel', () => {
           label: homeInsuranceRow.label,
           from: homeInsuranceRow.from ?? undefined,
           to: toYearMonthDayString(endDate),
+          consolidationLabel: homeInsuranceRow.consolidationLabel,
         },
       ],
     })
@@ -698,6 +870,186 @@ describe('POST /leases/:leaseId/home-insurance/cancel', () => {
     expect(result.status).toBe(500)
 
     expect(replaceInvoiceRowSpy).toHaveBeenCalled()
+  })
+
+  it('ends every row running after the end date and removes rows starting after it', async () => {
+    // Arrange
+    const articleId = config.tenfast.leaseRentRows.homeInsurance.articleId
+    const endedRow = factory.tenfastInvoiceRow.build({
+      article: articleId,
+      from: toYearMonthDayString(new Date('2025-01-01')),
+      to: toYearMonthDayString(new Date('2025-12-31')),
+    })
+    const rowInForce = factory.tenfastInvoiceRow.build({
+      article: articleId,
+      from: toYearMonthDayString(new Date('2026-01-01')),
+      to: toYearMonthDayString(new Date('2026-12-31')),
+    })
+    const upcomingRow = factory.tenfastInvoiceRow.build({
+      article: articleId,
+      from: toYearMonthDayString(new Date('2027-01-01')),
+      to: null,
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({
+        hyror: [endedRow, rowInForce, upcomingRow],
+      }),
+    })
+    const updateRowsSpy = jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+    const endDate = new Date('2026-12-20')
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate })
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(updateRowsSpy).toHaveBeenCalledWith({
+      leaseId: '123',
+      rowsToDelete: [rowInForce._id, upcomingRow._id],
+      rowsToAdd: [
+        {
+          amount: rowInForce.amount,
+          vat: rowInForce.vat,
+          article: articleId,
+          label: rowInForce.label,
+          from: rowInForce.from,
+          to: toYearMonthDayString(endDate),
+          consolidationLabel: rowInForce.consolidationLabel,
+        },
+      ],
+    })
+  })
+
+  it('removes the row without adding one when a lease to come is cancelled on its first day', async () => {
+    // Arrange
+    const upcomingRow = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-10-01')),
+      to: null,
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [upcomingRow] }),
+    })
+    const updateRowsSpy = jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate: new Date('2024-10-01') })
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(updateRowsSpy).toHaveBeenCalledWith({
+      leaseId: '123',
+      rowsToDelete: [upcomingRow._id],
+      rowsToAdd: [],
+    })
+  })
+
+  it('returns 200 without writing when the insurance already ends on the end date', async () => {
+    // Arrange
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({
+        hyror: [
+          factory.tenfastInvoiceRow.build({
+            article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+            to: toYearMonthDayString(new Date('2026-12-31')),
+          }),
+        ],
+      }),
+    })
+    const updateRowsSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate: new Date('2026-12-31') })
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(updateRowsSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 without writing when the insurance ended before the end date', async () => {
+    // Arrange
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({
+        hyror: [
+          factory.tenfastInvoiceRow.build({
+            article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+            to: toYearMonthDayString(new Date('2024-09-30')),
+          }),
+        ],
+      }),
+    })
+    const updateRowsSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate: new Date('2026-12-31') })
+
+    // Assert
+    expect(result.status).toBe(404)
+    expect(updateRowsSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 without writing when the end date is before today', async () => {
+    // Arrange
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build(),
+    })
+    const updateRowsSpy = jest.spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate: new Date('2024-09-14') })
+
+    // Assert
+    expect(result.status).toBe(400)
+    expect(result.body.error).toBe('end-date-in-past')
+    expect(updateRowsSpy).not.toHaveBeenCalled()
+  })
+
+  it('accepts today as the end date when it is sent as Swedish midnight', async () => {
+    // Arrange
+    const row = factory.tenfastInvoiceRow.build({
+      article: config.tenfast.leaseRentRows.homeInsurance.articleId,
+      from: toYearMonthDayString(new Date('2024-01-01')),
+      to: null,
+    })
+    jest.spyOn(tenfastAdapter, 'getLeaseByExternalId').mockResolvedValueOnce({
+      ok: true,
+      data: factory.tenfastLease.build({ hyror: [row] }),
+    })
+    const updateRowsSpy = jest
+      .spyOn(tenfastAdapter, 'updateLeaseInvoiceRows')
+      .mockResolvedValueOnce({ ok: true, data: null })
+
+    // Act
+    const result = await request(app.callback())
+      .post('/leases/123/home-insurance/cancel')
+      .send({ endDate: '2024-09-14T22:00:00.000Z' }) // 15 Sep in Stockholm
+
+    // Assert
+    expect(result.status).toBe(200)
+    expect(updateRowsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rowsToAdd: [expect.objectContaining({ to: '2024-09-15' })],
+      })
+    )
   })
 })
 

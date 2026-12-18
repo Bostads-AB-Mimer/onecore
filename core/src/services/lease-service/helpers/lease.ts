@@ -60,27 +60,36 @@ export const decideParkingSpaceVat = (
   }
 }
 
+// Monthly home insurance prices for 1, 2, 3, 4 and 5+ rooms, newest first.
+// From 2027: Länsförsäkringar's yearly price + 2 %, per month, rounded.
+const HOME_INSURANCE_MONTHLY_PRICES: {
+  validFrom?: string // yyyy-mm-dd; unset on the oldest prices
+  byRoomCount: number[]
+}[] = [
+  { validFrom: '2027-01-01', byRoomCount: [70, 81, 94, 115, 126] },
+  { byRoomCount: [69, 80, 93, 114, 125] },
+]
+
+// yyyy-mm-dd in Sweden. Built once: creating an Intl.DateTimeFormat is slow.
+const swedishDayFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Stockholm',
+})
+
+/**
+ * The monthly price of a home insurance starting on `startDate`, from the
+ * prices in force on that date.
+ */
 export function getHomeInsuranceOfferMonthlyAmount(
-  roomCount: number | null
+  roomCount: number | null,
+  startDate: Date
 ): number | null {
-  switch (roomCount) {
-    case 1:
-      return 69
-    case 2:
-      return 80
-    case 3:
-      return 93
-    case 4:
-      return 114
-    case 5:
-      return 125
-    case 6:
-      return 125
-    case 7:
-      return 125
-    case 8:
-      return 125
-    default:
-      return null
-  }
+  if (roomCount == null || roomCount < 1) return null
+
+  // The Swedish day, as leasing writes the row's start date: core runs in UTC
+  const day = swedishDayFormat.format(startDate)
+  const prices = HOME_INSURANCE_MONTHLY_PRICES.find(
+    ({ validFrom }) => validFrom == null || validFrom <= day
+  )
+
+  return prices?.byRoomCount[Math.min(roomCount, 5) - 1] ?? null
 }
