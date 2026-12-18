@@ -964,6 +964,44 @@ describe('@onecore/property-service', () => {
       })
     })
   })
+
+  describe('GET /residences/rental-blocks/all', () => {
+    it('returns the requested page with _meta and empty _links', async () => {
+      // Arrange
+      const content = factory.rentalBlockWithRentalObject.buildList(1)
+      const _meta = { totalRecords: 21, page: 2, limit: 20, count: 1 }
+      const getAllRentalBlocksSpy = jest
+        .spyOn(propertyBaseAdapter, 'getAllRentalBlocks')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            content,
+            _meta,
+            _links: [
+              {
+                href: 'http://internal-service/residences/rental-blocks/all?page=1&limit=20',
+                rel: 'prev',
+              },
+            ],
+          },
+        })
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/residences/rental-blocks/all?active=true&page=2&limit=20'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(getAllRentalBlocksSpy).toHaveBeenCalledWith({
+        active: true,
+        page: 2,
+        limit: 20,
+      })
+      expect(res.body).toEqual({ content, _meta, _links: [] })
+    })
+  })
+
   describe('GET /residences/rental-blocks/rental-ids', () => {
     it('returns 200 and the parsed query, coercing a single blockReason to an array', async () => {
       const getRentalIdsSpy = jest
