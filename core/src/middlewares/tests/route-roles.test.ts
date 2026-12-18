@@ -140,6 +140,65 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it.each(['/leases/search', '/Leases/Search', '/leases/search/'])(
+    'gates the lease search on leases:read or api-access: %s',
+    (path) => {
+      // Act
+      const roles = requiredRolesFor(path, 'GET')
+
+      // Assert
+      expect(roles).toEqual(['leases:read', 'api-access'])
+    }
+  )
+
+  it.each([
+    ['/leases/search', 'POST'],
+    ['/leases/search/x', 'GET'],
+    ['/x/leases/search', 'GET'],
+    ['/leases/export', 'GET'],
+    ['/leases/by-pnr/198001011234', 'GET'],
+    ['/leases/by-contact-code/P158770', 'GET'],
+    ['/leases/705-001-01-0101/1', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    // Act
+    const roles = requiredRolesFor(path, method)
+
+    // Assert
+    expect(roles).toEqual(['api-access'])
+  })
+
+  it('keeps /leases/for-csc off leases:read', () => {
+    // Act
+    const roles = requiredRolesFor('/leases/for-csc', 'GET')
+
+    // Assert
+    expect(roles).not.toContain('leases:read')
+  })
+
+  it.each([
+    '/rental-objects/search',
+    '/Rental-Objects/SEARCH',
+    // The router also serves the path with a trailing slash.
+    '/rental-objects/search/',
+  ])('gates the rental-object search on its role or api-access: %s', (path) => {
+    expect(requiredRolesFor(path, 'GET')).toEqual([
+      'rental-objects:read',
+      'api-access',
+    ])
+  })
+
+  it.each([
+    ['/rental-objects/search', 'POST'],
+    // Only the search: the role opens nothing nested under or beside it,
+    // the Excel export included.
+    ['/rental-objects/search/export', 'GET'],
+    ['/rental-objects', 'GET'],
+    ['/rental-objects/details', 'GET'],
+    ['/x/rental-objects/search', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    expect(requiredRolesFor(path, method)).toEqual(['api-access'])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',

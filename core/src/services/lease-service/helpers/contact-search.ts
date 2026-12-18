@@ -88,6 +88,9 @@ export const addAddressesToSearchHits = async (
 
   return hits.map((hit) => ({
     ...hit,
-    address: addressByCode.get(codeKey(hit.contactCode)) ?? null,
+    // Withheld when either source marks the contact as protected.
+    address: hit.protectedIdentity
+      ? null
+      : (addressByCode.get(codeKey(hit.contactCode)) ?? null),
   }))
 }

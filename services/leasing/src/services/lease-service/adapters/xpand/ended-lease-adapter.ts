@@ -150,6 +150,7 @@ type EndedLeaseSearchRow = {
   startDate: Date | null
   lastDebitDate: Date | null
   createdDate: Date | null
+  noticeDate: Date | null
   address: string | null
   postalCode: string | null
   city: string | null
@@ -213,6 +214,7 @@ const toSearchResults = (
       lastDebitDate: row.lastDebitDate ?? null,
       signedAt: null,
       createdAt: row.createdDate ?? null,
+      noticeDate: row.noticeDate ?? null,
       status: LeaseStatus.Ended,
       rentalObjectCode: row.rentalObjectCode || null,
       property: row.property || null,
@@ -236,6 +238,7 @@ export const getAllEndedLeasesForSearch = async (): Promise<
         'cmobj.keycmobt as objectTypeCode',
         'hyobj.fdate as startDate',
         'hyobj.avtalsdat as createdDate',
+        'hyobj.uppsdatum as noticeDate',
         'cmadr.adress1 as address',
         'cmadr.adress3 as postalCode',
         'cmadr.adress4 as city',

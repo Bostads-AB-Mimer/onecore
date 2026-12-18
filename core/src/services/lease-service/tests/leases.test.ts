@@ -30,6 +30,7 @@ jest.mock('@onecore/utilities', () => {
 })
 
 import request from 'supertest'
+import { AxiosError, AxiosHeaders } from 'axios'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
@@ -88,13 +89,29 @@ const buildLeaseSearchResult = (
   ...overrides,
 })
 
+type TestUser = { realm_access: { roles: string[] } }
+
+// A staff token, as property-tree sends.
+const STAFF: TestUser = { realm_access: { roles: ['api-access'] } }
+// An integration token that route-roles lets into /leases/search only.
+const INTEGRATION: TestUser = { realm_access: { roles: ['leases:read'] } }
+
+let mockUser: TestUser = STAFF
+
 const app = new Koa()
 const router = new KoaRouter()
 routes(router)
 app.use(bodyParser())
+app.use((ctx, next) => {
+  ctx.state.user = mockUser
+  return next()
+})
 app.use(router.routes())
 
 beforeEach(jest.resetAllMocks)
+beforeEach(() => {
+  mockUser = STAFF
+})
 describe('leases routes', () => {
   const leaseMock: Lease = factory.lease.build()
 
@@ -644,6 +661,48 @@ describe('leases routes', () => {
         schemas.v1.LeaseHomeInsuranceOfferSchema.parse(res.body.content)
       ).not.toThrow()
     })
+
+    describe('price date', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({
+          advanceTimers: false,
+          doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick'],
+        })
+        jest.setSystemTime(new Date('2026-12-15T12:00:00Z'))
+      })
+
+      afterEach(() => jest.useRealTimers())
+
+      it.each([
+        ['the lease start when it is later', '2027-02-01T00:00:00Z', 115],
+        ['today when the lease has started', '2026-01-01T00:00:00Z', 114],
+      ])('prices the offer from %s', async (_, leaseStartDate, price) => {
+        // Arrange
+        jest.spyOn(tenantLeaseAdapter, 'getLease').mockResolvedValue(
+          factory.lease.build({
+            // getLease returns unparsed JSON, so the date is a string
+            leaseStartDate: leaseStartDate as unknown as Date,
+          })
+        )
+        jest
+          .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+          .mockResolvedValue({
+            ok: true,
+            data: factory.residenceByRentalIdDetails.build({
+              type: { roomCount: 4 },
+            }),
+          })
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/1337/home-insurance/offer'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body.content).toEqual({ monthlyAmount: price })
+      })
+    })
   })
 
   describe('POST /leases/:leaseId/home-insurance', () => {
@@ -712,6 +771,66 @@ describe('leases routes', () => {
       })
       expect(res.body.content).toEqual(null)
     })
+
+    it('prices the row from the requested start date', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 4 },
+          }),
+        })
+      const addHomeInsuranceSpy = jest
+        .spyOn(tenantLeaseAdapter, 'addLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: true, data: null })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance')
+        .send({ from: '2027-02-01T00:00:00' })
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
+        from: expect.any(Date),
+        monthlyAmount: 115,
+      })
+    })
+
+    it('prices a start sent as Swedish midnight from that Swedish day', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: factory.residenceByRentalIdDetails.build({
+            type: { roomCount: 4 },
+          }),
+        })
+      const addHomeInsuranceSpy = jest
+        .spyOn(tenantLeaseAdapter, 'addLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: true, data: null })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance')
+        .send({ from: '2026-12-31T23:00:00Z' }) // 1 January 2027 in Sweden
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(addHomeInsuranceSpy).toHaveBeenCalledWith('1337', {
+        from: expect.any(Date),
+        monthlyAmount: 115,
+      })
+    })
   })
 
   describe('POST /leases/:leaseId/home-insurance/cancel', () => {
@@ -719,13 +838,6 @@ describe('leases routes', () => {
       jest
         .spyOn(tenantLeaseAdapter, 'getLease')
         .mockResolvedValueOnce(leaseMock)
-
-      jest
-        .spyOn(tenantLeaseAdapter, 'getLeaseHomeInsurance')
-        .mockResolvedValueOnce({
-          ok: true,
-          data: { monthlyAmount: 123, from: '2024-01', to: '2024-12' },
-        })
 
       const cancelHomeInsuranceSpy = jest
         .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
@@ -741,17 +853,71 @@ describe('leases routes', () => {
       })
     })
 
+    it('returns 404 when no home insurance runs after the end date', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'not-found' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(404)
+    })
+
+    it('returns 400 with the error code when the end date is before today', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'end-date-in-past' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.error).toBe('end-date-in-past')
+    })
+
+    it('returns 500 when leasing refuses the request for another reason, since core sent it', async () => {
+      // Arrange
+      jest
+        .spyOn(tenantLeaseAdapter, 'getLease')
+        .mockResolvedValueOnce(leaseMock)
+      jest
+        .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
+        .mockResolvedValueOnce({ ok: false, err: 'bad-request' })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/leases/1337/home-insurance/cancel')
+        .send({ endDate: new Date('2024-10-01') })
+
+      // Assert
+      expect(res.status).toBe(500)
+      expect(res.body.error).toBe('bad-request')
+    })
+
     it('deletes home insurance', async () => {
       jest
         .spyOn(tenantLeaseAdapter, 'getLease')
         .mockResolvedValueOnce(leaseMock)
-
-      jest
-        .spyOn(tenantLeaseAdapter, 'getLeaseHomeInsurance')
-        .mockResolvedValueOnce({
-          ok: true,
-          data: { monthlyAmount: 123, from: '2024-01', to: '2024-12' },
-        })
+      // Leasing decides whether there is an insurance to cancel
+      const getHomeInsuranceSpy = jest.spyOn(
+        tenantLeaseAdapter,
+        'getLeaseHomeInsurance'
+      )
 
       const cancelHomeInsuranceSpy = jest
         .spyOn(tenantLeaseAdapter, 'cancelLeaseHomeInsurance')
@@ -766,6 +932,7 @@ describe('leases routes', () => {
         endDate: expect.any(Date),
       })
       expect(res.body.content).toBeNull()
+      expect(getHomeInsuranceSpy).not.toHaveBeenCalled()
     })
   })
 
@@ -895,6 +1062,56 @@ describe('leases routes', () => {
       expect(res.status).toBe(200)
       expect(res.body.content[0].contacts[0].email).toBeNull()
       expect(res.body.content[0].contacts[0].phone).toBeNull()
+    })
+
+    it('shows phone and e-mail of a protected contact who is a tenant', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          buildLeaseSearchResult({
+            contacts: [
+              {
+                contactCode: 'P158771',
+                name: 'Skyddad Skyddad',
+                email: null,
+                phone: null,
+              },
+            ],
+          }),
+        ])
+      )
+      const batchSpy = jest
+        .spyOn(contactsAdapter, 'getByContactCodeBatch')
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [factory.contactsServiceRedactedContact('P158771')],
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: [
+            factory.contactsServiceContact.build({
+              contactCode: 'P158771',
+              protectedIdentity: true,
+            }),
+          ],
+        })
+      jest
+        .spyOn(leasesAdapter, 'getLeasesByContactCode')
+        .mockResolvedValue([
+          factory.lease.build({ status: LeaseStatus.Current }),
+        ])
+
+      // Act
+      const res = await request(app.callback()).get('/leases/search')
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(batchSpy).toHaveBeenLastCalledWith(
+        ['P158771'],
+        expect.objectContaining({ verifiedTenants: true })
+      )
+      expect(res.body.content[0].contacts[0].email).toBe('test@example.com')
+      expect(res.body.content[0].contacts[0].phone).toBe('0701234567')
     })
 
     it('redacts contact info to null when contacts-service returns an error status', async () => {
@@ -1037,6 +1254,262 @@ describe('leases routes', () => {
       expect(searchSpy).toHaveBeenCalledWith(
         expect.objectContaining({ q: '198001011234' })
       )
+    })
+
+    it('returns 503 with the Retry-After leasing sends while its caches load', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockRejectedValue(
+        new AxiosError('Service Unavailable', '503', undefined, undefined, {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new AxiosHeaders({ 'retry-after': '45' }),
+          config: { headers: new AxiosHeaders() },
+          data: 'Ended Xpand leases are loading — retry shortly',
+        })
+      )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?includeEnded=true'
+      )
+
+      // Assert
+      expect(res.status).toBe(503)
+      expect(res.headers['retry-after']).toBe('45')
+      expect(res.body.error).toBe('Lease service is warming up')
+    })
+
+    it('returns 503 with Retry-After 30 when leasing sends no Retry-After', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockRejectedValue(
+        new AxiosError('Service Unavailable', '503', undefined, undefined, {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: new AxiosHeaders(),
+          config: { headers: new AxiosHeaders() },
+          data: 'Lease cache is warming up — retry shortly',
+        })
+      )
+
+      // Act
+      const res = await request(app.callback()).get('/leases/search')
+
+      // Assert
+      expect(res.status).toBe(503)
+      expect(res.headers['retry-after']).toBe('30')
+    })
+
+    describe('for a token without api-access', () => {
+      beforeEach(() => {
+        mockUser = INTEGRATION
+      })
+
+      it('returns each contact as contactCode and contactType only, sublet tenants included', async () => {
+        // Arrange
+        jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+          buildPaginatedResponse([
+            factory.leaseSearchResult.build({
+              contacts: [
+                {
+                  contactCode: 'P158770',
+                  name: 'Test Testsson',
+                  email: null,
+                  phone: null,
+                  contactType: 'tenant',
+                },
+                {
+                  contactCode: 'P200001',
+                  name: 'Andra Handen',
+                  email: 'fran-tenfast@example.com',
+                  phone: '0701112233',
+                  contactType: 'subletTenant',
+                },
+              ],
+            }),
+          ])
+        )
+        const lookupSpy = jest.spyOn(contactsAdapter, 'getByContactCodeBatch')
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/search?includeEnded=true'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body.content[0].contacts).toEqual([
+          { contactCode: 'P158770', contactType: 'tenant' },
+          { contactCode: 'P200001', contactType: 'subletTenant' },
+        ])
+        expect(lookupSpy).not.toHaveBeenCalled()
+      })
+
+      it('returns only the fields listed for integrations, even when leasing sends more', async () => {
+        // Arrange
+        const lease = factory.leaseSearchResult.build({
+          externalUrl: 'https://leasing.example.com/leases/1',
+          noticeDate: new Date('2026-01-15'),
+          property: 'Exempelfastigheten 1',
+          buildingCode: '123-456',
+          area: '61',
+          buildingManager: 'Kim Exempel',
+          districtName: 'Mitt',
+          parkingSpaceType: 'Garage',
+          totalYearRent: 120000,
+        })
+        jest
+          .spyOn(tenantLeaseAdapter, 'searchLeases')
+          .mockResolvedValue(buildPaginatedResponse([lease]))
+
+        // Act
+        const res = await request(app.callback()).get(
+          '/leases/search?kvvAreaCodes=61'
+        )
+
+        // Assert
+        expect(res.status).toBe(200)
+        // Round-trip through JSON so the dates compare as the strings the
+        // response carries.
+        expect(res.body.content[0]).toEqual(
+          JSON.parse(
+            JSON.stringify({
+              leaseId: lease.leaseId,
+              status: lease.status,
+              leaseType: lease.leaseType,
+              objectTypeCode: lease.objectTypeCode,
+              startDate: lease.startDate,
+              endDate: lease.endDate,
+              lastDebitDate: lease.lastDebitDate,
+              signedAt: lease.signedAt,
+              createdAt: lease.createdAt,
+              noticeDate: lease.noticeDate,
+              rentalObjectCode: lease.rentalObjectCode,
+              address: lease.address,
+              postalCode: lease.postalCode,
+              city: lease.city,
+              contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+                contactCode,
+                contactType,
+              })),
+            })
+          )
+        )
+      })
+
+      it.each([
+        ['q', '/leases/search?q=198001011234'],
+        ['name', '/leases/search?name=Testsson'],
+        ['sortBy=tenantName', '/leases/search?sortBy=tenantName'],
+        ['buildingManager', '/leases/search?buildingManager=user-1'],
+      ])(
+        'returns 400 person-search-not-allowed for %s',
+        async (_param, url) => {
+          // Arrange
+          const searchSpy = jest.spyOn(tenantLeaseAdapter, 'searchLeases')
+          const nationalIdSpy = jest.spyOn(contactsAdapter, 'getByNationalId')
+
+          // Act
+          const res = await request(app.callback()).get(url)
+
+          // Assert
+          expect(res.status).toBe(400)
+          expect(res.body.reason).toBe('person-search-not-allowed')
+          expect(searchSpy).not.toHaveBeenCalled()
+          expect(nationalIdSpy).not.toHaveBeenCalled()
+        }
+      )
+    })
+
+    it('lets a staff token sort on tenantName', async () => {
+      // Arrange
+      const searchSpy = jest
+        .spyOn(tenantLeaseAdapter, 'searchLeases')
+        .mockResolvedValue(buildPaginatedResponse([]))
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?sortBy=tenantName'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sortBy: 'tenantName' })
+      )
+    })
+
+    it('returns contact ids only to a staff token that sends contactDetails=none', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          factory.leaseSearchResult.build({
+            contacts: [
+              {
+                contactCode: 'P158770',
+                name: 'Test Testsson',
+                email: null,
+                phone: null,
+                contactType: 'tenant',
+              },
+            ],
+          }),
+        ])
+      )
+      const lookupSpy = jest.spyOn(contactsAdapter, 'getByContactCodeBatch')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=none'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content[0].contacts).toEqual([
+        { contactCode: 'P158770', contactType: 'tenant' },
+      ])
+      expect(lookupSpy).not.toHaveBeenCalled()
+    })
+
+    it('keeps all lease fields for a staff token that sends contactDetails=none', async () => {
+      // Arrange
+      jest.spyOn(tenantLeaseAdapter, 'searchLeases').mockResolvedValue(
+        buildPaginatedResponse([
+          factory.leaseSearchResult.build({
+            buildingManager: 'Kim Exempel',
+            externalUrl: 'https://leasing.example.com/leases/1',
+            property: 'Exempelfastigheten 1',
+            districtName: 'Mitt',
+          }),
+        ])
+      )
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=none'
+      )
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content[0].buildingManager).toBe('Kim Exempel')
+      expect(res.body.content[0].externalUrl).toBe(
+        'https://leasing.example.com/leases/1'
+      )
+      expect(res.body.content[0].property).toBe('Exempelfastigheten 1')
+      expect(res.body.content[0].districtName).toBe('Mitt')
+    })
+
+    it('returns 400 for a contactDetails value other than none', async () => {
+      // Arrange
+      const searchSpy = jest.spyOn(tenantLeaseAdapter, 'searchLeases')
+
+      // Act
+      const res = await request(app.callback()).get(
+        '/leases/search?contactDetails=full'
+      )
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(searchSpy).not.toHaveBeenCalled()
     })
   })
 

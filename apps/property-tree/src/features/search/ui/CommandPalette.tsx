@@ -16,7 +16,10 @@ import {
 } from 'lucide-react'
 
 import { formatCurrency, formatDate } from '@/entities/lease'
-import { formatContactSearchName } from '@/entities/tenant'
+import {
+  formatContactSearchDetails,
+  formatContactSearchName,
+} from '@/entities/tenant'
 
 import { debounce } from '@/shared/lib/debounce'
 import { linkToWorkOrderInOdoo } from '@/shared/lib/odooUtils'
@@ -75,6 +78,7 @@ function getResultProps(item: CombinedSearchResult) {
         icon,
         label: item.contactCode,
         subtitle: formatContactSearchName(item),
+        details: formatContactSearchDetails(item),
         path: paths.tenant(item.contactCode),
         state: {},
       }
@@ -269,6 +273,7 @@ export function CommandPalette() {
                         label={props.label}
                         prefix={props.prefix}
                         subtitle={props.subtitle}
+                        details={props.details}
                         isSelected={selectedIndex === index}
                         onClick={() => handleSelect(props)}
                       />

@@ -103,6 +103,28 @@ describe(addAddressesToSearchHits, () => {
     expect(result.address).toBeNull()
   })
 
+  it('withholds the address when only the search hit is marked as protected', async () => {
+    // Arrange
+    const getByContactCodeBatch = jest.fn().mockResolvedValue({
+      ok: true,
+      data: [
+        factory.contactsServiceContact.build({
+          contactCode: 'P1',
+          protectedIdentity: false,
+        }),
+      ],
+    })
+
+    // Act
+    const [result] = await addAddressesToSearchHits(
+      [hit('P1', { fullName: '', protectedIdentity: true })],
+      { contacts: contactsReturning(getByContactCodeBatch) }
+    )
+
+    // Assert
+    expect(result.address).toBeNull()
+  })
+
   it('returns null for a contact without an address', async () => {
     const getByContactCodeBatch = jest.fn().mockResolvedValue({
       ok: true,

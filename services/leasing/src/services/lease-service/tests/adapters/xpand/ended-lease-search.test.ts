@@ -27,8 +27,9 @@ jest.mock('knex', () => () => {
 })
 
 // Column aliases the adapter must select: leaseId, leaseType, objectTypeCode,
-// startDate, lastDebitDate, createdDate, address, postalCode, city, rentalObjectCode,
-// property, districtName, contactCode, name, protectedIdentity (cmctc.lagsokt).
+// startDate, lastDebitDate, createdDate, noticeDate, address, postalCode, city,
+// rentalObjectCode, property, districtName, contactCode, name, protectedIdentity
+// (cmctc.lagsokt).
 const baseRow = {
   leaseId: '123-456-789/01   ',
   leaseType: 'Bostadskontrakt   ',
@@ -36,6 +37,7 @@ const baseRow = {
   startDate: new Date('2015-01-01'),
   lastDebitDate: new Date('2020-06-30'),
   createdDate: new Date('2014-12-01'),
+  noticeDate: null,
   address: 'Testgatan 1  ',
   postalCode: '12345 ',
   city: 'Teststad ',
@@ -84,6 +86,30 @@ describe('getAllEndedLeasesForSearch', () => {
         contactType: 'tenant',
       },
     ])
+  })
+
+  it('maps the notice date from hyobj.uppsdatum', async () => {
+    // Arrange
+    mockRows = [{ ...baseRow, noticeDate: new Date('2020-03-31') }]
+
+    // Act
+    const [lease] = await run()
+
+    // Assert
+    expect(lease.noticeDate).toEqual(new Date('2020-03-31'))
+    const text = JSON.stringify(mockCalls.map((c) => c.args))
+    expect(text).toContain('hyobj.uppsdatum as noticeDate')
+  })
+
+  it('returns a null notice date when the lease has none', async () => {
+    // Arrange
+    mockRows = [baseRow]
+
+    // Act
+    const [lease] = await run()
+
+    // Assert
+    expect(lease.noticeDate).toBeNull()
   })
 
   it('labels a parking lease "Parkering"', async () => {

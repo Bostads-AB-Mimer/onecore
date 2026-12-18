@@ -1,6 +1,7 @@
 import { logger } from '@onecore/utilities'
 import { ContactLookup } from './sync-invoice-recipient'
 import { REDACTED } from './protected-tenants'
+import { getPrimaryEmail } from '../../scripts/sync-contacts/payload'
 
 /**
  * What became of a protected identity's details:
@@ -12,7 +13,7 @@ import { REDACTED } from './protected-tenants'
  */
 export type ProtectedIdentityDetails = 'shown' | 'withheld' | 'unavailable'
 
-/** The identity fields of the legacy leasing Contact/Tenant model. */
+/** The fields leasing's legacy Contact/Tenant model hides for a protected identity. */
 type LegacyIdentity = {
   contactCode: string
   protectedIdentity: boolean
@@ -21,24 +22,32 @@ type LegacyIdentity = {
   fullName: string
   nationalRegistrationNumber: string
   birthDate: Date
+  emailAddress?: string
 }
 
 /**
- * Fills in the identity fields leasing hides for every protected identity,
- * taking them from the contacts service — the only source allowed to decide
- * what of a protected identity may be shown. Pass `tenantAwareContactLookup`
- * so redaction is lifted for tenants (checked against Tenfast) and invoice
- * recipients, whose data in Xpand is already anonymised.
+ * Fills in the identity fields and e-mail address leasing hides for every
+ * protected identity, taking them from the contacts service — the only source
+ * allowed to decide what of a protected identity may be shown. Pass
+ * `tenantAwareContactLookup` so redaction is lifted for tenants (checked
+ * against Tenfast) and invoice recipients, whose data in Xpand is already
+ * anonymised.
  *
  * A protected identity gets `protectedIdentityDetails` so clients can tell
  * withheld details from a failed lookup. Fails closed: if the contacts
- * service fails, or redacts the contact itself, the identity fields are
- * returned unchanged (still redacted).
+ * service fails, or redacts the contact itself, the identity fields and
+ * e-mail address are returned as leasing sent them — left out, or 'redacted'
+ * when CONTACT_DETAILS__MODE is not 'real'.
  */
 export const withProtectedIdentityDetails = async <T extends LegacyIdentity>(
   contacts: ContactLookup,
   legacy: T
-): Promise<T & { protectedIdentityDetails?: ProtectedIdentityDetails }> => {
+): Promise<
+  T & {
+    emailAddress?: string
+    protectedIdentityDetails?: ProtectedIdentityDetails
+  }
+> => {
   if (!legacy.protectedIdentity) return legacy
 
   const result = await contacts
@@ -87,5 +96,7 @@ export const withProtectedIdentityDetails = async <T extends LegacyIdentity>(
     birthDate: personal.birthDate
       ? new Date(personal.birthDate)
       : legacy.birthDate,
+    // The contacts service has already applied CONTACT_DETAILS__MODE to it.
+    emailAddress: getPrimaryEmail(contact),
   }
 }

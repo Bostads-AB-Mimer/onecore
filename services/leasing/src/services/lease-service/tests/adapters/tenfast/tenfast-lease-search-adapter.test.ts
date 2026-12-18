@@ -1810,6 +1810,67 @@ describe('tenfast-lease-search-adapter', () => {
   })
 
   describe('fetchAllLeasesForCache', () => {
+    it('maps the handled cancellation date to noticeDate', async () => {
+      // Arrange
+      const terminated = factory.tenfastLease.build({
+        cancellation: {
+          requested: true,
+          cancelled: false,
+          handledAt: new Date('2024-05-15'),
+        },
+      })
+      jest.spyOn(tenfastAdapter, 'getAllLeases').mockResolvedValue({
+        ok: true,
+        data: [terminated],
+      })
+
+      // Act
+      const [lease] = await tenfastLeaseSearchAdapter.fetchAllLeasesForCache()
+
+      // Assert
+      expect(lease.noticeDate).toEqual(new Date('2024-05-15'))
+    })
+
+    it('returns a null noticeDate while the cancellation is not handled', async () => {
+      // Arrange
+      const running = factory.tenfastLease.build({
+        cancellation: { requested: true, cancelled: false, handledAt: null },
+      })
+      jest.spyOn(tenfastAdapter, 'getAllLeases').mockResolvedValue({
+        ok: true,
+        data: [running],
+      })
+
+      // Act
+      const [lease] = await tenfastLeaseSearchAdapter.fetchAllLeasesForCache()
+
+      // Assert
+      expect(lease.noticeDate).toBeNull()
+    })
+
+    it.each([
+      ['no longer requested', { requested: false, cancelled: false }],
+      ['cancelled', { requested: true, cancelled: true }],
+    ])(
+      'returns a null noticeDate for a withdrawn notice (%s) that kept its handledAt',
+      async (_case, state) => {
+        // Arrange
+        const withdrawn = factory.tenfastLease.build({
+          cancellation: { ...state, handledAt: new Date('2024-05-15') },
+        })
+        jest.spyOn(tenfastAdapter, 'getAllLeases').mockResolvedValue({
+          ok: true,
+          data: [withdrawn],
+        })
+
+        // Act
+        const [lease] = await tenfastLeaseSearchAdapter.fetchAllLeasesForCache()
+
+        // Assert
+        expect(lease.noticeDate).toBeNull()
+      }
+    )
+
     it('excludes voided and archived leases from the full sync', async () => {
       // Arrange
       const active = factory.tenfastLease.build({

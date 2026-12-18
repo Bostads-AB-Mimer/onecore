@@ -1,8 +1,12 @@
 import * as factory from './factories'
 import { mapLeasesToLfExportRows } from '../services/lf-export'
-import { toYearMonthDayString } from '../adapters/tenfast/schemas'
+import {
+  YearMonthDayStringSchema,
+  toYearMonthDayString,
+} from '../adapters/tenfast/schemas'
 
 const ARTICLE_ID = 'home-insurance-article-id'
+const TODAY = YearMonthDayStringSchema.parse('2026-12-15')
 
 const makeInsuranceRow = (overrides = {}) =>
   factory.tenfastInvoiceRow.build({
@@ -26,7 +30,7 @@ const makeLease = (overrides = {}) =>
 describe(mapLeasesToLfExportRows, () => {
   describe('status derivation', () => {
     it('returns G for active lease with no to-date on insurance row', () => {
-      const rows = mapLeasesToLfExportRows([makeLease()], ARTICLE_ID)
+      const rows = mapLeasesToLfExportRows([makeLease()], ARTICLE_ID, TODAY)
 
       expect(rows).toHaveLength(1)
       expect(rows[0].leaseStatus).toBe('G')
@@ -35,7 +39,8 @@ describe(mapLeasesToLfExportRows, () => {
     it('returns K for upcoming lease with no to-date on insurance row', () => {
       const rows = mapLeasesToLfExportRows(
         [makeLease({ stage: 'upcoming' })],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(1)
@@ -53,7 +58,8 @@ describe(mapLeasesToLfExportRows, () => {
             ],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(1)
@@ -72,11 +78,66 @@ describe(mapLeasesToLfExportRows, () => {
             ],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(1)
       expect(rows[0].leaseStatus).toBe('*')
+    })
+
+    it('returns G with no to-date when a price change ended the first row', () => {
+      // Arrange
+      const lease = makeLease({
+        hyror: [
+          makeInsuranceRow({
+            amount: 114,
+            from: toYearMonthDayString(new Date('2026-01-01')),
+            to: toYearMonthDayString(new Date('2026-12-31')),
+          }),
+          makeInsuranceRow({
+            amount: 115,
+            from: toYearMonthDayString(new Date('2027-01-01')),
+            to: null,
+          }),
+        ],
+      })
+
+      // Act
+      const rows = mapLeasesToLfExportRows([lease], ARTICLE_ID, TODAY)
+
+      // Assert
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({
+        leaseStatus: 'G',
+        rowToDate: null,
+        annualRent: 114,
+      })
+      expect(rows[0].rowFromDate).toBeSameDayAs(new Date('2026-01-01'))
+    })
+
+    it('returns * with the last end date when the row after a price change is cancelled', () => {
+      // Arrange
+      const lease = makeLease({
+        hyror: [
+          makeInsuranceRow({
+            from: toYearMonthDayString(new Date('2026-01-01')),
+            to: toYearMonthDayString(new Date('2026-12-31')),
+          }),
+          makeInsuranceRow({
+            from: toYearMonthDayString(new Date('2027-01-01')),
+            to: toYearMonthDayString(new Date('2027-03-31')),
+          }),
+        ],
+      })
+
+      // Act
+      const rows = mapLeasesToLfExportRows([lease], ARTICLE_ID, TODAY)
+
+      // Assert
+      expect(rows).toHaveLength(1)
+      expect(rows[0].leaseStatus).toBe('*')
+      expect(rows[0].rowToDate).toBeSameDayAs(new Date('2027-03-31'))
     })
   })
 
@@ -88,7 +149,8 @@ describe(mapLeasesToLfExportRows, () => {
             hyresgaster: [factory.tenfastTenant.build({ idbeteckning: null })],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -101,7 +163,8 @@ describe(mapLeasesToLfExportRows, () => {
             hyresgaster: [factory.tenfastTenant.build({ isCompany: true })],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -114,7 +177,8 @@ describe(mapLeasesToLfExportRows, () => {
             hyror: [makeInsuranceRow({ from: null })],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -129,7 +193,8 @@ describe(mapLeasesToLfExportRows, () => {
             ],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -138,7 +203,8 @@ describe(mapLeasesToLfExportRows, () => {
     it('excludes leases where insurance row has a negative amount', () => {
       const rows = mapLeasesToLfExportRows(
         [makeLease({ hyror: [makeInsuranceRow({ amount: -93 })] })],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -147,7 +213,8 @@ describe(mapLeasesToLfExportRows, () => {
     it('excludes leases with no rental object', () => {
       const rows = mapLeasesToLfExportRows(
         [makeLease({ hyresobjekt: [] })],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(0)
@@ -162,7 +229,8 @@ describe(mapLeasesToLfExportRows, () => {
 
       const rows = mapLeasesToLfExportRows(
         [makeLease({ hyresgaster: [company, person] })],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(1)
@@ -199,7 +267,7 @@ describe(mapLeasesToLfExportRows, () => {
         hyresobjekt: [rentalObject],
       })
 
-      const rows = mapLeasesToLfExportRows([lease], ARTICLE_ID)
+      const rows = mapLeasesToLfExportRows([lease], ARTICLE_ID, TODAY)
 
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({
@@ -227,7 +295,8 @@ describe(mapLeasesToLfExportRows, () => {
             hyresobjekt: [factory.tenfastRentalObject.build({ kvm: 75.7 })],
           }),
         ],
-        ARTICLE_ID
+        ARTICLE_ID,
+        TODAY
       )
 
       expect(rows).toHaveLength(1)

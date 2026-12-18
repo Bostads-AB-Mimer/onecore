@@ -152,7 +152,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get contacts matching lease search filters
    *     tags:
    *       - Lease service
-   *     description: Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact with protected identity and for a contact the contacts service has no record of.
+   *     description: Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact the contacts service has no record of, and for a contact with protected identity unless they are a tenant or an invoice recipient.
    *     parameters:
    *       - in: query
    *         name: q
