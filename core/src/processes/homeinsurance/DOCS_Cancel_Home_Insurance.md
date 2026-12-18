@@ -82,7 +82,7 @@ sequenceDiagram
     end
 
     opt the insurance does not already end on endDate
-        Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(each row in force replaced by a copy<br/>with To set to endDate; rows starting<br/>after endDate removed, and a row not<br/>yet started that starts on endDate —<br/>a lease to come cancelled on its<br/>first day keeps no row)
+        Leasing ->> Tenfast: Update Lease Invoice Rows<br/>(each row in force replaced by a copy<br/>with To set to endDate; rows starting<br/>after endDate removed, and a row not<br/>yet started that starts on endDate —<br/>a lease to come cancelled on its<br/>first day keeps no row; one that<br/>follows on from a row ending the<br/>day before is ended on endDate instead)
         Tenfast -->> Leasing: Updated
     end
     Leasing -->> Core: Result

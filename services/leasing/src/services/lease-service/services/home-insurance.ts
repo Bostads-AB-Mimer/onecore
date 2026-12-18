@@ -176,11 +176,13 @@ export const planHomeInsuranceCancel = (
     return undefined
   }
 
-  // A row starting on endDate is only kept if it has already started (today)
+  // A row starting on endDate is removed only if it has not started and no row
+  // ends the day before it; one that follows on (a price change) is ended instead
   const removed = valid.filter(
     (row) =>
       !!row.from &&
-      (row.from > endDate || (row.from === endDate && row.from > today))
+      (row.from > endDate ||
+        (row.from === endDate && row.from > today && !rowBefore(row, valid)))
   )
   const removedIds = new Set(removed.map((row) => row._id))
   const toEnd = valid.filter(
