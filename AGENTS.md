@@ -17,6 +17,7 @@ onecore/
 │   ├── types/
 │   └── utilities/
 ├── services/             # Microservices providing ONECore features
+│   ├── booking/
 │   ├── communication/
 │   ├── contacts/
 │   ├── economy/
