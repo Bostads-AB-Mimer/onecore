@@ -261,12 +261,14 @@ export const TenfastTenantSchema = z.object({
 
 export const TenfastAccountConfigurationSchema = z.object({
   accountNr: z.number(),
-  categoryCode: z.string(),
-  debitType: z.string(),
-  costCenter: z.string(),
-  property: z.string(),
-  freeText: z.string(),
-  projectCode: z.string(),
+  // Tenfast sends '' for fields that aren't filled in. Null and missing are
+  // accepted too, so that one empty field can't fail the whole article.
+  categoryCode: z.string().nullish(),
+  debitType: z.string().nullish(),
+  costCenter: z.string().nullish(),
+  property: z.string().nullish(),
+  freeText: z.string().nullish(),
+  projectCode: z.string().nullish(),
 })
 
 export type TenfastAccountConfiguration = z.infer<

@@ -34,6 +34,7 @@ import {
   createCustomerLedgerRow,
   getPeriodInformationFromDateStrings,
 } from '@src/services/common/adapters/xledger-adapter'
+import { VOLUNTARY_VAT_ACCOUNTS } from '@src/services/common/voluntary-vat-accounts'
 import {
   addAccountInformation,
   getAggregatedInvoiceRows,
@@ -346,12 +347,10 @@ const isoDateString = (xledgerDate: string) =>
 
 const getTaxRule = (totalAmount: number, totalVat: number, account: string) => {
   const vatRate = Math.round((totalVat * 100) / (totalAmount - totalVat))
-  // Accounts with tax rule 208 instead of 2 for 25% VAT
-  const accounts208 = ['3012', '3014', '3016']
 
   switch (vatRate) {
     case 25:
-      return accounts208.includes(account) ? '208' : '2'
+      return VOLUNTARY_VAT_ACCOUNTS.includes(account) ? '208' : '2'
     case 12:
       return '21'
     case 6:

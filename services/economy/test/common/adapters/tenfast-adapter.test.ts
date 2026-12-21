@@ -2620,8 +2620,8 @@ describe(getRentalLosses, () => {
 
   it('uses the rental loss accounts of an article that spells the debit type "Hyresbortfall"', async () => {
     // Arrange
-    mockAxios.request.mockImplementation(async (config: any) =>
-      config.url.includes('/reports/')
+    mockAxios.request.mockImplementation(async (config) =>
+      config.url?.includes('/reports/')
         ? { status: 200, data: [buildRentalLoss('RO1', [rentRow])] }
         : {
             status: 200,
@@ -2654,8 +2654,8 @@ describe(getRentalLosses, () => {
 
   it('reports an article with a "Hyresbortfall" income account but no cost account', async () => {
     // Arrange
-    mockAxios.request.mockImplementation(async (config: any) =>
-      config.url.includes('/reports/')
+    mockAxios.request.mockImplementation(async (config) =>
+      config.url?.includes('/reports/')
         ? { status: 200, data: [buildRentalLoss('RO1', [rentRow])] }
         : {
             status: 200,
@@ -2682,6 +2682,50 @@ describe(getRentalLosses, () => {
         rentalObject: 'RO1',
         error:
           'Hyresartikeln AVDFASTB saknar konton för hyresbortfall (Intäkter och/eller Kostnad/Inköp)',
+      },
+    ])
+  })
+
+  it('reports an article whose rental loss configurations have different cost accounts', async () => {
+    // Arrange
+    mockAxios.request.mockImplementation(async (config) =>
+      config.url?.includes('/reports/')
+        ? { status: 200, data: [buildRentalLoss('RO1', [rentRow])] }
+        : {
+            status: 200,
+            data: TenfastRentArticleFactory.build({
+              code: 'AVDFASTB',
+              accountConfigurations: [
+                TenfastAccountConfigurationFactory.build({
+                  accountNr: 3099,
+                  debitType: 'HYRESBORTFALL',
+                }),
+                TenfastAccountConfigurationFactory.build({
+                  accountNr: 3090,
+                  categoryCode: 'Kostnad/Inköp',
+                  debitType: 'HYRESBORTFALL',
+                }),
+                TenfastAccountConfigurationFactory.build({
+                  accountNr: 3082,
+                  categoryCode: 'Kostnad/Inköp',
+                  debitType: 'Hyresbortfall',
+                }),
+              ],
+            }),
+          }
+    )
+
+    // Act
+    const result = await getRentalLosses(company, reportId)
+
+    // Assert
+    assert(result.ok)
+    expect(result.data.rentalLosses[0].rentalLossRows).toEqual([])
+    expect(result.data.errors).toEqual([
+      {
+        rentalObject: 'RO1',
+        error:
+          'Hyresartikeln AVDFASTB har flera olika konton för hyresbortfall (Intäkter och/eller Kostnad/Inköp)',
       },
     ])
   })
@@ -2997,6 +3041,122 @@ describe(getInvoicesNotExported, () => {
         code: 'rent-article-missing-income-account',
         rentArticle: 'AVDFASTM',
         error: 'Hyresartikeln AVDFASTM har inget konto för kategorin Intäkter',
+      },
+    ])
+  })
+
+  it.each([null, undefined])(
+    'reports a missing income account when category and debit type are %p',
+    async (missing) => {
+      // Arrange
+      const record = mockTenfast(
+        [TenfastInvoiceRowFactory.build({ article: 'a-1' })],
+        async () => ({
+          status: 200,
+          data: {
+            ...TenfastRentArticleFactory.build({ code: 'AVDFASTM' }),
+            accountConfigurations: [
+              {
+                ...TenfastAccountConfigurationFactory.build(),
+                categoryCode: missing,
+                debitType: missing,
+              },
+            ],
+          },
+        })
+      )
+
+      // Act
+      const result = await getInvoicesNotExported(1000, company)
+
+      // Assert
+      assert(result.ok)
+      expect(result.data.invoices).toEqual([])
+      expect(result.data.errors).toEqual([
+        expect.objectContaining({
+          invoiceNumber: record.ocrNumber,
+          code: 'rent-article-missing-income-account',
+        }),
+      ])
+    }
+  )
+
+  it.each([null, undefined])(
+    'exports an invoice whose article has %p for the optional accounting fields',
+    async (missing) => {
+      // Arrange
+      mockTenfast(
+        [TenfastInvoiceRowFactory.build({ article: 'a-1' })],
+        async () => ({
+          status: 200,
+          data: {
+            ...TenfastRentArticleFactory.build(),
+            accountConfigurations: [
+              {
+                accountNr: 3099,
+                categoryCode: 'Intäkter',
+                debitType: 'Hyra',
+                costCenter: missing,
+                property: missing,
+                freeText: missing,
+                projectCode: missing,
+              },
+            ],
+          },
+        })
+      )
+
+      // Act
+      const result = await getInvoicesNotExported(1000, company)
+
+      // Assert
+      assert(result.ok)
+      expect(result.data.errors).toEqual([])
+      expect(result.data.invoices[0].invoiceRows[0]).toMatchObject({
+        account: '3099',
+        costCode: undefined,
+        property: undefined,
+        projectCode: undefined,
+        freeCode: '',
+      })
+    }
+  )
+
+  it('leaves out an invoice whose article has two different income accounts', async () => {
+    // Arrange
+    const record = mockTenfast(
+      [TenfastInvoiceRowFactory.build({ article: 'a-1' })],
+      async () => ({
+        status: 200,
+        data: TenfastRentArticleFactory.build({
+          code: 'AVDFASTB',
+          accountConfigurations: [
+            TenfastAccountConfigurationFactory.build({
+              accountNr: 3099,
+              debitType: 'Hyra',
+            }),
+            TenfastAccountConfigurationFactory.build({
+              accountNr: 3011,
+              debitType: 'HYRA',
+            }),
+          ],
+        }),
+      })
+    )
+
+    // Act
+    const result = await getInvoicesNotExported(1000, company)
+
+    // Assert
+    assert(result.ok)
+    expect(result.data.invoices).toEqual([])
+    expect(result.data.errors).toEqual([
+      {
+        invoiceNumber: record.ocrNumber,
+        code: 'rent-article-conflicting-income-accounts',
+        rentArticle: 'AVDFASTB',
+        error:
+          'Hyresartikeln AVDFASTB har flera olika konton för kategorin Intäkter',
       },
     ])
   })

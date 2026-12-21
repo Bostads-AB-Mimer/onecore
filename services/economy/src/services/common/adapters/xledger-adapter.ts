@@ -24,6 +24,7 @@ import { z } from 'zod'
 import config from '../../../common/config'
 import { AdapterResult, InvoiceDataRow } from '../../../common/types'
 import { InvoiceWithAccounting } from '@src/common/types/typesv2'
+import { VOLUNTARY_VAT_ACCOUNTS } from '../voluntary-vat-accounts'
 
 const XledgerAuthHeader = {
   Authorization: 'token ' + config.xledger.apiToken,
@@ -1967,13 +1968,9 @@ export const transformContact = (contact: InvoiceDataRow): InvoiceDataRow => {
 }
 
 const getTaxRuleFromPercentage = (vatPercentage: number, account: string) => {
-  // Income accounts with voluntary VAT liability (frivillig skattskyldighet)
-  // for premises. 3098 is the fixed rent reduction (article AVDFASTLM).
-  const accounts208 = ['3012', '3014', '3016', '3098']
-
   switch (vatPercentage) {
     case 0.25:
-      return accounts208.includes(account) ? '208N' : '2N'
+      return VOLUNTARY_VAT_ACCOUNTS.includes(account) ? '208N' : '2N'
     case 0.12:
       return '21N'
     case 0.06:

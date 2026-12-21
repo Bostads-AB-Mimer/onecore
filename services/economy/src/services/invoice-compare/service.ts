@@ -8,7 +8,7 @@ import {
   makeTenfastRequest,
   getInvoiceArticle,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
-import { matchesAccountConfiguration } from '@src/common/adapters/tenfast/account-configuration'
+import { findAccountConfiguration } from '@src/common/adapters/tenfast/account-configuration'
 import { TenfastInvoiceRowSchema } from '@src/common/adapters/tenfast/schemas'
 import { getRentalSpecificRules } from '@src/services/invoice-service/adapters/xpand-db-adapter'
 
@@ -431,20 +431,15 @@ const getArticleInfos = async (
       continue
     }
 
-    const incomeConfiguration = result.data.accountConfigurations?.find(
-      (configuration) =>
-        matchesAccountConfiguration(configuration, {
-          categoryCode: 'Intäkter',
-          debitType: 'HYRA',
-        })
+    const incomeResult = findAccountConfiguration(
+      result.data.accountConfigurations,
+      { categoryCode: 'Intäkter', debitType: 'HYRA' }
     )
 
     infos.set(articleId, {
       code: result.data.code ?? articleId,
-      account:
-        incomeConfiguration?.accountNr !== undefined
-          ? String(incomeConfiguration.accountNr)
-          : '',
+      // Left empty for an article the export can't pick an account for.
+      account: incomeResult.ok ? String(incomeResult.data.accountNr) : '',
     })
   }
 
