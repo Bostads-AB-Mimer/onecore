@@ -416,6 +416,31 @@ describe('Debt Collection Service', () => {
       expect(getGeneratedInvoices()[0].invoice.lastDebitDate).toBeUndefined()
     })
 
+    it('uses the lease id, not the OCR number, as reference for a Tenfast invoice', async () => {
+      // Arrange
+      getInvoiceByOcr.mockResolvedValue({
+        ok: true,
+        data: {
+          invoice: createMockRentInvoice({
+            reference: '123456789012345',
+            leaseIds: ['REN-TAL-00-1001/01'],
+          }),
+        },
+      })
+
+      // Act
+      const result = await enrichRentInvoices(validCsv)
+
+      // Assert
+      expect(result.ok).toBe(true)
+      expect(getGeneratedInvoices()[0].invoice.reference).toBe(
+        'REN-TAL-00-1001/01'
+      )
+      expect(getGeneratedInvoices()[0].invoice.comment).toMatch(
+        /^REN-TAL-00-1001\/01 /
+      )
+    })
+
     it('fails without asking Xpand when a Tenfast lookup fails', async () => {
       getInvoiceByOcr.mockResolvedValueOnce({ ok: false, err: 'unknown' })
 
