@@ -464,7 +464,7 @@ export const enrichRentInvoices = async (
             // The lease id (e.g. 123-456-78-9012/01), as for Xpand invoices
             // and balance corrections. The Tenfast invoice's own reference
             // is its OCR number, which is shorter and would shift the rest
-            // of posts 129, 130 and 140.
+            // of posts 130 and 140.
             reference: getReferenceForInvoice(
               invoice.leaseIds,
               rentalPropertiesForInvoice
