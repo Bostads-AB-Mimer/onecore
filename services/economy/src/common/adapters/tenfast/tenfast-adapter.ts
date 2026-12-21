@@ -36,6 +36,10 @@ import {
   TenfastRentArticle,
   TenfastInvoiceState,
 } from './schemas'
+import {
+  findAccountConfiguration,
+  matchesAccountConfiguration,
+} from './account-configuration'
 
 import {
   Invoice,
@@ -1312,28 +1316,32 @@ const enrichInvoiceRowsWithAccounting = async (
       continue
     }
 
-    const accountConfiguration = article.accountConfigurations.find(
-      (accountConfiguration) => {
-        return (
-          accountConfiguration.categoryCode === 'Intäkter' &&
-          accountConfiguration.debitType === 'HYRA'
-        )
-      }
+    const accountConfigurationResult = findAccountConfiguration(
+      article.accountConfigurations,
+      { categoryCode: 'Intäkter', debitType: 'HYRA' }
     )
-    if (!accountConfiguration) {
+    if (!accountConfigurationResult.ok) {
       logger.error(
-        { article },
-        'Rent article has no account configuration for Intäkter'
+        { article, error: accountConfigurationResult.err },
+        'Rent article has no usable account configuration for Intäkter'
       )
       errors.push({
         invoiceNumber: invoice.invoiceId,
-        code: 'rent-article-missing-income-account',
         rentArticle: article.code ?? invoiceRow.rentArticle,
-        error: `Hyresartikeln ${article.code} har inget konto för kategorin Intäkter`,
+        ...(accountConfigurationResult.err === 'conflicting-accounts'
+          ? {
+              code: 'rent-article-conflicting-income-accounts',
+              error: `Hyresartikeln ${article.code} har flera olika konton för kategorin Intäkter`,
+            }
+          : {
+              code: 'rent-article-missing-income-account',
+              error: `Hyresartikeln ${article.code} har inget konto för kategorin Intäkter`,
+            }),
       })
       continue
     }
 
+    const accountConfiguration = accountConfigurationResult.data
     invoiceRowWithAccounting.account = accountConfiguration.accountNr.toString()
     invoiceRowWithAccounting.costCode =
       accountConfiguration.costCenter && accountConfiguration.costCenter !== ''
@@ -1348,7 +1356,7 @@ const enrichInvoiceRowsWithAccounting = async (
       accountConfiguration.projectCode !== ''
         ? accountConfiguration.projectCode
         : undefined
-    invoiceRowWithAccounting.freeCode = accountConfiguration.freeText
+    invoiceRowWithAccounting.freeCode = accountConfiguration.freeText ?? ''
 
     // A rental object (hyresobjekt) is normally required on every invoice row,
     // but certain article codes (e.g. invoice fees) are exempt via
@@ -2008,9 +2016,10 @@ export const mapToRentalLoss = async (
 
     const article = articleResult.data
     const rentalLossConfigurations =
-      article.accountConfigurations?.filter(
-        (accountConfiguration) =>
-          accountConfiguration.debitType === 'HYRESBORTFALL'
+      article.accountConfigurations?.filter((accountConfiguration) =>
+        matchesAccountConfiguration(accountConfiguration, {
+          debitType: 'HYRESBORTFALL',
+        })
       ) ?? []
 
     // Only include rows whose article actually has rental loss
@@ -2019,25 +2028,32 @@ export const mapToRentalLoss = async (
       continue
     }
 
-    const incomeConfiguration = rentalLossConfigurations.find(
-      (accountConfiguration) => accountConfiguration.categoryCode === 'Intäkter'
-    )
-    const costConfiguration = rentalLossConfigurations.find(
-      (accountConfiguration) =>
-        accountConfiguration.categoryCode === 'Kostnad/Inköp'
-    )
+    const incomeResult = findAccountConfiguration(rentalLossConfigurations, {
+      categoryCode: 'Intäkter',
+      debitType: 'HYRESBORTFALL',
+    })
+    const costResult = findAccountConfiguration(rentalLossConfigurations, {
+      categoryCode: 'Kostnad/Inköp',
+      debitType: 'HYRESBORTFALL',
+    })
 
-    if (!incomeConfiguration || !costConfiguration) {
+    if (!incomeResult.ok || !costResult.ok) {
+      const hasConflict = [incomeResult, costResult].some(
+        (result) => !result.ok && result.err === 'conflicting-accounts'
+      )
       logger.error(
-        { article },
-        'Rent article is missing rental loss account configuration'
+        { article, hasConflict },
+        'Rent article has no usable rental loss account configuration'
       )
       errors.push({
         rentalObject: rentalObjectExternalId,
-        error: `Hyresartikeln ${article.code} saknar konton för hyresbortfall (Intäkter och/eller Kostnad/Inköp)`,
+        error: `Hyresartikeln ${article.code} ${hasConflict ? 'har flera olika' : 'saknar'} konton för hyresbortfall (Intäkter och/eller Kostnad/Inköp)`,
       })
       continue
     }
+
+    const incomeConfiguration = incomeResult.data
+    const costConfiguration = costResult.data
 
     const row: Omit<RentalLossRow, 'amount' | 'totalAmount'> = {
       vat: hyra.vat,
