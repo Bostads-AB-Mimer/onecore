@@ -25,18 +25,6 @@ export const rightPad = (
   return value.toString().substring(0, length).padEnd(length, padChar)
 }
 
-// A lease id such as 123-456-78-9012/01 starts the comment of posts 130
-// and 140, and Sergel reads the rest of the comment at fixed positions.
-const LEASE_REFERENCE_WIDTH = 18
-
-/**
- * Pads the lease id so a missing one doesn't shift the rest of the comment.
- * Unlike rightPad it never cuts: the few longer ids (…/141, …/03T) are
- * written whole rather than as another lease's id.
- */
-export const padLeaseReference = (reference: string) =>
-  reference.padEnd(LEASE_REFERENCE_WIDTH, ' ')
-
 export const getYearString = (date: Date) => {
   return date.getFullYear().toString().slice(2, 4)
 }

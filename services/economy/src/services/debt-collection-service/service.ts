@@ -15,12 +15,7 @@ import {
 import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
 import generateInkassoSergelFile from './converters/generateInkassoSergelFile'
-import {
-  getDateString,
-  joinStrings,
-  padLeaseReference,
-  rightPad,
-} from './converters/utils'
+import { getDateString, joinStrings, rightPad } from './converters/utils'
 import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
@@ -329,6 +324,11 @@ const getTypeCaption = (
     ),
   ]
 
+  if (rows.length === 0) {
+    throw new Error(
+      `Rental property ${rentalPropertyId} not found in Xpand company 001`
+    )
+  }
   if (captions.length === 0) {
     throw new Error(
       `No object type in Xpand for rental property ${rentalPropertyId}`
@@ -1015,7 +1015,7 @@ const createRentInvoiceComment = (
   rentalProperty: RentalProperty
 ) => {
   return joinStrings([
-    padLeaseReference(invoice.reference),
+    invoice.reference,
     ' ',
     `${getDateString(invoice.fromDate)}-${getDateString(invoice.toDate)}`,
     ' Enhet:',

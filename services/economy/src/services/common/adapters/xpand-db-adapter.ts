@@ -122,14 +122,14 @@ const RENTAL_PROPERTY_TYPE_TABLES = [
   { entityTable: 'babps', typeTable: 'babpt', typeKey: 'keybabpt' },
   { entityTable: 'balok', typeTable: 'balot', typeKey: 'keybalot' },
   { entityTable: 'bahyr', typeTable: 'bahyt', typeKey: 'keybahyt' },
-]
+] as const
 
 // Only Bostads AB Mimer (company 001) sends rent to debt collection. The
 // same rental id can also be found in company 006 (Björnklockan) or 999
 // (sold properties), with another type.
 const DEBT_COLLECTION_COMPANY_CODE = '001'
 
-type XpandRentalPropertyTypeRow = {
+export type XpandRentalPropertyTypeRow = {
   rentalId: string
   typeCaption: string | null
   deleteMark: number | null
@@ -142,6 +142,38 @@ export type XpandRentalPropertyType = {
   // for a rental object that has been removed since
   isDeleted: boolean
 }
+
+type RentalPropertyTypeTables = (typeof RENTAL_PROPERTY_TYPE_TABLES)[number]
+
+// Exported for tests: the company filter is the part that matters
+export const buildRentalPropertyTypeQuery = (
+  { entityTable, typeTable, typeKey }: RentalPropertyTypeTables,
+  rentalIds: string[]
+) =>
+  db
+    .select(
+      'babuf.hyresid AS rentalId',
+      `${typeTable}.caption AS typeCaption`,
+      'babuf.deletemark AS deleteMark'
+    )
+    .from('babuf')
+    .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
+    .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
+    .leftJoin(typeTable, `${entityTable}.${typeKey}`, `${typeTable}.${typeKey}`)
+    .where('cmobj.keycmobt', entityTable)
+    .where('babuf.cmpcode', DEBT_COLLECTION_COMPANY_CODE)
+    .whereIn('babuf.hyresid', rentalIds)
+
+export const toRentalPropertyType = ({
+  rentalId,
+  typeCaption,
+  deleteMark,
+}: XpandRentalPropertyTypeRow): XpandRentalPropertyType => ({
+  rentalId,
+  typeCaption,
+  // A non-zero deletemark marks a removed row; 0 and NULL do not
+  isDeleted: Boolean(deleteMark),
+})
 
 /**
  * The Xpand type caption of each rental property, whichever system the rest
@@ -160,35 +192,16 @@ export const getRentalPropertyTypes = async (
 
   try {
     const results = await Promise.all(
-      RENTAL_PROPERTY_TYPE_TABLES.map(({ entityTable, typeTable, typeKey }) =>
+      RENTAL_PROPERTY_TYPE_TABLES.map((tables) =>
         queryInChunks(rentalIds, (rentalIdChunk) =>
-          db
-            .select(
-              'babuf.hyresid AS rentalId',
-              `${typeTable}.caption AS typeCaption`,
-              'babuf.deletemark AS deleteMark'
-            )
-            .from('babuf')
-            .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
-            .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
-            .leftJoin(
-              typeTable,
-              `${entityTable}.${typeKey}`,
-              `${typeTable}.${typeKey}`
-            )
-            .where('cmobj.keycmobt', entityTable)
-            .where('babuf.cmpcode', DEBT_COLLECTION_COMPANY_CODE)
-            .whereIn('babuf.hyresid', rentalIdChunk)
-            .then(trimStrings<XpandRentalPropertyTypeRow[]>)
+          buildRentalPropertyTypeQuery(tables, rentalIdChunk).then(
+            trimStrings<XpandRentalPropertyTypeRow[]>
+          )
         )
       )
     )
 
-    return results.flat().map(({ rentalId, typeCaption, deleteMark }) => ({
-      rentalId,
-      typeCaption,
-      isDeleted: Boolean(deleteMark),
-    }))
+    return results.flat().map(toRentalPropertyType)
   } catch (err: unknown) {
     logger.error({ err }, 'xpand-db-adapter.getRentalPropertyTypes')
     throw err

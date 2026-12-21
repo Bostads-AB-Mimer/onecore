@@ -533,7 +533,6 @@ describe('Debt Collection Service', () => {
           'has an empty caption',
           [{ rentalId: 'REN-TAL-00-1001', typeCaption: '', isDeleted: false }],
         ],
-        ['does not have the rental property', []],
       ])('stops the file when Xpand %s', async (_, types) => {
         // Arrange
         getXpandRentalPropertyTypes.mockResolvedValue(types)
@@ -546,6 +545,23 @@ describe('Debt Collection Service', () => {
         if (!result.ok) {
           expect(result.error.message).toBe(
             'No object type in Xpand for rental property REN-TAL-00-1001'
+          )
+        }
+        expect(generateInkassoSergelFile).not.toHaveBeenCalled()
+      })
+
+      it('stops the file when Xpand company 001 does not have the rental property', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+          expect(result.error.message).toBe(
+            'Rental property REN-TAL-00-1001 not found in Xpand company 001'
           )
         }
         expect(generateInkassoSergelFile).not.toHaveBeenCalled()

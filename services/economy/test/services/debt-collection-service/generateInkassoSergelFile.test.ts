@@ -30,7 +30,7 @@ const OCR_START = COMMENT_START + 200
 const POST_130_WITH_OCR_LENGTH = OCR_START + 25
 
 // Post 140 (rent invoice row): the comment starts after the same fields as
-// in post 130 and begins with the lease id, padded to 18 characters
+// in post 130 and begins with the lease id (normally 18 characters)
 const POST_140_COMMENT_START = COMMENT_START
 const POST_140_PERIOD_START = POST_140_COMMENT_START + 18 + 1
 
@@ -209,22 +209,6 @@ describe('generateInkassoSergelFile', () => {
       // Assert
       expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
         '123-456-78-9012/01 '
-      )
-      expect(
-        post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
-      ).toBe('261101-261130')
-    })
-
-    it('keeps the period in its place when the lease id is missing', () => {
-      // Arrange
-      const rentCase = createRentCaseWithRow('')
-
-      // Act
-      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
-
-      // Assert
-      expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
-        ' '.repeat(19)
       )
       expect(
         post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)

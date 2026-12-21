@@ -8,7 +8,6 @@ import {
   getDateString,
   joinStrings,
   leftPad,
-  padLeaseReference,
   rightPad,
 } from './utils'
 
@@ -112,7 +111,7 @@ const createInvoiceRow = (
     rightPad('', 5, ' '),
     leftPad(formatNumber(row.amount), 12, '0'),
     rightPad(invoiceNumber, 20, ' '),
-    padLeaseReference(reference),
+    reference,
     ' ',
     rightPad(
       fromDate && toDate
