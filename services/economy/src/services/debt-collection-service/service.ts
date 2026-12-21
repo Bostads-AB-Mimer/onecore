@@ -15,7 +15,12 @@ import {
 import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
 import generateInkassoSergelFile from './converters/generateInkassoSergelFile'
-import { getDateString, joinStrings, rightPad } from './converters/utils'
+import {
+  getDateString,
+  joinStrings,
+  padLeaseReference,
+  rightPad,
+} from './converters/utils'
 import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
@@ -1010,7 +1015,7 @@ const createRentInvoiceComment = (
   rentalProperty: RentalProperty
 ) => {
   return joinStrings([
-    invoice.reference,
+    padLeaseReference(invoice.reference),
     ' ',
     `${getDateString(invoice.fromDate)}-${getDateString(invoice.toDate)}`,
     ' Enhet:',

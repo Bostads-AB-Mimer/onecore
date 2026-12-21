@@ -3,7 +3,10 @@ import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
 } from '@src/services/common/types'
-import { createMockContact } from './__mocks__/tenfast-adapter'
+import {
+  createMockContact,
+  createMockRentInvoiceRow,
+} from './__mocks__/tenfast-adapter'
 
 // Post 120 (debtor), 0-based string indexes:
 // 120 | space | personnummer 10 | name 36 | street 36 | postal code 5 |
@@ -25,6 +28,11 @@ const POST_120_LENGTH = CITY_START + 28 + 12 + 1
 const COMMENT_START = 58
 const OCR_START = COMMENT_START + 200
 const POST_130_WITH_OCR_LENGTH = OCR_START + 25
+
+// Post 140 (rent invoice row): the comment starts after the same fields as
+// in post 130 and begins with the lease id, padded to 18 characters
+const POST_140_COMMENT_START = COMMENT_START
+const POST_140_PERIOD_START = POST_140_COMMENT_START + 18 + 1
 
 const createCase = (
   invoice: Partial<DebtCollectionInvoice>
@@ -55,6 +63,22 @@ const getPost130 = (file: string) => {
   }
   return post
 }
+
+const getPost140 = (file: string) => {
+  const post = file.split('\n').find((line) => line.startsWith('140'))
+  if (!post) {
+    throw new Error('No post 140 in the file')
+  }
+  return post
+}
+
+const createRentCaseWithRow = (reference: string) =>
+  createCase({
+    reference,
+    fromDate: new Date('2026-11-01'),
+    toDate: new Date('2026-11-30'),
+    rows: [createMockRentInvoiceRow({ invoiceRowText: 'Hyra' })],
+  })
 
 const getPost120 = (file: string) => {
   const post = file.split('\n').find((line) => line.startsWith('120'))
@@ -171,6 +195,60 @@ describe('generateInkassoSergelFile', () => {
       // Assert
       expect(post).toHaveLength(COMMENT_START + 'Hyra december'.length)
       expect(post.slice(COMMENT_START)).toBe('Hyra december')
+    })
+  })
+
+  describe('post 140', () => {
+    it('starts the comment with the lease id', () => {
+      // Arrange
+      const rentCase = createRentCaseWithRow('123-456-78-9012/01')
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
+        '123-456-78-9012/01 '
+      )
+      expect(
+        post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
+      ).toBe('261101-261130')
+    })
+
+    it('keeps the period in its place when the lease id is missing', () => {
+      // Arrange
+      const rentCase = createRentCaseWithRow('')
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
+        ' '.repeat(19)
+      )
+      expect(
+        post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
+      ).toBe('261101-261130')
+    })
+
+    it.each([
+      '123-456-78-9012/141',
+      '123-456-78-9012/03T',
+      '123-456-78-9012/04T4',
+    ])('writes a longer lease id (%s) whole', (reference) => {
+      // Arrange
+      const rentCase = createRentCaseWithRow(reference)
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(
+        post.slice(
+          POST_140_COMMENT_START,
+          POST_140_COMMENT_START + reference.length + 1
+        )
+      ).toBe(`${reference} `)
     })
   })
 })
