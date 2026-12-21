@@ -1039,6 +1039,23 @@ describe('Tenfast Adapter', () => {
       })
     })
 
+    it('should accept an article whose includeInContract is null', async () => {
+      const mockArticle = TenfastRentArticleFactory.build({
+        includeInContract: null,
+      })
+      mockAxios.request.mockResolvedValue({
+        status: 200,
+        data: mockArticle,
+      })
+
+      const result = await getInvoiceArticle('6b1bd498240e6c0cee3add80')
+
+      expect(result).toEqual({
+        ok: true,
+        data: mockArticle,
+      })
+    })
+
     it('should return error when article is not found', async () => {
       mockAxios.request.mockResolvedValue({
         status: 404,
@@ -2577,6 +2594,26 @@ describe(getRentalLosses, () => {
       'EMPTY1',
       'EMPTY2',
     ])
+    expect(result.data.errors).toEqual([])
+  })
+
+  it('computes the rental loss when the rent row and its article have includeInContract null', async () => {
+    mockAxios.request.mockImplementation(async (config: any) =>
+      config.url.includes('/reports/')
+        ? {
+            status: 200,
+            data: [
+              buildRentalLoss('RO1', [{ ...rentRow, includeInContract: null }]),
+            ],
+          }
+        : { status: 200, data: { ...article, includeInContract: null } }
+    )
+
+    const result = await getRentalLosses(company, reportId)
+
+    assert(result.ok)
+    expect(result.data.rentalLosses).toHaveLength(1)
+    expect(result.data.rentalLosses[0].rentalLossRows).toHaveLength(1)
     expect(result.data.errors).toEqual([])
   })
 
