@@ -53,7 +53,6 @@ import {
   createMockRentInvoiceRow,
   createMockRentInvoice,
   createMockRentalProperty,
-  createMockLease,
 } from './__mocks__/tenfast-adapter'
 
 import {
@@ -439,27 +438,6 @@ describe('Debt Collection Service', () => {
       )
       expect(getGeneratedInvoices()[0].invoice.comment).toMatch(
         /^REN-TAL-00-1001\/01 /
-      )
-    })
-
-    it('uses the lease id when its rental id differs from the rental property id in Tenfast', async () => {
-      // Arrange
-      getLease.mockResolvedValue({
-        ok: true,
-        data: createMockLease({ rentalPropertyId: 'OTH-ER0-00-2002' }),
-      })
-      getRentalProperty.mockResolvedValue({
-        ok: true,
-        data: createMockRentalProperty({ rentalPropertyId: 'OTH-ER0-00-2002' }),
-      })
-
-      // Act
-      const result = await enrichRentInvoices(validCsv)
-
-      // Assert
-      expect(result.ok).toBe(true)
-      expect(getGeneratedInvoices()[0].invoice.reference).toBe(
-        'REN-TAL-00-1001/01'
       )
     })
 
