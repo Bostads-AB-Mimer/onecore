@@ -52,6 +52,16 @@ describe('GET /accounting/invoice-recipients/:companyId/missing-customers', () =
     expect(existing).toHaveBeenCalledWith(['P1', 'P2'])
   })
 
+  it('does not list a recipient whose Xledger customer code differs only in case', async () => {
+    getRecipients().mockResolvedValue({ ok: true, data: ['P1', 'P2'] })
+    lookup().mockResolvedValue(['p1'])
+
+    const res = await request(app.callback()).get(URL)
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ recipients: 2, missingCustomerCodes: ['P2'] })
+  })
+
   it('does not call Xledger when only internal recipients exist', async () => {
     getRecipients().mockResolvedValue({ ok: true, data: ['I1', 'I9'] })
     const existing = lookup().mockResolvedValue([])
