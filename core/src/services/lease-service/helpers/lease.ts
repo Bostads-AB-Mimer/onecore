@@ -93,3 +93,18 @@ export function getHomeInsuranceOfferMonthlyAmount(
 
   return prices?.byRoomCount[Math.min(roomCount, 5) - 1] ?? null
 }
+
+/**
+ * The monthly price from the newest prices, also before they are in force,
+ * so a December offer shows what the insurance costs from January.
+ */
+export function getHomeInsuranceNewestMonthlyAmount(
+  roomCount: number | null
+): number | null {
+  if (roomCount == null || roomCount < 1) return null
+
+  return (
+    HOME_INSURANCE_MONTHLY_PRICES[0]?.byRoomCount[Math.min(roomCount, 5) - 1] ??
+    null
+  )
+}
