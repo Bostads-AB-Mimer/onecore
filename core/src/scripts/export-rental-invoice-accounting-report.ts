@@ -180,6 +180,8 @@ const errorCodeDescriptions: Record<
   'rent-article-missing-accounts': 'Hyresartikeln saknar konton',
   'rent-article-missing-income-account':
     'Hyresartikeln saknar konto för kategorin Intäkter',
+  'rent-article-conflicting-income-accounts':
+    'Hyresartikeln har flera olika konton för kategorin Intäkter',
   'missing-rental-object': 'Hyresrad saknar hyresobjekt',
   'accounting-failed': 'Konteringen misslyckades',
   'invoice-not-found': 'Avin finns inte i Tenfast',

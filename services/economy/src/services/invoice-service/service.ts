@@ -940,12 +940,16 @@ export const getInvoiceRecipientsMissingAsCustomers = async (
   }
 
   try {
-    const existing = new Set(await getExistingCustomerCodes(recipients))
+    const existing = new Set(
+      (await getExistingCustomerCodes(recipients)).map(normalizeContactCode)
+    )
     return {
       ok: true,
       data: {
         recipients: recipients.length,
-        missingCustomerCodes: recipients.filter((code) => !existing.has(code)),
+        missingCustomerCodes: recipients.filter(
+          (code) => !existing.has(normalizeContactCode(code))
+        ),
       },
     }
   } catch (err: unknown) {
@@ -977,27 +981,36 @@ const holdBackInvoicesWithMissingCustomer = async (
     return { invoices, errors: [], missingCustomerCodes: [] }
   }
 
-  const existing = new Set(await getExistingCustomerCodes(recipientCodes))
-  const missingCustomerCodes = recipientCodes.filter(
-    (code) => !existing.has(code)
+  // Xledger matches customer codes ignoring case (a hand-made "p196831" is
+  // P196831's customer), so compare normalised and export Xledger's spelling.
+  const existing = new Map(
+    (await getExistingCustomerCodes(recipientCodes)).map((code) => [
+      normalizeContactCode(code),
+      code,
+    ])
   )
-  if (missingCustomerCodes.length === 0) {
-    return { invoices, errors: [], missingCustomerCodes }
-  }
+  const missingCustomerCodes = recipientCodes.filter(
+    (code) => !existing.has(normalizeContactCode(code))
+  )
 
-  const missing = new Set(missingCustomerCodes)
   const errors: economy.RentalInvoiceExportError[] = []
   const kept: InvoiceWithAccounting[] = []
   for (const invoice of invoices) {
     const code = invoice.recipientContactCode?.trim()
-    if (code && missing.has(code)) {
+    if (!code) {
+      kept.push(invoice)
+      continue
+    }
+
+    const xledgerCode = existing.get(normalizeContactCode(code))
+    if (xledgerCode === undefined) {
       errors.push({
         invoiceNumber: invoice.invoiceId,
         code: 'missing-customer',
         error: `Customer ${code} is missing in Xledger`,
       })
     } else {
-      kept.push(invoice)
+      kept.push({ ...invoice, recipientContactCode: xledgerCode })
     }
   }
 

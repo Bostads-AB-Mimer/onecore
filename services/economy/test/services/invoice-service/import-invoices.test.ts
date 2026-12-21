@@ -143,6 +143,29 @@ describe('POST /accounting/import-invoices/:companyId, customer guard', () => {
     expect(invoiceIds(markAsExported.mock.calls[0][0])).toEqual(['1001'])
   })
 
+  it('exports an invoice whose Xledger customer code differs only in case, under the Xledger spelling', async () => {
+    givenInvoices([buildInvoice('1001', 'P1'), buildInvoice('1002', 'P2')])
+    lookup.mockResolvedValue(['p1'])
+
+    const res = await request(app.callback()).post(URL)
+
+    expect(res.status).toBe(200)
+    expect(res.body.successfulInvoices).toEqual(['1001'])
+    expect(res.body.missingCustomerCodes).toEqual(['P2'])
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({
+        invoiceNumber: '1002',
+        code: 'missing-customer',
+      }),
+    ])
+    expect(
+      createAccounting.mock.calls[0][0].map(
+        (invoice: InvoiceWithAccounting) => invoice.recipientContactCode
+      )
+    ).toEqual(['p1'])
+    expect(invoiceIds(markAsExported.mock.calls[0][0])).toEqual(['1001'])
+  })
+
   it('skips and marks an internal recipient as before, without looking it up', async () => {
     givenInvoices([buildInvoice('1001', 'P1'), buildInvoice('1009', 'I9')])
     givenExistingCustomers(['P1'])

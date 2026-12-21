@@ -261,19 +261,21 @@ export const TenfastTenantSchema = z.object({
 
 export const TenfastAccountConfigurationSchema = z.object({
   accountNr: z.number(),
-  categoryCode: z.string(),
-  debitType: z.string(),
-  costCenter: z.string(),
-  property: z.string(),
-  freeText: z.string(),
-  projectCode: z.string(),
+  // Tenfast sends '' for fields that aren't filled in. Null and missing are
+  // accepted too, so that one empty field can't fail the whole article.
+  categoryCode: z.string().nullish(),
+  debitType: z.string().nullish(),
+  costCenter: z.string().nullish(),
+  property: z.string().nullish(),
+  freeText: z.string().nullish(),
+  projectCode: z.string().nullish(),
 })
 
 export type TenfastAccountConfiguration = z.infer<
   typeof TenfastAccountConfigurationSchema
 >
 export const TenfastRentArticleSchema = z.object({
-  includeInContract: z.boolean(),
+  includeInContract: z.boolean().nullish(), // Tenfast sends null on newer articles; not read here
   _id: z.string(),
   // label, type and accountNr are no longer returned by the Tenfast API for
   // newer articles (title/defaultLabel are used instead), so they are optional.
@@ -557,7 +559,7 @@ export const TenfastRentalLossHyraSchema = z.object({
   vat: z.number(),
   hyresobjekt: z.string(),
   article: z.string().nullable(),
-  includeInContract: z.boolean(),
+  includeInContract: z.boolean().nullish(), // Tenfast may send null; not read here
   from: z.string().nullable().optional(),
   to: z.string().nullable().optional(),
   consolidationLabel: z.string().nullable().optional(),

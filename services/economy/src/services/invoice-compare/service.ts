@@ -8,6 +8,7 @@ import {
   makeTenfastRequest,
   getInvoiceArticle,
 } from '@src/common/adapters/tenfast/tenfast-adapter'
+import { findAccountConfiguration } from '@src/common/adapters/tenfast/account-configuration'
 import { TenfastInvoiceRowSchema } from '@src/common/adapters/tenfast/schemas'
 import { getRentalSpecificRules } from '@src/services/invoice-service/adapters/xpand-db-adapter'
 
@@ -413,12 +414,6 @@ type TenfastArticleInfo = {
   account: string
 }
 
-type TenfastAccountConfiguration = {
-  categoryCode?: string
-  debitType?: string
-  accountNr?: string | number
-}
-
 /**
  * Article code (Xpand code) and income account (konto för Intäkter/HYRA,
  * same configuration as the accounting export) per Tenfast article id.
@@ -436,21 +431,15 @@ const getArticleInfos = async (
       continue
     }
 
-    const configurations =
-      (result.data.accountConfigurations as
-        TenfastAccountConfiguration[] | undefined) ?? []
-    const incomeConfiguration = configurations.find(
-      (configuration) =>
-        configuration.categoryCode === 'Intäkter' &&
-        configuration.debitType === 'HYRA'
+    const incomeResult = findAccountConfiguration(
+      result.data.accountConfigurations,
+      { categoryCode: 'Intäkter', debitType: 'HYRA' }
     )
 
     infos.set(articleId, {
       code: result.data.code ?? articleId,
-      account:
-        incomeConfiguration?.accountNr !== undefined
-          ? String(incomeConfiguration.accountNr)
-          : '',
+      // Left empty for an article the export can't pick an account for.
+      account: incomeResult.ok ? String(incomeResult.data.accountNr) : '',
     })
   }
 

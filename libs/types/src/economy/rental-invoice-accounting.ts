@@ -12,6 +12,8 @@ export const RentalInvoiceExportErrorCodeSchema = z.enum([
   'rent-article-missing-accounts',
   // The rent article has no account configuration for income (Intäkter).
   'rent-article-missing-income-account',
+  // The rent article has several income accounts, so none can be chosen.
+  'rent-article-conflicting-income-accounts',
   // A row that requires a rental object has none.
   'missing-rental-object',
   // Any other failure while adding accounting to the invoice.
