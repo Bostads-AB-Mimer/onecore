@@ -4,6 +4,7 @@ import {
   applyFilters,
   excelText,
   findDiffKeys,
+  getTenfastInvoiceRows,
   groupKey,
   invoiceContributions,
   monthBounds,
@@ -12,6 +13,12 @@ import {
   toCsv,
   toDiffRows,
 } from '@src/services/invoice-compare/service'
+import * as tenfastAdapter from '@src/common/adapters/tenfast/tenfast-adapter'
+import {
+  TenfastAccountConfigurationFactory,
+  TenfastInvoiceRowFactory,
+  TenfastRentArticleFactory,
+} from '@test/factories'
 
 const row = (overrides: Partial<ComparisonRow>): ComparisonRow => ({
   side: 'xpand',
@@ -31,6 +38,48 @@ const row = (overrides: Partial<ComparisonRow>): ComparisonRow => ({
 })
 
 describe('invoice-compare service', () => {
+  describe(getTenfastInvoiceRows, () => {
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    it('finds the income account of an article that spells the debit type "Hyra"', async () => {
+      // Arrange
+      jest.spyOn(tenfastAdapter, 'makeTenfastRequest').mockResolvedValue({
+        status: 200,
+        statusText: 'OK',
+        data: {
+          records: [
+            {
+              _id: 'invoice-1',
+              state: 'issued',
+              interval: { from: '2026-12-01', to: '2026-12-31' },
+              hyror: [TenfastInvoiceRowFactory.build({ article: 'a-1' })],
+            },
+          ],
+          next: null,
+        },
+      } as Awaited<ReturnType<typeof tenfastAdapter.makeTenfastRequest>>) // only the fields that are read
+      jest.spyOn(tenfastAdapter, 'getInvoiceArticle').mockResolvedValue({
+        ok: true,
+        data: TenfastRentArticleFactory.build({
+          accountConfigurations: [
+            TenfastAccountConfigurationFactory.build({
+              accountNr: 3099,
+              debitType: 'Hyra',
+            }),
+          ],
+        }),
+      })
+
+      // Act
+      const rows = await getTenfastInvoiceRows('2026-12', 'hyresvard-1')
+
+      // Assert
+      expect(rows).toEqual([expect.objectContaining({ account: '3099' })])
+    })
+  })
+
   describe('round2', () => {
     it('avoids floating point noise', () => {
       expect(round2(0.1 + 0.2)).toBe(0.3)

@@ -8,6 +8,7 @@ import {
   TenfastRentalProperty,
   TenfastRentArticle,
   TenfastInvoicesByTenantIdResponse,
+  type TenfastAccountConfiguration,
   type TenfastAutogiroConsent,
   type TenfastOutboundExport,
 } from '@src/common/adapters/tenfast/schemas'
@@ -165,6 +166,17 @@ export const TenfastRentalPropertyFactory =
     postnummer: '72231',
     stad: 'VÄSTERÅS',
     updatedAt: new Date('2024-01-01'),
+  }))
+
+export const TenfastAccountConfigurationFactory =
+  Factory.define<TenfastAccountConfiguration>(() => ({
+    accountNr: 3011,
+    categoryCode: 'Intäkter',
+    debitType: 'HYRA',
+    costCenter: '',
+    property: '',
+    freeText: '',
+    projectCode: '',
   }))
 
 export const TenfastRentArticleFactory = Factory.define<TenfastRentArticle>(

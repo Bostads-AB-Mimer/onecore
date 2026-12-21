@@ -1967,7 +1967,9 @@ export const transformContact = (contact: InvoiceDataRow): InvoiceDataRow => {
 }
 
 const getTaxRuleFromPercentage = (vatPercentage: number, account: string) => {
-  const accounts208 = ['3012', '3014', '3016']
+  // Income accounts with voluntary VAT liability (frivillig skattskyldighet)
+  // for premises. 3098 is the fixed rent reduction (article AVDFASTLM).
+  const accounts208 = ['3012', '3014', '3016', '3098']
 
   switch (vatPercentage) {
     case 0.25:

@@ -36,6 +36,7 @@ import {
   TenfastRentArticle,
   TenfastInvoiceState,
 } from './schemas'
+import { matchesAccountConfiguration } from './account-configuration'
 
 import {
   Invoice,
@@ -1313,12 +1314,11 @@ const enrichInvoiceRowsWithAccounting = async (
     }
 
     const accountConfiguration = article.accountConfigurations.find(
-      (accountConfiguration) => {
-        return (
-          accountConfiguration.categoryCode === 'Intäkter' &&
-          accountConfiguration.debitType === 'HYRA'
-        )
-      }
+      (accountConfiguration) =>
+        matchesAccountConfiguration(accountConfiguration, {
+          categoryCode: 'Intäkter',
+          debitType: 'HYRA',
+        })
     )
     if (!accountConfiguration) {
       logger.error(
@@ -2008,9 +2008,10 @@ export const mapToRentalLoss = async (
 
     const article = articleResult.data
     const rentalLossConfigurations =
-      article.accountConfigurations?.filter(
-        (accountConfiguration) =>
-          accountConfiguration.debitType === 'HYRESBORTFALL'
+      article.accountConfigurations?.filter((accountConfiguration) =>
+        matchesAccountConfiguration(accountConfiguration, {
+          debitType: 'HYRESBORTFALL',
+        })
       ) ?? []
 
     // Only include rows whose article actually has rental loss
@@ -2020,11 +2021,18 @@ export const mapToRentalLoss = async (
     }
 
     const incomeConfiguration = rentalLossConfigurations.find(
-      (accountConfiguration) => accountConfiguration.categoryCode === 'Intäkter'
+      (accountConfiguration) =>
+        matchesAccountConfiguration(accountConfiguration, {
+          categoryCode: 'Intäkter',
+          debitType: 'HYRESBORTFALL',
+        })
     )
     const costConfiguration = rentalLossConfigurations.find(
       (accountConfiguration) =>
-        accountConfiguration.categoryCode === 'Kostnad/Inköp'
+        matchesAccountConfiguration(accountConfiguration, {
+          categoryCode: 'Kostnad/Inköp',
+          debitType: 'HYRESBORTFALL',
+        })
     )
 
     if (!incomeConfiguration || !costConfiguration) {
