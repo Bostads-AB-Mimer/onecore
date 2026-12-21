@@ -43,6 +43,7 @@ import {
 } from '@onecore/types'
 import {
   extractLeaseIdsFromInvoiceRows,
+  getObjectCodeFromRentalId,
   getRentalIdFromLeaseId,
   XPAND_HEADER_ROW_TYPE,
   XPAND_LEASE_ID_REGEX,
@@ -1025,7 +1026,13 @@ const createRentInvoiceComment = (
       ' '
     ),
     ' ',
-    rightPad(rentalProperty.rentalPropertyId, 4, ' '),
+    // The object's 4-digit number, as in Xpand's own file. The whole rental
+    // id cut to 4 gave its first part (e.g. "924-") instead.
+    rightPad(
+      getObjectCodeFromRentalId(rentalProperty.rentalPropertyId),
+      4,
+      ' '
+    ),
     ' ',
     rightPad(rentalProperty.address?.street ?? '', 32, ' '),
     rightPad(rentalProperty.type, 30, ' '),

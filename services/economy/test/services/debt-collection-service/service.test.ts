@@ -468,6 +468,17 @@ describe('Debt Collection Service', () => {
         expect(comment).toContain('Vid ev avhysning, måste förråd tömmas!')
       })
 
+      it('writes the object number, not the start of the rental id, after Enhet', async () => {
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        const { comment } = getGeneratedInvoices()[0].invoice
+        expect(comment).toMatch(/ Enhet:.{6} 1001 /)
+        expect(comment).not.toContain(' REN- ')
+      })
+
       it('writes the Xpand type caption for a rental property from Xpand', async () => {
         // Arrange
         mockXpandOnlyInvoice()

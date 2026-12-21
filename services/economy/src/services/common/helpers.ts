@@ -4,6 +4,11 @@ export const getRentalIdFromLeaseId = (leaseId: string) => {
   return leaseId.split('/')[0]
 }
 
+// The rental object's own number, the last part of its rental id
+// ("0102" in 924-002-01-0102). Xpand keeps it as the object's code.
+export const getObjectCodeFromRentalId = (rentalId: string) =>
+  rentalId.split('-').pop() ?? rentalId
+
 // Matches a lease id at the start of an Xpand header row, e.g.
 // "306-001-01-0101/01". A few lease numbers have a suffix ("/03T", "/04T4",
 // "/141", "/02Ö"), so the id takes every letter and digit after the slash;

@@ -1,4 +1,7 @@
-import { extractLeaseIdsFromInvoiceRows } from '@src/services/common/helpers'
+import {
+  extractLeaseIdsFromInvoiceRows,
+  getObjectCodeFromRentalId,
+} from '@src/services/common/helpers'
 import { createMockXpandInvoiceRow } from '../debt-collection-service/__mocks__/xpand-db-adapter'
 
 // Header rows (row type 3) start with the lease id
@@ -63,5 +66,18 @@ describe('extractLeaseIdsFromInvoiceRows', () => {
 
     // Assert
     expect(leaseIds).toEqual([])
+  })
+})
+
+describe('getObjectCodeFromRentalId', () => {
+  it.each([
+    ['an apartment', '924-002-01-0102', '0102'],
+    ['a parking space', '705-726-00-0031', '0031'],
+  ])('gives the last part of the rental id of %s', (_, rentalId, code) => {
+    // Act
+    const result = getObjectCodeFromRentalId(rentalId)
+
+    // Assert
+    expect(result).toBe(code)
   })
 })

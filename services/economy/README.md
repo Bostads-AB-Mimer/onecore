@@ -63,6 +63,8 @@ A Tenfast invoice whose lease is missing in Tenfast is still sent, without a las
 
 The object description in a rent invoice's comment (e.g. "3 rum och kök", "Parkeringsplats utan el") is the type caption in Xpand, for every rental property, also those from Tenfast: Tenfast only has the general type ("bostad", "parkering"). It is taken from company 001 (Bostads AB Mimer) only, as the same rental property can have another type in 006 or 999. A rental property without a type caption in Xpand, or with different captions among its rows that are not delete-marked, fails the whole file.
 
+After `Enhet:` and the postal code the comment has the object's 4-digit number, the last part of its rental id (`0102` for `924-002-01-0102`).
+
 The comment of posts 130 and 140 starts with the lease id, normally 18 characters; Sergel reads the rest of the comment at fixed positions. The few longer lease ids (e.g. `/141`, `/03T`, `/04T4`) are written whole, so the rest of their comment moves 1–2 characters.
 
 ### Local testing
