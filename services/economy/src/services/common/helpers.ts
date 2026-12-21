@@ -4,9 +4,11 @@ export const getRentalIdFromLeaseId = (leaseId: string) => {
   return leaseId.split('/')[0]
 }
 
-// Matches a lease id at the start of an Xpand header row, e.g. "306-001-01-0101/01"
+// Matches a lease id at the start of an Xpand header row, e.g.
+// "306-001-01-0101/01". A few lease numbers have a suffix ("/03T", "/04T4",
+// "/141"), so the id runs to the first space or comma after the slash.
 export const XPAND_LEASE_ID_REGEX =
-  /^[A-Z\d]{3}-[A-Z\d]{3}-[A-Z\d]{2}-[A-Z\d]{4}\/\d{2}/i
+  /^[A-Z\d]{3}-[A-Z\d]{3}-[A-Z\d]{2}-[A-Z\d]{4}\/\d{2}[^\s,]*/i
 // Xpand row type for a header row that starts a print group
 export const XPAND_HEADER_ROW_TYPE = 3
 
