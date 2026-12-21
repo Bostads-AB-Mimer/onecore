@@ -17,9 +17,11 @@ import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon, X } from 'lucide-react'
 
+import { BostadSearchInput } from './BostadSearchInput'
 import { isFiltered, type BostadFilters } from './filters'
 
 type FilterKey = keyof BostadFilters
+type ChangeOptions = { replace?: boolean }
 
 // The range Calendar's mode="range" selects (react-day-picker's DateRange,
 // which this package does not depend on directly).
@@ -48,7 +50,11 @@ function PublishedFilter({
 }: {
   from: string | null
   to: string | null
-  onChange: (key: FilterKey, value: string | null) => void
+  onChange: (
+    key: FilterKey,
+    value: string | null,
+    options?: ChangeOptions
+  ) => void
 }) {
   const [open, setOpen] = useState(false)
   // yyyy-MM-dd as a local day, so the calendar marks the day that was picked.
@@ -104,7 +110,8 @@ function PublishedFilter({
   )
 }
 
-/** The filter row above the Bostad tabs: Område, Distrikt and Publicerad. */
+/** The filter card above the Bostad tabs: the search box (UTH-384), then
+ * Område, Distrikt and Publicerad. */
 export function BostadFilterBar({
   filters,
   options,
@@ -113,7 +120,11 @@ export function BostadFilterBar({
 }: {
   filters: BostadFilters
   options: { areas: { code: string; name: string }[]; districts: string[] }
-  onChange: (key: FilterKey, value: string | null) => void
+  onChange: (
+    key: FilterKey,
+    value: string | null,
+    options?: ChangeOptions
+  ) => void
   onClear: () => void
 }) {
   const pick = (key: FilterKey) => (value: string) =>
@@ -121,7 +132,11 @@ export function BostadFilterBar({
 
   return (
     <Card>
-      <CardContent className="pt-6">
+      <CardContent className="space-y-3 pt-6">
+        <BostadSearchInput
+          value={filters.search}
+          onChange={(value) => onChange('search', value, { replace: true })}
+        />
         <div className="flex flex-wrap gap-3">
           <Select value={filters.area ?? ALL} onValueChange={pick('area')}>
             <SelectTrigger aria-label="Område" className="w-[180px]">

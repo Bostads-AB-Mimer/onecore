@@ -157,6 +157,7 @@ export function VacantApartmentsTable() {
   const {
     toPublish: rows,
     filtered,
+    searched,
     isPending,
     isError,
     error,
@@ -219,9 +220,11 @@ export function VacantApartmentsTable() {
         keyExtractor={getId}
         selection={selection}
         emptyMessage={
-          filtered
-            ? 'Inga annonser matchar filtren'
-            : 'Inga lediga lägenheter att publicera'
+          searched
+            ? 'Inga annonser matchar sökningen'
+            : filtered
+              ? 'Inga annonser matchar filtren'
+              : 'Inga lediga lägenheter att publicera'
         }
       />
       {/* Actions arrive with the next step (skapa annons för valda). */}

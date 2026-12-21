@@ -2,8 +2,10 @@ import type { VacantApartment } from './useVacantApartments'
 
 /** The filter row on the Bostad page. Area is a market area code, district a
  * district name, and the Publicerad ends are Stockholm days (yyyy-MM-dd),
- * both inclusive and each optional. null means "all". */
+ * both inclusive and each optional. search is the free text of the search box
+ * (UTH-384), trimmed. null means "all". */
 export type BostadFilters = {
+  search: string | null
   area: string | null
   district: string | null
   publishedFrom: string | null
@@ -11,6 +13,7 @@ export type BostadFilters = {
 }
 
 export const BOSTAD_FILTER_KEYS = [
+  'search',
   'area',
   'district',
   'publishedFrom',
@@ -50,6 +53,21 @@ const matchesPublished = (
   return (from === null || day >= from) && (to === null || day <= to)
 }
 
+/** Whether the text, as typed, is in the street, the objektsnummer or the area
+ * name (UTH-384). Case-insensitive; a missing field never matches. */
+export const matchesSearch = (
+  apartment: VacantApartment,
+  search: string | null
+): boolean => {
+  const needle = search?.trim().toLocaleLowerCase('sv')
+  if (!needle) return true
+  return [
+    apartment.address?.street,
+    apartment.rentalObjectCode,
+    apartment.marketAreaName,
+  ].some((text) => text?.toLocaleLowerCase('sv').includes(needle))
+}
+
 /** The rows matching every set filter (AND). Rows with no area or district
  * only match while that filter is unset. */
 export const filterVacantApartments = (
@@ -58,6 +76,7 @@ export const filterVacantApartments = (
 ): VacantApartment[] =>
   rows.filter(
     (row) =>
+      matchesSearch(row, filters.search) &&
       (filters.area === null || row.marketAreaCode === filters.area) &&
       (filters.district === null || row.district === filters.district) &&
       matchesPublished(row, filters.publishedFrom, filters.publishedTo)

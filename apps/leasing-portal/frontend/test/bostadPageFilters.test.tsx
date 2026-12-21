@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { addDays, format } from 'date-fns'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 
@@ -141,6 +147,12 @@ const shownStreets = () =>
   ROWS.map((r) => r.address.street).filter(
     (street) => screen.queryByText(street) !== null
   )
+
+const searchBox = () =>
+  screen.getByRole<HTMLInputElement>('searchbox', { name: 'Sök annons' })
+
+const type = (text: string) =>
+  fireEvent.change(searchBox(), { target: { value: text } })
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -295,5 +307,110 @@ describe('BostadPage filters', () => {
     expect(screen.getByRole('heading', { name: 'Poängsatt' })).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: 'Område' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Distrikt' })).toBeNull()
+  })
+
+  // UTH-384: the search box in the filter card.
+  describe('search', () => {
+    it('shows only the matching rows and counts "x av y" on both tabs', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad')
+      await screen.findByText('Okändgatan 1')
+
+      type('vasa')
+
+      await waitFor(() => expect(tabText(PUBLICERA)).toBe('Publicera2 av 5'))
+      expect(tabText(SCHEMALAGDA)).toBe('Schemalagda2 av 3')
+      expect(shownStreets()).toEqual(['Vasagatan 1', 'Vasagatan 2'])
+    })
+
+    it('keeps the box and the filtering when switching to Schemalagda', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad')
+      await screen.findByText('Okändgatan 1')
+      type('vasa')
+      await waitFor(() => expect(tabText(PUBLICERA)).toBe('Publicera2 av 5'))
+
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Flikar' })).getByRole(
+          'link',
+          { name: SCHEMALAGDA }
+        )
+      )
+
+      await screen.findByText('Vasagatan 3')
+      expect(searchBox().value).toBe('vasa')
+      expect(shownStreets()).toEqual(['Vasagatan 3', 'Vasagatan 4'])
+    })
+
+    it('fills the box from a link and filters by it', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad?search=p1')
+
+      await screen.findByText('Centrumgatan 1')
+      expect(searchBox().value).toBe('p1')
+      expect(shownStreets()).toEqual(['Centrumgatan 1'])
+    })
+
+    it('names the search when nothing matches it', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad')
+      await screen.findByText('Okändgatan 1')
+
+      type('zzz')
+
+      expect(
+        await screen.findByText('Inga annonser matchar sökningen')
+      ).toBeTruthy()
+      expect(screen.queryByText('Inga annonser matchar filtren')).toBeNull()
+      expect(shownStreets()).toEqual([])
+    })
+
+    it('empties the box and restores the plain counts with "Rensa filter"', async () => {
+      // Arrange
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad')
+      await screen.findByText('Okändgatan 1')
+      type('vasa')
+      await waitFor(() => expect(tabText(PUBLICERA)).toBe('Publicera2 av 5'))
+
+      // Act: the button shows with only a search set.
+      fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }))
+
+      // Assert
+      await waitFor(() => expect(tabText(PUBLICERA)).toBe('Publicera5'))
+      expect(tabText(SCHEMALAGDA)).toBe('Schemalagda3')
+      expect(searchBox().value).toBe('')
+      expect(screen.queryByRole('button', { name: 'Rensa filter' })).toBeNull()
+    })
+
+    it('clears ticked rows when the search changes', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad')
+      await screen.findByText('Okändgatan 1')
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Välj alla' }))
+      expect(screen.getByText('5 valda')).toBeTruthy()
+
+      type('vasa')
+
+      await waitFor(() => expect(screen.queryByText(/\d+ valda/)).toBeNull())
+    })
+
+    it('shows the box on a stage tab', async () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad/publicerat-nu')
+
+      expect(
+        await screen.findByRole('searchbox', { name: 'Sök annons' })
+      ).toBeTruthy()
+    })
+
+    // guard: Poängsatt is not a Bostad list (I8).
+    it('has no search box on the Poängsatt page', () => {
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad/poangsatt')
+
+      expect(screen.getByRole('heading', { name: 'Poängsatt' })).toBeTruthy()
+      expect(screen.queryByRole('searchbox', { name: 'Sök annons' })).toBeNull()
+    })
   })
 })
