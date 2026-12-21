@@ -9,6 +9,7 @@ import {
   joinStrings,
   leftPad,
   rightPad,
+  toLeaseReferenceField,
 } from './utils'
 
 const Header = "INKASSOIDPOST+100284+INKASSO+new_cases'"
@@ -111,7 +112,9 @@ const createInvoiceRow = (
     rightPad('', 5, ' '),
     leftPad(formatNumber(row.amount), 12, '0'),
     rightPad(invoiceNumber, 20, ' '),
-    reference,
+    // Fixed width, so the period starts at the same position as in post 130.
+    // Without a lease id (F) the comment starts with the period, as before.
+    reference ? toLeaseReferenceField(reference) : '',
     ' ',
     rightPad(
       fromDate && toDate
@@ -136,6 +139,7 @@ const createDebtorSection = (debtor: DebtorSection): string => {
     `${MimerCustomerId}${debtor.contact.contactCode}`,
   ]
 
+  // Post 110 is about the debtor, so it takes the first invoice's lease.
   const { reference = '', careOf, lastDebitDate } = debtor.invoices[0]
 
   if (lastDebitDate) {
@@ -179,6 +183,11 @@ const createDebtorSection = (debtor: DebtorSection): string => {
   }
 
   debtor.invoices.forEach((invoice) => {
+    // Each invoice's own lease and last debit date: Sergel takes the whole
+    // lease id from here, since the comment in posts 130 and 140 cuts it to
+    // 18 characters. Earlier every post 129 got the first invoice's.
+    const { reference: invoiceReference, lastDebitDate: invoiceLastDebitDate } =
+      invoice
     lines.push(
       joinStrings([
         '129',
@@ -186,10 +195,8 @@ const createDebtorSection = (debtor: DebtorSection): string => {
         rightPad('', 30, ' '), // Temporärt ärendenummer
         rightPad('', 3, ' '), // Fakturatyp
         'SEK',
-        reference
-          ? rightPad(reference.replaceAll('-', ''), 20, ' ')
-          : rightPad('', 20, ' '),
-        lastDebitDate ? getDateString(lastDebitDate) : '',
+        rightPad(invoiceReference?.replaceAll('-', '') ?? '', 20, ' '),
+        invoiceLastDebitDate ? getDateString(invoiceLastDebitDate) : '',
       ])
     )
     lines.push(createInvoiceSumRow(invoice))

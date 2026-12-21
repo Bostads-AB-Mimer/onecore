@@ -65,7 +65,7 @@ The object description in a rent invoice's comment (e.g. "3 rum och kök", "Park
 
 After `Enhet:` and the postal code the comment has the object's 4-digit number, the last part of its rental id (`0102` for `924-002-01-0102`).
 
-The comment of posts 130 and 140 starts with the lease id, normally 18 characters; Sergel reads the rest of the comment at fixed positions. The few longer lease ids (e.g. `/141`, `/03T`, `/04T4`) are written whole, so the rest of their comment moves 1–2 characters.
+The comment of posts 130 and 140 starts with the lease id, always 18 characters, as agreed with Sergel: they read the period, address, object type and area at fixed positions after it (the period at position 78). The few longer lease ids (e.g. `/141`, `/03T`, `/04T4`) are cut to 18 there. Sergel takes the whole lease id from post 129, which has each invoice's own lease id (without dashes) and last debit date. Post 110 is about the debtor and keeps the first invoice's.
 
 ### Local testing
 

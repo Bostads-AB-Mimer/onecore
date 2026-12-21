@@ -442,6 +442,28 @@ describe('Debt Collection Service', () => {
       )
     })
 
+    it('cuts a longer lease id to 18 characters in the comment but keeps it whole as reference', async () => {
+      // Arrange
+      getInvoiceByOcr.mockResolvedValue({
+        ok: true,
+        data: {
+          invoice: createMockRentInvoice({
+            leaseIds: ['REN-TAL-00-1001/04T4'],
+          }),
+        },
+      })
+
+      // Act
+      const result = await enrichRentInvoices(validCsv)
+
+      // Assert
+      expect(result.ok).toBe(true)
+      const { reference, comment } = getGeneratedInvoices()[0].invoice
+      expect(reference).toBe('REN-TAL-00-1001/04T4')
+      // The period follows at a fixed place: 18 characters and a space
+      expect(comment).toMatch(/^REN-TAL-00-1001\/04 \d{6}-\d{6} Enhet:/)
+    })
+
     describe('object type from Xpand', () => {
       it('writes the Xpand type caption for a rental property from Tenfast', async () => {
         // Arrange
