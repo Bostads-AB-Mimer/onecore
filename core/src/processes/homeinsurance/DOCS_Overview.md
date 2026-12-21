@@ -24,6 +24,8 @@ Priset (`monthlyAmount`) beräknas alltid av OneCore utifrån lägenhetens rumsa
 
 Priset gäller bara nya rader. Befintliga försäkringar får nytt pris genom att Tenfast avslutar raden och lägger till en ny.
 
+Erbjudandet som Mina Sidor visar innan hyresgästen väljer startdatum använder alltid de nyaste priserna, även innan de börjar gälla, så att ett erbjudande i december visar priset från januari. Teckningen tar fortfarande priset som gäller på det valda startdatumet.
+
 ## Processer i ordning
 
 | Process                                                                                              | Vad den gör                                                                               | Triggas av                                                                  |

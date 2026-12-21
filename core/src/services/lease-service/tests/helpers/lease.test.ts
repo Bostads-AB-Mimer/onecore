@@ -1,4 +1,7 @@
-import { getHomeInsuranceOfferMonthlyAmount } from '../../helpers/lease'
+import {
+  getHomeInsuranceNewestMonthlyAmount,
+  getHomeInsuranceOfferMonthlyAmount,
+} from '../../helpers/lease'
 
 describe(getHomeInsuranceOfferMonthlyAmount, () => {
   it.each([
@@ -60,6 +63,29 @@ describe(getHomeInsuranceOfferMonthlyAmount, () => {
       roomCount,
       new Date(2027, 0, 1)
     )
+
+    // Assert
+    expect(result).toBeNull()
+  })
+})
+
+describe(getHomeInsuranceNewestMonthlyAmount, () => {
+  it.each([
+    [1, 70],
+    [4, 115],
+    [5, 126],
+    [9, 126],
+  ])('returns the 2027 price for %i rooms', (roomCount, price) => {
+    // Act
+    const result = getHomeInsuranceNewestMonthlyAmount(roomCount)
+
+    // Assert
+    expect(result).toBe(price)
+  })
+
+  it.each([null, 0])('returns null for %p rooms', (roomCount) => {
+    // Act
+    const result = getHomeInsuranceNewestMonthlyAmount(roomCount)
 
     // Assert
     expect(result).toBeNull()

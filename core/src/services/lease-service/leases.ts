@@ -33,7 +33,10 @@ import {
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
 import * as propertyManagementAdapter from '../../adapters/property-management-adapter'
-import { getHomeInsuranceOfferMonthlyAmount } from './helpers/lease'
+import {
+  getHomeInsuranceNewestMonthlyAmount,
+  getHomeInsuranceOfferMonthlyAmount,
+} from './helpers/lease'
 import { mapLeasesWithTenants } from './helpers/lease-tenants'
 import { resolveBuildingManagerToKvvAreaCodes } from '../../adapters/property-base-adapter/lease-query'
 import {
@@ -1682,13 +1685,10 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      // The insurance starts today at the earliest, or when the lease starts.
-      // getLease returns unparsed JSON, so the start date is really a string.
-      const now = new Date()
-      const leaseStart = new Date(lease.leaseStartDate)
-      const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-        residenceResponse.data.type.roomCount,
-        leaseStart > now ? leaseStart : now
+      // The newest prices, as the tenant picks the start date only after this.
+      // Signing still bills the prices in force on that date.
+      const monthlyAmount = getHomeInsuranceNewestMonthlyAmount(
+        residenceResponse.data.type.roomCount
       )
 
       if (!monthlyAmount) {

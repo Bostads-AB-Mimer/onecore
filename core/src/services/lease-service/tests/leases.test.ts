@@ -674,34 +674,37 @@ describe('leases routes', () => {
       afterEach(() => jest.useRealTimers())
 
       it.each([
-        ['the lease start when it is later', '2027-02-01T00:00:00Z', 115],
-        ['today when the lease has started', '2026-01-01T00:00:00Z', 114],
-      ])('prices the offer from %s', async (_, leaseStartDate, price) => {
-        // Arrange
-        jest.spyOn(tenantLeaseAdapter, 'getLease').mockResolvedValue(
-          factory.lease.build({
-            // getLease returns unparsed JSON, so the date is a string
-            leaseStartDate: leaseStartDate as unknown as Date,
-          })
-        )
-        jest
-          .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
-          .mockResolvedValue({
-            ok: true,
-            data: factory.residenceByRentalIdDetails.build({
-              type: { roomCount: 4 },
-            }),
-          })
+        ['a lease that has started', '2026-01-01T00:00:00Z'],
+        ['a lease to come', '2027-02-01T00:00:00Z'],
+      ])(
+        'offers the newest prices before they are in force, for %s',
+        async (_, leaseStartDate) => {
+          // Arrange
+          jest.spyOn(tenantLeaseAdapter, 'getLease').mockResolvedValue(
+            factory.lease.build({
+              // getLease returns unparsed JSON, so the date is a string
+              leaseStartDate: leaseStartDate as unknown as Date,
+            })
+          )
+          jest
+            .spyOn(propertyBaseAdapter, 'getResidenceByRentalId')
+            .mockResolvedValue({
+              ok: true,
+              data: factory.residenceByRentalIdDetails.build({
+                type: { roomCount: 4 },
+              }),
+            })
 
-        // Act
-        const res = await request(app.callback()).get(
-          '/leases/1337/home-insurance/offer'
-        )
+          // Act
+          const res = await request(app.callback()).get(
+            '/leases/1337/home-insurance/offer'
+          )
 
-        // Assert
-        expect(res.status).toBe(200)
-        expect(res.body.content).toEqual({ monthlyAmount: price })
-      })
+          // Assert
+          expect(res.status).toBe(200)
+          expect(res.body.content).toEqual({ monthlyAmount: 115 })
+        }
+      )
     })
   })
 
