@@ -351,9 +351,8 @@ const getRentInvoicesFromTenfastAndXpand = async (
       getRentalIdFromLeaseId
     ),
   ]
-  const rentalProperties = await withXpandTypes(
+  const rentalProperties =
     await getRentalPropertiesFromTenfastAndXpand(rentalPropertyIds)
-  )
 
   return {
     tenfastInvoices: tenfast.found,
@@ -425,10 +424,16 @@ export const enrichRentInvoices = async (
   try {
     const rows = importInvoicesFromCsv(csv, ';')
 
-    const [contacts, lookup] = await Promise.all([
+    const [contacts, invoiceLookup] = await Promise.all([
       getContactsFromTenfastAndXpand(rows.map((row) => row.contactCode)),
       getRentInvoicesFromTenfastAndXpand(rows.map((row) => row.invoiceNumber)),
     ])
+    // Only the rent file shows the object description, so balance
+    // corrections don't need (or fail on) the Xpand type caption
+    const lookup: RentInvoiceLookup = {
+      ...invoiceLookup,
+      rentalProperties: await withXpandTypes(invoiceLookup.rentalProperties),
+    }
 
     const enrichedInvoices = rows.map((row): EnrichedXledgerRentCase => {
       const contact = contacts.find((c) => c.contactCode === row.contactCode)

@@ -722,6 +722,18 @@ describe('Debt Collection Service', () => {
       )
     })
 
+    it('does not need an object type from Xpand', async () => {
+      // Arrange
+      getXpandRentalPropertyTypes.mockResolvedValue([])
+
+      // Act
+      const result = await enrichBalanceCorrections(validCsv)
+
+      // Assert
+      expect(result.ok).toBe(true)
+      expect(getXpandRentalPropertyTypes).not.toHaveBeenCalled()
+    })
+
     it('marks the correction as without invoice when no source has it', async () => {
       getInvoiceByOcr.mockResolvedValue({ ok: true, data: null })
 
