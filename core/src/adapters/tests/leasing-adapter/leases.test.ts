@@ -224,6 +224,56 @@ describe(leasingAdapter.getLeasesByContactCode, () => {
   })
 })
 
+describe(leasingAdapter.cancelLeaseHomeInsurance, () => {
+  const leaseId = '307-002-11-0201/11'
+  const cancelPath = `/leases/${encodeURIComponent(leaseId)}/home-insurance/cancel`
+  const params = { endDate: new Date('2027-03-31') }
+
+  afterEach(() => nock.cleanAll())
+
+  it('returns end-date-in-past on a 400 with that error code', async () => {
+    // Arrange
+    nock(serviceUrl).post(cancelPath).reply(400, { error: 'end-date-in-past' })
+
+    // Act
+    const result = await leasingAdapter.cancelLeaseHomeInsurance(
+      leaseId,
+      params
+    )
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'end-date-in-past' })
+  })
+
+  it('returns bad-request on any other 400', async () => {
+    // Arrange
+    nock(serviceUrl).post(cancelPath).reply(400, { error: 'validation' })
+
+    // Act
+    const result = await leasingAdapter.cancelLeaseHomeInsurance(
+      leaseId,
+      params
+    )
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'bad-request' })
+  })
+
+  it('returns not-found on a 404', async () => {
+    // Arrange
+    nock(serviceUrl).post(cancelPath).reply(404, { error: 'Not found' })
+
+    // Act
+    const result = await leasingAdapter.cancelLeaseHomeInsurance(
+      leaseId,
+      params
+    )
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'not-found' })
+  })
+})
+
 describe(leasingAdapter.getLease, () => {
   const leaseId = '307-002-11-0201/11'
   const leasePath = `/leases/${encodeURIComponent(leaseId)}`

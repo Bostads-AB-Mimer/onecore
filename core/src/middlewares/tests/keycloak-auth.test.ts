@@ -59,6 +59,37 @@ describe('requireAuth', () => {
     expect(res.body).toMatchObject({ id: 'user-1', source: 'keycloak' })
   })
 
+  it('sets the signature from the signature claim', async () => {
+    // Arrange
+    verifyToken.mockResolvedValue({
+      sub: 'user-1',
+      name: 'Karin Lindqvist Berg',
+      signature: 'KARLIN',
+    })
+
+    // Act
+    const res = await get('/profile')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.signature).toBe('KARLIN')
+  })
+
+  it('abbreviates the name when the token has no signature claim', async () => {
+    // Arrange
+    verifyToken.mockResolvedValue({
+      sub: 'user-1',
+      name: 'Karin Lindqvist Berg',
+    })
+
+    // Act
+    const res = await get('/profile')
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.signature).toBe('KARBER')
+  })
+
   it.each([
     ['a key Keycloak no longer has', new joseErrors.JWKSNoMatchingKey()],
     ['a bad signature', new joseErrors.JWSSignatureVerificationFailed()],

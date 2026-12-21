@@ -89,6 +89,12 @@ function mapTenfastLeaseToSearchResult(
     lastDebitDate: endDate,
     signedAt: lease.signedAt ?? null,
     createdAt: lease.createdAt ?? null,
+    // The handled date of a notice that still stands: a withdrawn notice can
+    // keep its handledAt, so check it the way the termination sync does.
+    noticeDate:
+      lease.cancellation.requested && !lease.cancellation.cancelled
+        ? (lease.cancellation.handledAt ?? null)
+        : null,
     status: calculateLeaseStatus(lease),
   }
 }
@@ -287,14 +293,13 @@ function buildSearchPool(
   const tenfastRows = leaseCache.getAll()
   if (!wantsEnded(params)) return tenfastOnly(tenfastRows)
 
+  // Without the ended Xpand leases the result would silently lack ~145,000
+  // leases, which a full read (export, integrations) can't tell from a
+  // complete list. Refuse instead, so the caller retries.
   if (!xpandEndedLeaseCache.isReady()) {
-    if (statusNamesEnded(params)) {
-      ctx.throw(503, 'Ended Xpand leases are loading — retry shortly', {
-        headers: { 'Retry-After': '30' },
-      })
-    }
-    logger.warn('Ended Xpand leases not loaded, serving Tenfast rows only')
-    return tenfastOnly(tenfastRows)
+    ctx.throw(503, 'Ended Xpand leases are loading — retry shortly', {
+      headers: { 'Retry-After': '30' },
+    })
   }
 
   const xpandRows = xpandEndedLeaseCache.getAll()
@@ -485,6 +490,10 @@ const applySorting = (
       case 'tenantName':
         aVal = a.contacts?.find((c) => c.contactType === 'tenant')?.name
         bVal = b.contacts?.find((c) => c.contactType === 'tenant')?.name
+        break
+      case 'createdAt':
+        aVal = a.createdAt
+        bVal = b.createdAt
         break
       default:
         aVal = a.startDate

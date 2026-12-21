@@ -331,3 +331,46 @@ export const GetLeasesByContactCodeOptionsSchema =
   ).merge(IncludeNonTenantContactsQueryParamSchema)
 
 export const GetLeaseOptionsSchema = IncludeContactsQueryParamSchema
+
+/**
+ * A lease search result whose contacts are cut down to ids: what
+ * /leases/search answers to a staff token that sends contactDetails=none.
+ * A Swagger shape of core's own, so it lives here.
+ */
+export const LeaseSearchResultContactIdsSchema =
+  leasing.v1.LeaseSearchResultSchema.extend({
+    contacts: z.array(leasing.v1.LeaseContactIdSchema),
+  })
+
+export type LeaseSearchResultContactIds = z.infer<
+  typeof LeaseSearchResultContactIdsSchema
+>
+
+/**
+ * What /leases/search answers to a token without api-access (integrations).
+ * An allow-list: a field added to the lease search later reaches
+ * integrations only once it is added here.
+ */
+export const LeaseSearchResultForIntegrationSchema =
+  leasing.v1.LeaseSearchResultSchema.pick({
+    leaseId: true,
+    status: true,
+    leaseType: true,
+    objectTypeCode: true,
+    startDate: true,
+    endDate: true,
+    lastDebitDate: true,
+    signedAt: true,
+    createdAt: true,
+    noticeDate: true,
+    rentalObjectCode: true,
+    address: true,
+    postalCode: true,
+    city: true,
+  }).extend({
+    contacts: z.array(leasing.v1.LeaseContactIdSchema),
+  })
+
+export type LeaseSearchResultForIntegration = z.infer<
+  typeof LeaseSearchResultForIntegrationSchema
+>

@@ -1106,4 +1106,97 @@ describe('work-order-service index', () => {
       expect(logSpy).not.toHaveBeenCalled()
     })
   })
+
+  describe('POST /work-orders/log-call', () => {
+    const validBody = {
+      workOrderCode: 'od-12345',
+      contactCode: 'P123456',
+      phoneNumber: '46701234567',
+      triggeredByUser: 'Anna Handläggare',
+    }
+
+    it('writes a call dispatch row linked to the work order', async () => {
+      // Arrange
+      const logSpy = jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: true, data: { dispatchId: 'dispatch-1' } })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/work-orders/log-call')
+        .send(validBody)
+
+      // Assert
+      expect(res.status).toBe(200)
+      expect(res.body.content).toEqual({ dispatchId: 'dispatch-1' })
+      expect(logSpy).toHaveBeenCalledWith({
+        channel: 'call',
+        fromAddress: 'Mimer',
+        body: 'Telefonsamtal gällande ärende od-12345',
+        messageType: 'work_order_tenant_call',
+        provider: 'odoo',
+        triggeredByUser: 'Anna Handläggare',
+        workOrderCode: 'od-12345',
+        recipients: [
+          {
+            contactCode: 'P123456',
+            toAddress: '46701234567',
+            status: 'delivered',
+          },
+        ],
+      })
+    })
+
+    it('stores the given source as the dispatch provider', async () => {
+      // Arrange
+      const logSpy = jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: true, data: { dispatchId: 'dispatch-1' } })
+
+      // Act
+      await request(app.callback())
+        .post('/work-orders/log-call')
+        .send({ ...validBody, source: 'switchboard' })
+
+      // Assert
+      expect(logSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ provider: 'switchboard' })
+      )
+    })
+
+    it('responds with 400 and writes nothing if phoneNumber is missing', async () => {
+      // Arrange
+      const logSpy = jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: true, data: { dispatchId: 'dispatch-1' } })
+      // No global clearMocks in this file: drop calls from earlier tests.
+      logSpy.mockClear()
+
+      // Act
+      const res = await request(app.callback())
+        .post('/work-orders/log-call')
+        .send({ workOrderCode: 'od-12345', contactCode: 'P123456' })
+
+      // Assert
+      expect(res.status).toBe(400)
+      expect(res.body.reason).toBe('Bad request: invalid phoneNumber')
+      expect(logSpy).not.toHaveBeenCalled()
+    })
+
+    it('responds with the adapter status if the log write fails', async () => {
+      // Arrange
+      jest
+        .spyOn(logWrites, 'logOutboundDispatch')
+        .mockResolvedValue({ ok: false, err: 'error', statusCode: 500 })
+
+      // Act
+      const res = await request(app.callback())
+        .post('/work-orders/log-call')
+        .send(validBody)
+
+      // Assert
+      expect(res.status).toBe(500)
+      expect(res.body.content).toBeUndefined()
+    })
+  })
 })

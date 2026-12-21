@@ -16,6 +16,10 @@ import {
   InvoiceDataRow,
 } from '@src/common/types'
 import {
+  ROUND_OFF_ACCOUNT,
+  ROUND_OFF_COST_CODE,
+} from '@src/common/types/typesv2'
+import {
   createBatch,
   saveContacts,
   getCounterPartCustomers,
@@ -24,7 +28,6 @@ import {
 } from '@src/services/invoice-service/adapters/invoice-data-db-adapter'
 import {
   getContacts as getXpandContacts,
-  getRoundOffInformation,
   closeDb as closeXpandDb,
 } from '@src/services/invoice-service/adapters/xpand-db-adapter'
 import {
@@ -58,13 +61,10 @@ const CSV_HEADER =
 const roundToCents = (value: number) =>
   Math.round((value + Number.EPSILON) * 100) / 100
 
-const createRoundOffRow = async (
+const createRoundOffRow = (
   invoice: InvoiceData,
   counterPartCustomers: CounterPartCustomer[]
-): Promise<InvoiceDataRow> => {
-  const fromDateString = invoice.fromdate as string
-  const year = fromDateString.substring(0, 4)
-  const roundOffInformation = await getRoundOffInformation(year)
+): InvoiceDataRow => {
   let totalAccount = '2970'
   let ledgerAccount = '1530'
   const tenantName = (invoice.cmctcben as string).trimEnd()
@@ -80,16 +80,14 @@ const createRoundOffRow = async (
   }
 
   const roundOffRow: InvoiceDataRow = {
-    account: roundOffInformation.account,
-    ...(roundOffInformation.costCode && {
-      costCode: roundOffInformation.costCode,
-    }),
+    account: ROUND_OFF_ACCOUNT,
+    costCode: ROUND_OFF_COST_CODE,
     amount: invoice.roundoff as number,
     totalAmount: invoice.roundoff as number,
     invoiceDate: invoice.invdate as string,
     invoiceNumber: (invoice.invoice as string).trimEnd(),
     invoiceRowText: 'Öresutjämning',
-    fromDate: fromDateString,
+    fromDate: invoice.fromdate as string,
     toDate: invoice.todate as string,
     contractCode: (invoice.reference as string).trimEnd(),
     totalAccount,
@@ -168,7 +166,7 @@ export const processInvoiceRows = async (
 
   for (const invoice of invoices) {
     if ((invoice.roundoff as number) !== 0) {
-      const roundOffRow = await createRoundOffRow(invoice, counterPartCustomers)
+      const roundOffRow = createRoundOffRow(invoice, counterPartCustomers)
       invoiceDataRows.push(roundOffRow)
     }
   }

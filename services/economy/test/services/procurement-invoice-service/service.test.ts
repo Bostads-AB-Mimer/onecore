@@ -13,6 +13,7 @@ import {
   getLastVoucherNumber,
 } from '@src/services/procurement-invoice-service/adapters/invoice-data-db-adapter'
 import { InvoiceDataRow } from '@src/common/types'
+import { logger } from '@onecore/utilities'
 
 jest.mock(
   '@src/services/procurement-invoice-service/adapters/procurement-file-adapter',
@@ -223,5 +224,53 @@ describe('importNewFiles', () => {
 
     expect(result.failedFiles).toEqual(failedFiles)
     expect(result.csvLines).toBeNull()
+  })
+
+  it('logs the row counts before and after the lookup and the missing facilities', async () => {
+    // Arrange
+    const info = jest.spyOn(logger, 'info')
+    const error = jest.spyOn(logger, 'error')
+    const missingFacilities = { '1': '935999000000000001' }
+    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: invoiceRows('1', 100),
+      filenames: ['a.xml'],
+      failedFiles: {},
+    })
+    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+    ;(enrichProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: [],
+      missingFacilities,
+    })
+
+    // Act
+    const result = await importNewFiles()
+
+    // Assert
+    expect(result.errors).toEqual(missingFacilities)
+    expect(info).toHaveBeenCalledWith(
+      { rowsIn: 2, rowsOut: 0 },
+      'Enriched invoice rows'
+    )
+    expect(error).toHaveBeenCalledWith(
+      { missingFacilities },
+      'Missing facilities'
+    )
+  })
+
+  it('logs no error when every facility is found', async () => {
+    // Arrange
+    const error = jest.spyOn(logger, 'error')
+    ;(getNewProcurementInvoiceRows as jest.Mock).mockResolvedValue({
+      rows: invoiceRows('1', 100),
+      filenames: ['a.xml'],
+      failedFiles: {},
+    })
+    ;(getExportedInvoiceNumbers as jest.Mock).mockResolvedValue(new Set())
+
+    // Act
+    await importNewFiles()
+
+    // Assert
+    expect(error).not.toHaveBeenCalled()
   })
 })

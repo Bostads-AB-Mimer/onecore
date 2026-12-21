@@ -16,7 +16,7 @@ export const ContactSyncPayloadSchema = z.object({
 
 export type ContactSyncPayload = z.infer<typeof ContactSyncPayloadSchema>
 
-const getPrimaryEmail = (contact: Contact): string | undefined =>
+export const getPrimaryEmail = (contact: Contact): string | undefined =>
   contact.communication.emailAddresses.find((e) => e.isPrimary)?.emailAddress ??
   contact.communication.emailAddresses[0]?.emailAddress
 

@@ -6,17 +6,6 @@ export const optionalDateField = z
   .transform((val) => (!val || val === '' ? null : val))
   .pipe(z.coerce.date().nullable())
 
-const TenfastPartOfYearSchema = z.object({
-  from: z.string(),
-  to: z.string(),
-})
-
-const TenfastFileSchema = z.object({
-  key: z.string(),
-  location: z.string(),
-  originalName: z.string(),
-})
-
 export const TenfastInvoiceRowSchema = z.object({
   amount: z.number(),
   vat: z.number(),
@@ -30,44 +19,21 @@ export const TenfastInvoiceRowSchema = z.object({
   _id: z.string(),
 })
 
+// Parses only the fields economy reads. Zod drops the rest, so a field
+// Tenfast changes or sends as null can't fail a lookup unless we use it.
 export const TenfastRentalPropertySchema = z.object({
-  hyresvard: z.string(),
-  hyra: z.number(),
-  hyraExcludingVat: z.number(),
-  hyraVat: z.number(),
-  hyror: z.array(TenfastInvoiceRowSchema),
+  externalId: z.string(),
   nummer: z.string(),
   // The Swedish Tax Agency's apartment number. Tenfast leaves it out for
   // objects that have none, such as parking spaces.
   skvNummer: z.number().nullish(),
-  postnummer: z.string(),
-  postadress: z.string(),
-  commonName: z.string().optional(),
-  stad: z.string(),
-  stadsdel: z.string(),
   typ: z.string(),
-  kvm: z.number().nullable().optional(),
-  roomCount: z.number().nullable().optional(),
-  bostadType: z.string().nullable().optional(),
-  parkeringType: z.string().nullable().optional(),
-  lokalType: z.string().nullable().optional(),
-  category: z.any(), // TODO ? ska vara string
-  description: z.string().optional(),
-  public: z.boolean().optional(),
-  images: z.array(TenfastFileSchema),
-  files: z.array(TenfastFileSchema),
-  comments: z.array(z.string()),
-  tags: z.array(z.string()),
-  externalId: z.string(),
-  useCounter: z.number(),
-  contractTemplate: z.string().optional(),
-  terminationTemplate: z.string().optional(),
-  avtalStates: z.array(z.string()),
-  states: z.array(z.string()),
-  lastStateChanged: z.string(),
-  rentFreePeriod: TenfastPartOfYearSchema.optional(),
-  displayName: z.string(),
-  createdAt: z.coerce.date().optional(),
+  kvm: z.number().nullish(),
+  // Tenfast sends null for these on some rental objects
+  postadress: z.string().nullish(),
+  postnummer: z.string().nullish(),
+  stad: z.string().nullish(),
+  description: z.string().nullish(),
   updatedAt: z.coerce.date(),
 })
 
@@ -95,12 +61,7 @@ export const TenfastLeaseSchema = z.object({
   hyresgaster: z
     .array(
       z.object({
-        name: z.object({
-          first: z.string(),
-          last: z.string(),
-        }),
         _id: z.string(),
-        isCompany: z.boolean(),
         displayName: z.string(),
         externalId: z.string(),
       })
@@ -108,9 +69,6 @@ export const TenfastLeaseSchema = z.object({
     .min(1),
   hyresobjekt: z.array(TenfastRentalPropertySchema).min(1),
   reference: z.number(),
-  invitationsToRegister: z.array(z.any()),
-  canDelete: z.boolean().optional(),
-  depositState: z.array(z.any()),
 })
 
 export const TenfastInvoiceStateSchema = z.enum([

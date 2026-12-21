@@ -8,7 +8,10 @@ import { SearchDropdown } from '@/components/ui/search-dropdown'
 import { SearchInput } from '@/components/shared/layout'
 import { sortKeys } from '@/utils/sortKeys'
 import { parseNumberFilter } from '@/utils/parseNumberFilter'
-import { formatKeySystemLabel } from '@/utils/formatKeySystem'
+import {
+  formatKeySystemLabel,
+  formatKeySystemSearchItem,
+} from '@/utils/formatKeySystem'
 
 interface KeyAutocompleteProps {
   selectedKeys: KeyDetails[]
@@ -114,11 +117,7 @@ export function KeyAutocomplete({
             preSuggestions={[]}
             searchFn={searchKeySystems}
             minSearchLength={1}
-            formatItem={(item: KeySystem) => ({
-              primaryText: item.systemCode,
-              secondaryText: item.name || undefined,
-              searchableText: `${item.systemCode} ${item.name || ''}`,
-            })}
+            formatItem={(item: KeySystem) => formatKeySystemSearchItem(item)}
             getKey={(item: KeySystem) => item.id}
             value={keySystemSearch}
             onChange={setKeySystemSearch}
@@ -141,7 +140,7 @@ export function KeyAutocomplete({
               primaryText: key.keyName,
               secondaryText: [
                 KeyTypeLabels[key.keyType],
-                key.keySystem ? formatKeySystemLabel(key.keySystem) : null,
+                formatKeySystemLabel(key.keySystem),
                 key.rentalObjectCode,
                 key.keySequenceNumber
                   ? `Löpnr: ${key.keySequenceNumber}`

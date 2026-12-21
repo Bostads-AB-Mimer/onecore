@@ -21,6 +21,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { X } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
+import { formatKeySystemSearchItem } from '@/utils/formatKeySystem'
 
 interface BulkEditFormState {
   keyName: string
@@ -232,11 +233,9 @@ export function BulkEditKeysForm({
                 preSuggestions={[]}
                 searchFn={searchKeySystems}
                 minSearchLength={1}
-                formatItem={(item: KeySystem) => ({
-                  primaryText: item.systemCode,
-                  secondaryText: item.name || undefined,
-                  searchableText: `${item.systemCode} ${item.name || ''}`,
-                })}
+                formatItem={(item: KeySystem) =>
+                  formatKeySystemSearchItem(item)
+                }
                 getKey={(item: KeySystem) => item.id}
                 value={formState.keySystemSearch}
                 onChange={(value) =>

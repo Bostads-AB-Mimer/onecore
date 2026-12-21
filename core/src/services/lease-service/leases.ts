@@ -25,6 +25,10 @@ import {
   LeaseBatchRequestBody,
   mapLease,
   Lease as LeaseSchema,
+  LeaseSearchResultContactIds,
+  LeaseSearchResultContactIdsSchema,
+  LeaseSearchResultForIntegration,
+  LeaseSearchResultForIntegrationSchema,
 } from './schemas/lease'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as propertyBaseAdapter from '../../adapters/property-base-adapter'
@@ -46,6 +50,11 @@ import {
 } from './helpers/customer-score-card'
 
 registerSchema('CustomerScoreCardInfoSchema', CustomerScoreCardInfoSchema)
+registerSchema('LeaseSearchResultContactIds', LeaseSearchResultContactIdsSchema)
+registerSchema(
+  'LeaseSearchResultForIntegration',
+  LeaseSearchResultForIntegrationSchema
+)
 
 // Same cap as the lease search in leasing. Each lease on a page gets a contact
 // and a rental object lookup, so a full page makes about 1000 calls.
@@ -53,6 +62,51 @@ const CSC_MAX_PAGE_SIZE = 500
 // Leases looked up at once, so a full page doesn't send all its lookups to
 // leasing and property-management in one burst.
 const CSC_LOOKUP_CONCURRENCY = 20
+
+/**
+ * The lease with each contact cut down to its ids. Built field by field, so
+ * name, email and phone (which come from Tenfast and Xpand, not only from the
+ * contacts lookup) can never pass through.
+ */
+const withContactIds = (
+  lease: leasing.v1.LeaseSearchResult
+): LeaseSearchResultContactIds => ({
+  ...lease,
+  contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+    contactCode,
+    contactType,
+  })),
+})
+
+/**
+ * The lease as an integration may see it. Built field by field, so a field
+ * added to the lease search later reaches integrations only once it is
+ * listed here. Left out on purpose: tenant name, email and phone, the
+ * building manager's name and the link to the leasing system's admin UI.
+ * property and districtName are left out until an integration needs them.
+ */
+const toIntegrationLease = (
+  lease: leasing.v1.LeaseSearchResult
+): LeaseSearchResultForIntegration => ({
+  leaseId: lease.leaseId,
+  status: lease.status,
+  leaseType: lease.leaseType,
+  objectTypeCode: lease.objectTypeCode,
+  startDate: lease.startDate,
+  endDate: lease.endDate,
+  lastDebitDate: lease.lastDebitDate,
+  signedAt: lease.signedAt,
+  createdAt: lease.createdAt,
+  noticeDate: lease.noticeDate,
+  rentalObjectCode: lease.rentalObjectCode,
+  address: lease.address,
+  postalCode: lease.postalCode,
+  city: lease.city,
+  contacts: lease.contacts.map(({ contactCode, contactType }) => ({
+    contactCode,
+    contactType,
+  })),
+})
 
 export const routes = (router: KoaRouter) => {
   // TODO: Move move to new microservice governingn organization. for now here just to make it available for the filter in /leases
@@ -392,18 +446,32 @@ export const routes = (router: KoaRouter) => {
    *     summary: Search and filter leases
    *     tags:
    *       - Lease service
-   *     description: Search leases with comprehensive filtering options.
+   *     description: >
+   *       Search leases with comprehensive filtering options.
+   *       Requires the realm role leases:read or api-access. Without api-access,
+   *       each lease has only the fields in LeaseSearchResultForIntegration
+   *       (contacts with contactCode and contactType only), and q, name,
+   *       sortBy=tenantName and buildingManager answer 400.
    *     parameters:
    *       - in: query
    *         name: q
    *         schema:
    *           type: string
-   *         description: Free-text search (contract ID, PNR, contact code)
+   *         description: Free-text search (contract ID, PNR, contact code). Requires api-access; 400 otherwise.
    *       - in: query
    *         name: name
    *         schema:
    *           type: string
-   *         description: Search by tenant name
+   *         description: Search by tenant name. Requires api-access; 400 otherwise.
+   *       - in: query
+   *         name: contactDetails
+   *         schema:
+   *           type: string
+   *           enum: [none]
+   *         description: >
+   *           none returns each contact as contactCode and contactType only.
+   *           A token without api-access always gets contacts that way, with
+   *           or without this parameter. Any other value answers 400.
    *       - in: query
    *         name: address
    *         schema:
@@ -508,7 +576,7 @@ export const routes = (router: KoaRouter) => {
    *           type: array
    *           items:
    *             type: string
-   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering
+   *         description: Keycloak user IDs of property managers (kvartersvärdar) — core resolves these to KVV-area codes before filtering. Requires api-access; 400 otherwise.
    *       - in: query
    *         name: page
    *         schema:
@@ -523,11 +591,21 @@ export const routes = (router: KoaRouter) => {
    *           maximum: 500
    *         description: Items per page
    *       - in: query
+   *         name: includeEnded
+   *         schema:
+   *           type: boolean
+   *           default: false
+   *         description: >
+   *           When false, ended leases (Upphört) are left out. When true, every
+   *           status is returned, including the leases that ended in Xpand before
+   *           the move to Tenfast. Answers 503 with Retry-After while those are
+   *           still loading.
+   *       - in: query
    *         name: sortBy
    *         schema:
    *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
-   *         description: Sort field
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName, createdAt]
+   *         description: Sort field. tenantName requires api-access; 400 otherwise.
    *       - in: query
    *         name: sortOrder
    *         schema:
@@ -536,7 +614,13 @@ export const routes = (router: KoaRouter) => {
    *         description: Sort direction
    *     responses:
    *       '200':
-   *         description: Successfully retrieved lease search results with pagination
+   *         description: >
+   *           Successfully retrieved lease search results with pagination.
+   *           Each item is a LeaseSearchResult for a staff token, a
+   *           LeaseSearchResultContactIds (contacts with contactCode and
+   *           contactType only) for a staff token that sends
+   *           contactDetails=none, or a LeaseSearchResultForIntegration
+   *           (only the fields listed there) for a token without api-access.
    *         content:
    *           application/json:
    *             schema:
@@ -545,7 +629,10 @@ export const routes = (router: KoaRouter) => {
    *                 content:
    *                   type: array
    *                   items:
-   *                     $ref: '#/components/schemas/LeaseSearchResult'
+   *                     anyOf:
+   *                       - $ref: '#/components/schemas/LeaseSearchResult'
+   *                       - $ref: '#/components/schemas/LeaseSearchResultContactIds'
+   *                       - $ref: '#/components/schemas/LeaseSearchResultForIntegration'
    *                 _meta:
    *                   $ref: '#/components/schemas/PaginationMeta'
    *                 _links:
@@ -553,9 +640,22 @@ export const routes = (router: KoaRouter) => {
    *                   items:
    *                     $ref: '#/components/schemas/PaginationLinks'
    *       '400':
-   *         description: Invalid query parameters
+   *         description: >
+   *           Invalid query parameters, or q, name, sortBy=tenantName or
+   *           buildingManager from a token without api-access (reason
+   *           person-search-not-allowed)
    *       '500':
    *         description: Internal server error
+   *       '503':
+   *         description: >
+   *           The lease service is loading its leases (with includeEnded, also
+   *           the leases that ended in Xpand). Not an empty result: try again
+   *           after the seconds given in Retry-After.
+   *         headers:
+   *           Retry-After:
+   *             description: Seconds to wait before trying again
+   *             schema:
+   *               type: integer
    *     security:
    *       - bearerAuth: []
    */
@@ -574,6 +674,33 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
+    // Staff tokens carry api-access. Any other caller let in by route-roles
+    // (leases:read, for integrations) may not search on a person or see who
+    // holds a lease beyond the contact code. A role cannot limit fields or
+    // parameters, so it is enforced here, whatever the caller sends.
+    const roles: string[] = ctx.state.user?.realm_access?.roles ?? []
+    const mayReadContactDetails = roles.includes('api-access')
+
+    // q looks up personnummer and contact codes, name searches tenant names,
+    // sorting on tenantName would reveal the tenants' alphabetical order,
+    // and buildingManager would show which leases a staff member manages.
+    if (
+      !mayReadContactDetails &&
+      (parsed.data.q !== undefined ||
+        parsed.data.name !== undefined ||
+        parsed.data.sortBy === 'tenantName' ||
+        parsed.data.buildingManager !== undefined)
+    ) {
+      ctx.status = 400
+      ctx.body = {
+        reason: 'person-search-not-allowed',
+        error:
+          'q, name, sortBy=tenantName and buildingManager are not allowed for this client',
+        ...metadata,
+      }
+      return
+    }
+
     const resolved = await resolveBuildingManagerToKvvAreaCodes(ctx.query)
     if (!resolved.ok) {
       ctx.status = 500
@@ -584,6 +711,22 @@ export const routes = (router: KoaRouter) => {
     try {
       const searchQuery = await resolvePersonnummerInQuery(resolved.query)
       const result = await leasingAdapter.searchLeases(searchQuery)
+
+      if (!mayReadContactDetails) {
+        ctx.status = 200
+        ctx.body = {
+          ...result,
+          content: result.content.map(toIntegrationLease),
+        }
+        return
+      }
+
+      if (parsed.data.contactDetails === 'none') {
+        ctx.status = 200
+        ctx.body = { ...result, content: result.content.map(withContactIds) }
+        return
+      }
+
       const enrichedContent = await enrichLeaseContacts(
         result.content,
         'leases/search'
@@ -592,8 +735,11 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 200
       ctx.body = { ...result, content: enrichedContent }
     } catch (error: unknown) {
+      // Leasing answers 503 + Retry-After while its lease caches load. Pass the
+      // header on, so a caller retries instead of reading an empty result.
       if (axios.isAxiosError(error) && error.response?.status === 503) {
         ctx.status = 503
+        ctx.set('Retry-After', error.response.headers['retry-after'] ?? '30')
         ctx.body = { error: 'Lease service is warming up', ...metadata }
         return
       }
@@ -1093,7 +1239,7 @@ export const routes = (router: KoaRouter) => {
    *         name: sortBy
    *         schema:
    *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName, createdAt]
    *         description: Sort field
    *       - in: query
    *         name: sortOrder
@@ -1536,8 +1682,13 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
+      // The insurance starts today at the earliest, or when the lease starts.
+      // getLease returns unparsed JSON, so the start date is really a string.
+      const now = new Date()
+      const leaseStart = new Date(lease.leaseStartDate)
       const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-        residenceResponse.data.type.roomCount
+        residenceResponse.data.type.roomCount,
+        leaseStart > now ? leaseStart : now
       )
 
       if (!monthlyAmount) {
@@ -1633,7 +1784,8 @@ export const routes = (router: KoaRouter) => {
         }
 
         const monthlyAmount = getHomeInsuranceOfferMonthlyAmount(
-          residenceResponse.data.type.roomCount
+          residenceResponse.data.type.roomCount,
+          ctx.request.body.from
         )
 
         if (!monthlyAmount) {
@@ -1719,7 +1871,11 @@ export const routes = (router: KoaRouter) => {
    *                 description: Desired end date for home insurance.
    *     responses:
    *       200:
-   *         description: Home insurance cancelled.
+   *         description: Home insurance cancelled, or it already ends on that date.
+   *       400:
+   *         description: The end date is before today (error end-date-in-past).
+   *       404:
+   *         description: Lease not found, or no home insurance runs after the end date.
    *       500:
    *         description: Internal server error.
    */
@@ -1739,12 +1895,13 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const homeInsurance = await leasingAdapter.getLeaseHomeInsurance(
-        ctx.params.leaseId
-      )
+      const cancelLeaseHomeInsuranceResult =
+        await leasingAdapter.cancelLeaseHomeInsurance(ctx.params.leaseId, {
+          endDate: ctx.request.body.endDate,
+        })
 
-      if (!homeInsurance.ok) {
-        if (homeInsurance.err === 'not-found') {
+      if (!cancelLeaseHomeInsuranceResult.ok) {
+        if (cancelLeaseHomeInsuranceResult.err === 'not-found') {
           ctx.status = 404
           ctx.body = {
             error: 'Home insurance not found',
@@ -1753,29 +1910,16 @@ export const routes = (router: KoaRouter) => {
           return
         }
 
-        ctx.status = 500
-        ctx.body = {
-          error: homeInsurance.err,
-          ...metadata,
+        if (cancelLeaseHomeInsuranceResult.err === 'end-date-in-past') {
+          ctx.status = 400
+          ctx.body = {
+            error: 'end-date-in-past',
+            reason: 'The end date is before today',
+            ...metadata,
+          }
+          return
         }
-        return
-      }
 
-      if (!homeInsurance.data) {
-        ctx.status = 404
-        ctx.body = {
-          error: 'Home insurance not found',
-          ...metadata,
-        }
-        return
-      }
-
-      const cancelLeaseHomeInsuranceResult =
-        await leasingAdapter.cancelLeaseHomeInsurance(ctx.params.leaseId, {
-          endDate: ctx.request.body.endDate,
-        })
-
-      if (!cancelLeaseHomeInsuranceResult.ok) {
         ctx.status = 500
         ctx.body = {
           error: cancelLeaseHomeInsuranceResult.err,

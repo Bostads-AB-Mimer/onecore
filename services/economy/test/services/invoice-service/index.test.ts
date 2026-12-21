@@ -16,6 +16,7 @@ import {
   Invoice,
   SubmitMiscellaneousInvoiceErrorCodes,
 } from '@onecore/types'
+import { logger } from '@onecore/utilities'
 
 const parsedXledger = (invoice: Invoice) => ({ invoice })
 const parsedTenfast = (invoice: Invoice) => ({ invoice })
@@ -60,6 +61,42 @@ describe('Invoice Service', () => {
 
       expect(res.status).toBe(503)
       expect(res.body.error).toBe('xledger-unavailable')
+    })
+
+    it('responds with 503 and logs a warning when Xledger API credits are exhausted', async () => {
+      // Arrange
+      // logger is mocked for the whole run, so drop calls from earlier tests.
+      const warnLog = jest.spyOn(logger, 'warn')
+      const errorLog = jest.spyOn(logger, 'error')
+      warnLog.mockClear()
+      errorLog.mockClear()
+      jest
+        .spyOn(xledgerAdapter, 'getInvoicesByContactCode')
+        .mockRejectedValueOnce(
+          new xledgerAdapter.XledgerInsufficientCreditsError(
+            new Date('2026-12-16T09:37:16Z')
+          )
+        )
+      jest
+        .spyOn(tenfastAdapter, 'getInvoicesByContactCode')
+        .mockResolvedValueOnce([])
+
+      // Act
+      const res = await request(app.callback()).get(
+        `/invoices/bycontactcode/P123456`
+      )
+
+      // Assert
+      expect(res.status).toBe(503)
+      expect(res.body.error).toBe('xledger-unavailable')
+      expect(warnLog).toHaveBeenCalledWith(
+        expect.not.objectContaining({ err: expect.anything() }),
+        'Xledger unavailable when getting invoices for contact code'
+      )
+      expect(errorLog).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Error getting invoices for contact code'
+      )
     })
 
     it('responds with 500 on other errors', async () => {

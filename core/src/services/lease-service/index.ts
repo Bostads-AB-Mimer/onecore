@@ -152,7 +152,7 @@ export const routes = (router: KoaRouter) => {
    *     summary: Get contacts matching lease search filters
    *     tags:
    *       - Lease service
-   *     description: Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact with protected identity and for a contact the contacts service has no record of.
+   *     description: Returns the contacts on every lease that /leases/search lists for the same filters, one per contact. Phone and e-mail come from the contacts service only. They are empty for a contact the contacts service has no record of, and for a contact with protected identity unless they are a tenant or an invoice recipient.
    *     parameters:
    *       - in: query
    *         name: q
@@ -273,7 +273,7 @@ export const routes = (router: KoaRouter) => {
    *         name: sortBy
    *         schema:
    *           type: string
-   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName]
+   *           enum: [leaseStartDate, lastDebitDate, leaseId, address, objectType, rentalObjectCode, tenantName, createdAt]
    *         description: Sort field
    *       - in: query
    *         name: sortOrder
@@ -682,7 +682,7 @@ export const routes = (router: KoaRouter) => {
    *                               description: Time in HH:MM format
    *                             author:
    *                               type: string
-   *                               description: Author initials (6 letters) or "Notering utan signatur"
+   *                               description: The author's signature (1-50 characters, no whitespace) or "Notering utan signatur"
    *                             text:
    *                               type: string
    *                               description: Note content (plain text)

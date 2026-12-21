@@ -422,11 +422,20 @@ describe('lease search with ended Xpand leases', () => {
       )
     })
 
-    it('serves Tenfast rows only for includeEnded when the Xpand cache is not ready', async () => {
+    it('answers 503 with Retry-After for includeEnded when the Xpand cache is not ready', async () => {
+      // Arrange
       xpandCache.isReady.mockReturnValue(false)
-      const rows = await search({ includeEnded: true } as any)
-      expect(ids(rows)).toEqual(['tenfast-current'])
-      expect(logger.warn).toHaveBeenCalledTimes(1)
+
+      // Act
+      const result = search({ includeEnded: true })
+
+      // Assert
+      await expect(result).rejects.toMatchObject({ status: 503 })
+      expect(mockCtx.throw).toHaveBeenCalledWith(
+        503,
+        expect.any(String),
+        expect.objectContaining({ headers: { 'Retry-After': '30' } })
+      )
     })
 
     it('answers 503 when status names ended even with includeEnded', async () => {
@@ -551,14 +560,18 @@ describe('lease search with ended Xpand leases', () => {
       expect(ids(rows)).toEqual(['tenfast-current'])
     })
 
-    it('serves Tenfast rows only in export for includeEnded when the Xpand cache is not ready', async () => {
+    it('answers 503 in export for includeEnded when the Xpand cache is not ready', async () => {
+      // Arrange
       xpandCache.isReady.mockReturnValue(false)
-      const rows = await tenfastLeaseSearchAdapter.fetchAllLeasesForExport(
-        paged({ includeEnded: true } as any),
+
+      // Act
+      const result = tenfastLeaseSearchAdapter.fetchAllLeasesForExport(
+        paged({ includeEnded: true }),
         mockCtx
       )
-      expect(ids(rows)).toEqual(['tenfast-current'])
-      expect(logger.warn).toHaveBeenCalledTimes(1)
+
+      // Assert
+      await expect(result).rejects.toMatchObject({ status: 503 })
     })
 
     it('answers 503 when the Xpand cache is not ready and ended is requested', async () => {
@@ -612,6 +625,17 @@ describe('lease search with ended Xpand leases', () => {
       await expect(contactCodes({ status: ['ended'] })).rejects.toMatchObject({
         status: 503,
       })
+    })
+
+    it('answers 503 for includeEnded when the Xpand cache is not ready', async () => {
+      // Arrange
+      xpandCache.isReady.mockReturnValue(false)
+
+      // Act
+      const result = contactCodes({ includeEnded: true })
+
+      // Assert
+      await expect(result).rejects.toMatchObject({ status: 503 })
     })
   })
 })

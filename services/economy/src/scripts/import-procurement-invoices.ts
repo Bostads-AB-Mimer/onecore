@@ -36,6 +36,20 @@ const failedFilesLine = (failedFiles: Record<string, string>) =>
       : 'Inga'
   }`
 
+const missingFacilitiesLine = (
+  missingFacilities: Record<string, string> | null
+) =>
+  `Fakturor med fel: ${
+    missingFacilities && Object.keys(missingFacilities).length > 0
+      ? Object.entries(missingFacilities)
+          .map(
+            ([invoiceNumber, facilityId]) =>
+              `${invoiceNumber}: anläggning ${facilityId} kunde inte konteras via Xpand`
+          )
+          .join(', ')
+      : 'Inga'
+  }`
+
 const importProcurementInvoicesScript = async () => {
   const notification: string[] = [`Körning startad: ${timestamp()}\n`]
   logger.info('Checking for new procurement invoice files')
@@ -51,16 +65,22 @@ const importProcurementInvoicesScript = async () => {
   const hasNewInvoices = !!invoiceLines && invoiceLines.length > 1
 
   if (!hasNewInvoices && result.alreadyExported.length === 0) {
-    // No invoice rows could be read from the files. Leave them on the sftp
-    // server so they are retried in the next run.
+    // Every invoice failed, either when its file was read or because its
+    // facility was not found in Xpand. Leave the files on the sftp server so
+    // they are retried in the next run.
     logger.error(
-      { filenames: result.filenames, failedFiles: result.failedFiles },
-      'No invoice rows could be read from the files'
+      {
+        filenames: result.filenames,
+        failedFiles: result.failedFiles,
+        missingFacilities: result.errors,
+      },
+      'No invoices could be imported from the files'
     )
     notification.push(
-      `Inga fakturor kunde läsas från ${result.filenames.length} filer. Filerna ligger kvar och läses igen nästa körning.`
+      `Inga fakturor kunde importeras från ${result.filenames.length} filer. Filerna ligger kvar och läses igen nästa körning.`
     )
     notification.push(failedFilesLine(result.failedFiles))
+    notification.push(missingFacilitiesLine(result.errors))
     notification.push(`Körning avslutad: ${timestamp()}\n---\n`)
     await sendNotification(notification)
     return
@@ -105,9 +125,7 @@ const importProcurementInvoicesScript = async () => {
     `Redan exporterade fakturor (hoppades över): ${result.alreadyExported.length > 0 ? result.alreadyExported.join(', ') : 'Inga'}`
   )
   notification.push(failedFilesLine(result.failedFiles))
-  notification.push(
-    `Fakturor med fel: ${result.errors && Object.keys(result.errors).length > 0 ? JSON.stringify(result.errors) : 'Inga'}`
-  )
+  notification.push(missingFacilitiesLine(result.errors))
   notification.push(`Filer markerade som importerade: ${marked.length}`)
   if (Object.keys(failed).length > 0) {
     notification.push(

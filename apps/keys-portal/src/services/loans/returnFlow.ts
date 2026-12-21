@@ -15,9 +15,93 @@ import type {
   KeyLoanWithDetails,
   UpdateKeyLoanRequest,
 } from '../types'
+import { ReceiptBlockedError } from './receiptErrors'
 import { createReceiptWithPdf } from './receiptIO'
 import { buildReturnReceiptBlob } from './receiptPrint'
 import { pickAutoContract, resolveObjectOptions } from './receiptResolution'
+
+/**
+ * Why a return failed. Decided by the step that failed, never by the error's text, so
+ * the user gets a sentence we wrote instead of raw server text.
+ */
+export type ReturnFailureReason =
+  | 'receipt-blocked'
+  | 'receipt-build'
+  | 'receipt-save'
+  | 'loan-close'
+  | 'partial-loan-close'
+  | 'not-picked-up'
+  | 'nothing-to-continue'
+  | 'continuation-create'
+  | 'continuation-receipt-save'
+
+export type ReturnFailure = {
+  success: false
+  reason: ReturnFailureReason
+  message: string
+}
+
+// 'receipt-blocked' has no fixed text: it carries the ReceiptBlockedError's own message.
+const FAILURE_MESSAGES: Record<
+  Exclude<ReturnFailureReason, 'receipt-blocked'>,
+  string
+> = {
+  'receipt-build': 'Kvittensen kunde inte skapas. Lånet är inte återlämnat.',
+  'receipt-save': 'Kvittensen kunde inte sparas. Lånet är inte återlämnat.',
+  // The update or create may or may not have reached the server, so these messages don't
+  // claim either way; they ask the user to check before retrying.
+  'loan-close':
+    'Kvittensen sparades, men det gick inte att bekräfta att lånet stängdes. Ladda om sidan och kontrollera lånet innan du försöker igen.',
+  // A partial return creates the continuation loan only after the close: if the close
+  // went through, the remaining keys have no active loan.
+  'partial-loan-close':
+    'Kvittensen sparades, men det gick inte att bekräfta att lånet stängdes. Ladda om sidan och kontrollera lånet. Om det är stängt saknar de kvarvarande nycklarna ett aktivt lån och behöver ett nytt.',
+  'not-picked-up':
+    'Partiell retur kräver ett upphämtat lån (signerad kvittens). Återlämna hela lånet eller ladda upp kvittensen först.',
+  'nothing-to-continue':
+    'Inga nycklar eller taggar kvar att överföra till nytt lån. Använd vanlig återlämning istället.',
+  'continuation-create':
+    'Det gamla lånet stängdes, men det gick inte att bekräfta att ett nytt lån skapades för de kvarvarande nycklarna. Ladda om sidan och kontrollera om de har ett aktivt lån innan du skapar ett nytt.',
+  'continuation-receipt-save':
+    'Det gamla lånet stängdes och det nya lånet skapades, men det nya lånets kvittens kunde inte sparas. Ladda upp en kvittens på det nya lånet.',
+}
+
+/**
+ * Narrows a return result to its failure. keys-portal compiles without strictNullChecks,
+ * where `if (!r.success)` doesn't narrow the union, so callers use this instead.
+ */
+export function isReturnFailure(result: {
+  success: boolean
+}): result is ReturnFailure {
+  return !result.success
+}
+
+function returnFailure(
+  reason: Exclude<ReturnFailureReason, 'receipt-blocked'>
+): ReturnFailure {
+  return { success: false, reason, message: FAILURE_MESSAGES[reason] }
+}
+
+/** The steps of a return that call the server; a catch reports the one it was in. */
+type ReturnStage = Extract<
+  ReturnFailureReason,
+  | 'receipt-build'
+  | 'receipt-save'
+  | 'loan-close'
+  | 'partial-loan-close'
+  | 'continuation-create'
+  | 'continuation-receipt-save'
+>
+
+type ReturnProgress = { stage: ReturnStage }
+
+/** Maps an error thrown during `stage` to a failure; only our own receipt text is shown. */
+function failureAt(stage: ReturnStage, err: unknown): ReturnFailure {
+  if (stage === 'receipt-build' && err instanceof ReceiptBlockedError) {
+    return { success: false, reason: 'receipt-blocked', message: err.message }
+  }
+  return returnFailure(stage)
+}
 
 export type ReturnSelectionIds = {
   selectedKeyIds: Set<string>
@@ -40,14 +124,17 @@ async function autoContract(loan: KeyLoanWithDetails) {
  * loan. Receipt-before-close so a receipt failure (e.g. unresolved borrower) aborts the
  * return rather than leaving a closed loan without one. Returns the blob so the partial
  * flow can reuse it in the continuation loan's receipt. `partialReturn` only changes how
- * unchecked items render (missing/lost vs kvar på lån).
+ * unchecked items render (missing/lost vs kvar på lån). Advances `progress.stage` before
+ * each step, so the caller's catch can tell which step failed.
  */
 async function closeLoanWithReturnReceipt(
   loan: KeyLoanWithDetails,
   { selectedKeyIds, selectedCardIds }: ReturnSelectionIds,
   opts: ReturnOpts,
-  partialReturn: boolean
+  partialReturn: boolean,
+  progress: ReturnProgress
 ): Promise<Blob> {
+  progress.stage = 'receipt-build'
   const { blob } = await buildReturnReceiptBlob({
     loan,
     loanKeys: (loan.keysArray ?? []) as KeyDetails[],
@@ -59,7 +146,9 @@ async function closeLoanWithReturnReceipt(
     ...(await autoContract(loan)),
   })
 
+  progress.stage = 'receipt-save'
   await createReceiptWithPdf(loan.id, 'RETURN', blob, 'return')
+  progress.stage = 'loan-close'
   await keyLoanService.update(loan.id, {
     returnedAt: new Date().toISOString(),
     // "Available to next tenant" is tenant-only; a maintenance loan has no next tenant.
@@ -77,15 +166,13 @@ export async function returnLoan(
   loan: KeyLoanWithDetails,
   selection: ReturnSelectionIds,
   opts: ReturnOpts = {}
-): Promise<{ success: boolean; message?: string }> {
+): Promise<{ success: true } | ReturnFailure> {
+  const progress: ReturnProgress = { stage: 'receipt-build' }
   try {
-    await closeLoanWithReturnReceipt(loan, selection, opts, false)
+    await closeLoanWithReturnReceipt(loan, selection, opts, false, progress)
     return { success: true }
-  } catch (err: any) {
-    return {
-      success: false,
-      message: err?.message || 'Kunde inte återlämna nycklar/taggar.',
-    }
+  } catch (err: unknown) {
+    return failureAt(progress.stage, err)
   }
 }
 
@@ -98,24 +185,17 @@ export async function partialReturnLoan(
   loan: KeyLoanWithDetails,
   selection: ReturnSelectionIds,
   opts: ReturnOpts = {}
-): Promise<{
-  success: boolean
-  newLoanId?: string
-  fellBackToReturnOnly?: boolean
-  message?: string
-}> {
+): Promise<
+  | { success: true; newLoanId: string; fellBackToReturnOnly?: boolean }
+  | ReturnFailure
+> {
   // Partial return only makes sense once the loan is picked up (signed receipt uploaded).
   // On a pending loan it would force-activate the continuation without a signed receipt.
-  if (!loan.pickedUpAt) {
-    return {
-      success: false,
-      message:
-        'Partiell retur kräver ett upphämtat lån (signerad kvittens). Återlämna hela lånet eller ladda upp kvittensen först.',
-    }
-  }
+  if (!loan.pickedUpAt) return returnFailure('not-picked-up')
 
-  // Once the old loan is closed, a later failure leaves the unselected items orphaned.
-  let oldLoanClosed = false
+  // Once the old loan is closed (stage past 'loan-close'), a later failure leaves the
+  // unselected items orphaned; the continuation stages' messages say so.
+  const progress: ReturnProgress = { stage: 'receipt-build' }
   try {
     const allKeys = (loan.keysArray ?? []) as KeyDetails[]
     const allCards = (loan.keyCardsArray ?? []) as Card[]
@@ -129,11 +209,7 @@ export async function partialReturnLoan(
       .map((c) => c.cardId)
 
     if (unselectedKeyIds.length === 0 && unselectedCardIds.length === 0) {
-      return {
-        success: false,
-        message:
-          'Inga nycklar eller taggar kvar att överföra till nytt lån. Använd vanlig återlämning istället.',
-      }
+      return returnFailure('nothing-to-continue')
     }
 
     // Regular return (partial-mode receipt) + close, reusing the shared core.
@@ -141,12 +217,13 @@ export async function partialReturnLoan(
       loan,
       selection,
       opts,
-      true
+      true,
+      progress
     )
-    oldLoanClosed = true
 
     // Tacked on: continuation loan with the unselected items, already active.
     // The continuation carries the parent loan's borrower verbatim.
+    progress.stage = 'continuation-create'
     const newLoan = await keyLoanService.create({
       loanType: loan.loanType,
       contact: loan.contact,
@@ -164,6 +241,7 @@ export async function partialReturnLoan(
       loan.id,
       returnBlob
     )
+    progress.stage = 'continuation-receipt-save'
     await createReceiptWithPdf(newLoan.id, 'LOAN', blob, 'loan')
 
     return {
@@ -171,13 +249,13 @@ export async function partialReturnLoan(
       newLoanId: newLoan.id,
       fellBackToReturnOnly: fellBack || undefined,
     }
-  } catch (err: any) {
-    return {
-      success: false,
-      message: oldLoanClosed
-        ? 'Det gamla lånet stängdes men det nya lånet kunde inte skapas — de kvarvarande nycklarna saknar nu ett aktivt lån. Skapa ett nytt lån för dem.'
-        : err?.message || 'Kunde inte genomföra partiell retur.',
-    }
+  } catch (err: unknown) {
+    // The shared core reports 'loan-close'; for a partial return that failure also
+    // leaves the remaining keys without a loan, so it gets its own message.
+    return failureAt(
+      progress.stage === 'loan-close' ? 'partial-loan-close' : progress.stage,
+      err
+    )
   }
 }
 

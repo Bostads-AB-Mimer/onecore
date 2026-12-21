@@ -1185,6 +1185,9 @@ export async function getRentalObjects(
   }
 }
 
+type SearchRentalObjectsResponse =
+  components['schemas']['RentalObjectSearchResult'][]
+
 type SearchRentalObjectsQuery = NonNullable<
   paths['/rental-objects/search']['get']['parameters']['query']
 >
@@ -1193,7 +1196,7 @@ export async function searchRentalObjects(
   query: SearchRentalObjectsQuery
 ): Promise<
   AdapterResult<
-    { content: GetRentalObjectsResponse; totalCount: number },
+    { content: SearchRentalObjectsResponse; totalCount: number },
     'bad-request' | 'unknown'
   >
 > {

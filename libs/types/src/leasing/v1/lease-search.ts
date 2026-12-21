@@ -19,6 +19,18 @@ export const ContactInfoSchema = z.object({
 export type ContactInfo = z.infer<typeof ContactInfoSchema>
 
 /**
+ * A lease contact as ids only, for callers that may not see names, emails
+ * or phone numbers. A narrow shape instead of ContactInfo with blank fields,
+ * since a blank name would read as real data.
+ */
+export const LeaseContactIdSchema = ContactInfoSchema.pick({
+  contactCode: true,
+  contactType: true,
+})
+
+export type LeaseContactId = z.infer<typeof LeaseContactIdSchema>
+
+/**
  * Lease search query parameters schema
  */
 export const LeaseSearchQueryParamsSchema = z.object({
@@ -116,6 +128,10 @@ export const LeaseSearchQueryParamsSchema = z.object({
     .transform((val) => val === true || val === 'true')
     .optional(),
 
+  // 'none' returns each contact as contactCode and contactType only, with no
+  // contact lookup. Read by core's /leases/search; the export ignores it.
+  contactDetails: z.enum(['none']).optional(),
+
   sortBy: z
     .enum([
       'leaseStartDate',
@@ -125,6 +141,7 @@ export const LeaseSearchQueryParamsSchema = z.object({
       'objectType',
       'rentalObjectCode',
       'tenantName',
+      'createdAt',
     ])
     .optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -158,6 +175,10 @@ export const LeaseSearchResultSchema = z.object({
   lastDebitDate: z.date().nullable(),
   signedAt: z.date().nullable(),
   createdAt: z.date().nullable(),
+  // When the notice of termination was confirmed: Tenfast cancellation.handledAt,
+  // Xpand hyobj.uppsdatum. Null while the notice is only preliminary, after it
+  // was withdrawn, or when there is none.
+  noticeDate: z.date().nullable().optional(),
   status: z.nativeEnum(LeaseStatus),
 
   // Rental object code (objektnummer) - always included

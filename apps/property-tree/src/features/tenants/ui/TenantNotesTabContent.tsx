@@ -4,7 +4,6 @@ import { Plus, Save } from 'lucide-react'
 import { useTenantComments } from '@/entities/tenant/hooks/useTenantComments'
 import { useUser } from '@/entities/user'
 
-import { generateAuthorAbbreviation } from '@/shared/lib/formatters'
 import { Badge } from '@/shared/ui/Badge'
 import { Button } from '@/shared/ui/Button'
 import { Card, CardContent } from '@/shared/ui/Card'
@@ -13,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/Tabs'
 import { Textarea } from '@/shared/ui/Textarea'
 
 import { useCreateTenantComment } from '../hooks/useCreateTenantComment'
+import { noteToSave } from '../lib/noteToSave'
 
 interface TenantNotesTabContentProps {
   contactCode: string | undefined
@@ -37,6 +37,9 @@ export function TenantNotesTabContent({
   const { data: allComments, isLoading, error } = useTenantComments(contactCode)
   const createComment = useCreateTenantComment()
   const userState = useUser()
+  const signature =
+    userState.tag === 'success' ? userState.user.signature : undefined
+  const note = noteToSave({ contactCode, content: newNoteContent, signature })
 
   // Frontend filtering: We fetch all comments and filter in the browser
   // since the number of comments per contact is typically small.
@@ -63,22 +66,12 @@ export function TenantNotesTabContent({
   }
 
   const handleAddNote = async () => {
-    if (!contactCode || !newNoteContent.trim()) {
+    if (!note) {
       return
     }
 
-    // Get user name and generate abbreviation
-    const userName =
-      userState.tag === 'success' ? userState.user.name : 'Unknown User'
-    const author = generateAuthorAbbreviation(userName)
-
     try {
-      await createComment.mutateAsync({
-        contactCode,
-        content: newNoteContent.trim(),
-        author,
-        commentType: newNoteType,
-      })
+      await createComment.mutateAsync({ ...note, commentType: newNoteType })
 
       // Reset form on success
       setNewNoteContent('')
@@ -190,6 +183,18 @@ export function TenantNotesTabContent({
               Kunde inte spara notering. Försök igen.
             </p>
           )}
+          {userState.tag === 'success' && !signature && (
+            <p className="text-sm text-destructive">
+              Din användare saknar signatur, så noteringen kan inte sparas.
+              Kontakta IT-stöd.
+            </p>
+          )}
+          {userState.tag === 'error' && (
+            <p className="text-sm text-destructive">
+              Kunde inte hämta din användare, så noteringen kan inte sparas.
+              Ladda om sidan och försök igen.
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"
@@ -203,7 +208,7 @@ export function TenantNotesTabContent({
               size="sm"
               onClick={handleAddNote}
               className="flex items-center gap-1"
-              disabled={createComment.isPending || !newNoteContent.trim()}
+              disabled={createComment.isPending || !note}
             >
               {createComment.isPending ? (
                 'Sparar...'

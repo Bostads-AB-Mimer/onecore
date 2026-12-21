@@ -21,6 +21,11 @@ export const CHANNEL_META: Record<
     label: 'Mina sidor',
     className: 'bg-teal-50 text-teal-700 border-teal-200',
   },
+  // A phone call logged after the fact from an errand (MIM-1958).
+  call: {
+    label: 'Samtal',
+    className: 'bg-orange-50 text-orange-700 border-orange-200',
+  },
 }
 
 export const channelLabel = (channel: Channel) => CHANNEL_META[channel].label
@@ -68,6 +73,16 @@ export const RECIPIENT_STATUS_META: Record<
     className: 'bg-red-50 text-red-700 border-red-200',
   },
 }
+
+// A logged call is stored as 'delivered' (it has no delivery reports), but we
+// only know that the call was attempted, not that the tenant answered.
+export const recipientStatusLabel = (
+  status: RecipientStatus,
+  channel: Channel
+) =>
+  channel === 'call' && status === 'delivered'
+    ? 'Uppringningsförsök'
+    : RECIPIENT_STATUS_META[status].label
 
 // Dispatch-level status, derived from recipient rows server-side (MIM-1911).
 export const DISPATCH_STATUS_META: Record<

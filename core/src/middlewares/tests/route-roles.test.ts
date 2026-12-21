@@ -140,6 +140,65 @@ describe('requiredRolesFor', () => {
     ])
   })
 
+  it.each(['/leases/search', '/Leases/Search', '/leases/search/'])(
+    'gates the lease search on leases:read or api-access: %s',
+    (path) => {
+      // Act
+      const roles = requiredRolesFor(path, 'GET')
+
+      // Assert
+      expect(roles).toEqual(['leases:read', 'api-access'])
+    }
+  )
+
+  it.each([
+    ['/leases/search', 'POST'],
+    ['/leases/search/x', 'GET'],
+    ['/x/leases/search', 'GET'],
+    ['/leases/export', 'GET'],
+    ['/leases/by-pnr/198001011234', 'GET'],
+    ['/leases/by-contact-code/P158770', 'GET'],
+    ['/leases/705-001-01-0101/1', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    // Act
+    const roles = requiredRolesFor(path, method)
+
+    // Assert
+    expect(roles).toEqual(['api-access'])
+  })
+
+  it('keeps /leases/for-csc off leases:read', () => {
+    // Act
+    const roles = requiredRolesFor('/leases/for-csc', 'GET')
+
+    // Assert
+    expect(roles).not.toContain('leases:read')
+  })
+
+  it.each([
+    '/rental-objects/search',
+    '/Rental-Objects/SEARCH',
+    // The router also serves the path with a trailing slash.
+    '/rental-objects/search/',
+  ])('gates the rental-object search on its role or api-access: %s', (path) => {
+    expect(requiredRolesFor(path, 'GET')).toEqual([
+      'rental-objects:read',
+      'api-access',
+    ])
+  })
+
+  it.each([
+    ['/rental-objects/search', 'POST'],
+    // Only the search: the role opens nothing nested under or beside it,
+    // the Excel export included.
+    ['/rental-objects/search/export', 'GET'],
+    ['/rental-objects', 'GET'],
+    ['/rental-objects/details', 'GET'],
+    ['/x/rental-objects/search', 'GET'],
+  ])('keeps %s %s on plain api-access', (path, method) => {
+    expect(requiredRolesFor(path, method)).toEqual(['api-access'])
+  })
+
   it('keeps the existing special cases', () => {
     expect(requiredRolesFor('/scan-receipt/x', 'POST')).toEqual([
       'scanner-upload',
@@ -157,6 +216,43 @@ describe('requiredRolesFor', () => {
     ])
     expect(requiredRolesFor('/invoice-channels/x', 'GET')).toEqual([
       'invoice-channels:read',
+      'api-access',
+    ])
+  })
+
+  // These three rules gate exactly one route, so a crafted sibling path under
+  // the same prefix must fall back to api-access. A startsWith prefix would
+  // instead grant the narrow role to /leases/:id/... or /invoices/:invoiceId/send.
+  it('does not leak a single-route rule to sibling routes under its prefix', () => {
+    // /leases/for-csc vs /leases/:id/... — a plain collision, no encoding needed.
+    expect(requiredRolesFor('/leases/for-csc/home-insurance', 'GET')).toEqual([
+      'api-access',
+    ])
+    expect(requiredRolesFor('/leases/for-csc/12345', 'GET')).toEqual([
+      'api-access',
+    ])
+    // /invoices/notify-batch vs /invoices/:invoiceId/send, including the
+    // encoded-slash form that collapses into one :invoiceId segment.
+    expect(
+      requiredRolesFor('/invoices/notify-batch/55123456/send', 'POST')
+    ).toEqual(['api-access'])
+    expect(
+      requiredRolesFor('/invoices/notify-batch%2f..%2f55123456/send', 'POST')
+    ).toEqual(['api-access'])
+    // The tenant-notifications rule is exact too.
+    expect(
+      requiredRolesFor(
+        '/v1/tenant-notifications/lease-termination-confirmation/x',
+        'POST'
+      )
+    ).toEqual(['api-access'])
+    // The legit exact paths still grant the role, trailing slash included.
+    expect(requiredRolesFor('/leases/for-csc/', 'GET')).toEqual([
+      'csc:get',
+      'api-access',
+    ])
+    expect(requiredRolesFor('/invoices/notify-batch/', 'POST')).toEqual([
+      'invoice-notify:post',
       'api-access',
     ])
   })

@@ -3,13 +3,31 @@ import nock from 'nock'
 import * as adapter from '@src/services/common/adapters/xledger-adapter'
 import config from '@src/common/config'
 import { schemas } from '@onecore/types'
+import { logger } from '@onecore/utilities'
 
 afterEach(() => {
   nock.abortPendingRequests()
   nock.cleanAll()
+  adapter.resetXledgerCreditBreaker()
+  adapter.clearXledgerCustomerDbIdCache()
 })
 
 const { origin, pathname } = new URL(config.xledger.url)
+
+// Fakes only Date; nock and axios still need real timers.
+const fakeDateOnly = () =>
+  jest.useFakeTimers({
+    doNotFake: [
+      'nextTick',
+      'setImmediate',
+      'clearImmediate',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'queueMicrotask',
+    ],
+  })
 
 const rateLimitBody = {
   errors: [
@@ -195,6 +213,414 @@ describe('makeXledgerRequest when Xledger is unavailable', () => {
   })
 })
 
+describe('makeXledgerRequest when Xledger API credits are exhausted', () => {
+  const now = new Date('2026-12-16T09:00:00Z')
+  const insufficientCreditsBody = (message: string) => ({
+    errors: [{ code: 'BAD_REQUEST.INSUFFICIENT_CREDITS', message }],
+  })
+  const creditsMessage =
+    'Insufficient credits. Your credits will reset at 2026-12-16T09:37:16Z. See https://www.xledger.net/f/api-tokens/plan for more information.'
+
+  const defaultPolicy = { ...adapter.xledgerRequestPolicy }
+
+  beforeEach(() => {
+    fakeDateOnly()
+    jest.setSystemTime(now)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+    adapter.setXledgerRequestPolicy(defaultPolicy)
+  })
+
+  it('throws XledgerInsufficientCreditsError and skips Xledger for at most a minute', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const extra = nock(origin).post(pathname).reply(200, matchIdBody)
+
+    // Act
+    const first = adapter.getInvoiceMatchId('1')
+    await expect(first).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    jest.setSystemTime(new Date('2026-12-16T09:00:59Z'))
+    const second = adapter.getInvoiceMatchId('2')
+
+    // Assert
+    await expect(first).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:01:00Z'),
+    })
+    await expect(second).rejects.toMatchObject({
+      name: 'XledgerInsufficientCreditsError',
+      resetAt: new Date('2026-12-16T09:01:00Z'),
+    })
+    expect(extra.isDone()).toBe(false)
+  })
+
+  it('calls Xledger again after a minute even when the reset time is later', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T09:40:00Z.'
+        )
+      )
+    const probe = nock(origin).post(pathname).reply(200, matchIdBody)
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:01:01Z'))
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(probe.isDone()).toBe(true)
+  })
+
+  it('calls Xledger again once the reset time has passed', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    nock(origin).post(pathname).reply(200, matchIdBody)
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:37:16Z'))
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(nock.isDone()).toBe(true)
+  })
+
+  // Trips the breaker at 09:00:00, so it holds until 09:01:00.
+  const tripBreaker = async () => {
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+  }
+
+  it('sends one probe after the hold and fails the other requests fast until it answers', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ maxConcurrency: 2 })
+    await tripBreaker()
+    const probe = nock(origin).post(pathname).delay(20).reply(200, matchIdBody)
+    const extra = nock(origin).post(pathname).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+
+    // Act
+    const [probed, waiting] = await Promise.allSettled([
+      adapter.getInvoiceMatchId('1'),
+      adapter.getInvoiceMatchId('2'),
+    ])
+
+    // Assert
+    expect(probed).toEqual({ status: 'fulfilled', value: 1 })
+    expect(waiting).toMatchObject({
+      status: 'rejected',
+      reason: { name: 'XledgerInsufficientCreditsError' },
+    })
+    expect(probe.isDone()).toBe(true)
+    expect(extra.isDone()).toBe(false)
+  })
+
+  it('sends a new probe after the next hold when a probe finds the credits still exhausted', async () => {
+    // Arrange
+    await tripBreaker()
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const nextProbe = nock(origin).post(pathname).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:02:00Z'),
+    })
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-16T09:02:00Z'))
+    const result = adapter.getInvoiceMatchId('2')
+
+    // Assert
+    await expect(result).resolves.toEqual(1)
+    expect(nextProbe.isDone()).toBe(true)
+  })
+
+  it('does not report the credits as back when the probe hits a burst limit, and probes again on the retry', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ baseDelayMs: 1, maxDelayMs: 5 })
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const infoLog = jest.spyOn(logger, 'info')
+    await tripBreaker()
+    nock(origin).post(pathname).reply(200, rateLimitBody)
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    infoLog.mockClear()
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    expect(nock.isDone()).toBe(true)
+    expect(
+      infoLog.mock.calls.filter(
+        ([, message]) => message === 'Xledger API credits available again'
+      )
+    ).toHaveLength(0)
+  })
+
+  it('logs once that the credits are available again when the probe succeeds', async () => {
+    // Arrange
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const infoLog = jest.spyOn(logger, 'info')
+    await tripBreaker()
+    nock(origin).post(pathname).times(2).reply(200, matchIdBody)
+    jest.setSystemTime(new Date('2026-12-16T09:01:00Z'))
+    infoLog.mockClear()
+
+    // Act
+    await adapter.getInvoiceMatchId('1')
+    await adapter.getInvoiceMatchId('2')
+
+    // Assert
+    expect(
+      infoLog.mock.calls.filter(
+        ([, message]) => message === 'Xledger API credits available again'
+      )
+    ).toHaveLength(1)
+  })
+
+  it('holds for a minute when the reset time cannot be read', async () => {
+    // Arrange
+    jest.setSystemTime(new Date('2026-12-16T09:12:34Z'))
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody('Insufficient credits.'))
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:13:34Z'),
+    })
+  })
+
+  it('holds for a minute when the reset time has already passed', async () => {
+    // Arrange
+    jest.setSystemTime(new Date('2026-12-16T09:40:00Z'))
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:41:00Z'),
+    })
+  })
+
+  it('holds for a minute when the reset time is more than an hour ahead', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T10:00:30Z.'
+        )
+      )
+
+    // Act
+    const result = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:01:00Z'),
+    })
+  })
+
+  it('keeps the later reset time and logs once when requests in flight trip it together', async () => {
+    // Arrange
+    adapter.setXledgerRequestPolicy({ maxConcurrency: 2 })
+    // logger is mocked for the whole run, so drop calls from earlier tests.
+    const errorLog = jest.spyOn(logger, 'error')
+    errorLog.mockClear()
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    nock(origin)
+      .post(pathname)
+      .delay(20)
+      .reply(
+        200,
+        insufficientCreditsBody(
+          'Insufficient credits. Your credits will reset at 2026-12-16T09:00:30Z.'
+        )
+      )
+
+    // Act
+    await Promise.allSettled([
+      adapter.getInvoiceMatchId('1'),
+      adapter.getInvoiceMatchId('2'),
+    ])
+    const next = adapter.getInvoiceMatchId('3')
+
+    // Assert
+    await expect(next).rejects.toMatchObject({
+      resetAt: new Date('2026-12-16T09:01:00Z'),
+    })
+    expect(
+      errorLog.mock.calls.filter(
+        ([, message]) =>
+          typeof message === 'string' &&
+          message.startsWith('Xledger API credits exhausted')
+      )
+    ).toHaveLength(1)
+  })
+
+  it('also skips writes while the credits are exhausted', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, insufficientCreditsBody(creditsMessage))
+    const mutation = nock(origin).post(pathname).reply(200, {})
+    await expect(adapter.getInvoiceMatchId('1')).rejects.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+
+    // Act
+    const result = await adapter.submitMiscellaneousInvoice({
+      reference: '12345',
+      invoiceDate: new Date('2026-12-16'),
+      contactCode: 'P123456',
+      tenantName: 'Test Tenant',
+      leaseId: '123-456-78-9012/01',
+      costCentre: 'KC01',
+      propertyCode: '123',
+      invoiceRows: [],
+    })
+
+    // Assert
+    expect(result).toEqual({ ok: false, err: 'unknown' })
+    expect(mutation.isDone()).toBe(false)
+  })
+
+  it('does not trip on other error codes, even with the same message', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, {
+        errors: [
+          { code: 'BAD_REQUEST.SOMETHING_ELSE', message: creditsMessage },
+        ],
+      })
+    const next = nock(origin).post(pathname).reply(200, matchIdBody)
+
+    // Act
+    const first = adapter.getInvoiceMatchId('1')
+
+    // Assert
+    await expect(first).rejects.not.toBeInstanceOf(
+      adapter.XledgerInsufficientCreditsError
+    )
+    await expect(adapter.getInvoiceMatchId('1')).resolves.toEqual(1)
+    expect(next.isDone()).toBe(true)
+  })
+})
+
+describe('customer dbId lookup cache', () => {
+  const customerBody = {
+    data: { customers: { edges: [{ node: { dbId: 1234 } }] } },
+  }
+  const noInvoicesBody = { data: { arTransactions: { edges: [] } } }
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('looks up a found customer only once', async () => {
+    // Arrange
+    const customerLookup = nock(origin)
+      .post(pathname, (body: { query: string }) =>
+        body.query.includes('customers (first: 1')
+      )
+      .times(2)
+      .reply(200, customerBody)
+    nock(origin).post(pathname).times(2).reply(200, noInvoicesBody)
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+    const result = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(result).toEqual([])
+    expect(customerLookup.pendingMocks()).toHaveLength(1)
+  })
+
+  it('keeps a found customer for 24 hours and then looks it up again', async () => {
+    // Arrange
+    fakeDateOnly()
+    jest.setSystemTime(new Date('2026-12-16T09:00:00Z'))
+    const customerLookup = nock(origin)
+      .post(pathname, (body: { query: string }) =>
+        body.query.includes('customers (first: 1')
+      )
+      .times(2)
+      .reply(200, customerBody)
+    nock(origin).post(pathname).times(3).reply(200, noInvoicesBody)
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Act
+    jest.setSystemTime(new Date('2026-12-17T08:59:59.999Z'))
+    await adapter.getInvoicesByContactCode('P12345')
+    const lookupsLeftBeforeExpiry = customerLookup.pendingMocks().length
+    jest.setSystemTime(new Date('2026-12-17T09:00:00.001Z'))
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(lookupsLeftBeforeExpiry).toBe(1)
+    expect(customerLookup.isDone()).toBe(true)
+  })
+
+  it('looks up a missing customer again on the next call', async () => {
+    // Arrange
+    nock(origin)
+      .post(pathname)
+      .reply(200, { data: { customers: { edges: [] } } })
+    const secondLookup = nock(origin).post(pathname).reply(200, customerBody)
+    nock(origin).post(pathname).reply(200, noInvoicesBody)
+
+    // Act
+    const first = await adapter.getInvoicesByContactCode('P12345')
+    const second = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(first).toBeNull()
+    expect(second).toEqual([])
+    expect(secondLookup.isDone()).toBe(true)
+  })
+})
+
 type CustomerCodesBody = {
   variables: { filter: { code_in: string[] }; after?: string }
 }
@@ -285,7 +711,9 @@ describe('getExistingCustomerCodes', () => {
     nock(origin)
       .post(pathname)
       .reply(200, { errors: [{ code, message: 'Rate limited' }] })
-    nock(origin).post(pathname).reply(200, customersReply(['P1']))
+    nock(origin)
+      .post(pathname)
+      .reply(200, customersReply(['P1']))
 
     await expect(adapter.getExistingCustomerCodes(['P1'])).resolves.toEqual([
       'P1',
@@ -546,23 +974,93 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     expect(result).toEqual([])
   })
 
-  it('requests a page size well above the invoice-number chunk size', async () => {
+  // One invoice number can match several transaction rows, so `first` must
+  // exceed the number of invoice numbers or Xledger silently truncates the
+  // result. It must also stay small: Xledger charges API credits by the rows
+  // requested, so it is sized per chunk with a floor of 10.
+  it.each([
+    { count: 1, expectedFirst: 10 },
+    { count: 20, expectedFirst: 60 },
+    { count: 50, expectedFirst: 150 },
+  ])(
+    'requests $expectedFirst rows for $count invoice numbers in a chunk',
+    async ({ count, expectedFirst }) => {
+      // Arrange
+      const bodies: CapturedGraphQlBody[] = []
+      nock(origin)
+        .post(pathname, (body: CapturedGraphQlBody) => {
+          bodies.push(body)
+          return true
+        })
+        .reply(200, { data: { arTransactions: { edges: [] } } })
+      const invoiceNumbers = Array.from({ length: count }, (_, i) => String(i))
+
+      // Act
+      await adapter.getInvoicesByInvoiceNumbers(invoiceNumbers)
+
+      // Assert
+      expect(bodies).toHaveLength(1)
+      expect(bodies[0].variables.first).toBe(expectedFirst)
+    }
+  )
+
+  it('sizes the last, smaller chunk by its own length', async () => {
     // Arrange
-    // One invoice number can match several transaction rows, so `first` must
-    // exceed the chunk size or Xledger silently truncates the result.
     const bodies: CapturedGraphQlBody[] = []
     nock(origin)
       .post(pathname, (body: CapturedGraphQlBody) => {
         bodies.push(body)
         return true
       })
+      .times(2)
       .reply(200, { data: { arTransactions: { edges: [] } } })
+    const invoiceNumbers = Array.from({ length: 60 }, (_, i) => String(i))
 
     // Act
-    await adapter.getInvoicesByInvoiceNumbers(['552012345678'])
+    await adapter.getInvoicesByInvoiceNumbers(invoiceNumbers)
 
     // Assert
-    expect(bodies[0].variables.first).toBeGreaterThanOrEqual(1000)
+    expect(bodies.map((body) => body.variables.first)).toEqual([150, 30])
+  })
+
+  it('warns when a lookup fills the page for its chunk', async () => {
+    // Arrange
+    const warnSpy = jest
+      .spyOn(logger, 'warn')
+      .mockImplementation(() => undefined)
+    const edge = {
+      node: {
+        invoiceNumber: '1',
+        invoiceDate: '2025-01-01',
+        invoiceRemaining: 100,
+        subledger: { code: 'P12345' },
+        period: { fromDate: '2025-01-01', toDate: '2025-01-01' },
+        dueDate: '2025-01-01',
+        text: null,
+        headerTransactionSourceDbId: 600,
+        amount: 100,
+      },
+    }
+    // A single number gets a page of 10 rows.
+    nock(origin)
+      .post(pathname)
+      .reply(200, {
+        data: { arTransactions: { edges: Array(10).fill(edge) } },
+      })
+
+    try {
+      // Act
+      await adapter.getInvoicesByInvoiceNumbers(['1'])
+
+      // Assert
+      expect(warnSpy).toHaveBeenCalledWith(
+        { invoiceNumbers: 1, returnedRows: 10 },
+        'Xledger invoice-number lookup hit the page size, results may be truncated'
+      )
+    } finally {
+      // Restore even when the assertion fails, so later tests log normally.
+      warnSpy.mockRestore()
+    }
   })
 
   it('passes invoice numbers as GraphQL variables, not into the query document', async () => {
@@ -609,6 +1107,282 @@ describe(adapter.getInvoicesByInvoiceNumbers, () => {
     // Assert
     expect(requests.flat()).toEqual(invoiceNumbers)
     expect(requests.every((chunk) => chunk.length <= 50)).toBe(true)
+  })
+})
+
+describe('Xledger invoice fields requested', () => {
+  // Xledger charges API credits per field and sub-selection requested. The
+  // per-page invoice lookups leave out the fields transformToInvoice never
+  // reads; the bulk queries still request the full set.
+  const unreadFields = [
+    /\binvoiceAmount\b/,
+    /\bmatchId\b/,
+    /\bslTransactionType\b/,
+    /\bdescription\b/,
+    /\bglDimension\b/,
+  ]
+  const readFields = [
+    'invoiceNumber',
+    'invoiceRemaining',
+    'dueDate',
+    'amount',
+    'invoiceDate',
+    'text',
+    'headerTransactionSourceDbId',
+    'paymentReference',
+    'subledger',
+    'period',
+    'account',
+    'invoiceFile',
+  ]
+  const emptyInvoicesReply = { data: { arTransactions: { edges: [] } } }
+
+  const captureQueries = (replies: object[]) => {
+    const queries: string[] = []
+    replies.forEach((reply) =>
+      nock(origin)
+        .post(pathname, (body: { query: string }) => {
+          queries.push(body.query)
+          return true
+        })
+        .reply(200, reply)
+    )
+    return queries
+  }
+
+  it('leaves out unread fields in the invoice lookup by contact code', async () => {
+    // Arrange
+    const queries = captureQueries([
+      { data: { customers: { edges: [{ node: { dbId: 1234 } }] } } },
+      emptyInvoicesReply,
+    ])
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    const invoiceQuery = queries[1]
+    unreadFields.forEach((field) => expect(invoiceQuery).not.toMatch(field))
+    readFields.forEach((field) => expect(invoiceQuery).toContain(field))
+  })
+
+  it('leaves out unread fields in the invoice lookup by invoice number', async () => {
+    // Arrange
+    const queries = captureQueries([emptyInvoicesReply])
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['552012345678'])
+
+    // Assert
+    unreadFields.forEach((field) => expect(queries[0]).not.toMatch(field))
+    readFields.forEach((field) => expect(queries[0]).toContain(field))
+  })
+
+  it('still requests the full invoice fields in getInvoices', async () => {
+    // Arrange
+    const queries = captureQueries([emptyInvoicesReply])
+
+    // Act
+    await adapter.getInvoices()
+
+    // Assert
+    unreadFields.forEach((field) => expect(queries[0]).toMatch(field))
+  })
+})
+
+describe('Xledger query cost logging', () => {
+  const rateLimit = {
+    cost: 42,
+    remaining: 14_000,
+    resetAt: '2026-12-16T13:00:00Z',
+  }
+  const customerReply = (extra: object = {}) => ({
+    data: { customers: { edges: [{ node: { dbId: 1234 } }] }, ...extra },
+  })
+  const invoiceEdge = {
+    node: {
+      invoiceNumber: '12345',
+      invoiceDate: '2025-01-01',
+      invoiceRemaining: 100,
+      subledger: { code: 'P12345', description: 'Test Tenant' },
+      period: { fromDate: '2025-01-01', toDate: '2025-01-01' },
+      dueDate: '2025-01-01',
+      text: null,
+      headerTransactionSourceDbId: 600,
+      amount: 100,
+    },
+  }
+  const invoicesReply = (extra: object = {}) => ({
+    data: { arTransactions: { edges: [invoiceEdge] }, ...extra },
+  })
+
+  let infoSpy: jest.SpyInstance
+  let debugSpy: jest.SpyInstance
+
+  beforeEach(() => {
+    infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => undefined)
+    debugSpy = jest.spyOn(logger, 'debug').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    infoSpy.mockRestore()
+    debugSpy.mockRestore()
+  })
+
+  const costLogs = () =>
+    infoSpy.mock.calls.filter(([, message]) => message === 'Xledger query cost')
+  const shapeLogs = () =>
+    debugSpy.mock.calls.filter(
+      ([, message]) =>
+        message === 'Xledger query cost: unexpected rateLimit shape'
+    )
+
+  it('asks Xledger for the rateLimit of every query in an invoice lookup by contact code', async () => {
+    // Arrange
+    const queries: string[] = []
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, customerReply())
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, invoicesReply())
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(queries).toHaveLength(2)
+    queries.forEach((query) =>
+      expect(query).toMatch(/rateLimit\s*{\s*cost\s+remaining\s+resetAt\s*}/)
+    )
+  })
+
+  it('asks Xledger for the rateLimit in an invoice lookup by invoice number', async () => {
+    // Arrange
+    const queries: string[] = []
+    nock(origin)
+      .post(pathname, (body: { query: string }) => {
+        queries.push(body.query)
+        return true
+      })
+      .reply(200, invoicesReply())
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(queries[0]).toMatch(/rateLimit\s*{\s*cost\s+remaining\s+resetAt\s*}/)
+  })
+
+  it('logs the cost of each query once, with the function that sent it', async () => {
+    // Arrange
+    nock(origin).post(pathname).reply(200, customerReply({ rateLimit }))
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: { ...rateLimit, cost: 7 } }))
+
+    // Act
+    await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [{ caller: 'getCustomerDbId', ...rateLimit }, 'Xledger query cost'],
+      [
+        { caller: 'getInvoicesByContactCode', ...rateLimit, cost: 7 },
+        'Xledger query cost',
+      ],
+    ])
+  })
+
+  it('logs the cost of an invoice lookup by invoice number', async () => {
+    // Arrange
+    nock(origin).post(pathname).reply(200, invoicesReply({ rateLimit }))
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByInvoiceNumbers', ...rateLimit },
+        'Xledger query cost',
+      ],
+    ])
+  })
+
+  it('logs string and null values as Xledger returns them', async () => {
+    // Arrange
+    const stringRateLimit = { cost: '42', remaining: '14000', resetAt: null }
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: stringRateLimit }))
+
+    // Act
+    await adapter.getInvoicesByInvoiceNumbers(['12345'])
+
+    // Assert
+    expect(costLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByInvoiceNumbers', ...stringRateLimit },
+        'Xledger query cost',
+      ],
+    ])
+    expect(shapeLogs()).toEqual([])
+  })
+
+  const expectInvoiceReturned = (result: unknown) =>
+    expect(result).toEqual([
+      expect.objectContaining({
+        invoice: expect.objectContaining({ invoiceId: '12345' }),
+      }),
+    ])
+
+  it.each([
+    ['missing', {}],
+    ['null', { rateLimit: null }],
+  ])(
+    'still returns the invoices and logs nothing when rateLimit is %s',
+    async (_, extra) => {
+      // Arrange
+      nock(origin).post(pathname).reply(200, customerReply(extra))
+      nock(origin).post(pathname).reply(200, invoicesReply(extra))
+
+      // Act
+      const result = await adapter.getInvoicesByContactCode('P12345')
+
+      // Assert
+      expectInvoiceReturned(result)
+      expect(costLogs()).toEqual([])
+      expect(shapeLogs()).toEqual([])
+    }
+  )
+
+  it('still returns the invoices and logs a malformed rateLimit raw at debug', async () => {
+    // Arrange
+    const malformed = { cost: { credits: 42 } }
+    nock(origin).post(pathname).reply(200, customerReply())
+    nock(origin)
+      .post(pathname)
+      .reply(200, invoicesReply({ rateLimit: malformed }))
+
+    // Act
+    const result = await adapter.getInvoicesByContactCode('P12345')
+
+    // Assert
+    expectInvoiceReturned(result)
+    expect(costLogs()).toEqual([])
+    expect(shapeLogs()).toEqual([
+      [
+        { caller: 'getInvoicesByContactCode', rateLimit: malformed },
+        'Xledger query cost: unexpected rateLimit shape',
+      ],
+    ])
   })
 })
 

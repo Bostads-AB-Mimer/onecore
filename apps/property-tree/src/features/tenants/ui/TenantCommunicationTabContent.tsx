@@ -15,7 +15,7 @@ import {
 import {
   ChannelBadge,
   channelLabel,
-  RECIPIENT_STATUS_META,
+  recipientStatusLabel,
   RecipientStatusBadge,
   useScheduleConfig,
 } from '@/entities/dispatch'
@@ -144,7 +144,10 @@ function MessageRow({
                 <div className="flex items-center gap-2 flex-wrap">
                   <ChannelBadge channel={dispatch.channel} />
                   <h3 className="font-medium text-foreground">{title}</h3>
-                  <RecipientStatusBadge status={recipient.status} />
+                  <RecipientStatusBadge
+                    status={recipient.status}
+                    channel={dispatch.channel}
+                  />
                   {workOrderCode && (
                     <Button
                       variant="link"
@@ -196,7 +199,10 @@ function MessageRow({
                 <DetailRow label="Mottagare" value={recipient.toAddress} />
                 <DetailRow
                   label="Status"
-                  value={RECIPIENT_STATUS_META[recipient.status].label}
+                  value={recipientStatusLabel(
+                    recipient.status,
+                    dispatch.channel
+                  )}
                 />
                 <DetailRow
                   label="Kanal"
@@ -389,6 +395,7 @@ export function TenantCommunicationTabContent({
                 <SelectItem value="sms">SMS</SelectItem>
                 <SelectItem value="email">E-post</SelectItem>
                 <SelectItem value="my-pages">Mina sidor</SelectItem>
+                <SelectItem value="call">Samtal</SelectItem>
               </SelectContent>
             </Select>
           </div>

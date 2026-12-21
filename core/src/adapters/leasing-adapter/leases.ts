@@ -189,14 +189,33 @@ export async function getLeaseHomeInsurance(
 export async function cancelLeaseHomeInsurance(
   leaseId: string,
   params: { endDate: Date }
-): Promise<AdapterResult<null, 'unknown' | 'not-found'>> {
+): Promise<
+  AdapterResult<
+    null,
+    'unknown' | 'not-found' | 'end-date-in-past' | 'bad-request'
+  >
+> {
+  // Explicit, not the process-wide default: the 4xx answers are mapped below
   const result = await axios.post(
     `${tenantsLeasesServiceUrl}/leases/${encodeURIComponent(leaseId)}/home-insurance/cancel`,
-    params
+    params,
+    { validateStatus: (status) => status < 500 }
   )
 
   if (result.status === 404) {
     return { ok: false, err: 'not-found' }
+  }
+
+  if (result.status === 400) {
+    if (result.data?.error === 'end-date-in-past') {
+      return { ok: false, err: 'end-date-in-past' }
+    }
+    // Core validated the body already, so leasing refusing it is our fault
+    logger.error(
+      { error: result.data },
+      'cancelLeaseHomeInsurance: bad request'
+    )
+    return { ok: false, err: 'bad-request' }
   }
 
   if (result.status === 200) {
