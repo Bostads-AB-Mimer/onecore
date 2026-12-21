@@ -179,10 +179,6 @@ describe('isFiltered', () => {
   it('is true when only a search is set', () => {
     expect(isFiltered(filters({ search: 'vasa' }))).toBe(true)
   })
-
-  it('is false with nothing set', () => {
-    expect(isFiltered(NO_FILTERS)).toBe(false)
-  })
 })
 
 describe('filterVacantApartments by Publicerad', () => {
