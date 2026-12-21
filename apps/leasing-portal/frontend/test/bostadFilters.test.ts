@@ -270,4 +270,25 @@ describe('useBostadFilters', () => {
       []
     )
   })
+
+  it.each(['x', '2026-13-45', '2026-02-30', '2026-1-5'])(
+    'treats the invalid day "%s" in a link as no date',
+    (day) => {
+      const { result } = renderAt(
+        `/uthyrning/bostad?publishedFrom=${day}&publishedTo=${day}`
+      )
+
+      expect(result.current.filters.publishedFrom).toBeNull()
+      expect(result.current.filters.publishedTo).toBeNull()
+    }
+  )
+
+  it('keeps a valid day from a link', () => {
+    const { result } = renderAt(
+      '/uthyrning/bostad?publishedFrom=2026-02-28&publishedTo=2026-03-01'
+    )
+
+    expect(result.current.filters.publishedFrom).toBe('2026-02-28')
+    expect(result.current.filters.publishedTo).toBe('2026-03-01')
+  })
 })
