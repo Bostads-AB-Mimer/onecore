@@ -5,6 +5,7 @@ import { XMLParser } from 'fast-xml-parser'
 import {
   getNewProcurementInvoiceRows,
   getPeriodInfo,
+  ProcurementFileReadError,
 } from './procurement-file-adapter'
 
 jest.mock('ssh2-sftp-client')
@@ -151,6 +152,19 @@ describe('getNewProcurementInvoiceRows', () => {
   const files: Record<string, string> = {
     'valid.xml': validXml,
     'no-period.xml': withoutPeriod,
+    'no-issue-date.xml': validXml.replace(
+      /<cbc:IssueDate>.*<\/cbc:IssueDate>/,
+      ''
+    ),
+    'no-facility.xml': validXml.replace(/<Delivery>.*<\/Delivery>/, ''),
+    'text-facility.xml': validXml.replace(
+      '935999000007243110',
+      'Vallonvägen 15'
+    ),
+    'id-with-attribute.xml': validXml.replace(
+      '<ID>225134707226</ID>',
+      '<ID schemeID="X">225134707226</ID>'
+    ),
     'not-invoice.xml': '<Other />',
   }
 
@@ -175,12 +189,24 @@ describe('getNewProcurementInvoiceRows', () => {
 
     expect(result.filenames).toEqual(Object.keys(files))
     expect(result.rows).toHaveLength(2)
+    expect(result.invoiceNumbersByFile).toEqual({
+      'valid.xml': '225134707226',
+      'no-period.xml': '225134707226',
+      'no-issue-date.xml': '225134707226',
+      'no-facility.xml': '225134707226',
+      'text-facility.xml': '225134707226',
+    })
     expect(result.rows[1]).toMatchObject({
       periodStart: '-1',
       numPeriods: '1',
     })
     expect(result.failedFiles).toEqual({
       'no-period.xml': 'Missing or invalid InvoicingPeriod in XML invoice',
+      'no-issue-date.xml': 'Missing or invalid IssueDate in XML invoice',
+      'no-facility.xml': 'Missing or invalid facility id in XML invoice',
+      'text-facility.xml': 'Missing or invalid facility id in XML invoice',
+      'id-with-attribute.xml':
+        'Missing or invalid invoice number (ID) in XML invoice',
       'not-invoice.xml': 'No Invoice element in XML file',
     })
   })
@@ -259,5 +285,43 @@ describe('getNewProcurementInvoiceRows invoice lines', () => {
       'no-note.xml':
         'Could not determine invoice type from xml (first invoice line has no Note)',
     })
+  })
+})
+
+describe('getNewProcurementInvoiceRows read errors', () => {
+  beforeEach(() => {
+    ;(SftpClient as unknown as jest.Mock).mockImplementation(() => ({
+      connect: jest.fn(),
+      end: jest.fn(),
+      fastGet: jest.fn(),
+      list: jest.fn(async () => [{ name: 'a.xml' }]),
+    }))
+  })
+
+  afterEach(() => jest.restoreAllMocks())
+
+  it('stops with a read error when a file cannot be read from disk', async () => {
+    // Arrange
+    jest.spyOn(fs, 'readFile').mockRejectedValue(new Error('ENOSPC'))
+
+    // Act
+    const result = getNewProcurementInvoiceRows()
+
+    // Assert
+    await expect(result).rejects.toThrow(ProcurementFileReadError)
+    await expect(result).rejects.toMatchObject({ filename: 'a.xml' })
+  })
+
+  it('stops with a read error when a file is not well-formed XML', async () => {
+    // Arrange
+    jest
+      .spyOn(fs, 'readFile')
+      .mockResolvedValue('<Invoice><ID>225134707226</ID><cbc:Issue')
+
+    // Act
+    const result = getNewProcurementInvoiceRows()
+
+    // Assert
+    await expect(result).rejects.toThrow(ProcurementFileReadError)
   })
 })

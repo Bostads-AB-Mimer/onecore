@@ -5,10 +5,11 @@ import {
 } from './adapters/xpand-db-adapter'
 import {
   getCounterPartCustomers,
-  getExportedInvoiceNumbers,
+  getHandledInvoices,
   getLastVoucherNumber,
   closeDb as closeInvoiceDb,
   ExportedProcurementInvoice,
+  FailedProcurementInvoice,
 } from './adapters/invoice-data-db-adapter'
 import { InvoiceDataRow } from '../../common/types'
 import { logger } from '@onecore/utilities'
@@ -118,25 +119,6 @@ export const summarizeExportedInvoices = (
   return [...invoices.values()]
 }
 
-/**
- * Removes rows for invoices that have already been exported to Xledger.
- */
-export const removeAlreadyExportedInvoices = async (
-  invoiceDataRows: InvoiceDataRow[]
-) => {
-  const invoiceNumbers = [
-    ...new Set(invoiceDataRows.map((row) => String(row.invoiceNumber))),
-  ]
-  const exported = await getExportedInvoiceNumbers(invoiceNumbers)
-
-  return {
-    rows: invoiceDataRows.filter(
-      (row) => !exported.has(String(row.invoiceNumber))
-    ),
-    alreadyExported: invoiceNumbers.filter((number) => exported.has(number)),
-  }
-}
-
 const convertInvoiceRowsToCsv = async (invoiceDataRows: InvoiceDataRow[]) => {
   const counterPartCode = (await getCounterPartCustomers()).find((customer) => {
     return customer.CustomerName === 'Mälarenergi'
@@ -155,20 +137,55 @@ const convertInvoiceRowsToCsv = async (invoiceDataRows: InvoiceDataRow[]) => {
 export type ImportResult = {
   /** XML files downloaded and processed in this run */
   filenames: string[]
-  /** Files that could not be read or transformed, with the reason */
-  failedFiles: Record<string, string>
-  /** Invoices skipped because they were exported in an earlier run */
+  /** Invoices that could not be imported and must be handled manually */
+  failedInvoices: FailedProcurementInvoice[]
+  /** Invoices skipped because they are already exported to Xledger */
   alreadyExported: string[]
+  /** Invoices skipped because they failed in an earlier run */
+  previouslyFailed: FailedProcurementInvoice[]
   /** Invoices included in csvLines */
   exportedInvoices: ExportedProcurementInvoice[]
-  errors: Record<string, string> | null
   csvLines: string[] | null
+}
+
+const exportInvoiceRows = async (invoiceRows: InvoiceDataRow[]) => {
+  if (invoiceRows.length === 0) {
+    return { exportedInvoices: [], missingFacilities: {}, csvLines: null }
+  }
+
+  const { rows, missingFacilities } =
+    await enrichProcurementInvoiceRows(invoiceRows)
+  logger.info(
+    { rowsIn: invoiceRows.length, rowsOut: rows.length },
+    'Enriched invoice rows'
+  )
+
+  if (Object.keys(missingFacilities).length > 0) {
+    logger.error({ missingFacilities }, 'Missing facilities')
+  }
+  if (rows.length === 0) {
+    return { exportedInvoices: [], missingFacilities, csvLines: null }
+  }
+
+  const voucherPrefix = getVoucherPrefix()
+  const rowsWithVouchers = createVoucherNumbers(
+    rows,
+    voucherPrefix,
+    await getFirstChunkNumber(voucherPrefix)
+  )
+
+  return {
+    exportedInvoices: summarizeExportedInvoices(rowsWithVouchers),
+    missingFacilities,
+    csvLines: await convertInvoiceRowsToCsv(rowsWithVouchers),
+  }
 }
 
 export const importNewFiles = async (): Promise<ImportResult> => {
   const {
     rows: importedInvoiceRows,
     filenames,
+    invoiceNumbersByFile,
     failedFiles,
   } = await getNewProcurementInvoiceRows()
   logger.info(
@@ -176,69 +193,75 @@ export const importNewFiles = async (): Promise<ImportResult> => {
     'Read invoice rows from files'
   )
 
-  if (importedInvoiceRows.length === 0) {
-    return {
-      filenames,
-      failedFiles,
-      alreadyExported: [],
-      exportedInvoices: [],
-      errors: null,
-      csvLines: null,
+  const handledInvoices = await getHandledInvoices([
+    ...new Set(Object.values(invoiceNumbersByFile)),
+  ])
+  const { exportedInvoices, missingFacilities, csvLines } =
+    await exportInvoiceRows(
+      importedInvoiceRows.filter(
+        (row) => !handledInvoices.has(String(row.invoiceNumber))
+      )
+    )
+
+  const exportedNow = new Set(
+    exportedInvoices.map(({ invoiceNumber }) => invoiceNumber)
+  )
+  const alreadyExported = new Set<string>()
+  const previouslyFailed = new Map<string, FailedProcurementInvoice>()
+  const failedInvoices: FailedProcurementInvoice[] = []
+
+  for (const filename of filenames) {
+    const invoiceNumber: string | undefined = invoiceNumbersByFile[filename]
+    const handled = invoiceNumber
+      ? handledInvoices.get(invoiceNumber)
+      : undefined
+    const readError: string | undefined = failedFiles[filename]
+    const facilityId: string | undefined = invoiceNumber
+      ? missingFacilities[invoiceNumber]
+      : undefined
+
+    if (invoiceNumber && handled?.status === 'failed') {
+      previouslyFailed.set(invoiceNumber, {
+        filename,
+        invoiceNumber,
+        reason: handled.failureReason ?? '',
+      })
+    } else if (invoiceNumber && handled?.status === 'exported') {
+      alreadyExported.add(invoiceNumber)
+    } else if (invoiceNumber && exportedNow.has(invoiceNumber)) {
+      // Another file in this run had a working version of the same invoice.
+      // Reporting this one as failed would get it booked a second time by hand.
+      if (readError || facilityId) alreadyExported.add(invoiceNumber)
+    } else {
+      failedInvoices.push({
+        filename,
+        invoiceNumber,
+        // Swedish: shown to economy staff in the notification email
+        reason:
+          readError ??
+          (facilityId
+            ? `Anläggning ${facilityId} kunde inte konteras via Xpand`
+            : 'Fakturan exporterades inte (okänd orsak)'),
+      })
     }
   }
 
-  const { rows: newInvoiceRows, alreadyExported } =
-    await removeAlreadyExportedInvoices(importedInvoiceRows)
-
-  if (alreadyExported.length > 0) {
+  if (alreadyExported.size > 0 || previouslyFailed.size > 0) {
     logger.warn(
-      { alreadyExported },
-      'Skipping invoices that have already been exported'
+      {
+        alreadyExported: [...alreadyExported],
+        previouslyFailed: [...previouslyFailed.keys()],
+      },
+      'Skipping invoices that have already been handled'
     )
   }
-
-  if (newInvoiceRows.length === 0) {
-    return {
-      filenames,
-      failedFiles,
-      alreadyExported,
-      exportedInvoices: [],
-      errors: null,
-      csvLines: null,
-    }
-  }
-
-  const enrichedInvoiceRows = await enrichProcurementInvoiceRows(newInvoiceRows)
-
-  logger.info(
-    {
-      rowsIn: newInvoiceRows.length,
-      rowsOut: enrichedInvoiceRows.rows.length,
-    },
-    'Enriched invoice rows'
-  )
-  const voucherPrefix = getVoucherPrefix()
-  const batchedInvoiceRows = createVoucherNumbers(
-    enrichedInvoiceRows.rows,
-    voucherPrefix,
-    await getFirstChunkNumber(voucherPrefix)
-  )
-
-  if (Object.keys(enrichedInvoiceRows.missingFacilities).length > 0) {
-    logger.error(
-      { missingFacilities: enrichedInvoiceRows.missingFacilities },
-      'Missing facilities'
-    )
-  }
-
-  const csvLines = await convertInvoiceRowsToCsv(batchedInvoiceRows)
 
   return {
     filenames,
-    failedFiles,
-    alreadyExported,
-    exportedInvoices: summarizeExportedInvoices(batchedInvoiceRows),
-    errors: enrichedInvoiceRows.missingFacilities,
+    failedInvoices,
+    alreadyExported: [...alreadyExported],
+    previouslyFailed: [...previouslyFailed.values()],
+    exportedInvoices,
     csvLines,
   }
 }
