@@ -103,6 +103,7 @@ export const getContacts = jest.fn()
 export const getInvoices = jest.fn()
 export const getRentalProperties = jest.fn()
 export const getInvoiceRows = jest.fn()
+export const getRentalPropertyTypes = jest.fn()
 
 // By default Tenfast has everything, so Xpand finds nothing
 export const setupDefaultMocks = () => {
@@ -110,6 +111,10 @@ export const setupDefaultMocks = () => {
   getInvoices.mockResolvedValue([])
   getRentalProperties.mockResolvedValue([])
   getInvoiceRows.mockResolvedValue([])
+  // Xpand has a type caption for every rental property asked for
+  getRentalPropertyTypes.mockImplementation(async (rentalIds: string[]) =>
+    rentalIds.map((rentalId) => ({ rentalId, typeCaption: '1 rum och kök' }))
+  )
 }
 
 export const resetMocks = () => {
@@ -117,4 +122,5 @@ export const resetMocks = () => {
   getInvoices.mockReset()
   getRentalProperties.mockReset()
   getInvoiceRows.mockReset()
+  getRentalPropertyTypes.mockReset()
 }

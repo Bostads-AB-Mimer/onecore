@@ -112,6 +112,67 @@ const buildRentalPropertyQuery = ({
     return query.then(trimStrings<XpandRentalPropertyRow[]>)
   })
 
+/**
+ * Each kind of rental object has its own table in Xpand, and its type
+ * (e.g. "3 rum och kök", "Parkeringsplats utan el") in a caption table of
+ * its own.
+ */
+const RENTAL_PROPERTY_TYPE_TABLES = [
+  { entityTable: 'balgh', typeTable: 'balgt', typeKey: 'keybalgt' },
+  { entityTable: 'babps', typeTable: 'babpt', typeKey: 'keybabpt' },
+  { entityTable: 'balok', typeTable: 'balot', typeKey: 'keybalot' },
+  { entityTable: 'bahyr', typeTable: 'bahyt', typeKey: 'keybahyt' },
+]
+
+export type XpandRentalPropertyType = {
+  rentalId: string
+  typeCaption: string | null
+}
+
+/**
+ * The Xpand type caption of each rental property, whichever system the rest
+ * of its data comes from: the caption is only kept in Xpand. A property
+ * without a caption row is returned with typeCaption null, not left out, so
+ * the caller can tell it apart from a property Xpand doesn't have.
+ */
+export const getRentalPropertyTypes = async (
+  rentalIds: string[]
+): Promise<XpandRentalPropertyType[]> => {
+  if (rentalIds.length === 0) {
+    return []
+  }
+
+  try {
+    const results = await Promise.all(
+      RENTAL_PROPERTY_TYPE_TABLES.map(({ entityTable, typeTable, typeKey }) =>
+        queryInChunks(rentalIds, (rentalIdChunk) =>
+          db
+            .select(
+              'babuf.hyresid AS rentalId',
+              `${typeTable}.caption AS typeCaption`
+            )
+            .from('babuf')
+            .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
+            .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
+            .leftJoin(
+              typeTable,
+              `${entityTable}.${typeKey}`,
+              `${typeTable}.${typeKey}`
+            )
+            .where('cmobj.keycmobt', entityTable)
+            .whereIn('babuf.hyresid', rentalIdChunk)
+            .then(trimStrings<XpandRentalPropertyType[]>)
+        )
+      )
+    )
+
+    return results.flat()
+  } catch (err: unknown) {
+    logger.error({ err }, 'xpand-db-adapter.getRentalPropertyTypes')
+    throw err
+  }
+}
+
 export const toRentalProperty = (
   row: XpandRentalPropertyRow,
   rentalPropertyType: string
@@ -136,8 +197,9 @@ export const toRentalProperty = (
 /**
  * Rental properties from Xpand, in the same shape as the Tenfast adapter
  * returns. type and rentalPropertyType both use Tenfast's type values
- * ('bostad' etc.), as the Tenfast adapter does, so the debt collection file
- * shows the same kind of unit whichever system the object is in.
+ * ('bostad' etc.), as the Tenfast adapter does. The debt collection file
+ * replaces type with the Xpand type caption for every rental property,
+ * whichever system it comes from (see getRentalPropertyTypes).
  */
 export const getRentalProperties = async (
   rentalIds: string[]

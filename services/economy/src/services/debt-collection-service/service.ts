@@ -9,6 +9,7 @@ import {
   getInvoices as getXpandInvoices,
   getInvoiceRows as getXpandInvoiceRows,
   getRentalProperties as getXpandRentalProperties,
+  getRentalPropertyTypes as getXpandRentalPropertyTypes,
 } from '../common/adapters/xpand-db-adapter'
 import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
@@ -276,6 +277,39 @@ const getRentalPropertiesFromTenfastAndXpand = async (
   return [...tenfast.found, ...xpandRentalProperties]
 }
 
+// Xpand ids are space-padded and compared ignoring case in SQL
+const normaliseRentalId = (rentalId: string) => rentalId.trim().toUpperCase()
+
+/**
+ * Sets each rental property's type to its Xpand type caption (e.g. "3 rum
+ * och kök"), which Sergel shows as the object description in post 130. The
+ * caption is only kept in Xpand; Tenfast's type is just "bostad",
+ * "parkering" etc. A property without a caption stops the file, as the
+ * object description would otherwise be wrong or missing.
+ */
+const withXpandTypes = async (
+  rentalProperties: RentalProperty[]
+): Promise<RentalProperty[]> => {
+  const types = await getXpandRentalPropertyTypes([
+    ...new Set(rentalProperties.map((r) => r.rentalPropertyId)),
+  ])
+  const captionByRentalId = new Map(
+    types.map((t) => [normaliseRentalId(t.rentalId), t.typeCaption])
+  )
+
+  return rentalProperties.map((rentalProperty) => {
+    const typeCaption = captionByRentalId.get(
+      normaliseRentalId(rentalProperty.rentalPropertyId)
+    )
+    if (!typeCaption) {
+      throw new Error(
+        `No object type in Xpand for rental property ${rentalProperty.rentalPropertyId}`
+      )
+    }
+    return { ...rentalProperty, type: typeCaption }
+  })
+}
+
 type RentInvoiceLookup = {
   tenfastInvoices: Invoice[]
   xpandInvoices: RentInvoice[]
@@ -317,8 +351,9 @@ const getRentInvoicesFromTenfastAndXpand = async (
       getRentalIdFromLeaseId
     ),
   ]
-  const rentalProperties =
+  const rentalProperties = await withXpandTypes(
     await getRentalPropertiesFromTenfastAndXpand(rentalPropertyIds)
+  )
 
   return {
     tenfastInvoices: tenfast.found,

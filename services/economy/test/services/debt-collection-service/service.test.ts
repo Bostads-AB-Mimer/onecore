@@ -73,6 +73,7 @@ import {
   createMockXpandInvoiceRow,
   createMockXpandInvoiceRows,
   createMockXpandRentalProperty,
+  getRentalPropertyTypes as getXpandRentalPropertyTypes,
 } from './__mocks__/xpand-db-adapter'
 
 import {
@@ -439,6 +440,101 @@ describe('Debt Collection Service', () => {
       expect(getGeneratedInvoices()[0].invoice.comment).toMatch(
         /^REN-TAL-00-1001\/01 /
       )
+    })
+
+    describe('object type from Xpand', () => {
+      it('writes the Xpand type caption for a rental property from Tenfast', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          { rentalId: 'REN-TAL-00-1001', typeCaption: '3 rum och kök' },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        expect(getXpandRentalPropertyTypes).toHaveBeenCalledWith([
+          'REN-TAL-00-1001',
+        ])
+        const { comment } = getGeneratedInvoices()[0].invoice
+        expect(comment).toContain('3 rum och kök'.padEnd(30, ' '))
+        expect(comment).not.toMatch(/ bostad +Area/)
+        // The general type still decides the line about storage rooms
+        expect(comment).toContain('Vid ev avhysning, måste förråd tömmas!')
+      })
+
+      it('writes the Xpand type caption for a rental property from Xpand', async () => {
+        // Arrange
+        mockXpandOnlyInvoice()
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          {
+            rentalId: 'XPA-NDR-00-2002',
+            typeCaption: 'Parkeringsplats utan el',
+          },
+        ])
+
+        const csv = createRentInvoiceCsv([
+          {
+            ...sampleRentInvoiceData,
+            invoiceNumber: 'XINV001',
+            totalAmount: '4625',
+            remainingAmount: '4625',
+          },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(csv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        expect(getGeneratedInvoices()[0].invoice.comment).toContain(
+          'Parkeringsplats utan el'
+        )
+      })
+
+      it('matches the rental id regardless of padding and case', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          { rentalId: ' ren-tal-00-1001 ', typeCaption: '2 rum och kök' },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        expect(getGeneratedInvoices()[0].invoice.comment).toContain(
+          '2 rum och kök'
+        )
+      })
+
+      it.each([
+        [
+          'has no caption',
+          [{ rentalId: 'REN-TAL-00-1001', typeCaption: null }],
+        ],
+        [
+          'has an empty caption',
+          [{ rentalId: 'REN-TAL-00-1001', typeCaption: '' }],
+        ],
+        ['does not have the rental property', []],
+      ])('stops the file when Xpand %s', async (_, types) => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue(types)
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+          expect(result.error.message).toBe(
+            'No object type in Xpand for rental property REN-TAL-00-1001'
+          )
+        }
+        expect(generateInkassoSergelFile).not.toHaveBeenCalled()
+      })
     })
 
     it('fails without asking Xpand when a Tenfast lookup fails', async () => {

@@ -61,6 +61,8 @@ A failed Tenfast lookup fails the whole file instead of falling back to Xpand.
 Leases are only looked up in Tenfast. An Xpand invoice doesn't need one: it takes its lease ids from its invoice rows and its last debit date from Xpand.
 A Tenfast invoice whose lease is missing in Tenfast is still sent, without a last debit date.
 
+The object description in a rent invoice's comment (e.g. "3 rum och kök", "Parkeringsplats utan el") is the type caption in Xpand, for every rental property, also those from Tenfast: Tenfast only has the general type ("bostad", "parkering"). A rental property without a type caption in Xpand fails the whole file.
+
 ### Local testing
 
 There are 3 endpoints in the debt collection service that can be used to test the processing of each type of file.
