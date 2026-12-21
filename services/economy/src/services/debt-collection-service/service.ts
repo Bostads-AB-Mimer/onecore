@@ -343,6 +343,37 @@ const getRentalPropertyIdsForTenfastInvoice = (
       getRentalIdFromLeaseId(leaseId)
   )
 
+/**
+ * The lease id (e.g. 123-456-78-9012/01) of the invoice's main rental
+ * property, as for Xpand invoices and balance corrections. The Tenfast
+ * invoice's own reference is its OCR number, which is shorter and would shift
+ * the rest of posts 130 and 140.
+ *
+ * The rental properties were found through each lease's rentalPropertyId, so
+ * if the rental id in a lease id doesn't match it, the lease is found the
+ * same way. The first lease id is the last resort: an empty reference would
+ * shift post 140 even more.
+ */
+const getReferenceForTenfastInvoice = (
+  invoice: Invoice,
+  leases: Lease[],
+  rentalProperties: RentalProperty[]
+): string => {
+  const reference = getReferenceForInvoice(invoice.leaseIds, rentalProperties)
+  if (reference) {
+    return reference
+  }
+
+  const mainRentalProperty = getMainRentalProperty(rentalProperties)
+  return (
+    leases.find(
+      (lease) =>
+        invoice.leaseIds.includes(lease.leaseId) &&
+        lease.rentalPropertyId === mainRentalProperty.rentalPropertyId
+    )?.leaseId ?? invoice.leaseIds[0]
+  )
+}
+
 /** Last debit date of the invoice's main lease, if any lease is in Tenfast. */
 const getLastDebitDateForTenfastInvoice = (
   invoice: Invoice,
@@ -461,12 +492,9 @@ export const enrichRentInvoices = async (
         invoice: createInvoiceFromRentInvoiceWithRentalProperties(
           {
             invoiceNumber: invoice.invoiceId,
-            // The lease id (e.g. 123-456-78-9012/01), as for Xpand invoices
-            // and balance corrections. The Tenfast invoice's own reference
-            // is its OCR number, which is shorter and would shift the rest
-            // of posts 129, 130 and 140.
-            reference: getReferenceForInvoice(
-              invoice.leaseIds,
+            reference: getReferenceForTenfastInvoice(
+              invoice,
+              lookup.leases,
               rentalPropertiesForInvoice
             ),
             fromDate: new Date(invoice.fromDate),
