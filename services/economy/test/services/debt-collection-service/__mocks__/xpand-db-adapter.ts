@@ -113,7 +113,11 @@ export const setupDefaultMocks = () => {
   getInvoiceRows.mockResolvedValue([])
   // Xpand has a type caption for every rental property asked for
   getRentalPropertyTypes.mockImplementation(async (rentalIds: string[]) =>
-    rentalIds.map((rentalId) => ({ rentalId, typeCaption: '1 rum och kök' }))
+    rentalIds.map((rentalId) => ({
+      rentalId,
+      typeCaption: '1 rum och kök',
+      isDeleted: false,
+    }))
   )
 }
 

@@ -446,7 +446,11 @@ describe('Debt Collection Service', () => {
       it('writes the Xpand type caption for a rental property from Tenfast', async () => {
         // Arrange
         getXpandRentalPropertyTypes.mockResolvedValue([
-          { rentalId: 'REN-TAL-00-1001', typeCaption: '3 rum och kök' },
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: '3 rum och kök',
+            isDeleted: false,
+          },
         ])
 
         // Act
@@ -471,6 +475,7 @@ describe('Debt Collection Service', () => {
           {
             rentalId: 'XPA-NDR-00-2002',
             typeCaption: 'Parkeringsplats utan el',
+            isDeleted: false,
           },
         ])
 
@@ -496,7 +501,11 @@ describe('Debt Collection Service', () => {
       it('matches the rental id regardless of padding and case', async () => {
         // Arrange
         getXpandRentalPropertyTypes.mockResolvedValue([
-          { rentalId: ' ren-tal-00-1001 ', typeCaption: '2 rum och kök' },
+          {
+            rentalId: ' ren-tal-00-1001 ',
+            typeCaption: '2 rum och kök',
+            isDeleted: false,
+          },
         ])
 
         // Act
@@ -512,11 +521,17 @@ describe('Debt Collection Service', () => {
       it.each([
         [
           'has no caption',
-          [{ rentalId: 'REN-TAL-00-1001', typeCaption: null }],
+          [
+            {
+              rentalId: 'REN-TAL-00-1001',
+              typeCaption: null,
+              isDeleted: false,
+            },
+          ],
         ],
         [
           'has an empty caption',
-          [{ rentalId: 'REN-TAL-00-1001', typeCaption: '' }],
+          [{ rentalId: 'REN-TAL-00-1001', typeCaption: '', isDeleted: false }],
         ],
         ['does not have the rental property', []],
       ])('stops the file when Xpand %s', async (_, types) => {
@@ -531,6 +546,79 @@ describe('Debt Collection Service', () => {
         if (!result.ok) {
           expect(result.error.message).toBe(
             'No object type in Xpand for rental property REN-TAL-00-1001'
+          )
+        }
+        expect(generateInkassoSergelFile).not.toHaveBeenCalled()
+      })
+
+      it('prefers the caption of a row that is not delete-marked', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: '3 rum och kök',
+            isDeleted: false,
+          },
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: 'Gammal typ',
+            isDeleted: true,
+          },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        const { comment } = getGeneratedInvoices()[0].invoice
+        expect(comment).toContain('3 rum och kök')
+        expect(comment).not.toContain('Gammal typ')
+      })
+
+      it('uses a delete-marked row when the rental property has no other', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: '2 rum och kök',
+            isDeleted: true,
+          },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(true)
+        expect(getGeneratedInvoices()[0].invoice.comment).toContain(
+          '2 rum och kök'
+        )
+      })
+
+      it('stops the file when Xpand has different captions for the rental property', async () => {
+        // Arrange
+        getXpandRentalPropertyTypes.mockResolvedValue([
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: '2 rum och kök',
+            isDeleted: false,
+          },
+          {
+            rentalId: 'REN-TAL-00-1001',
+            typeCaption: '3 rum och kök',
+            isDeleted: false,
+          },
+        ])
+
+        // Act
+        const result = await enrichRentInvoices(validCsv)
+
+        // Assert
+        expect(result.ok).toBe(false)
+        if (!result.ok) {
+          expect(result.error.message).toBe(
+            'More than one object type in Xpand for rental property REN-TAL-00-1001'
           )
         }
         expect(generateInkassoSergelFile).not.toHaveBeenCalled()

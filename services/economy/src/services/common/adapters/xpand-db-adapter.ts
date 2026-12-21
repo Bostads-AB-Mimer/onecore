@@ -124,16 +124,32 @@ const RENTAL_PROPERTY_TYPE_TABLES = [
   { entityTable: 'bahyr', typeTable: 'bahyt', typeKey: 'keybahyt' },
 ]
 
+// Only Bostads AB Mimer (company 001) sends rent to debt collection. The
+// same rental id can also be found in company 006 (Björnklockan) or 999
+// (sold properties), with another type.
+const DEBT_COLLECTION_COMPANY_CODE = '001'
+
+type XpandRentalPropertyTypeRow = {
+  rentalId: string
+  typeCaption: string | null
+  deleteMark: number | null
+}
+
 export type XpandRentalPropertyType = {
   rentalId: string
   typeCaption: string | null
+  // Delete-marked rows are still returned: a former tenant's debt can be
+  // for a rental object that has been removed since
+  isDeleted: boolean
 }
 
 /**
  * The Xpand type caption of each rental property, whichever system the rest
  * of its data comes from: the caption is only kept in Xpand. A property
  * without a caption row is returned with typeCaption null, not left out, so
- * the caller can tell it apart from a property Xpand doesn't have.
+ * the caller can tell it apart from a property Xpand doesn't have. Only
+ * company 001 is searched, but a rental id can still have more than one row
+ * there (e.g. one delete-marked): the caller picks between them.
  */
 export const getRentalPropertyTypes = async (
   rentalIds: string[]
@@ -149,7 +165,8 @@ export const getRentalPropertyTypes = async (
           db
             .select(
               'babuf.hyresid AS rentalId',
-              `${typeTable}.caption AS typeCaption`
+              `${typeTable}.caption AS typeCaption`,
+              'babuf.deletemark AS deleteMark'
             )
             .from('babuf')
             .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
@@ -160,13 +177,18 @@ export const getRentalPropertyTypes = async (
               `${typeTable}.${typeKey}`
             )
             .where('cmobj.keycmobt', entityTable)
+            .where('babuf.cmpcode', DEBT_COLLECTION_COMPANY_CODE)
             .whereIn('babuf.hyresid', rentalIdChunk)
-            .then(trimStrings<XpandRentalPropertyType[]>)
+            .then(trimStrings<XpandRentalPropertyTypeRow[]>)
         )
       )
     )
 
-    return results.flat()
+    return results.flat().map(({ rentalId, typeCaption, deleteMark }) => ({
+      rentalId,
+      typeCaption,
+      isDeleted: Boolean(deleteMark),
+    }))
   } catch (err: unknown) {
     logger.error({ err }, 'xpand-db-adapter.getRentalPropertyTypes')
     throw err

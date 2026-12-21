@@ -10,6 +10,7 @@ import {
   getInvoiceRows as getXpandInvoiceRows,
   getRentalProperties as getXpandRentalProperties,
   getRentalPropertyTypes as getXpandRentalPropertyTypes,
+  XpandRentalPropertyType,
 } from '../common/adapters/xpand-db-adapter'
 import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
@@ -293,21 +294,48 @@ const withXpandTypes = async (
   const types = await getXpandRentalPropertyTypes([
     ...new Set(rentalProperties.map((r) => r.rentalPropertyId)),
   ])
-  const captionByRentalId = new Map(
-    types.map((t) => [normaliseRentalId(t.rentalId), t.typeCaption])
-  )
 
-  return rentalProperties.map((rentalProperty) => {
-    const typeCaption = captionByRentalId.get(
-      normaliseRentalId(rentalProperty.rentalPropertyId)
-    )
-    if (!typeCaption) {
-      throw new Error(
-        `No object type in Xpand for rental property ${rentalProperty.rentalPropertyId}`
+  return rentalProperties.map((rentalProperty) => ({
+    ...rentalProperty,
+    type: getTypeCaption(
+      rentalProperty.rentalPropertyId,
+      types.filter(
+        (t) =>
+          normaliseRentalId(t.rentalId) ===
+          normaliseRentalId(rentalProperty.rentalPropertyId)
       )
-    }
-    return { ...rentalProperty, type: typeCaption }
-  })
+    ),
+  }))
+}
+
+/**
+ * Rows that are not delete-marked win over delete-marked ones. If they
+ * still disagree on the caption, the file is stopped rather than guessing.
+ */
+const getTypeCaption = (
+  rentalPropertyId: string,
+  rows: XpandRentalPropertyType[]
+): string => {
+  const currentRows = rows.filter((row) => !row.isDeleted)
+  const candidates = currentRows.length > 0 ? currentRows : rows
+  const captions = [
+    ...new Set(
+      candidates.flatMap((row) => (row.typeCaption ? [row.typeCaption] : []))
+    ),
+  ]
+
+  if (captions.length === 0) {
+    throw new Error(
+      `No object type in Xpand for rental property ${rentalPropertyId}`
+    )
+  }
+  if (captions.length > 1) {
+    throw new Error(
+      `More than one object type in Xpand for rental property ${rentalPropertyId}`
+    )
+  }
+
+  return captions[0]
 }
 
 type RentInvoiceLookup = {
