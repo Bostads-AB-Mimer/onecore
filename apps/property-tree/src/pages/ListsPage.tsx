@@ -1,119 +1,144 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   ChevronDown,
-  ChevronUp,
+  CircleAlert,
   Download,
-  FileSpreadsheet,
-  History,
   Loader2,
-  Mail,
-  Pencil,
+  Plus,
   Send,
 } from 'lucide-react'
 
 import {
-  LIST_CARDS,
+  LIST_GROUPS,
   describeChange,
   formatLogDate,
   listErrorMessage,
-  listFilename,
   useDownloadList,
   useListLog,
   useListSettings,
+  useMissingRecipients,
   useSaveListRecipient,
   useSendList,
   type ListCardDefinition,
 } from '@/features/lists'
 
 import { useToast } from '@/shared/hooks/useToast'
-import { formatChangedBy } from '@/shared/lib/formatChangedBy'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/shared/ui/AlertDialog'
-import { Button } from '@/shared/ui/Button'
-import { Card, CardContent } from '@/shared/ui/Card'
-import { Input } from '@/shared/ui/Input'
-import { Label } from '@/shared/ui/Label'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/shared/ui/Table'
+import { cn } from '@/shared/lib/utils'
 import { ViewLayout } from '@/shared/ui/layout'
+
+// Colours from the Listor design: blue actions and headings, purple text
+// buttons, amber for a missing recipient, light panels under each row.
+const BLUE_BUTTON =
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#00639b] bg-[#00639b] px-3 font-semibold text-white hover:bg-[#00527f] disabled:opacity-60'
+const OUTLINE_BUTTON =
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 font-semibold disabled:opacity-60'
+const TEXT_BUTTON = 'font-semibold hover:underline'
+const PURPLE = 'text-[#8c1a7a]'
+const MUTED = 'text-[#52606d]'
+const AMBER = 'text-[#7a4a00]'
+const FOCUS =
+  'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ec]'
+
+type Panel = 'info' | 'log' | 'edit' | 'send' | null
 
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+
+const rowsText = (count: number) => `${count} ${count === 1 ? 'rad' : 'rader'}`
+
+function RowPanel({
+  tone = 'grey',
+  children,
+}: {
+  tone?: 'grey' | 'blue'
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        'mx-6 mb-5 rounded-lg px-5 py-4',
+        tone === 'grey' ? 'bg-[#f4f6f8]' : 'bg-[#eaf3f9]'
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+// What the list holds. Static text from the list definitions.
+function ListInfo({ list }: { list: ListCardDefinition }) {
+  return (
+    <RowPanel>
+      <div className="flex flex-wrap gap-x-12 gap-y-4">
+        {(
+          [
+            ['Ingår', list.includes],
+            ['Ingår inte', list.excludes],
+          ] as const
+        ).map(([heading, items]) => (
+          <div key={heading} className="min-w-[260px] flex-1">
+            <h4 className="mb-1 text-sm font-semibold">{heading}</h4>
+            <ul className="list-disc pl-5">
+              {items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </RowPanel>
+  )
+}
 
 // The list's change log. Mounted only while open, so it is fetched then.
 function ListLog({ list }: { list: ListCardDefinition }) {
   const log = useListLog(list.id)
 
-  if (log.isLoading)
-    return <p className="text-sm text-muted-foreground">Hämtar händelselogg…</p>
-  if (log.isError)
-    return (
-      <p className="text-sm text-destructive">
-        Kunde inte hämta händelseloggen. Försök igen om en stund.
-      </p>
-    )
-  if (!log.data?.length)
-    return <p className="text-sm text-muted-foreground">Inga händelser ännu</p>
-
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[22%]">Datum</TableHead>
-          <TableHead>Händelse</TableHead>
-          <TableHead className="w-[20%]">Användare</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {log.data.map((entry) => {
-          const change = describeChange(entry)
-          return (
-            <TableRow
-              key={`${entry.changedAt}-${entry.event}-${entry.recipient}`}
-            >
-              <TableCell className="whitespace-nowrap align-top text-muted-foreground">
-                {formatLogDate(entry.changedAt)}
-              </TableCell>
-              <TableCell className="align-top">
-                <div className="font-medium">{change.title}</div>
-                <div className="text-muted-foreground">{change.detail}</div>
-              </TableCell>
-              <TableCell className="align-top">
-                {entry.changedBy ?? '–'}
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
+    <RowPanel>
+      {log.isLoading ? (
+        <p className={MUTED}>Hämtar händelselogg…</p>
+      ) : log.isError ? (
+        <p className="font-semibold text-[#a3201a]">
+          Kunde inte hämta händelseloggen. Försök igen om en stund.
+        </p>
+      ) : !log.data?.length ? (
+        <p className={MUTED}>Inga händelser än.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {log.data.map((entry) => {
+            const change = describeChange(entry)
+            return (
+              <li key={`${entry.changedAt}-${entry.event}-${entry.recipient}`}>
+                <div className="break-words">
+                  <span className="font-semibold">{change.title}</span>
+                  {' · '}
+                  {change.detail}
+                </div>
+                <div className={cn('text-sm', MUTED)}>
+                  {entry.changedBy ?? 'Okänd användare'},{' '}
+                  {formatLogDate(entry.changedAt)}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </RowPanel>
   )
 }
 
-function ListCard({ list }: { list: ListCardDefinition }) {
+function ListRow({ list }: { list: ListCardDefinition }) {
   const { toast } = useToast()
+  const [panel, setPanel] = useState<Panel>(null)
   const [draft, setDraft] = useState('')
-  const [isEditing, setIsEditing] = useState(false)
-  // The address error shows once the user has typed or tried to save, not
-  // on an empty field that was just opened.
-  const [showDraftError, setShowDraftError] = useState(false)
-  // The recipient shown in the confirmation, fixed when it opens so a
-  // refetch can't swap it while the dialog is open. Null when closed.
-  const [confirming, setConfirming] = useState<string | null>(null)
-  // The change log always starts hidden.
-  const [showLog, setShowLog] = useState(false)
+  // The address error shows once the user has tried to save.
+  const [draftError, setDraftError] = useState<string | null>(null)
+  // The recipient shown in the send confirmation, fixed when it opens so a
+  // refetch can't swap it while it is open.
+  const [sendTo, setSendTo] = useState<string | null>(null)
+  // A short note after a download, save or send, read out by screen readers.
+  const [message, setMessage] = useState('')
 
   const settings = useListSettings(list.id)
   const saveRecipient = useSaveListRecipient(list.id)
@@ -121,20 +146,37 @@ function ListCard({ list }: { list: ListCardDefinition }) {
   const download = useDownloadList(list)
 
   const recipient = settings.data?.recipient ?? null
-  const changedBy = settings.data
-    ? formatChangedBy(settings.data.updatedBy, settings.data.updatedAt)
-    : null
-  const draftIsValid = isValidEmail(draft)
+  const inputId = `recipient-${list.id}`
+
+  const open = (next: Panel) => {
+    setMessage('')
+    setPanel(next)
+  }
+  const toggle = (next: 'info' | 'log') => open(panel === next ? null : next)
 
   const startEditing = () => {
     setDraft(recipient ?? '')
-    setShowDraftError(false)
-    setIsEditing(true)
+    setDraftError(null)
+    open('edit')
   }
 
-  const handleSave = () =>
+  const startSending = () => {
+    setSendTo(recipient)
+    open('send')
+  }
+
+  const handleSave = () => {
+    if (!isValidEmail(draft)) {
+      setDraftError(
+        'Skriv en giltig e-postadress, till exempel namn@foretag.se.'
+      )
+      return
+    }
     saveRecipient.mutate(draft.trim(), {
-      onSuccess: () => setIsEditing(false),
+      onSuccess: () => {
+        setPanel(null)
+        setMessage('Mottagaren är sparad')
+      },
       onError: (error) =>
         toast({
           title: 'Kunde inte spara mottagaren',
@@ -142,23 +184,23 @@ function ListCard({ list }: { list: ListCardDefinition }) {
           variant: 'destructive',
         }),
     })
+  }
 
   // The address shown in the confirmation goes along, so core never mails
-  // one that a colleague saved after the dialog opened (409 recipient-changed).
+  // one that a colleague saved after it opened (409 recipient-changed).
   const handleSend = (confirmedRecipient: string) =>
     send.mutate(confirmedRecipient, {
       onSuccess: (sent) => {
-        setConfirming(null)
-        toast({
-          title: `${list.title} skickad till ${sent.recipient}`,
-          // The e-mail went out either way; say so if the log missed it.
-          description: sent.logged
-            ? `${sent.rowCount} rader`
-            : `${sent.rowCount} rader. Utskicket kunde inte sparas i händelseloggen.`,
-        })
+        setPanel(null)
+        // The e-mail went out either way; say so if the log missed it.
+        setMessage(
+          sent.logged
+            ? `Skickad till ${sent.recipient} · ${rowsText(sent.rowCount)}`
+            : `Skickad till ${sent.recipient} · ${rowsText(sent.rowCount)}. Utskicket kunde inte sparas i händelseloggen.`
+        )
       },
       onError: (error) => {
-        setConfirming(null)
+        setPanel(null)
         toast({
           title: `Kunde inte skicka ${list.title}`,
           description: listErrorMessage(error),
@@ -167,14 +209,15 @@ function ListCard({ list }: { list: ListCardDefinition }) {
       },
     })
 
-  const handleDownload = () =>
+  const handleDownload = () => {
+    setMessage('')
     download.mutate(undefined, {
       onSuccess: ({ filename, rowCount }) =>
-        toast({
-          title: `${list.title} hämtad`,
-          description:
-            rowCount === null ? filename : `${rowCount} rader i ${filename}`,
-        }),
+        setMessage(
+          rowCount === null
+            ? `Hämtad: ${filename}`
+            : `Hämtad: ${rowsText(rowCount)} i ${filename}`
+        ),
       onError: (error) =>
         toast({
           title: `Kunde inte hämta ${list.title}`,
@@ -182,213 +225,259 @@ function ListCard({ list }: { list: ListCardDefinition }) {
           variant: 'destructive',
         }),
     })
+  }
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <FileSpreadsheet className="h-8 w-8 shrink-0 text-primary" />
-          <div className="flex-1 space-y-1">
-            <h2 className="text-lg font-semibold">{list.title}</h2>
-            <p className="text-sm text-muted-foreground">{list.description}</p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={handleDownload}
-              disabled={download.isPending}
-              className="gap-2"
-            >
-              {download.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              Ladda ner
-            </Button>
-            <Button
-              onClick={() => setConfirming(recipient)}
-              disabled={isEditing || !recipient}
-              className="gap-2"
-            >
-              <Send className="h-4 w-4" />
-              Skicka
-            </Button>
-          </div>
+    <article className="overflow-hidden rounded-xl border border-[#d3dae0] bg-white">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-2.5 pt-5">
+        <div className="min-w-0 flex-[1_1_300px]">
+          <h3 className="text-lg font-semibold leading-snug">{list.name}</h3>
+          <p className={cn('mt-0.5', MUTED)}>{list.summary}</p>
         </div>
 
-        <div className="border-t pt-4">
-          {isEditing ? (
-            <form
-              className="flex flex-col gap-2 sm:flex-row sm:items-end"
-              onSubmit={(event) => {
-                event.preventDefault()
-                setShowDraftError(true)
-                if (draftIsValid) handleSave()
-              }}
-            >
-              <div className="flex-1 space-y-1">
-                <Label htmlFor={`recipient-${list.id}`}>E-post</Label>
-                <Input
-                  id={`recipient-${list.id}`}
-                  type="email"
-                  value={draft}
-                  onChange={(event) => {
-                    setDraft(event.target.value)
-                    setShowDraftError(true)
-                  }}
-                  aria-invalid={showDraftError && !draftIsValid}
-                  autoFocus
-                />
-                {showDraftError && !draftIsValid && (
-                  <p className="text-sm text-destructive">
-                    Ange en giltig e-postadress.
-                  </p>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Button type="submit" disabled={saveRecipient.isPending}>
-                  Spara
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsEditing(false)}
-                >
-                  Avbryt
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <div className="flex items-start gap-2 text-sm">
-              <Mail className="mt-0.5 h-4 w-4 text-muted-foreground" />
-              <div className="space-y-0.5">
-                {settings.isLoading ? (
-                  <span className="text-muted-foreground">
-                    Hämtar mottagare…
-                  </span>
-                ) : settings.isError ? (
-                  <span className="text-destructive">
-                    Kunde inte hämta mottagaren. Försök igen om en stund.
-                  </span>
-                ) : recipient ? (
-                  <>
-                    <div>
-                      <span className="text-muted-foreground">
-                        Skickas till{' '}
-                      </span>
-                      <span className="font-medium">{recipient}</span>
-                    </div>
-                    {changedBy && (
-                      <div className="text-muted-foreground">{changedBy}</div>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    Ingen mottagare vald – lägg till e-post
-                  </span>
-                )}
-              </div>
-              {!settings.isLoading && !settings.isError && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-auto gap-1"
-                  onClick={startEditing}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  {recipient ? 'Ändra e-post' : 'Lägg till e-post'}
-                </Button>
-              )}
+        <div className="min-w-0 flex-[1_1_250px]">
+          <div className={cn('text-[13px]', MUTED)}>Mottagare</div>
+          {settings.isLoading ? (
+            <div className={MUTED}>Hämtar…</div>
+          ) : settings.isError ? (
+            <div className="font-semibold text-[#a3201a]">
+              Kunde inte hämta mottagaren
             </div>
+          ) : recipient ? (
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <span className="break-all font-semibold">{recipient}</span>
+              <button
+                type="button"
+                onClick={startEditing}
+                aria-label={`Ändra mottagare för ${list.title}`}
+                className={cn(TEXT_BUTTON, PURPLE, FOCUS)}
+              >
+                Ändra
+              </button>
+            </div>
+          ) : (
+            <div className={cn('font-semibold', AMBER)}>Ingen vald</div>
           )}
         </div>
 
-        <div className="space-y-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 gap-1"
-            aria-expanded={showLog}
-            onClick={() => setShowLog((shown) => !shown)}
-          >
-            <History className="h-3.5 w-3.5" />
-            {showLog ? 'Dölj händelselogg' : 'Visa händelselogg'}
-            {showLog ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={download.isPending}
+            aria-label={`Ladda ner ${list.title}`}
+            className={cn(
+              OUTLINE_BUTTON,
+              'border-[#aab6c0] text-[#17212b] hover:bg-[#eef4f8]',
+              FOCUS
             )}
-          </Button>
-          {showLog && <ListLog list={list} />}
+          >
+            {download.isPending ? (
+              <Loader2 className="h-[18px] w-[18px] animate-spin" />
+            ) : (
+              <Download className="h-[18px] w-[18px]" />
+            )}
+            Ladda ner
+          </button>
+          {recipient || settings.isLoading || settings.isError ? (
+            <button
+              type="button"
+              onClick={startSending}
+              disabled={!recipient || panel === 'edit'}
+              aria-label={`Skicka ${list.title}`}
+              className={cn(BLUE_BUTTON, 'min-w-40', FOCUS)}
+            >
+              <Send className="h-[18px] w-[18px]" />
+              Skicka
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startEditing}
+              aria-label={`Välj mottagare för ${list.title}`}
+              className={cn(
+                OUTLINE_BUTTON,
+                'min-w-40 border-[#00639b] text-[#00639b] hover:bg-[#eef4f8]',
+                FOCUS
+              )}
+            >
+              <Plus className="h-[18px] w-[18px]" />
+              Välj mottagare
+            </button>
+          )}
         </div>
-      </CardContent>
+      </div>
 
-      <AlertDialog
-        open={confirming !== null}
-        onOpenChange={(open) => !open && !send.isPending && setConfirming(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Skicka listan?</AlertDialogTitle>
-          </AlertDialogHeader>
-          <div className="flex items-center gap-3 rounded-lg border p-3">
-            <FileSpreadsheet className="h-8 w-8 shrink-0 text-primary" />
-            <div className="min-w-0 space-y-0.5">
-              <div className="font-semibold">{list.title}</div>
-              <div className="text-sm text-muted-foreground">
-                {listFilename(list)}
-              </div>
+      <div className="flex flex-wrap items-center gap-x-6 px-6 pb-2.5">
+        {(
+          [
+            ['info', 'Vad ingår?'],
+            ['log', 'Händelselogg'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => toggle(key)}
+            aria-expanded={panel === key}
+            className={cn(
+              'flex min-h-11 items-center gap-1.5 text-sm',
+              TEXT_BUTTON,
+              PURPLE,
+              FOCUS
+            )}
+          >
+            {label}
+            <ChevronDown
+              className={cn(
+                'h-3.5 w-3.5 transition-transform',
+                panel === key && 'rotate-180'
+              )}
+            />
+          </button>
+        ))}
+        <span role="status" className="text-sm font-semibold text-[#17663a]">
+          {message}
+        </span>
+      </div>
+
+      {panel === 'info' && <ListInfo list={list} />}
+      {panel === 'log' && <ListLog list={list} />}
+
+      {panel === 'edit' && (
+        <RowPanel tone="blue">
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              handleSave()
+            }}
+          >
+            <label htmlFor={inputId} className="mb-1.5 block font-semibold">
+              E-post till mottagaren
+            </label>
+            <div className="flex flex-wrap gap-2.5">
+              <input
+                id={inputId}
+                type="email"
+                autoComplete="email"
+                placeholder="namn@foretag.se"
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value)
+                  setDraftError(null)
+                }}
+                aria-invalid={draftError !== null}
+                aria-describedby={`${inputId}-error`}
+                autoFocus
+                className={cn(
+                  'min-h-11 min-w-0 max-w-[420px] flex-[1_1_220px] rounded-lg border border-[#6b7a87] bg-white px-3 text-[#17212b]',
+                  FOCUS
+                )}
+              />
+              <button
+                type="submit"
+                disabled={saveRecipient.isPending}
+                className={cn(BLUE_BUTTON, 'px-5', FOCUS)}
+              >
+                {saveRecipient.isPending && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
+                Spara
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel(null)}
+                className={cn('min-h-11 px-3', TEXT_BUTTON, FOCUS)}
+              >
+                Avbryt
+              </button>
+            </div>
+            <div
+              id={`${inputId}-error`}
+              role="alert"
+              className="font-semibold text-[#a3201a]"
+            >
+              {draftError}
+            </div>
+          </form>
+        </RowPanel>
+      )}
+
+      {panel === 'send' && sendTo && (
+        <RowPanel tone="blue">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p className="flex-[1_1_260px] break-words">
+              Skicka listan till{' '}
+              <strong className="font-semibold">{sendTo}</strong>?
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPanel(null)}
+                disabled={send.isPending}
+                className={cn('min-h-11 px-3', TEXT_BUTTON, FOCUS)}
+              >
+                Avbryt
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSend(sendTo)}
+                disabled={send.isPending}
+                className={cn(BLUE_BUTTON, 'px-5', FOCUS)}
+              >
+                {send.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Skicka nu
+              </button>
             </div>
           </div>
-          <div className="flex items-baseline gap-3">
-            <span className="w-10 shrink-0 text-sm text-muted-foreground">
-              Till
-            </span>
-            <span className="break-all rounded-md bg-green-100 px-2 py-0.5 font-semibold text-green-800">
-              {confirming}
-            </span>
-          </div>
-          <AlertDialogDescription>
-            Mejlet skickas direkt med listan som Excel-bilaga. Listan tas fram
-            när du klickar på Skicka och kan inte dras tillbaka.
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={send.isPending}>
-              Avbryt
-            </AlertDialogCancel>
-            <Button
-              onClick={() => confirming && handleSend(confirming)}
-              disabled={send.isPending}
-              className="gap-2"
-            >
-              {send.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-              Skicka
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Card>
+        </RowPanel>
+      )}
+    </article>
   )
 }
 
 export function ListsPage() {
-  return (
-    <ViewLayout className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Listor</h1>
-        <p className="text-muted-foreground mt-1">
-          Färdiga listor att hämta eller få mejlade
-        </p>
-      </div>
+  const missing = useMissingRecipients()
 
-      <div className="space-y-3">
-        {LIST_CARDS.map((list) => (
-          <ListCard key={list.id} list={list} />
+  return (
+    <ViewLayout>
+      <div className="mx-auto flex max-w-[1160px] flex-col gap-9 text-[15px] text-[#17212b]">
+        <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <div>
+            <h1 className="text-[34px] font-bold leading-tight tracking-tight">
+              Listor
+            </h1>
+            <p className={cn('mt-1.5 text-base', MUTED)}>
+              Färdiga listor att hämta eller mejla
+            </p>
+          </div>
+          {missing > 0 && (
+            <p className={cn('flex items-center gap-2 font-semibold', AMBER)}>
+              <CircleAlert className="h-[18px] w-[18px]" />
+              {missing === 1
+                ? '1 lista saknar mottagare'
+                : `${missing} listor saknar mottagare`}
+            </p>
+          )}
+        </header>
+
+        {LIST_GROUPS.map(({ group, lists }) => (
+          <section
+            key={group}
+            aria-label={group}
+            className="flex flex-col gap-3"
+          >
+            <div className="flex items-baseline gap-3">
+              <h2 className="text-xl font-bold text-[#00639b]">{group}</h2>
+              <span className={cn('text-sm', MUTED)}>
+                {lists.length === 1 ? '1 lista' : `${lists.length} listor`}
+              </span>
+            </div>
+            {lists.map((list) => (
+              <ListRow key={list.id} list={list} />
+            ))}
+          </section>
         ))}
       </div>
     </ViewLayout>

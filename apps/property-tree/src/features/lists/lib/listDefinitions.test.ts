@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { LIST_CARDS, listFilename } from './listDefinitions'
+import { LIST_CARDS, LIST_GROUPS, listFilename } from './listDefinitions'
 
 describe('LIST_CARDS', () => {
   it('shows Securitas first, then the two student lists', () => {
@@ -24,6 +24,20 @@ describe('LIST_CARDS', () => {
       'Lediga bilplatser',
       'Studentlagenheter',
       'Studentbilplatser',
+    ])
+  })
+})
+
+describe('LIST_GROUPS', () => {
+  it('groups the lists by recipient, Securitas first', () => {
+    expect(
+      LIST_GROUPS.map(({ group, lists }) => [group, lists.map((l) => l.name)])
+    ).toEqual([
+      ['Securitas', ['Lediga bilplatser']],
+      [
+        'Bostads Västerås',
+        ['Vakanta studentlägenheter', 'Vakanta bilplatser studentområde'],
+      ],
     ])
   })
 })
