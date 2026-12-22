@@ -3,7 +3,10 @@ import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
 } from '@src/services/common/types'
-import { createMockContact } from './__mocks__/tenfast-adapter'
+import {
+  createMockContact,
+  createMockRentInvoiceRow,
+} from './__mocks__/tenfast-adapter'
 
 // Post 120 (debtor), 0-based string indexes:
 // 120 | space | personnummer 10 | name 36 | street 36 | postal code 5 |
@@ -25,6 +28,18 @@ const POST_120_LENGTH = CITY_START + 28 + 12 + 1
 const COMMENT_START = 58
 const OCR_START = COMMENT_START + 200
 const POST_130_WITH_OCR_LENGTH = OCR_START + 25
+
+// Post 140 (rent invoice row): the comment starts after the same fields as
+// in post 130 and begins with the lease id, always 18 characters as agreed
+// with Sergel, so the period is at position 78 (1-based)
+const POST_140_COMMENT_START = COMMENT_START
+const POST_140_PERIOD_START = POST_140_COMMENT_START + 18 + 1
+
+// Post 129 (one per invoice): 129 | document id 60 | case number 30 |
+// invoice type 3 | SEK | lease id without dashes 20 | last debit date 6.
+// Sergel's positions 100-119 and 120-125.
+const POST_129_REFERENCE_START = 3 + 60 + 30 + 3 + 3
+const POST_129_LAST_DEBIT_DATE_START = POST_129_REFERENCE_START + 20
 
 const createCase = (
   invoice: Partial<DebtCollectionInvoice>
@@ -55,6 +70,25 @@ const getPost130 = (file: string) => {
   }
   return post
 }
+
+const getPosts129 = (file: string) =>
+  file.split('\n').filter((line) => line.startsWith('129'))
+
+const getPost140 = (file: string) => {
+  const post = file.split('\n').find((line) => line.startsWith('140'))
+  if (!post) {
+    throw new Error('No post 140 in the file')
+  }
+  return post
+}
+
+const createRentCaseWithRow = (reference: string) =>
+  createCase({
+    reference,
+    fromDate: new Date('2026-11-01'),
+    toDate: new Date('2026-11-30'),
+    rows: [createMockRentInvoiceRow({ invoiceRowText: 'Hyra' })],
+  })
 
 const getPost120 = (file: string) => {
   const post = file.split('\n').find((line) => line.startsWith('120'))
@@ -171,6 +205,148 @@ describe('generateInkassoSergelFile', () => {
       // Assert
       expect(post).toHaveLength(COMMENT_START + 'Hyra december'.length)
       expect(post.slice(COMMENT_START)).toBe('Hyra december')
+    })
+  })
+
+  describe('post 140', () => {
+    it('starts the comment with the lease id', () => {
+      // Arrange
+      const rentCase = createRentCaseWithRow('123-456-78-9012/01')
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
+        '123-456-78-9012/01 '
+      )
+      expect(
+        post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
+      ).toBe('261101-261130')
+    })
+
+    it.each([
+      '123-456-78-9012/141',
+      '123-456-78-9012/03T',
+      '123-456-78-9012/04T4',
+    ])(
+      'cuts a longer lease id (%s) to 18 characters so the period keeps its place',
+      (reference) => {
+        // Arrange
+        const rentCase = createRentCaseWithRow(reference)
+
+        // Act
+        const post = getPost140(
+          generateInkassoSergelFile([rentCase], new Date())
+        )
+
+        // Assert
+        expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
+          `${reference.slice(0, 18)} `
+        )
+        expect(
+          post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
+        ).toBe('261101-261130')
+      }
+    )
+
+    it('pads a shorter lease id to 18 characters so the period keeps its place', () => {
+      // Arrange
+      const rentCase = createRentCaseWithRow('123-456-78-9012/1')
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(post.slice(POST_140_COMMENT_START, POST_140_PERIOD_START)).toBe(
+        '123-456-78-9012/1  '
+      )
+      expect(
+        post.slice(POST_140_PERIOD_START, POST_140_PERIOD_START + 13)
+      ).toBe('261101-261130')
+    })
+
+    it('starts the comment with the period when the invoice has no lease id, as before', () => {
+      // Arrange
+      const rentCase = createCase({
+        fromDate: new Date('2026-11-01'),
+        toDate: new Date('2026-11-30'),
+        rows: [createMockRentInvoiceRow({ invoiceRowText: 'Nyckel' })],
+      })
+
+      // Act
+      const post = getPost140(generateInkassoSergelFile([rentCase], new Date()))
+
+      // Assert
+      expect(
+        post.slice(POST_140_COMMENT_START, POST_140_COMMENT_START + 14)
+      ).toBe(' 261101-261130')
+    })
+  })
+
+  describe('post 129', () => {
+    it("writes each invoice's own lease id and last debit date", () => {
+      // Arrange
+      const housing = createCase({
+        invoiceNumber: '111',
+        reference: '123-456-78-9012/01',
+        lastDebitDate: new Date('2026-12-31'),
+      })
+      const parking = createCase({
+        invoiceNumber: '222',
+        reference: '987-654-32-1098/03',
+        lastDebitDate: new Date('2027-01-31'),
+      })
+
+      // Act
+      const posts = getPosts129(
+        generateInkassoSergelFile([housing, parking], new Date())
+      )
+
+      // Assert
+      expect(
+        posts.map((post) => [
+          post.slice(POST_129_REFERENCE_START, POST_129_LAST_DEBIT_DATE_START),
+          post.slice(POST_129_LAST_DEBIT_DATE_START),
+        ])
+      ).toEqual([
+        ['123456789012/01'.padEnd(20, ' '), '261231'],
+        ['987654321098/03'.padEnd(20, ' '), '270131'],
+      ])
+    })
+
+    it('writes a longer lease id whole', () => {
+      // Arrange
+      const rentCase = createCase({ reference: '123-456-78-9012/04T4' })
+
+      // Act
+      const [post] = getPosts129(
+        generateInkassoSergelFile([rentCase], new Date())
+      )
+
+      // Assert
+      expect(
+        post.slice(POST_129_REFERENCE_START, POST_129_LAST_DEBIT_DATE_START)
+      ).toBe('123456789012/04T4'.padEnd(20, ' '))
+    })
+
+    it('leaves the lease id empty and ends the post when the invoice has neither', () => {
+      // Arrange
+      const withLease = createCase({
+        invoiceNumber: '111',
+        reference: '123-456-78-9012/01',
+        lastDebitDate: new Date('2026-12-31'),
+      })
+      const withoutLease = createCase({ invoiceNumber: '222' })
+
+      // Act
+      const posts = getPosts129(
+        generateInkassoSergelFile([withLease, withoutLease], new Date())
+      )
+
+      // Assert
+      expect(posts[1]).toHaveLength(POST_129_LAST_DEBIT_DATE_START)
+      expect(posts[1].slice(POST_129_REFERENCE_START)).toBe(' '.repeat(20))
     })
   })
 })

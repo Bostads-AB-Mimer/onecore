@@ -112,6 +112,102 @@ const buildRentalPropertyQuery = ({
     return query.then(trimStrings<XpandRentalPropertyRow[]>)
   })
 
+/**
+ * Each kind of rental object has its own table in Xpand, and its type
+ * (e.g. "3 rum och kök", "Parkeringsplats utan el") in a caption table of
+ * its own.
+ */
+const RENTAL_PROPERTY_TYPE_TABLES = [
+  { entityTable: 'balgh', typeTable: 'balgt', typeKey: 'keybalgt' },
+  { entityTable: 'babps', typeTable: 'babpt', typeKey: 'keybabpt' },
+  { entityTable: 'balok', typeTable: 'balot', typeKey: 'keybalot' },
+  { entityTable: 'bahyr', typeTable: 'bahyt', typeKey: 'keybahyt' },
+] as const
+
+// Only Bostads AB Mimer (company 001) sends rent to debt collection. The
+// same rental id can also be found in company 006 (Björnklockan) or 999
+// (sold properties), with another type.
+const DEBT_COLLECTION_COMPANY_CODE = '001'
+
+export type XpandRentalPropertyTypeRow = {
+  rentalId: string
+  typeCaption: string | null
+  deleteMark: number | null
+}
+
+export type XpandRentalPropertyType = {
+  rentalId: string
+  typeCaption: string | null
+  // Delete-marked rows are still returned: a former tenant's debt can be
+  // for a rental object that has been removed since
+  isDeleted: boolean
+}
+
+type RentalPropertyTypeTables = (typeof RENTAL_PROPERTY_TYPE_TABLES)[number]
+
+// Exported for tests: the company filter is the part that matters
+export const buildRentalPropertyTypeQuery = (
+  { entityTable, typeTable, typeKey }: RentalPropertyTypeTables,
+  rentalIds: string[]
+) =>
+  db
+    .select(
+      'babuf.hyresid AS rentalId',
+      `${typeTable}.caption AS typeCaption`,
+      'babuf.deletemark AS deleteMark'
+    )
+    .from('babuf')
+    .innerJoin('cmobj', 'babuf.keycmobj', 'cmobj.keycmobj')
+    .innerJoin(entityTable, 'cmobj.keycmobj', `${entityTable}.keycmobj`)
+    .leftJoin(typeTable, `${entityTable}.${typeKey}`, `${typeTable}.${typeKey}`)
+    .where('cmobj.keycmobt', entityTable)
+    .where('babuf.cmpcode', DEBT_COLLECTION_COMPANY_CODE)
+    .whereIn('babuf.hyresid', rentalIds)
+
+export const toRentalPropertyType = ({
+  rentalId,
+  typeCaption,
+  deleteMark,
+}: XpandRentalPropertyTypeRow): XpandRentalPropertyType => ({
+  rentalId,
+  typeCaption,
+  // A non-zero deletemark marks a removed row; 0 and NULL do not
+  isDeleted: Boolean(deleteMark),
+})
+
+/**
+ * The Xpand type caption of each rental property, whichever system the rest
+ * of its data comes from: the caption is only kept in Xpand. A property
+ * without a caption row is returned with typeCaption null, not left out, so
+ * the caller can tell it apart from a property Xpand doesn't have. Only
+ * company 001 is searched, but a rental id can still have more than one row
+ * there (e.g. one delete-marked): the caller picks between them.
+ */
+export const getRentalPropertyTypes = async (
+  rentalIds: string[]
+): Promise<XpandRentalPropertyType[]> => {
+  if (rentalIds.length === 0) {
+    return []
+  }
+
+  try {
+    const results = await Promise.all(
+      RENTAL_PROPERTY_TYPE_TABLES.map((tables) =>
+        queryInChunks(rentalIds, (rentalIdChunk) =>
+          buildRentalPropertyTypeQuery(tables, rentalIdChunk).then(
+            trimStrings<XpandRentalPropertyTypeRow[]>
+          )
+        )
+      )
+    )
+
+    return results.flat().map(toRentalPropertyType)
+  } catch (err: unknown) {
+    logger.error({ err }, 'xpand-db-adapter.getRentalPropertyTypes')
+    throw err
+  }
+}
+
 export const toRentalProperty = (
   row: XpandRentalPropertyRow,
   rentalPropertyType: string
@@ -136,8 +232,9 @@ export const toRentalProperty = (
 /**
  * Rental properties from Xpand, in the same shape as the Tenfast adapter
  * returns. type and rentalPropertyType both use Tenfast's type values
- * ('bostad' etc.), as the Tenfast adapter does, so the debt collection file
- * shows the same kind of unit whichever system the object is in.
+ * ('bostad' etc.), as the Tenfast adapter does. The debt collection file
+ * replaces type with the Xpand type caption for every rental property,
+ * whichever system it comes from (see getRentalPropertyTypes).
  */
 export const getRentalProperties = async (
   rentalIds: string[]

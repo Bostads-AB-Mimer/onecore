@@ -1,4 +1,5 @@
 import {
+  buildRentalPropertyTypeQuery,
   formatNationalRegistrationNumber,
   getContacts,
   getInvoices,
@@ -7,6 +8,7 @@ import {
   mapContactFlags,
   queryInChunks,
   toRentalProperty,
+  toRentalPropertyType,
 } from '@src/services/common/adapters/xpand-db-adapter'
 
 describe('mapContactFlags', () => {
@@ -230,5 +232,86 @@ describe('hasActiveAutogiro', () => {
     expect(hasActiveAutogiro({ autogiro, autogiroCancelledAt: null })).toBe(
       false
     )
+  })
+})
+
+const PARKING_SPACE_TABLES = {
+  entityTable: 'babps',
+  typeTable: 'babpt',
+  typeKey: 'keybabpt',
+} as const
+
+describe('buildRentalPropertyTypeQuery', () => {
+  it('only reads company 001, as the same rental id can have another type in 006 or 999', () => {
+    // Arrange
+    const rentalIds = ['123-456-78-9012']
+
+    // Act
+    const { sql, bindings } = buildRentalPropertyTypeQuery(
+      PARKING_SPACE_TABLES,
+      rentalIds
+    ).toSQL()
+
+    // Assert
+    expect(sql).toContain('[babuf].[cmpcode] = ?')
+    expect(bindings).toContain('001')
+    expect(bindings).not.toContain('006')
+    expect(bindings).not.toContain('999')
+  })
+
+  it('returns delete-marked rows too, with the delete mark', () => {
+    // Arrange
+    const rentalIds = ['123-456-78-9012']
+
+    // Act
+    const { sql } = buildRentalPropertyTypeQuery(
+      PARKING_SPACE_TABLES,
+      rentalIds
+    ).toSQL()
+
+    // Assert
+    expect(sql).toContain('[babuf].[deletemark] as [deleteMark]')
+    expect(sql).not.toMatch(/where .*deletemark/i)
+  })
+
+  it('reads the caption from the type table of the kind of rental object', () => {
+    // Arrange
+    const rentalIds = ['123-456-78-9012']
+
+    // Act
+    const { sql, bindings } = buildRentalPropertyTypeQuery(
+      PARKING_SPACE_TABLES,
+      rentalIds
+    ).toSQL()
+
+    // Assert
+    expect(sql).toContain('[babpt].[caption] as [typeCaption]')
+    expect(sql).toContain('[cmobj].[keycmobt] = ?')
+    expect(bindings).toEqual(expect.arrayContaining(['babps', ...rentalIds]))
+  })
+})
+
+describe('toRentalPropertyType', () => {
+  it.each([
+    [null, false],
+    [0, false],
+    [1, true],
+  ])('maps deletemark %s to isDeleted %s', (deleteMark, isDeleted) => {
+    // Arrange
+    const row = {
+      rentalId: '123-456-78-9012',
+      typeCaption: '2 rum och kök',
+      deleteMark,
+    }
+
+    // Act
+    const result = toRentalPropertyType(row)
+
+    // Assert
+    expect(result).toEqual({
+      rentalId: '123-456-78-9012',
+      typeCaption: '2 rum och kök',
+      isDeleted,
+    })
   })
 })
