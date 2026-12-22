@@ -130,10 +130,19 @@ export function BostadFilterBar({
   const pick = (key: FilterKey) => (value: string) =>
     onChange(key, value === ALL ? null : value)
 
+  // A new key remounts the search box on "Rensa filter", which empties it and
+  // drops a keystroke still waiting on the debounce.
+  const [clearCount, setClearCount] = useState(0)
+  const clear = () => {
+    setClearCount((count) => count + 1)
+    onClear()
+  }
+
   return (
     <Card>
       <CardContent className="space-y-3 pt-6">
         <BostadSearchInput
+          key={clearCount}
           value={filters.search}
           onChange={(value) => onChange('search', value, { replace: true })}
         />
@@ -177,7 +186,7 @@ export function BostadFilterBar({
               variant="ghost"
               size="sm"
               className="h-10 gap-1"
-              onClick={onClear}
+              onClick={clear}
             >
               <X className="h-4 w-4" />
               Rensa filter

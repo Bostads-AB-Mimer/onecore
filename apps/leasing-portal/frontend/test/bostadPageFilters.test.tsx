@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -381,6 +382,24 @@ describe('BostadPage filters', () => {
       expect(tabText(SCHEMALAGDA)).toBe('Schemalagda3')
       expect(searchBox().value).toBe('')
       expect(screen.queryByRole('button', { name: 'Rensa filter' })).toBeNull()
+    })
+
+    it('drops a search still being debounced on "Rensa filter"', async () => {
+      // Arrange: an area from the link, so the button shows before any search.
+      stubList({ content: ROWS })
+      renderAt('/uthyrning/bostad?area=C1')
+      await screen.findByText('Centrumgatan 1')
+
+      // Act: clear right after typing, then let the 300 ms debounce pass.
+      type('vasa')
+      fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }))
+      expect(searchBox().value).toBe('')
+      await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+
+      // Assert
+      expect(searchBox().value).toBe('')
+      expect(tabText(PUBLICERA)).toBe('Publicera5')
+      expect(tabText(SCHEMALAGDA)).toBe('Schemalagda3')
     })
 
     it('clears ticked rows when the search changes', async () => {
