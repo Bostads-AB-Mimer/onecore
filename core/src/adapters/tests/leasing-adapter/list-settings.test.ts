@@ -158,8 +158,10 @@ describe('list-settings adapter', () => {
   describe(leasingAdapter.getListSettingsLog, () => {
     const logUrl = `${url}/log`
     const entry = {
+      event: 'recipient-changed',
       previousRecipient: 'a@mimer.nu',
       recipient: 'b@mimer.nu',
+      rowCount: null,
       changedBy: 'Adam Z',
       changedAt: '2026-12-09T13:02:00.000Z',
     }
@@ -208,6 +210,41 @@ describe('list-settings adapter', () => {
       )
 
       const result = await leasingAdapter.getListSettingsLog('securitas')
+
+      expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
+    })
+  })
+
+  describe(leasingAdapter.logListSent, () => {
+    const sentUrl = `${url}/log/sent`
+    const sent = { recipient: 'a@mimer.nu', rowCount: 42, sentBy: 'Adam Z' }
+
+    it('sends who got the list, by whom and how many rows', async () => {
+      let body: unknown
+      mockServer.use(
+        http.post(sentUrl, async ({ request }) => {
+          body = await request.json()
+          return HttpResponse.json({ content: null }, { status: 201 })
+        })
+      )
+
+      const result = await leasingAdapter.logListSent('securitas', sent)
+
+      expect(result).toEqual({ ok: true, data: null })
+      expect(body).toEqual(sent)
+    })
+
+    it('gives settings-unavailable when leasing fails', async () => {
+      mockServer.use(
+        http.post(sentUrl, () =>
+          HttpResponse.json(
+            { error: 'Failed', reason: 'log-list-sent-failed' },
+            { status: 500 }
+          )
+        )
+      )
+
+      const result = await leasingAdapter.logListSent('securitas', sent)
 
       expect(result).toEqual({ ok: false, err: 'settings-unavailable' })
     })

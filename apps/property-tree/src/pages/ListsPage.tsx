@@ -16,6 +16,7 @@ import {
   describeChange,
   formatLogDate,
   listErrorMessage,
+  listFilename,
   useDownloadList,
   useListLog,
   useListSettings,
@@ -65,14 +66,14 @@ function ListLog({ list }: { list: ListCardDefinition }) {
       </p>
     )
   if (!log.data?.length)
-    return <p className="text-sm text-muted-foreground">Inga ändringar ännu</p>
+    return <p className="text-sm text-muted-foreground">Inga händelser ännu</p>
 
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead className="w-[22%]">Datum</TableHead>
-          <TableHead>Ändring</TableHead>
+          <TableHead>Händelse</TableHead>
           <TableHead className="w-[20%]">Användare</TableHead>
         </TableRow>
       </TableHeader>
@@ -80,7 +81,9 @@ function ListLog({ list }: { list: ListCardDefinition }) {
         {log.data.map((entry) => {
           const change = describeChange(entry)
           return (
-            <TableRow key={`${entry.changedAt}-${entry.recipient}`}>
+            <TableRow
+              key={`${entry.changedAt}-${entry.event}-${entry.recipient}`}
+            >
               <TableCell className="whitespace-nowrap align-top text-muted-foreground">
                 {formatLogDate(entry.changedAt)}
               </TableCell>
@@ -148,7 +151,10 @@ function ListCard({ list }: { list: ListCardDefinition }) {
         setConfirming(null)
         toast({
           title: `${list.title} skickad till ${sent.recipient}`,
-          description: `${sent.rowCount} rader`,
+          // The e-mail went out either way; say so if the log missed it.
+          description: sent.logged
+            ? `${sent.rowCount} rader`
+            : `${sent.rowCount} rader. Utskicket kunde inte sparas i händelseloggen.`,
         })
       },
       onError: (error) => {
@@ -324,11 +330,29 @@ function ListCard({ list }: { list: ListCardDefinition }) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Skicka listan</AlertDialogTitle>
-            <AlertDialogDescription>
-              Skicka listan "{list.title}" till {confirming}?
-            </AlertDialogDescription>
+            <AlertDialogTitle>Skicka listan?</AlertDialogTitle>
           </AlertDialogHeader>
+          <div className="flex items-center gap-3 rounded-lg border p-3">
+            <FileSpreadsheet className="h-8 w-8 shrink-0 text-primary" />
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-semibold">{list.title}</div>
+              <div className="text-sm text-muted-foreground">
+                {listFilename(list)}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="w-10 shrink-0 text-sm text-muted-foreground">
+              Till
+            </span>
+            <span className="break-all rounded-md bg-green-100 px-2 py-0.5 font-semibold text-green-800">
+              {confirming}
+            </span>
+          </div>
+          <AlertDialogDescription>
+            Mejlet skickas direkt med listan som Excel-bilaga. Listan tas fram
+            när du klickar på Skicka och kan inte dras tillbaka.
+          </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={send.isPending}>
               Avbryt

@@ -55,14 +55,30 @@ export const ListSettingsSchema = z.object({
   updatedAt: z.string(),
 })
 
-// One change of who a list is sent to.
+// What a list log entry records: a new recipient, or the list being sent.
+export const ListLogEventSchema = z.enum(['recipient-changed', 'sent'])
+
+// One entry in a list's log: a change of who the list is sent to, or one
+// time it was sent.
 export const ListSettingsLogEntrySchema = z.object({
-  // null when the list had no recipient before.
+  event: ListLogEventSchema,
+  // The address before a change; null when the list had none before, and
+  // always null for a sent list.
   previousRecipient: z.string().nullable(),
+  // The new address, or the address the list was sent to.
   recipient: z.string(),
+  // How many rows the sent file had; null for a recipient change.
+  rowCount: z.number().int().nullable(),
+  // Who made the change or sent the list.
   changedBy: z.string().nullable(),
   // ISO date-time.
   changedAt: z.string(),
+})
+
+export const LogListSentRequestSchema = z.object({
+  recipient: z.string().min(1),
+  rowCount: z.number().int().min(0),
+  sentBy: z.string().nullable(),
 })
 
 export const UpdateListSettingsRequestSchema = z.object({
@@ -79,6 +95,7 @@ export const ListSettingsErrorCodeSchema = z.enum([
   'get-list-settings-failed',
   'save-list-settings-failed',
   'get-list-settings-log-failed',
+  'log-list-sent-failed',
 ])
 
 // A parking space that is vacant (free for a new lease) by a given day.

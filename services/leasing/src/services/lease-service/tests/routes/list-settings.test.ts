@@ -136,8 +136,10 @@ describe('list settings routes', () => {
     it('responds with the changes, dates as ISO strings', async () => {
       jest.spyOn(listSettingsAdapter, 'getLog').mockResolvedValueOnce([
         {
+          event: 'recipient-changed',
           previousRecipient: 'a@mimer.nu',
           recipient: 'b@mimer.nu',
+          rowCount: null,
           changedBy: 'Adam Z',
           changedAt: new Date('2026-12-09T13:02:00Z'),
         },
@@ -150,8 +152,10 @@ describe('list settings routes', () => {
       expect(res.status).toBe(200)
       expect(res.body.content).toEqual([
         {
+          event: 'recipient-changed',
           previousRecipient: 'a@mimer.nu',
           recipient: 'b@mimer.nu',
+          rowCount: null,
           changedBy: 'Adam Z',
           changedAt: '2026-12-09T13:02:00.000Z',
         },
@@ -179,6 +183,59 @@ describe('list settings routes', () => {
 
       expect(res.status).toBe(500)
       expect(res.body.reason).toBe('get-list-settings-log-failed')
+    })
+  })
+
+  describe('POST /lists/:listId/settings/log/sent', () => {
+    const sent = { recipient: 'a@mimer.nu', rowCount: 42, sentBy: 'Adam Z' }
+
+    it('logs the send', async () => {
+      const logSent = jest
+        .spyOn(listSettingsAdapter, 'logSent')
+        .mockResolvedValueOnce()
+
+      const res = await request(app.callback())
+        .post('/lists/securitas/settings/log/sent')
+        .send(sent)
+
+      expect(res.status).toBe(201)
+      expect(logSent).toHaveBeenCalledWith({ listId: 'securitas', ...sent })
+    })
+
+    it('responds with 400 without a row count', async () => {
+      const logSent = jest.spyOn(listSettingsAdapter, 'logSent')
+
+      const res = await request(app.callback())
+        .post('/lists/securitas/settings/log/sent')
+        .send({ recipient: 'a@mimer.nu', sentBy: null })
+
+      expect(res.status).toBe(400)
+      expect(logSent).not.toHaveBeenCalled()
+    })
+
+    it('responds with 400 for an unknown list without logging', async () => {
+      const logSent = jest.spyOn(listSettingsAdapter, 'logSent')
+
+      const res = await request(app.callback())
+        .post('/lists/okand/settings/log/sent')
+        .send(sent)
+
+      expect(res.status).toBe(400)
+      expect(res.body.reason).toBe('unknown-list')
+      expect(logSent).not.toHaveBeenCalled()
+    })
+
+    it('responds with 500 when the send cannot be logged', async () => {
+      jest
+        .spyOn(listSettingsAdapter, 'logSent')
+        .mockRejectedValueOnce(new Error('db down'))
+
+      const res = await request(app.callback())
+        .post('/lists/securitas/settings/log/sent')
+        .send(sent)
+
+      expect(res.status).toBe(500)
+      expect(res.body.reason).toBe('log-list-sent-failed')
     })
   })
 })
