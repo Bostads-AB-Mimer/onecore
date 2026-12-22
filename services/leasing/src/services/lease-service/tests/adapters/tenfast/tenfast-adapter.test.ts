@@ -2081,7 +2081,7 @@ describe(tenfastAdapter.importLease, () => {
       avtalsbyggare: false,
       aviseringsTyp: 'stralfors',
       aviseringsFrekvens: '1m',
-      forskottAvisering: '12d',
+      forskottAvisering: '2v',
       betalningsOffset: '1d',
       betalasForskott: true,
       hyror: (mockRentalObject.hyror ?? []).map(
