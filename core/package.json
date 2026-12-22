@@ -88,7 +88,7 @@
     "striptags": "^3.2.0",
     "swagger-jsdoc": "^6.3.0",
     "ssh2-sftp-client": "^12.0.1",
-    "zod": "^3.25.76",
+    "zod": "^4.6.6",
     "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
