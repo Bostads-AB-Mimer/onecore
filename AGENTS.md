@@ -109,7 +109,7 @@ No `as` or `!` without a comment saying why; use `catch (err: unknown)`. `satisf
 - Adapters in `core/src/adapters/` are pure HTTP wrappers to one microservice — no business logic, no calling other adapters. Multi-service orchestration belongs in routes under `core/src/services/`.
 - Use `PaginatedResponse<T>` — don't define custom pagination types.
 - Use HTTP client built-ins for URLs and query params, not manual string construction.
-- New adapters must use `openapi-fetch` with `createClient({ baseUrl })` — never `axios`. Existing axios adapters (e.g. `leasing-adapter`) are legacy and should not be used as a pattern for new code.
+- New adapters must use `openapi-fetch` through `serviceClient('<service>', { baseUrl })` from `core/src/adapters/service-auth.ts` — never a plain `createClient`, which sends no service token, and never `axios`. Existing axios adapters (e.g. `leasing-adapter`) are legacy and should not be used as a pattern for new code; they get the token through `serviceAxios` / `withServiceAuth`. See `core/src/adapters/DOCS_Service_Auth.md`.
 - Adapters map every status the service can return (400/404/409/503) to a specific error and pass `reason` through to the route and its Swagger — never collapse to 500.
 - `leasing-adapter` sets `axios.defaults.validateStatus` (<500) for the whole process: set `validateStatus` explicitly on any axios call you write.
 - Keep vendor names (Tenfast, Xledger) out of core routes, types and config — they belong inside a service's own adapters.
