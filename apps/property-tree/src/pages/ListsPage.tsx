@@ -39,10 +39,11 @@ import { ViewLayout } from '@/shared/ui/layout'
 
 // Colours from the Listor design: blue actions and headings, purple text
 // buttons, amber for a missing recipient, light panels under each row.
+// Lines are hairlines (0.5 px) in light greys, as in the design's lines C.
 const BLUE_BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border border-[#00639b] bg-[#00639b] px-3 font-semibold text-white hover:bg-[#00527f] disabled:opacity-60'
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border-[0.5px] border-[#00639b] bg-[#00639b] px-3 font-semibold text-white hover:bg-[#00527f] disabled:opacity-60'
 const OUTLINE_BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border bg-white px-3 font-semibold disabled:opacity-60'
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border-[0.5px] bg-white px-3 font-semibold disabled:opacity-60'
 const TEXT_BUTTON = 'font-semibold hover:underline'
 const PURPLE = 'text-[#8c1a7a]'
 const MUTED = 'text-[#52606d]'
@@ -239,7 +240,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
   }
 
   return (
-    <article className="overflow-hidden rounded border border-[#84919d] bg-white">
+    <article className="overflow-hidden rounded border-[0.5px] border-[#b7c0c8] bg-white">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-2.5 pt-5">
         <div className="min-w-0 flex-[1_1_300px]">
           <h3 className="text-lg font-semibold leading-snug">{list.name}</h3>
@@ -279,7 +280,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
             aria-label={`Ladda ner ${list.title}`}
             className={cn(
               OUTLINE_BUTTON,
-              'border-[#56636f] text-[#17212b] hover:bg-[#eef4f8]',
+              'border-[#8f9aa4] text-[#17212b] hover:bg-[#eef4f8]',
               FOCUS
             )}
           >
@@ -382,7 +383,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
                 aria-describedby={`${inputId}-error`}
                 autoFocus
                 className={cn(
-                  'min-h-11 min-w-0 max-w-[420px] flex-[1_1_220px] rounded border border-[#6b7a87] bg-white px-3 text-[#17212b]',
+                  'min-h-11 min-w-0 max-w-[420px] flex-[1_1_220px] rounded border-[0.5px] border-[#6b7a87] bg-white px-3 text-[#17212b]',
                   FOCUS
                 )}
               />
@@ -419,13 +420,13 @@ function ListRow({ list }: { list: ListCardDefinition }) {
         open={sendTo !== null}
         onOpenChange={(isOpen) => !isOpen && !send.isPending && setSendTo(null)}
       >
-        <AlertDialogContent className="max-w-[520px] gap-5 rounded border-[#56636f] p-6 text-[15px] text-[#17212b] sm:rounded">
+        <AlertDialogContent className="max-w-[520px] gap-5 rounded border-[0.5px] border-[#8f9aa4] p-6 text-[15px] text-[#17212b] sm:rounded">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[22px] font-bold leading-snug">
               Skicka listan?
             </AlertDialogTitle>
           </AlertDialogHeader>
-          <div className="flex items-center gap-3.5 rounded border border-[#84919d] px-4 py-3.5">
+          <div className="flex items-center gap-3.5 rounded border-[0.5px] border-[#b7c0c8] px-4 py-3.5">
             <FileSpreadsheet
               className="h-7 w-7 shrink-0 text-[#00639b]"
               strokeWidth={1.8}
@@ -448,7 +449,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
               disabled={send.isPending}
               className={cn(
                 OUTLINE_BUTTON,
-                'mt-0 border-[#56636f] px-5 text-[#17212b] hover:bg-[#eef4f8]',
+                'mt-0 border-[#8f9aa4] px-5 text-[#17212b] hover:bg-[#eef4f8]',
                 FOCUS
               )}
             >
