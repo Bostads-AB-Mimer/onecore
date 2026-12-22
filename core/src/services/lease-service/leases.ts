@@ -455,6 +455,9 @@ export const routes = (router: KoaRouter) => {
    *       each lease has only the fields in LeaseSearchResultForIntegration
    *       (contacts with contactCode and contactType only), and q, name,
    *       sortBy=tenantName and buildingManager answer 400.
+   *       Paginate with page and limit. The last page is reached when page *
+   *       limit in _meta is at least totalRecords. _links is always empty in a
+   *       200 response.
    *     parameters:
    *       - in: query
    *         name: q
@@ -713,7 +716,10 @@ export const routes = (router: KoaRouter) => {
 
     try {
       const searchQuery = await resolvePersonnummerInQuery(resolved.query)
-      const result = await leasingAdapter.searchLeases(searchQuery)
+      const searchResult = await leasingAdapter.searchLeases(searchQuery)
+      // Leasing builds _links from its own internal address and without the
+      // search filters, so they are not passed on. Callers use page and _meta.
+      const result = { ...searchResult, _links: [] }
 
       if (!mayReadContactDetails) {
         ctx.status = 200

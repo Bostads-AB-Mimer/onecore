@@ -1658,6 +1658,8 @@ export const routes = (router: KoaRouter) => {
    *     description: |
    *       Retrieves all rental blocks for residences across the system with pagination support.
    *       Blocks on sold stock are left out. Requires the realm role rental-blocks:read or api-access.
+   *       Paginate with page and limit. The last page is reached when page * limit in _meta is
+   *       at least totalRecords. _links is always empty in a 200 response.
    *     parameters:
    *       - in: query
    *         name: active
@@ -1765,7 +1767,9 @@ export const routes = (router: KoaRouter) => {
       ctx.status = 200
       ctx.body = {
         ...getAllRentalBlocksResult.data,
-        ...metadata,
+        // Replaces the property service's _links, which hold its own internal
+        // address. Callers paginate with page and _meta.
+        _links: [],
       }
     } catch (error) {
       logger.error({ error, metadata }, 'Internal server error')

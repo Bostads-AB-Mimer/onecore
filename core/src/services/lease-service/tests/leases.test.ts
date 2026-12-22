@@ -1501,6 +1501,47 @@ describe('leases routes', () => {
       expect(res.body.content[0].districtName).toBe('Mitt')
     })
 
+    it.each([
+      ['a staff token', STAFF, '/leases/search?status=current'],
+      [
+        'a staff token that sends contactDetails=none',
+        STAFF,
+        '/leases/search?contactDetails=none',
+      ],
+      [
+        'a token without api-access',
+        INTEGRATION,
+        '/leases/search?status=current',
+      ],
+    ])(
+      'returns empty _links and keeps _meta for %s',
+      async (_caller, user, url) => {
+        // Arrange
+        mockUser = user
+        const searchResult: PaginatedResponse<leasing.v1.LeaseSearchResult> = {
+          content: [],
+          _meta: { totalRecords: 40, page: 1, limit: 20, count: 0 },
+          _links: [
+            {
+              href: 'http://internal-service/leases/search?page=2&limit=20',
+              rel: 'next',
+            },
+          ],
+        }
+        jest
+          .spyOn(tenantLeaseAdapter, 'searchLeases')
+          .mockResolvedValue(searchResult)
+
+        // Act
+        const res = await request(app.callback()).get(url)
+
+        // Assert
+        expect(res.status).toBe(200)
+        expect(res.body._links).toEqual([])
+        expect(res.body._meta).toEqual(searchResult._meta)
+      }
+    )
+
     it('returns 400 for a contactDetails value other than none', async () => {
       // Arrange
       const searchSpy = jest.spyOn(tenantLeaseAdapter, 'searchLeases')
