@@ -10,7 +10,7 @@ import * as factory from './../factories'
 import * as getTenantService from '../../get-tenant'
 
 import { routes } from '../../routes/listings'
-import { ListingStatus, WaitingListType } from '@onecore/types'
+import { ApplicantStatus, ListingStatus, WaitingListType } from '@onecore/types'
 
 const app = new Koa()
 const router = new KoaRouter()
@@ -804,5 +804,74 @@ describe('PATCH /listings/:listingId', () => {
 
     expect(res.status).toBe(409)
     expect(res.body.error).toBe('invalid-status-transition')
+  })
+})
+
+describe('POST /listings/apply', () => {
+  const applyBody = {
+    contactCode: 'P123456',
+    applicationDate: new Date('2026-12-01T00:00:00.000Z').toISOString(),
+    applicationType: 'Additional',
+    status: ApplicantStatus.Active,
+    listingId: 1337,
+  }
+
+  it.each([
+    ['unique index (2601)', { number: 2601 }],
+    ['unique constraint (2627)', { number: 2627 }],
+    ['wrapped by knex', { originalError: { number: 2627 } }],
+  ])(
+    'responds with 409 when the insert hits the unique applicant index: %s',
+    async (_, dbError) => {
+      jest.spyOn(listingAdapter, 'applicationExists').mockResolvedValue(false)
+      jest
+        .spyOn(listingAdapter, 'createApplication')
+        .mockRejectedValueOnce(Object.assign(new Error('duplicate'), dbError))
+
+      const res = await request(app.callback())
+        .post('/listings/apply')
+        .send(applyBody)
+
+      expect(res.status).toBe(409)
+      expect(res.body.reason).toBe(
+        'Applicant has already applied for this listing.'
+      )
+    }
+  )
+
+  it('responds with 201 when the applicant is new', async () => {
+    jest.spyOn(listingAdapter, 'applicationExists').mockResolvedValue(false)
+    const createApplicationSpy = jest
+      .spyOn(listingAdapter, 'createApplication')
+      .mockResolvedValueOnce(factory.applicant.build({ listingId: 1337 }))
+
+    const res = await request(app.callback())
+      .post('/listings/apply')
+      .send(applyBody)
+
+    expect(res.status).toBe(201)
+    expect(createApplicationSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contactCode: 'P123456',
+        listingId: 1337,
+        applicationType: 'Additional',
+        status: ApplicantStatus.Active,
+      })
+    )
+  })
+
+  it('responds with 500 when the insert fails for another reason', async () => {
+    jest.spyOn(listingAdapter, 'applicationExists').mockResolvedValue(false)
+    jest
+      .spyOn(listingAdapter, 'createApplication')
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Foreign key violation'), { number: 547 })
+      )
+
+    const res = await request(app.callback())
+      .post('/listings/apply')
+      .send(applyBody)
+
+    expect(res.status).toBe(500)
   })
 })

@@ -2,10 +2,7 @@ import { HttpStatusCode } from 'axios'
 import dayjs from 'dayjs'
 import {
   parkingSpaceApplicationCategoryTranslation,
-  Applicant,
   ApplicantStatus,
-  Contact,
-  Listing,
   CreateNoteOfInterestErrorCodes,
   WaitingListType,
 } from '@onecore/types'
@@ -29,7 +26,11 @@ import {
   ProcessResult,
   ProcessStatus,
 } from '../../../common/types'
-import { makeProcessError, validateRentalRules } from '../utils'
+import {
+  createApplicantRequestBody,
+  makeProcessError,
+  validateRentalRules,
+} from '../utils'
 import { sendNotificationToRole } from '../../../adapters/communication-adapter'
 import { getInvoicesSentToDebtCollection } from '../../../adapters/economy-adapter'
 
@@ -387,23 +388,4 @@ const endFailingProcess = (
   )
 
   return makeProcessError(processErrorCode, httpStatus, { message: details })
-}
-
-const createApplicantRequestBody = (
-  applicantContact: Contact,
-  applicationType: 'Replace' | 'Additional',
-  listing: Listing
-) => {
-  const applicantRequestBody: Applicant = {
-    id: 0, //should not be passed
-    // TODO UTH-386: name/nationalRegistrationNumber should not be persisted here.
-    name: applicantContact.fullName,
-    nationalRegistrationNumber: applicantContact.nationalRegistrationNumber,
-    contactCode: applicantContact.contactCode,
-    applicationDate: new Date(),
-    applicationType: applicationType,
-    status: ApplicantStatus.Active,
-    listingId: listing.id, //null should not be allowed
-  }
-  return applicantRequestBody
 }

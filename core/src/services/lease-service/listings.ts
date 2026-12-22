@@ -6,9 +6,14 @@
  * course, there are always exceptions).
  */
 import KoaRouter from '@koa/router'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  generateRouteMetadata,
+  logger,
+  makeSuccessResponseBody,
+} from '@onecore/utilities'
 import {
   ApplicantStatus,
+  CreateHousingNoteOfInterestErrorCodes,
   DetailedApplicant,
   GetActiveOfferByListingIdErrorCodes,
   Listing,
@@ -20,6 +25,7 @@ import { z } from 'zod'
 
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 import * as internalParkingSpaceProcesses from '../../processes/parkingspaces/internal'
+import * as housingNoteOfInterest from '../../processes/housing/create-note-of-interest'
 import { parseRequestBody } from '../../middlewares/parse-request-body'
 import {
   getRentalObjectForListing,
@@ -633,6 +639,97 @@ export const routes = (router: KoaRouter) => {
 
     // Step 6: Communicate error to dev team and customer service
   })
+
+  /**
+   * @swagger
+   * /listings/{listingId}/applicants:
+   *   post:
+   *     summary: Add a customer as an applicant on a live apartment listing
+   *     tags:
+   *       - Lease service
+   *     description: |
+   *       Staff add a customer to a published apartment listing as an Active,
+   *       Additional applicant (intresseanmälan). The customer must be in the
+   *       housing queue and their household must fit the apartment's room type.
+   *       A withdrawn application is reactivated. Errors carry a code in `error`.
+   *     parameters:
+   *       - in: path
+   *         name: listingId
+   *         required: true
+   *         schema:
+   *           type: integer
+   *         description: The ID of the apartment listing.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - contactCode
+   *             properties:
+   *               contactCode:
+   *                 type: string
+   *                 description: Contact code of the customer to add.
+   *     responses:
+   *       '200':
+   *         description: The customer's withdrawn application was reactivated.
+   *       '201':
+   *         description: The customer was added as an applicant.
+   *       '400':
+   *         description: The listing id is not a number or contactCode is missing, or the listing is not published right now (listing-not-published).
+   *       '403':
+   *         description: The customer may not apply — not in the housing queue (not-in-housing-queue), no application profile (application-profile-not-found), or too many residents for the room type (too-many-residents).
+   *       '404':
+   *         description: No apartment listing with that id (listing-not-found), or no customer with that contact code (applicant-not-found).
+   *       '409':
+   *         description: The customer has already applied for the listing (already-applied).
+   *       '500':
+   *         description: Internal server error (internal-error).
+   *     security:
+   *       - bearerAuth: []
+   */
+  router.post(
+    '/listings/:listingId/applicants',
+    parseRequestBody(z.object({ contactCode: z.string().trim().min(1) })),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      // Plain digits only — Number() alone would also accept hex and exponents.
+      const listingId = /^\d+$/.test(ctx.params.listingId)
+        ? Number(ctx.params.listingId)
+        : NaN
+      if (!Number.isInteger(listingId)) {
+        ctx.status = 400
+        ctx.body = { reason: 'listingId must be a number', ...metadata }
+        return
+      }
+
+      try {
+        const result =
+          await housingNoteOfInterest.createNoteOfInterestForHousing(
+            listingId,
+            ctx.request.body.contactCode
+          )
+
+        ctx.status = result.httpStatus
+        ctx.body =
+          result.processStatus === ProcessStatus.successful
+            ? makeSuccessResponseBody(result.response, metadata)
+            : {
+                error: result.error,
+                reason: result.response?.message,
+                ...metadata,
+              }
+      } catch (err: unknown) {
+        logger.error({ err }, 'Error when adding applicant to listing')
+        ctx.status = 500
+        ctx.body = {
+          error: CreateHousingNoteOfInterestErrorCodes.InternalError,
+          ...metadata,
+        }
+      }
+    }
+  )
 
   /**
    * @swagger

@@ -7,6 +7,8 @@ import { routes } from '../index'
 import * as tenantLeaseAdapter from '../../../adapters/leasing-adapter'
 import * as apartmentRentalObjects from '../helpers/apartment-rental-objects'
 import * as communicationAdapter from '../../../adapters/communication-adapter'
+import * as housingNoteOfInterest from '../../../processes/housing/create-note-of-interest'
+import { ProcessStatus } from '../../../common/types'
 
 import * as factory from '../../../../test/factories'
 import {
@@ -1245,5 +1247,78 @@ describe('PATCH /listings/:listingId', () => {
 
     const [, update] = spy.mock.calls[0]
     expect(update).not.toHaveProperty('reviewedBy')
+  })
+})
+
+describe('POST /listings/:listingId/applicants', () => {
+  it.each([
+    {
+      name: 'the body has no contactCode',
+      path: '/listings/1337/applicants',
+      body: {},
+    },
+    {
+      name: 'the listing id is not a number',
+      path: '/listings/abc/applicants',
+      body: { contactCode: 'P123456' },
+    },
+  ])('responds with 400 when $name', async ({ path, body }) => {
+    const processSpy = jest.spyOn(
+      housingNoteOfInterest,
+      'createNoteOfInterestForHousing'
+    )
+
+    const res = await request(app.callback()).post(path).send(body)
+
+    expect(res.status).toBe(400)
+    expect(processSpy).not.toHaveBeenCalled()
+  })
+
+  it('responds with 201 when the process adds the applicant', async () => {
+    const processSpy = jest
+      .spyOn(housingNoteOfInterest, 'createNoteOfInterestForHousing')
+      .mockResolvedValueOnce({
+        processStatus: ProcessStatus.successful,
+        data: null,
+        httpStatus: 201,
+      })
+
+    const res = await request(app.callback())
+      .post('/listings/1337/applicants')
+      .send({ contactCode: 'P123456' })
+
+    expect(res.status).toBe(201)
+    expect(processSpy).toHaveBeenCalledWith(1337, 'P123456')
+  })
+
+  it('responds with 409 already-applied when the contact has already applied', async () => {
+    jest
+      .spyOn(housingNoteOfInterest, 'createNoteOfInterestForHousing')
+      .mockResolvedValueOnce({
+        processStatus: ProcessStatus.failed,
+        error: 'already-applied',
+        httpStatus: 409,
+        response: { errorCode: 'already-applied' },
+      })
+
+    const res = await request(app.callback())
+      .post('/listings/1337/applicants')
+      .send({ contactCode: 'P123456' })
+
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('already-applied')
+  })
+
+  it('responds with a generic 500 when the process throws', async () => {
+    jest
+      .spyOn(housingNoteOfInterest, 'createNoteOfInterestForHousing')
+      .mockRejectedValueOnce(new Error('connection string leaked'))
+
+    const res = await request(app.callback())
+      .post('/listings/1337/applicants')
+      .send({ contactCode: 'P123456' })
+
+    expect(res.status).toBe(500)
+    expect(JSON.stringify(res.body)).not.toContain('connection string leaked')
   })
 })

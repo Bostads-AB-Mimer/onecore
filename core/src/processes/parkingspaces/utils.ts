@@ -1,3 +1,5 @@
+import { Applicant, ApplicantStatus, Contact, Listing } from '@onecore/types'
+
 import { ProcessError, ProcessStatus } from '../../common/types'
 import * as leasingAdapter from '../../adapters/leasing-adapter'
 
@@ -56,4 +58,26 @@ export const validateRentalRules = (
       err: 'not-allowed-to-rent-additional',
     }
   }
+}
+
+// Body for leasing's POST /listings/apply: a new Active applicant of the
+// given type on the listing. Shared by the parking space and housing
+// note-of-interest processes.
+export const createApplicantRequestBody = (
+  applicantContact: Contact,
+  applicationType: 'Replace' | 'Additional',
+  listing: Listing
+) => {
+  const applicantRequestBody: Applicant = {
+    id: 0, //should not be passed
+    // TODO UTH-386: name/nationalRegistrationNumber should not be persisted here.
+    name: applicantContact.fullName,
+    nationalRegistrationNumber: applicantContact.nationalRegistrationNumber,
+    contactCode: applicantContact.contactCode,
+    applicationDate: new Date(),
+    applicationType: applicationType,
+    status: ApplicantStatus.Active,
+    listingId: listing.id, //null should not be allowed
+  }
+  return applicantRequestBody
 }

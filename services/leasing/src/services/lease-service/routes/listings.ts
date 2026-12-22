@@ -19,6 +19,7 @@ import * as rentalObjectAdapter from '../adapters/xpand/rental-object-adapter'
 import * as tenantLeaseAdapter from '../adapters/xpand/tenant-lease-adapter'
 import { getTenant, isNotTenantError } from '../get-tenant'
 import { db } from '../adapters/db'
+import { isUniqueViolation } from '../adapters/db-errors'
 
 /**
  * @swagger
@@ -387,6 +388,7 @@ export const routes = (router: KoaRouter) => {
    *             $ref: '#/components/schemas/CreateApplicantRequestParams'
    *     responses:
    *       201:
+   *        description: Created. The application was stored.
    *        content:
    *          application/json:
    *             schema:
@@ -406,10 +408,6 @@ export const routes = (router: KoaRouter) => {
    *             schema:
    *               $ref: '#/components/schemas/Error'
    */
-  //todo: test cases to write:
-  //can add applicant
-  //cannot add duplicate applicant
-  //handle non existing applicant contact code
   router.post(
     '(.*)/listings/apply',
     parseRequestBody(CreateApplicantRequestParamsSchema),
@@ -438,6 +436,16 @@ export const routes = (router: KoaRouter) => {
         ctx.status = 201 // HTTP status code for Created
         ctx.body = { content: applicationId, ...metadata }
       } catch (error) {
+        // The unique ContactCode + ListingId index catches a concurrent
+        // duplicate that slipped past the applicationExists check above.
+        if (isUniqueViolation(error)) {
+          ctx.status = 409
+          ctx.body = {
+            reason: 'Applicant has already applied for this listing.',
+            ...metadata,
+          }
+          return
+        }
         ctx.status = 500 // Internal Server Error
         if (error instanceof Error) {
           ctx.body = { error: error.message, ...metadata }

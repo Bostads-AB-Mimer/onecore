@@ -62,7 +62,7 @@ Varje tjänsts externa beroenden (vilka system, i vilken riktning) listas i [Ext
 
 | Tjänst                  | Vad den gör                                                                 | Egen databas                                                                                                       |
 | ----------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Leasing**             | Uthyrningsprocesser: bilplatser, avtal                                      | Ja                                                                                                                 |
+| **Leasing**             | Uthyrningsprocesser: bilplatser, bostäder (intresseanmälan), avtal          | Ja                                                                                                                 |
 | **Economy**             | Fakturering, avisering, bokföringsexport                                    | Ja                                                                                                                 |
 | **Contacts**            | Kontakt-/hyresgästdata (ersätter delar av direkta Xpand-anrop från Leasing) | Ja                                                                                                                 |
 | **Communication**       | E-post/SMS-utskick, ärendehantering                                         | Ja                                                                                                                 |
