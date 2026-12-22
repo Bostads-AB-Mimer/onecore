@@ -8,6 +8,8 @@ import {
   HomeInsuranceLfStatusSchema,
   ListSettingsSchema,
   ListSettingsLogEntrySchema,
+  ListLogEventSchema,
+  LogListSentRequestSchema,
   UpdateListSettingsRequestSchema,
   ListSettingsErrorCodeSchema,
   VacantParkingSpaceListItemSchema,
@@ -29,6 +31,8 @@ export type HomeInsuranceErrorCode = z.infer<
 export type HomeInsuranceLfStatus = z.infer<typeof HomeInsuranceLfStatusSchema>
 export type ListSettings = z.infer<typeof ListSettingsSchema>
 export type ListSettingsLogEntry = z.infer<typeof ListSettingsLogEntrySchema>
+export type ListLogEvent = z.infer<typeof ListLogEventSchema>
+export type LogListSentRequest = z.infer<typeof LogListSentRequestSchema>
 export type UpdateListSettingsRequest = z.infer<
   typeof UpdateListSettingsRequestSchema
 >

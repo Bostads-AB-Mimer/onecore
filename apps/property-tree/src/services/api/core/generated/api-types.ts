@@ -1755,8 +1755,8 @@ export interface paths {
   }
   '/lists/{listId}/settings/log': {
     /**
-     * Get a list's change log
-     * @description Every change of who the list is sent to, newest first.
+     * Get a list's log
+     * @description Every change of who the list is sent to, and every time it was sent, newest first.
      */
     get: {
       parameters: {
@@ -1770,8 +1770,11 @@ export interface paths {
           content: {
             'application/json': {
               content: {
+                /** @enum {string} */
+                event: 'recipient-changed' | 'sent'
                 previousRecipient: string | null
                 recipient: string
+                rowCount: number | null
                 changedBy: string | null
                 /** Format: date-time */
                 changedAt: string
@@ -1811,7 +1814,8 @@ export interface paths {
      * @description Mails today's list as an xlsx file to the saved recipient.
      * The request names the recipient the user confirmed; if a colleague
      * has saved another one since, nothing is sent (409 recipient-changed).
-     * The list only ever goes to the saved recipient.
+     * The list only ever goes to the saved recipient. Each send is
+     * written to the list's log, with who sent it and how many rows.
      */
     post: {
       parameters: {
@@ -1835,6 +1839,12 @@ export interface paths {
                 recipient: string
                 rowCount: number
                 filename: string
+                /**
+                 * @description Whether the send was written to the list's log.
+                 * False when the e-mail went out but the log could
+                 * not be written.
+                 */
+                logged: boolean
               }
             }
           }

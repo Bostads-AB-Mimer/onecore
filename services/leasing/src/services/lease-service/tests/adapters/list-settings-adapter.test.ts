@@ -73,14 +73,18 @@ describe('list-settings-adapter', () => {
 
         expect(log).toEqual([
           {
+            event: 'recipient-changed',
             previousRecipient: 'a@mimer.nu',
             recipient: 'b@mimer.nu',
+            rowCount: null,
             changedBy: 'Lisa B',
             changedAt: expect.any(Date),
           },
           {
+            event: 'recipient-changed',
             previousRecipient: null,
             recipient: 'a@mimer.nu',
+            rowCount: null,
             changedBy: 'Adam Z',
             changedAt: expect.any(Date),
           },
@@ -113,6 +117,40 @@ describe('list-settings-adapter', () => {
         const log = await listSettingsAdapter.getLog('student-parking', ctx.db)
 
         expect(log).toEqual([])
+      }))
+  })
+
+  describe(listSettingsAdapter.logSent, () => {
+    it('logs the send after the recipient change, newest first', () =>
+      withContext(async (ctx) => {
+        await listSettingsAdapter.upsert(
+          { listId: 'securitas', recipient: 'a@mimer.nu', updatedBy: 'Adam Z' },
+          ctx.db
+        )
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await listSettingsAdapter.logSent(
+          {
+            listId: 'securitas',
+            recipient: 'a@mimer.nu',
+            rowCount: 42,
+            sentBy: 'Lisa B',
+          },
+          ctx.db
+        )
+
+        const log = await listSettingsAdapter.getLog('securitas', ctx.db)
+
+        expect(log).toEqual([
+          {
+            event: 'sent',
+            previousRecipient: null,
+            recipient: 'a@mimer.nu',
+            rowCount: 42,
+            changedBy: 'Lisa B',
+            changedAt: expect.any(Date),
+          },
+          expect.objectContaining({ event: 'recipient-changed' }),
+        ])
       }))
   })
 })

@@ -1027,6 +1027,7 @@ export {
 export {
   getListSettings,
   getListSettingsLog,
+  logListSent,
   updateListSettings,
 } from './list-settings'
 export { getVacantParkingSpaceList } from './vacant-parking-space-list'

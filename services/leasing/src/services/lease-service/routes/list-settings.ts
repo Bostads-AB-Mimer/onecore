@@ -186,8 +186,8 @@ export const routes = (router: KoaRouter) => {
    * @swagger
    * /lists/{listId}/settings/log:
    *   get:
-   *     summary: Get a list's change log
-   *     description: Every change of who the list is sent to, newest first.
+   *     summary: Get a list's log
+   *     description: Every change of who the list is sent to, and every time it was sent, newest first.
    *     tags: [ListSettings]
    *     parameters:
    *       - in: path
@@ -198,7 +198,7 @@ export const routes = (router: KoaRouter) => {
    *           enum: [securitas, student-apartments, student-parking]
    *     responses:
    *       200:
-   *         description: The changes, an empty array if there are none.
+   *         description: The log entries, an empty array if there are none.
    *         content:
    *           application/json:
    *             schema:
@@ -209,11 +209,17 @@ export const routes = (router: KoaRouter) => {
    *                   items:
    *                     type: object
    *                     properties:
+   *                       event:
+   *                         type: string
+   *                         enum: [recipient-changed, sent]
    *                       previousRecipient:
    *                         type: string
    *                         nullable: true
    *                       recipient:
    *                         type: string
+   *                       rowCount:
+   *                         type: integer
+   *                         nullable: true
    *                       changedBy:
    *                         type: string
    *                         nullable: true
@@ -242,4 +248,75 @@ export const routes = (router: KoaRouter) => {
       }
     }
   })
+
+  /**
+   * @swagger
+   * /lists/{listId}/settings/log/sent:
+   *   post:
+   *     summary: Log that a list was sent
+   *     description: Adds a sent entry to the list's log. Core calls this after the e-mail has gone out.
+   *     tags: [ListSettings]
+   *     parameters:
+   *       - in: path
+   *         name: listId
+   *         required: true
+   *         schema:
+   *           type: string
+   *           enum: [securitas, student-apartments, student-parking]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [recipient, rowCount, sentBy]
+   *             properties:
+   *               recipient:
+   *                 type: string
+   *               rowCount:
+   *                 type: integer
+   *                 minimum: 0
+   *               sentBy:
+   *                 type: string
+   *                 nullable: true
+   *     responses:
+   *       201:
+   *         description: The send was logged.
+   *       400:
+   *         description: Unknown list (reason unknown-list) or invalid body.
+   *       500:
+   *         description: The send could not be logged (reason log-list-sent-failed).
+   */
+  router.post(
+    '(.*)/lists/:listId/settings/log/sent',
+    knownListOnly,
+    parseRequestBody(leasing.LogListSentRequestSchema),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      // parseRequestBody has checked the body against the schema.
+      const { recipient, rowCount, sentBy } = ctx.request
+        .body as leasing.LogListSentRequest
+
+      try {
+        await listSettingsAdapter.logSent({
+          listId: ctx.params.listId,
+          recipient,
+          rowCount,
+          sentBy,
+        })
+
+        ctx.status = 201
+        ctx.body = { content: null, ...metadata }
+      } catch {
+        // The adapter has logged the error.
+        ctx.status = 500
+        ctx.body = {
+          error: 'Failed to log the sent list',
+          reason:
+            'log-list-sent-failed' satisfies leasing.ListSettingsErrorCode,
+          ...metadata,
+        }
+      }
+    }
+  )
 }

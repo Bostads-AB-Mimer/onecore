@@ -73,6 +73,10 @@ beforeEach(() => {
   jest
     .spyOn(propertyBaseAdapter, 'getRentalBlocksForRentalIds')
     .mockResolvedValue({ ok: true, data: [] })
+  // A sent list is logged unless a test says otherwise.
+  jest
+    .spyOn(leasingAdapter, 'logListSent')
+    .mockResolvedValue({ ok: true, data: null })
 })
 afterEach(() => jest.useRealTimers())
 
@@ -343,8 +347,10 @@ describe('GET /lists/:listId/settings/log', () => {
   afterEach(() => jest.restoreAllMocks())
 
   const entry = {
+    event: 'recipient-changed' as const,
     previousRecipient: 'a@exempel.se',
     recipient: 'b@exempel.se',
+    rowCount: null,
     changedBy: 'Adam Z',
     changedAt: '2026-12-09T13:02:00.000Z',
   }
@@ -553,6 +559,7 @@ describe('POST /lists/securitas/send', () => {
   })
 
   it('mails the list as xlsx to the saved recipient', async () => {
+    user = { name: 'Adam Z' }
     jest
       .spyOn(leasingAdapter, 'getListSettings')
       .mockResolvedValue({ ok: true, data: savedSettings })
@@ -570,6 +577,12 @@ describe('POST /lists/securitas/send', () => {
       recipient: 'securitas@exempel.se',
       rowCount: 2,
       filename: `Lediga bilplatser ${today}.xlsx`,
+      logged: true,
+    })
+    expect(leasingAdapter.logListSent).toHaveBeenCalledWith('securitas', {
+      recipient: 'securitas@exempel.se',
+      rowCount: 2,
+      sentBy: 'Adam Z',
     })
     expect(send).toHaveBeenCalledTimes(1)
     const [email] = send.mock.calls[0]
@@ -708,6 +721,27 @@ describe('POST /lists/securitas/send', () => {
 
     expect(res.status).toBe(500)
     expect(res.body.reason).toBe('send-failed')
+    expect(leasingAdapter.logListSent).not.toHaveBeenCalled()
+  })
+
+  it('answers 200 with logged false when the e-mail went out but the log could not be written', async () => {
+    jest
+      .spyOn(leasingAdapter, 'getListSettings')
+      .mockResolvedValue({ ok: true, data: savedSettings })
+    twoSpaces()
+    jest
+      .spyOn(communicationAdapter, 'sendEmail')
+      .mockResolvedValue({ ok: true, data: {} })
+    jest
+      .spyOn(leasingAdapter, 'logListSent')
+      .mockResolvedValue({ ok: false, err: 'settings-unavailable' })
+
+    const res = await request(app.callback())
+      .post('/lists/securitas/send')
+      .send({ recipient: 'securitas@exempel.se' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.content.logged).toBe(false)
   })
 
   it('answers 500 and sends nothing when the settings cannot be read', async () => {

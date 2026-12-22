@@ -42,6 +42,19 @@ type paths = {
       }
     }
   }
+  '/lists/{listId}/settings/log/sent': {
+    post: {
+      parameters: { path: { listId: string } }
+      requestBody: {
+        content: { 'application/json': leasing.LogListSentRequest }
+      }
+      responses: {
+        201: { content: { 'application/json': { content: null } } }
+        400: { content: { 'application/json': ErrorBody } }
+        500: { content: { 'application/json': ErrorBody } }
+      }
+    }
+  }
 }
 
 // unknown-list: leasing does not know this list id. invalid-request:
@@ -124,7 +137,7 @@ const updateListSettings = async (
   }
 }
 
-/** Every change of who the list is sent to, newest first. */
+/** Every change of who the list is sent to and every send, newest first. */
 const getListSettingsLog = async (
   listId: string
 ): Promise<
@@ -153,4 +166,29 @@ const getListSettingsLog = async (
   }
 }
 
-export { getListSettings, getListSettingsLog, updateListSettings }
+/** Adds a sent entry to the list's log. */
+const logListSent = async (
+  listId: string,
+  body: leasing.LogListSentRequest
+): Promise<AdapterResult<null, ListSettingsError>> => {
+  try {
+    const { error, response } = await client().POST(
+      '/lists/{listId}/settings/log/sent',
+      { params: { path: { listId } }, body }
+    )
+
+    if (!response.ok) {
+      logger.error(
+        { listId, status: response.status, error },
+        'leasingAdapter.logListSent'
+      )
+      return { ok: false, err: toError(response.status, error) }
+    }
+    return { ok: true, data: null }
+  } catch (err: unknown) {
+    logger.error({ err, listId }, 'leasingAdapter.logListSent')
+    return { ok: false, err: 'settings-unavailable' }
+  }
+}
+
+export { getListSettings, getListSettingsLog, logListSent, updateListSettings }

@@ -34,3 +34,14 @@ export const LIST_CARDS: ListCardDefinition[] = [
     fileStem: 'Studentbilplatser',
   },
 ]
+
+const swedishDate = new Intl.DateTimeFormat('sv-SE', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'Europe/Stockholm',
+})
+
+/** The file name core gives the list today, e.g. "Lediga bilplatser 2026-12-22.xlsx". */
+export const listFilename = (list: ListCardDefinition, now = new Date()) =>
+  `${list.fileStem} ${swedishDate.format(now)}.xlsx`

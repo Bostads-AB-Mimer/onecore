@@ -1,3 +1,4 @@
+import { leasing } from '@onecore/types'
 import { logger } from '@onecore/utilities'
 
 import { db } from './db'
@@ -40,8 +41,10 @@ const get = async (
 }
 
 export type ListSettingsLogEntry = {
+  event: leasing.ListLogEvent
   previousRecipient: string | null
   recipient: string
+  rowCount: number | null
   changedBy: string | null
   changedAt: Date
 }
@@ -49,8 +52,10 @@ export type ListSettingsLogEntry = {
 type DbListSettingsLogEntry = {
   Id: number
   ListId: string
+  Event: leasing.ListLogEvent
   PreviousRecipient: string | null
   Recipient: string
+  RowsSent: number | null
   ChangedBy: string | null
   ChangedAt: Date
 }
@@ -103,14 +108,45 @@ const upsert = async (
   }
 }
 
-/** Every change of the list's recipient, newest first. */
+/** Records that the list was sent: to whom, by whom and how many rows. */
+const logSent = async (
+  input: {
+    listId: string
+    recipient: string
+    rowCount: number
+    sentBy: string | null
+  },
+  dbConnection = db
+): Promise<void> => {
+  try {
+    await dbConnection('list_settings_log').insert({
+      ListId: input.listId,
+      Event: 'sent' satisfies leasing.ListLogEvent,
+      Recipient: input.recipient,
+      RowsSent: input.rowCount,
+      ChangedBy: input.sentBy,
+    })
+  } catch (err) {
+    logger.error({ err, listId: input.listId }, 'listSettingsAdapter.logSent')
+    throw err
+  }
+}
+
+/** Every change of the list's recipient and every send, newest first. */
 const getLog = async (
   listId: string,
   dbConnection = db
 ): Promise<ListSettingsLogEntry[]> => {
   try {
     const rows = await dbConnection<DbListSettingsLogEntry>('list_settings_log')
-      .select('PreviousRecipient', 'Recipient', 'ChangedBy', 'ChangedAt')
+      .select(
+        'Event',
+        'PreviousRecipient',
+        'Recipient',
+        'RowsSent',
+        'ChangedBy',
+        'ChangedAt'
+      )
       .where({ ListId: listId })
       // Id breaks ties between changes in the same instant.
       .orderBy([
@@ -119,8 +155,10 @@ const getLog = async (
       ])
 
     return rows.map((row) => ({
+      event: row.Event,
       previousRecipient: row.PreviousRecipient,
       recipient: row.Recipient,
+      rowCount: row.RowsSent,
       changedBy: row.ChangedBy,
       changedAt: new Date(row.ChangedAt),
     }))
@@ -130,4 +168,4 @@ const getLog = async (
   }
 }
 
-export default { get, upsert, getLog }
+export default { get, upsert, getLog, logSent }

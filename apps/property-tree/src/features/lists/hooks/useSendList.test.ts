@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/services/api/core/apiError'
 
+import { listLogKey } from './useListLog'
 import { listSettingsKey } from './useListSettings'
 import { useSendList } from './useSendList'
 
@@ -67,6 +68,7 @@ describe('useSendList', () => {
       recipient: 'securitas@exempel.se',
       rowCount: 2,
       filename: 'Lediga bilplatser 2026-12-09.xlsx',
+      logged: true,
     })
     renderHook()
 
@@ -76,6 +78,23 @@ describe('useSendList', () => {
       'securitas',
       'securitas@exempel.se'
     )
+  })
+
+  it('refetches the log after a send, so it shows there', async () => {
+    serviceMock.send.mockResolvedValue({
+      recipient: 'securitas@exempel.se',
+      rowCount: 2,
+      filename: 'Lediga bilplatser 2026-12-09.xlsx',
+      logged: true,
+    })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderHook()
+
+    await sendTo('securitas@exempel.se')
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: listLogKey('securitas'),
+    })
   })
 
   it('refetches the settings when a colleague changed the recipient', async () => {

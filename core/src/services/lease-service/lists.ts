@@ -834,8 +834,8 @@ export const routes = (router: KoaRouter) => {
    * @swagger
    * /lists/{listId}/settings/log:
    *   get:
-   *     summary: Get a list's change log
-   *     description: Every change of who the list is sent to, newest first.
+   *     summary: Get a list's log
+   *     description: Every change of who the list is sent to, and every time it was sent, newest first.
    *     tags:
    *       - Lease service
    *     parameters:
@@ -858,13 +858,19 @@ export const routes = (router: KoaRouter) => {
    *                   type: array
    *                   items:
    *                     type: object
-   *                     required: [previousRecipient, recipient, changedBy, changedAt]
+   *                     required: [event, previousRecipient, recipient, rowCount, changedBy, changedAt]
    *                     properties:
+   *                       event:
+   *                         type: string
+   *                         enum: [recipient-changed, sent]
    *                       previousRecipient:
    *                         type: string
    *                         nullable: true
    *                       recipient:
    *                         type: string
+   *                       rowCount:
+   *                         type: integer
+   *                         nullable: true
    *                       changedBy:
    *                         type: string
    *                         nullable: true
@@ -936,7 +942,8 @@ export const routes = (router: KoaRouter) => {
    *       Mails today's list as an xlsx file to the saved recipient.
    *       The request names the recipient the user confirmed; if a colleague
    *       has saved another one since, nothing is sent (409 recipient-changed).
-   *       The list only ever goes to the saved recipient.
+   *       The list only ever goes to the saved recipient. Each send is
+   *       written to the list's log, with who sent it and how many rows.
    *     tags:
    *       - Lease service
    *     parameters:
@@ -967,7 +974,7 @@ export const routes = (router: KoaRouter) => {
    *               properties:
    *                 content:
    *                   type: object
-   *                   required: [recipient, rowCount, filename]
+   *                   required: [recipient, rowCount, filename, logged]
    *                   properties:
    *                     recipient:
    *                       type: string
@@ -975,6 +982,12 @@ export const routes = (router: KoaRouter) => {
    *                       type: integer
    *                     filename:
    *                       type: string
+   *                     logged:
+   *                       type: boolean
+   *                       description: |
+   *                         Whether the send was written to the list's log.
+   *                         False when the e-mail went out but the log could
+   *                         not be written.
    *       '400':
    *         description: |
    *           The confirmed recipient is missing (reason invalid-request).
@@ -1118,12 +1131,21 @@ export const routes = (router: KoaRouter) => {
       return
     }
 
+    // The e-mail has gone out, so a failed log write doesn't fail the send:
+    // the adapter has logged the error, and the caller is told.
+    const logged = await leasingAdapter.logListSent(list.id, {
+      recipient,
+      rowCount: file.data.rowCount,
+      sentBy: currentUserName(ctx),
+    })
+
     ctx.status = 200
     ctx.body = makeSuccessResponseBody(
       {
         recipient,
         rowCount: file.data.rowCount,
         filename: file.data.filename,
+        logged: logged.ok,
       },
       metadata
     )
