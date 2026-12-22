@@ -1,6 +1,6 @@
 import { Knex } from 'knex'
 import { logger } from '@onecore/utilities'
-import type { LeaseChange } from '@onecore/types'
+import { LeaseType, type LeaseChange } from '@onecore/types'
 
 import { xpandDb } from './xpandDb'
 import { cmlogRowsSince } from './cmlog-rows'
@@ -31,20 +31,32 @@ const ENDED_HEADER_PATTERN = /\((Uppsagt|Upphört)\)\s*$/
 const KONTRAKTSNUMMER_RENAME_PATTERN =
   /Värdet i fältet 'Kontraktsnummer' ändrat från '(\S+)' till '\S+'/
 
-const RELEVANT_CONTRACT_TYPES = [
-  'Bostadskontrakt',
-  'Lokalkontrakt',
-  'Garagekontrakt',
-]
+// Xpand contract types to sync. Core then keeps only residences and storage
+// rooms, so a parking space of any of these types is still left out.
+export const SYNCED_CONTRACT_TYPES = [
+  LeaseType.HousingContract,
+  LeaseType.CommercialTenantContract,
+  LeaseType.GarageContract,
+  LeaseType.CooperativeTenancyContract,
+] as const
+
+export type SyncedContractType = (typeof SYNCED_CONTRACT_TYPES)[number]
 
 /**
  * Queries cmlog for lease changes since the given timestamp.
  *
  * Only rows whose logmemo starts with "Hyreskontrakt " are returned.
- * If no timestamp is provided, returns all matching rows.
+ * If no timestamp is provided, returns all matching rows. With a contract type,
+ * only rows that mention it are read.
  */
-export const cmlogLeaseChanges = (db: Knex, since: Date | null) =>
-  cmlogRowsSince(db, since, ['Hyreskontrakt %'])
+export const cmlogLeaseChanges = (
+  db: Knex,
+  since: Date | null,
+  contractType?: SyncedContractType
+) =>
+  cmlogRowsSince(db, since, [
+    contractType ? `Hyreskontrakt %${contractType}%` : 'Hyreskontrakt %',
+  ])
 
 /**
  * Parses cmlog rows into LeaseChange entries, one per matching row.
@@ -65,24 +77,22 @@ export const cmlogLeaseChanges = (db: Knex, since: Date | null) =>
  *                 Kontraktsnummer rename line in the same memo. Rows missing
  *                 the rename line are skipped with a warning.
  *
- * Only rows containing Bostadskontrakt, Lokalkontrakt, or Garagekontrakt are
- * included. Events are emitted in the order they appear in `rows` (callers pass
+ * Only rows of the given contract types are included, by default all of
+ * SYNCED_CONTRACT_TYPES. A create, terminate or void of another type is logged
+ * and skipped. Events are emitted in the order they appear in `rows` (callers pass
  * them chronologically). Multiple events for the same leaseId are all emitted —
  * downstream sync replays them in order so Tenfast converges on the same final
  * state as xpand, even when a lease was created and later terminated/voided
  * within a single sync window.
  */
 export const parseLeaseChanges = (
-  rows: { logmemo: string; logtime: Date }[]
+  rows: { logmemo: string; logtime: Date }[],
+  contractTypes: readonly SyncedContractType[] = SYNCED_CONTRACT_TYPES
 ): LeaseChange[] => {
   const changes: LeaseChange[] = []
 
   for (const row of rows) {
     const firstLine = row.logmemo.split('\n')[0]
-
-    if (!RELEVANT_CONTRACT_TYPES.some((type) => firstLine.includes(type))) {
-      continue
-    }
 
     const leaseIdMatch = firstLine.match(/^Hyreskontrakt (\S+),/)
     if (!leaseIdMatch) continue
@@ -111,6 +121,14 @@ export const parseLeaseChanges = (
     )
       action = 'terminate'
     else continue
+
+    if (!contractTypes.some((type) => firstLine.includes(type))) {
+      logger.info(
+        { leaseId, action, header: firstLine },
+        'parseLeaseChanges: contract type is not synced, skipping'
+      )
+      continue
+    }
 
     let effectiveLeaseId = leaseId
     if (action === 'void') {
@@ -144,14 +162,18 @@ export const parseLeaseChanges = (
 }
 
 /**
- * Fetches and parses lease changes from cmlog.
+ * Fetches and parses lease changes from cmlog, of one contract type if given.
  */
 export const getLeaseChanges = async (
-  since: Date | null
+  since: Date | null,
+  contractType?: SyncedContractType
 ): Promise<LeaseChange[]> => {
-  const rows = await cmlogLeaseChanges(xpandDb, since)
+  const rows = await cmlogLeaseChanges(xpandDb, since, contractType)
 
-  const changes = parseLeaseChanges(rows)
+  const changes = parseLeaseChanges(
+    rows,
+    contractType ? [contractType] : undefined
+  )
 
   logger.info(
     { count: changes.length, leaseIds: changes.map((c) => c.leaseId) },

@@ -10,7 +10,7 @@ Processens beslutslogik: vilka kontroller som styr om en rad synkas, hoppas öve
 
 ```mermaid
 flowchart LR
-A[Start: cmlog-rad,<br/>'Makulerat datum' satt] --> B{Relevant Kontraktstyp?<br/>Bostads-/Lokal-/Garagekontrakt}
+A[Start: cmlog-rad,<br/>'Makulerat datum' satt] --> B{Relevant Kontraktstyp?<br/>Bostads-/Lokal-/Garagekontrakt<br/>eller Kooperativ hyresrätt}
 B --> |No| O[End: Ignoreras]
 B --> |Yes| C{Rad Innehåller<br/>Kontraktsnummer-bytesrad?}
 C --> |No| D[Loggas som Varning,<br/>Hoppas Över Helt]

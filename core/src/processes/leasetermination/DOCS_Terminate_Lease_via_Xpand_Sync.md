@@ -10,7 +10,7 @@ Processens beslutslogik: vilka kontroller som styr om en rad synkas, hoppas öve
 
 ```mermaid
 flowchart LR
-A[Start: cmlog-rad,<br/>'Uppsagt datum' satt, eller<br/>'Sista debiteringsdatum' ändrat<br/>på uppsagt/upphört avtal] --> B{Relevant Kontraktstyp?<br/>Bostads-/Lokal-/Garagekontrakt}
+A[Start: cmlog-rad,<br/>'Uppsagt datum' satt, eller<br/>'Sista debiteringsdatum' ändrat<br/>på uppsagt/upphört avtal] --> B{Relevant Kontraktstyp?<br/>Bostads-/Lokal-/Garagekontrakt<br/>eller Kooperativ hyresrätt}
 B --> |No| O[End: Ignoreras]
 B --> |Yes| C{Hyresobjektstyp i Scope?<br/>Lägenhet eller Lokal+Förråd}
 C --> |No — t.ex. Bilplats| P[Hoppas Över Tyst,<br/>Loggas Endast]
@@ -116,7 +116,7 @@ sequenceDiagram
 
 ## Att känna till
 
-- **Bilplatser (Garagekontrakt) synkas aldrig här.** `cmlog`-adaptern klassificerar Garagekontrakt-rader precis som Bostads-/Lokalkontrakt, men filtret `isResidenceOrStorage` i `sync-leases` släpper bara igenom lägenhet eller lokal+förråd. En bilplats som sägs upp direkt i Xpand loggas som "not in scope" och synkas aldrig till Tenfast via det här flödet.
+- **Bilplatser (Garagekontrakt) synkas aldrig här.** `cmlog`-adaptern klassificerar Garagekontrakt-rader precis som Bostads-/Lokalkontrakt och Kooperativ hyresrätt, men filtret `isResidenceOrStorage` i `sync-leases` släpper bara igenom lägenhet eller lokal+förråd. En bilplats som sägs upp direkt i Xpand loggas som "not in scope" och synkas aldrig till Tenfast via det här flödet.
 - **Idempotent.** Om avtalet redan är avslutat i Tenfast med samma slutdatum som i Xpand (Tenfast svarar med felmeddelandet "Avtalet kan inte sägas upp", eller uppsägningen är redan hanterad) räknas raden ändå som lyckad — bra för omkörningar, men jämför med [Synka Makulering](./DOCS_Void_Lease_via_Xpand_Sync.md), som saknar motsvarande skydd.
 - **Positionen sparas per rad, oavsett utfall — inte bara vid lyckad synk.** `saveSyncPosition` körs utanför try/catch:en, så en misslyckad rad räknas som hanterad precis som en lyckad. Återförsök sker istället via en separat JSONL-kö som dräneras i början av nästa körning, innan nya cmlog-rader hämtas. Varje körning läser om de senaste fem minuterna av cmlog (rader kan bli synliga en stund efter sin logtime) och hoppar över de rader som redan hanterats, så en krasch mitt i en körning gör inte om rader som redan är klara. Se [Synk från Xpand](../../scripts/DOCS_Sync_Overview.md#gemensam-mekanik) för detaljer.
 - En preliminär xpand-uppsägning (fältet "Preliminärt uppsagt") triggar **inte** det här flödet — bara när "Uppsagt datum" faktiskt sätts.
