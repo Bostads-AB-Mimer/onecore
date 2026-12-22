@@ -7,7 +7,7 @@ import { useDebouncedValue } from './useDebouncedValue'
 const DEBOUNCE_MS = 300
 
 /** The Bostad search box (UTH-384). Typing is debounced before it reaches the
- * URL; a search set from outside (a link, "Rensa filter") is copied back in. */
+ * URL; a search set from outside (a link, Back) is copied back in. */
 export function BostadSearchInput({
   value,
   onChange,
