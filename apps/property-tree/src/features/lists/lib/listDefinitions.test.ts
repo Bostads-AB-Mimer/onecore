@@ -22,8 +22,8 @@ describe('LIST_CARDS', () => {
   it('saves each list under the file name core gives it', () => {
     expect(LIST_CARDS.map((list) => list.fileStem)).toEqual([
       'Lediga bilplatser',
-      'studentlagenheter',
-      'studentbilplatser',
+      'Studentlagenheter',
+      'Studentbilplatser',
     ])
   })
 })

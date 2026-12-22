@@ -1595,7 +1595,7 @@ export interface paths {
         200: {
           headers: {
             'X-Row-Count'?: number
-            /** @description attachment; filename="{name}-yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas) */
+            /** @description attachment; filename="{name} yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas) */
             'Content-Disposition'?: string
           }
           content: {

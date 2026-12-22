@@ -25,7 +25,7 @@ describe('listsService.send', () => {
     const sent = {
       recipient: 'securitas@exempel.se',
       rowCount: 2,
-      filename: 'Lediga bilplatser-2026-12-09.xlsx',
+      filename: 'Lediga bilplatser 2026-12-09.xlsx',
     }
     vi.mocked(baseApi.POST).mockResolvedValue(
       respond(200, { data: { content: sent } })
@@ -74,14 +74,14 @@ describe('listsService.download', () => {
         {
           'X-Row-Count': '12',
           'Content-Disposition':
-            'attachment; filename="Lediga bilplatser-2026-12-09.xlsx"',
+            'attachment; filename="Lediga bilplatser 2026-12-09.xlsx"',
         }
       )
     )
 
     await expect(listsService.download('securitas')).resolves.toEqual({
       blob: file,
-      filename: 'Lediga bilplatser-2026-12-09.xlsx',
+      filename: 'Lediga bilplatser 2026-12-09.xlsx',
       rowCount: 12,
     })
     expect(baseApi.GET).toHaveBeenCalledWith('/lists/{listId}', {
