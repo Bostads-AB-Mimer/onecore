@@ -1,5 +1,3 @@
-// sanitize-html is pinned to 2.17.5 in package.json: 2.17.6+ pulls in an
-// ESM-only htmlparser2 that neither jest nor the CommonJS build can load.
 import sanitizeHtml from 'sanitize-html'
 import { guides } from '@onecore/types'
 
