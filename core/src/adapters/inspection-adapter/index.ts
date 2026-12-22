@@ -1,16 +1,16 @@
-import createClient from 'openapi-fetch'
 import { logger, PaginatedResponse } from '@onecore/utilities'
 import { inspection } from '@onecore/types'
 import config from '../../common/config'
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
+import { serviceClient } from '../service-auth'
 
 export type XpandInspection = components['schemas']['XpandInspection']
 export type DetailedXpandInspection =
   components['schemas']['DetailedXpandInspection']
 
 const client = () =>
-  createClient<paths>({
+  serviceClient<paths>('inspection', {
     baseUrl: config.inspectionService.url,
     headers: {
       'Content-Type': 'application/json',

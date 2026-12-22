@@ -89,4 +89,25 @@ export default defineConfig([
       'n/no-unpublished-import': 'off',
     },
   },
+  {
+    // A plain openapi-fetch client sends no service token, so the services
+    // refuse its calls in enforce mode. service-auth.ts wraps it.
+    files: ['core/src/adapters/**/*.ts'],
+    ignores: ['core/src/adapters/service-auth.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'openapi-fetch',
+              importNames: ['default'],
+              message:
+                'Use serviceClient from adapters/service-auth, which attaches the service token.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ])

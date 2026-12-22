@@ -8,6 +8,12 @@ import * as factory from '../factories'
 import * as keySystemsAdapter from '../../adapters/key-systems-adapter'
 
 const app = new Koa()
+// Stands in for serviceAuth in off mode, which leaves its mode for
+// requireCallerRole to read.
+app.use((ctx, next) => {
+  ctx.state.serviceAuthMode = 'off'
+  return next()
+})
 const router = new KoaRouter()
 routes(router)
 app.use(bodyParser())

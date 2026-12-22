@@ -1,4 +1,5 @@
-import { loggedAxios as axios, logger } from '@onecore/utilities'
+import { logger } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import {
   RentalObject,
   RentalObjectAvailabilityInfo,

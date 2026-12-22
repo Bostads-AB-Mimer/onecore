@@ -1,11 +1,7 @@
 import fs from 'node:fs'
 import z from 'zod'
-import {
-  errorMessage,
-  errorName,
-  loggedAxios as axios,
-  logger,
-} from '@onecore/utilities'
+import { errorMessage, errorName, logger } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import {
   economy,
   Invoice,

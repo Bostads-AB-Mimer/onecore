@@ -1,4 +1,3 @@
-import createClient from 'openapi-fetch'
 import { z } from 'zod'
 import { errorMessage, errorName, logger } from '@onecore/utilities'
 import {
@@ -17,6 +16,7 @@ import {
   MaintenanceTeamSchema,
 } from '../../services/work-order-service/schemas'
 import { components, paths } from './generated/api-types'
+import { serviceClient } from '../service-auth'
 
 export type OdooWorkOrder = components['schemas']['WorkOrder']
 export type XpandWorkOrder = components['schemas']['XpandWorkOrder']
@@ -71,7 +71,7 @@ type SyncContactPaths = paths & {
 }
 
 const client = () =>
-  createClient<SyncContactPaths>({
+  serviceClient<SyncContactPaths>('work-order', {
     baseUrl: config.workOrderService.url,
     headers: {
       'Content-Type': 'application/json',

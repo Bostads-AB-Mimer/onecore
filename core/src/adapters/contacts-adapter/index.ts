@@ -24,6 +24,7 @@ import type {
 import { AdapterResult } from '@/adapters/types'
 import * as utils from '@/utils'
 import { AxiosResponse } from 'axios'
+import { withServiceAuth } from '../service-auth'
 import config from '../../common/config'
 
 /**
@@ -92,11 +93,13 @@ const CREATE_CONTACT_TIMEOUT_MS = 120_000
 const RELATION_WRITE_TIMEOUT_MS = 60_000
 
 export const makeContactsAdapter = (contactsServiceUrl: string) => {
-  const axios = loggedAxios.create({
-    baseURL: contactsServiceUrl,
-    validateStatus: () => true,
-    timeout: REQUEST_TIMEOUT_MS,
-  })
+  const axios = withServiceAuth(
+    loggedAxios.create({
+      baseURL: contactsServiceUrl,
+      validateStatus: () => true,
+      timeout: REQUEST_TIMEOUT_MS,
+    })
+  )
 
   const listResponse = (
     response: AxiosResponse<GetContactsResponseBody, any>

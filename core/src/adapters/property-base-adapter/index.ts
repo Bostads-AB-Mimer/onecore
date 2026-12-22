@@ -1,7 +1,6 @@
 import { logger, PaginatedResponse } from '@onecore/utilities'
 import { property } from '@onecore/types'
-import createClient from 'openapi-fetch'
-import axios from 'axios'
+import { serviceAxios as axios, serviceClient } from '../service-auth'
 
 import { AdapterResult } from '../types'
 import { components, paths } from './generated/api-types'
@@ -14,7 +13,7 @@ type RentalBlockWithRentalObject =
 type QueryParams = Record<string, string | string[] | undefined>
 
 const client = () =>
-  createClient<paths>({
+  serviceClient<paths>('property-base', {
     baseUrl: config.propertyBaseService.url,
     headers: {
       'Content-Type': 'application/json',

@@ -11,6 +11,8 @@ Det här dokumentet beskriver **den interna tjänstearkitekturen** (vilka tjäns
 - `internal-portal` har ett eget litet Koa-backend (BFF) som anropar Core.
 - `property-tree` och `keys-portal` saknar eget backend — deras frontend anropar Core:s API direkt.
 
+När det är konfigurerat skickar Core en Keycloak-token med sina anrop till tjänsterna, och tjänsterna kan kontrollera den. Kontrollen är avstängd som standard och slås på per miljö med `SERVICE_AUTH__MODE`. Se [Service tokens](./core/src/adapters/DOCS_Service_Auth.md).
+
 **Rena UI-länkar, inte ett Core-kringgående** (viktigt att skilja från riktig datatrafik vid felsökning): `property-tree` har en "Visa i EcoGuard Curves"-länk och `keys-portal` länkar ut till Alliera/DAX och till property-tree — alla tre är bara klickbara `<a href>`-länkar till respektive systems egna gränssnitt, ingen av dem hämtar data. Den faktiska lägenhetstemperatur-datan property-tree visar hämtas via Core → Property-tjänsten → Ecoguard, precis enligt grundregeln — se diagrammet.
 
 ## Diagram

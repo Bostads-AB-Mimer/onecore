@@ -16,6 +16,8 @@ For example, see the parking space processes:
 - [Lease termination — overview](./src/processes/leasetermination/DOCS_Overview.md)
 - [Invoice distribution — overview](./src/processes/invoicedistribution/DOCS_Overview.md)
 
+When configured, service calls from core carry a Keycloak token that the services can check: see [Service tokens](./src/adapters/DOCS_Service_Auth.md).
+
 ### Swagger
 
 We utilize `koa2-swagger-ui` and `swagger-jsdoc` for documenting our API. Each endpoint is required to have appropriate JSDoc comments and tags for comprehensive documentation. The Swagger document is exposed on `/swagger`.

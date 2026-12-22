@@ -1,7 +1,10 @@
 import configPackage from '@iteam/config'
+import type { ServiceAuthSettings } from '@onecore/utilities'
 import 'dotenv/config'
 
 export interface Config {
+  /** Check of the token core attaches to calls. Off by default. */
+  serviceAuth: ServiceAuthSettings
   port: number
   xpandDatabase: {
     host: string
@@ -71,6 +74,14 @@ export interface Config {
 const config = configPackage({
   file: `${__dirname}/../config.json`,
   defaults: {
+    serviceAuth: {
+      mode: 'off',
+      issuer: '',
+      jwksUrl: '',
+      audience: '',
+      userClients: '',
+      serviceClients: '',
+    },
     port: 5020,
     xpandDatabase: {
       host: '',
@@ -140,6 +151,7 @@ const config = configPackage({
 
 export default {
   port: config.get('port'),
+  serviceAuth: config.get('serviceAuth'),
   xpandDatabase: config.get('xpandDatabase'),
   leasingDatabase: config.get('leasingDatabase'),
   xpandSoap: config.get('xpandSoap'),

@@ -2,17 +2,31 @@ import request from 'supertest'
 import Koa from 'koa'
 import KoaRouter from '@koa/router'
 import bodyParser from 'koa-bodyparser'
+import type { ServiceAuthMode, ServiceCaller } from '@onecore/utilities'
 
 import { routes } from '../../routes/keys'
 import * as factory from '../factories'
 import * as keysAdapter from '../../adapters/keys-adapter'
+import * as keyLoansAdapter from '../../adapters/key-loans-adapter'
 
-// Set up a Koa app with the keys routes for testing
-const app = new Koa()
-const router = new KoaRouter()
-routes(router)
-app.use(bodyParser())
-app.use(router.routes())
+// Set up a Koa app with the keys routes for testing. The first middleware
+// stands in for serviceAuth: it leaves the mode and the verified caller that
+// requireCallerRole reads. The token check itself is tested in
+// @onecore/utilities.
+const appAs = (mode: ServiceAuthMode = 'off', caller?: ServiceCaller) => {
+  const app = new Koa()
+  app.use((ctx, next) => {
+    ctx.state.serviceAuthMode = mode
+    ctx.state.caller = caller
+    return next()
+  })
+  const router = new KoaRouter()
+  routes(router)
+  app.use(bodyParser())
+  app.use(router.routes())
+  return app
+}
+const app = appAs()
 
 // Reset all mocks before each test
 beforeEach(jest.clearAllMocks)
@@ -347,6 +361,62 @@ describe('DELETE /keys/:id', () => {
 
     // Verify response
     expect(res.status).toBe(200)
+  })
+})
+
+describe('deleting keys needs keys-admin', () => {
+  const staff = (roles: string[]): ServiceCaller => ({
+    kind: 'user',
+    client: 'login',
+    sub: 'staff-1',
+    roles,
+  })
+  const core: ServiceCaller = { kind: 'service', client: 'core' }
+
+  it.each([
+    ['a staff member without keys-admin', staff(['api-access'])],
+    ["core's own token", core],
+  ])('DELETE /keys/:id refuses %s with 403', async (_label, caller) => {
+    const deleteKeySpy = jest.spyOn(keysAdapter, 'deleteKey')
+    const res = await request(appAs('enforce', caller).callback()).delete(
+      '/keys/test-key-123'
+    )
+    expect(res.status).toBe(403)
+    expect(deleteKeySpy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a staff member without keys-admin', staff(['api-access'])],
+    ["core's own token", core],
+  ])('POST /keys/bulk-delete refuses %s with 403', async (_label, caller) => {
+    const bulkDeleteSpy = jest.spyOn(keysAdapter, 'bulkDeleteKeys')
+    const res = await request(appAs('enforce', caller).callback())
+      .post('/keys/bulk-delete')
+      .send({ keyIds: ['00000000-0000-4000-8000-000000000001'] })
+    expect(res.status).toBe(403)
+    expect(bulkDeleteSpy).not.toHaveBeenCalled()
+  })
+
+  it('POST /keys/bulk-delete lets a staff member with keys-admin delete', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    jest
+      .spyOn(keysAdapter, 'getKeyById')
+      .mockResolvedValueOnce(factory.key.build({ id, keyType: 'LGH' }))
+    jest
+      .spyOn(keyLoansAdapter, 'checkActiveKeyLoans')
+      .mockResolvedValueOnce({ hasConflict: false, conflictingKeys: [] })
+    const bulkDeleteSpy = jest
+      .spyOn(keysAdapter, 'bulkDeleteKeys')
+      .mockResolvedValueOnce(1)
+
+    const res = await request(
+      appAs('enforce', staff(['api-access', 'keys-admin'])).callback()
+    )
+      .post('/keys/bulk-delete')
+      .send({ keyIds: [id] })
+
+    expect(res.status).toBe(200)
+    expect(bulkDeleteSpy).toHaveBeenCalledWith([id], expect.anything())
   })
 })
 

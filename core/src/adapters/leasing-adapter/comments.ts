@@ -5,7 +5,7 @@ import {
   leasing,
 } from '@onecore/types'
 import { AxiosError } from 'axios'
-import { loggedAxios as axios } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import z from 'zod'
 import { AdapterResult } from '../types'
 

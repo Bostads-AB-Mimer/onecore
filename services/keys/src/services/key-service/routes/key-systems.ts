@@ -1,5 +1,9 @@
 import KoaRouter from '@koa/router'
-import { generateRouteMetadata, logger } from '@onecore/utilities'
+import {
+  generateRouteMetadata,
+  logger,
+  requireCallerRole,
+} from '@onecore/utilities'
 import { keys } from '@onecore/types'
 import { db } from '../adapters/db'
 import * as keySystemsAdapter from '../adapters/key-systems-adapter'
@@ -75,23 +79,33 @@ export const routes = (router: KoaRouter) => {
    *                       type: array
    *                       items:
    *                         $ref: '#/components/schemas/KeySystem'
+   *       401:
+   *         $ref: '#/components/responses/ServiceAuthRejected'
+   *       403:
+   *         $ref: '#/components/responses/ServiceAuthForbidden'
    *       500:
    *         description: Internal server error
    */
-  router.get('/key-systems', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx)
-    try {
-      const query = keySystemsAdapter.getAllKeySystemsQuery(db)
-      const paginatedResult = await paginate<KeySystem>(query, ctx)
+  // Read-only: staff need api-access, and core's own token is accepted for
+  // calls with no staff member behind them (legacy and partner callers).
+  router.get(
+    '/key-systems',
+    requireCallerRole('api-access', { allowService: true }),
+    async (ctx) => {
+      const metadata = generateRouteMetadata(ctx)
+      try {
+        const query = keySystemsAdapter.getAllKeySystemsQuery(db)
+        const paginatedResult = await paginate<KeySystem>(query, ctx)
 
-      ctx.status = 200
-      ctx.body = { ...metadata, ...paginatedResult }
-    } catch (err) {
-      logger.error(err, 'Error listing key systems')
-      ctx.status = 500
-      ctx.body = { error: 'Internal server error', ...metadata }
+        ctx.status = 200
+        ctx.body = { ...metadata, ...paginatedResult }
+      } catch (err) {
+        logger.error(err, 'Error listing key systems')
+        ctx.status = 500
+        ctx.body = { error: 'Internal server error', ...metadata }
+      }
     }
-  })
+  )
 
   /**
    * @swagger

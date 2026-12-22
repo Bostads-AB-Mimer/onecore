@@ -5,14 +5,13 @@ import cors from '@koa/cors'
 import { koaSwagger } from 'koa2-swagger-ui'
 
 import makeApi from './api'
-import { errorHandler, logger } from '@onecore/utilities'
+import { errorHandler, logger, serviceAuthFromConfig } from '@onecore/utilities'
 import { AppContext } from './context'
 
 export const makeApp = (appContext: AppContext) => {
   const app = new Koa()
 
   app.use(cors())
-  app.use(koaBody({ multipart: true, patchKoa: true }))
 
   app.on('error', (err) => {
     logger.error(err, 'Uncaught error')
@@ -25,6 +24,11 @@ export const makeApp = (appContext: AppContext) => {
   appContext.infrastructure.middlewares.forEach((mw) => {
     app.use(mw)
   })
+
+  // Before the body parser: a call without a valid token is refused before
+  // its body is read.
+  app.use(serviceAuthFromConfig(appContext.config.serviceAuth))
+  app.use(koaBody({ multipart: true, patchKoa: true }))
 
   const api = makeApi(appContext)
 

@@ -1,8 +1,5 @@
-import {
-  loggedAxios as axios,
-  logger,
-  PaginatedResponse,
-} from '@onecore/utilities'
+import { logger, PaginatedResponse } from '@onecore/utilities'
+import { serviceAxios as axios } from '../service-auth'
 import { Lease, leasing, ReplyToOfferErrorCodes, schemas } from '@onecore/types'
 import z from 'zod'
 
