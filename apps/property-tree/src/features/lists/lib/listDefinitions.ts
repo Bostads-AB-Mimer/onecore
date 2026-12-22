@@ -2,10 +2,21 @@ import type { ListId } from '@/services/api/core/listIds'
 
 // The lists core serves under /lists/{listId}, in the order the page shows them.
 
+// Who receives the list. The page groups the cards under these headings.
+export type ListGroup = 'Securitas' | 'Bostads Västerås'
+
 export type ListCardDefinition = {
   id: ListId
+  group: ListGroup
+  // The full name, used in the send dialog and in toasts.
   title: string
-  description: string
+  // The name on the card, under its group heading.
+  name: string
+  // One line under the name.
+  summary: string
+  // What the list holds and leaves out, shown under "Vad ingår?".
+  includes: string[]
+  excludes: string[]
   // Core names the download (`${fileStem} yyyy-mm-dd.xlsx`); this is the
   // fallback when it doesn't.
   fileStem: string
@@ -14,26 +25,63 @@ export type ListCardDefinition = {
 export const LIST_CARDS: ListCardDefinition[] = [
   {
     id: 'securitas',
+    group: 'Securitas',
     title: 'Securitas',
-    description:
-      'Bilplatser som är lediga till och med idag, utom besöksparkering, Parkering Centrumanläggning, parkeringsplatser för rörelsehindrade och testobjekt (hyres-ID som börjar med 000-).',
+    name: 'Lediga bilplatser',
+    summary: 'Bilplatser som är lediga till och med idag',
+    includes: ['Bilplatser som är lediga till och med idag'],
+    excludes: [
+      'Besöksparkering',
+      'Parkering Centrumanläggning',
+      'Parkeringsplatser för rörelsehindrade',
+      'Testobjekt (hyres-ID som börjar med 000-)',
+    ],
     fileStem: 'Lediga bilplatser',
   },
   {
     id: 'student-apartments',
+    group: 'Bostads Västerås',
     title: 'Bostads Västerås – Vakanta studentlägenheter',
-    description:
-      'Lediga studentlägenheter utan nytt avtal, även de som blir lediga framåt. Lägenheter med spärr utan slutdatum ingår inte.',
+    name: 'Vakanta studentlägenheter',
+    summary: 'Lediga nu eller framåt, utan nytt avtal',
+    includes: [
+      'Lediga studentlägenheter utan nytt avtal',
+      'Lägenheter som blir lediga framåt',
+    ],
+    excludes: ['Lägenheter med spärr utan slutdatum'],
     fileStem: 'Studentlagenheter',
   },
   {
     id: 'student-parking',
+    group: 'Bostads Västerås',
     title: 'Bostads Västerås – Vakanta bilplatser studentområde',
-    description:
-      'Lediga bilplatser i studentområdet (kvartersvärdsområde 61150) utan nytt avtal, även de som blir lediga framåt. Besöksparkering, motorcykelgarage, platser för rörelsehindrade och platser med spärr utan slutdatum ingår inte.',
+    name: 'Vakanta bilplatser studentområde',
+    summary: 'Lediga nu eller framåt, utan nytt avtal',
+    includes: [
+      'Lediga bilplatser i studentområdet (kvartersvärdsområde 61150) utan nytt avtal',
+      'Platser som blir lediga framåt',
+    ],
+    excludes: [
+      'Besöksparkering',
+      'Motorcykelgarage',
+      'Platser för rörelsehindrade',
+      'Platser med spärr utan slutdatum',
+    ],
     fileStem: 'Studentbilplatser',
   },
 ]
+
+/** The lists grouped by recipient, groups and lists in page order. */
+export const LIST_GROUPS: { group: ListGroup; lists: ListCardDefinition[] }[] =
+  LIST_CARDS.reduce<{ group: ListGroup; lists: ListCardDefinition[] }[]>(
+    (groups, list) => {
+      const existing = groups.find((g) => g.group === list.group)
+      if (existing) existing.lists.push(list)
+      else groups.push({ group: list.group, lists: [list] })
+      return groups
+    },
+    []
+  )
 
 const swedishDate = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric',
