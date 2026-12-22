@@ -3,6 +3,7 @@ import {
   ChevronDown,
   CircleAlert,
   Download,
+  FileSpreadsheet,
   Loader2,
   Plus,
   Send,
@@ -13,6 +14,7 @@ import {
   describeChange,
   formatLogDate,
   listErrorMessage,
+  listFilename,
   useDownloadList,
   useListLog,
   useListSettings,
@@ -24,14 +26,23 @@ import {
 
 import { useToast } from '@/shared/hooks/useToast'
 import { cn } from '@/shared/lib/utils'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/shared/ui/AlertDialog'
 import { ViewLayout } from '@/shared/ui/layout'
 
 // Colours from the Listor design: blue actions and headings, purple text
 // buttons, amber for a missing recipient, light panels under each row.
 const BLUE_BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#00639b] bg-[#00639b] px-3 font-semibold text-white hover:bg-[#00527f] disabled:opacity-60'
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border border-[#00639b] bg-[#00639b] px-3 font-semibold text-white hover:bg-[#00527f] disabled:opacity-60'
 const OUTLINE_BUTTON =
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 font-semibold disabled:opacity-60'
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded border bg-white px-3 font-semibold disabled:opacity-60'
 const TEXT_BUTTON = 'font-semibold hover:underline'
 const PURPLE = 'text-[#8c1a7a]'
 const MUTED = 'text-[#52606d]'
@@ -39,7 +50,7 @@ const AMBER = 'text-[#7a4a00]'
 const FOCUS =
   'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#7cc0ec]'
 
-type Panel = 'info' | 'log' | 'edit' | 'send' | null
+type Panel = 'info' | 'log' | 'edit' | null
 
 const isValidEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
@@ -56,7 +67,7 @@ function RowPanel({
   return (
     <div
       className={cn(
-        'mx-6 mb-5 rounded-lg px-5 py-4',
+        'mx-6 mb-5 rounded px-5 py-4',
         tone === 'grey' ? 'bg-[#f4f6f8]' : 'bg-[#eaf3f9]'
       )}
     >
@@ -135,7 +146,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
   // The address error shows once the user has tried to save.
   const [draftError, setDraftError] = useState<string | null>(null)
   // The recipient shown in the send confirmation, fixed when it opens so a
-  // refetch can't swap it while it is open.
+  // refetch can't swap it while it is open. Null when closed.
   const [sendTo, setSendTo] = useState<string | null>(null)
   // A short note after a download, save or send, read out by screen readers.
   const [message, setMessage] = useState('')
@@ -161,8 +172,8 @@ function ListRow({ list }: { list: ListCardDefinition }) {
   }
 
   const startSending = () => {
+    setMessage('')
     setSendTo(recipient)
-    open('send')
   }
 
   const handleSave = () => {
@@ -191,7 +202,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
   const handleSend = (confirmedRecipient: string) =>
     send.mutate(confirmedRecipient, {
       onSuccess: (sent) => {
-        setPanel(null)
+        setSendTo(null)
         // The e-mail went out either way; say so if the log missed it.
         setMessage(
           sent.logged
@@ -200,7 +211,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
         )
       },
       onError: (error) => {
-        setPanel(null)
+        setSendTo(null)
         toast({
           title: `Kunde inte skicka ${list.title}`,
           description: listErrorMessage(error),
@@ -228,7 +239,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
   }
 
   return (
-    <article className="overflow-hidden rounded-xl border border-[#d3dae0] bg-white">
+    <article className="overflow-hidden rounded border border-[#84919d] bg-white">
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-2.5 pt-5">
         <div className="min-w-0 flex-[1_1_300px]">
           <h3 className="text-lg font-semibold leading-snug">{list.name}</h3>
@@ -268,7 +279,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
             aria-label={`Ladda ner ${list.title}`}
             className={cn(
               OUTLINE_BUTTON,
-              'border-[#aab6c0] text-[#17212b] hover:bg-[#eef4f8]',
+              'border-[#56636f] text-[#17212b] hover:bg-[#eef4f8]',
               FOCUS
             )}
           >
@@ -371,7 +382,7 @@ function ListRow({ list }: { list: ListCardDefinition }) {
                 aria-describedby={`${inputId}-error`}
                 autoFocus
                 className={cn(
-                  'min-h-11 min-w-0 max-w-[420px] flex-[1_1_220px] rounded-lg border border-[#6b7a87] bg-white px-3 text-[#17212b]',
+                  'min-h-11 min-w-0 max-w-[420px] flex-[1_1_220px] rounded border border-[#6b7a87] bg-white px-3 text-[#17212b]',
                   FOCUS
                 )}
               />
@@ -404,35 +415,61 @@ function ListRow({ list }: { list: ListCardDefinition }) {
         </RowPanel>
       )}
 
-      {panel === 'send' && sendTo && (
-        <RowPanel tone="blue">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <p className="flex-[1_1_260px] break-words">
-              Skicka listan till{' '}
-              <strong className="font-semibold">{sendTo}</strong>?
-            </p>
-            <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPanel(null)}
-                disabled={send.isPending}
-                className={cn('min-h-11 px-3', TEXT_BUTTON, FOCUS)}
-              >
-                Avbryt
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSend(sendTo)}
-                disabled={send.isPending}
-                className={cn(BLUE_BUTTON, 'px-5', FOCUS)}
-              >
-                {send.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Skicka nu
-              </button>
+      <AlertDialog
+        open={sendTo !== null}
+        onOpenChange={(isOpen) => !isOpen && !send.isPending && setSendTo(null)}
+      >
+        <AlertDialogContent className="max-w-[520px] gap-5 rounded border-[#56636f] p-6 text-[15px] text-[#17212b] sm:rounded">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[22px] font-bold leading-snug">
+              Skicka listan?
+            </AlertDialogTitle>
+          </AlertDialogHeader>
+          <div className="flex items-center gap-3.5 rounded border border-[#84919d] px-4 py-3.5">
+            <FileSpreadsheet
+              className="h-7 w-7 shrink-0 text-[#00639b]"
+              strokeWidth={1.8}
+            />
+            <div className="min-w-0">
+              <div className="font-semibold text-[#00639b]">{list.group}</div>
+              <div className="break-words">{listFilename(list)}</div>
             </div>
           </div>
-        </RowPanel>
-      )}
+          <div>
+            <div className={cn('text-[13px]', MUTED)}>Mottagare</div>
+            <div className="break-all text-[17px] font-semibold">{sendTo}</div>
+          </div>
+          <AlertDialogDescription className={cn('text-[15px]', MUTED)}>
+            Mejlet skickas direkt med listan som Excel-bilaga. Listan tas fram
+            när du klickar på Skicka och kan inte dras tillbaka.
+          </AlertDialogDescription>
+          <AlertDialogFooter className="gap-2.5 sm:space-x-0">
+            <AlertDialogCancel
+              disabled={send.isPending}
+              className={cn(
+                OUTLINE_BUTTON,
+                'mt-0 border-[#56636f] px-5 text-[#17212b] hover:bg-[#eef4f8]',
+                FOCUS
+              )}
+            >
+              Avbryt
+            </AlertDialogCancel>
+            <button
+              type="button"
+              onClick={() => sendTo && handleSend(sendTo)}
+              disabled={send.isPending}
+              className={cn(BLUE_BUTTON, 'min-w-40', FOCUS)}
+            >
+              {send.isPending ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" />
+              ) : (
+                <Send className="h-[18px] w-[18px]" />
+              )}
+              Skicka
+            </button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </article>
   )
 }
