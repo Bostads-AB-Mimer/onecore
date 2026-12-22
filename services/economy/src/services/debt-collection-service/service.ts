@@ -894,18 +894,31 @@ const getMainRentalProperty = (rentalProperties: RentalProperty[]) => {
   )
 }
 
+/**
+ * The lease id of the invoice's main rental property. Throws when none of the
+ * invoice's lease ids is for it: without a lease id the invoice would go to
+ * Sergel as F with an empty lease id in posts 129, 130 and 140. Only a
+ * Tenfast invoice can get there, since its rental properties come from the
+ * leases' rental objects rather than from the lease ids (in Tenfast test the
+ * two always agree).
+ */
 const getReferenceForInvoice = (
   leaseIds: string[],
   rentalProperties: RentalProperty[]
 ) => {
   const mainRentalProperty = getMainRentalProperty(rentalProperties)
-
-  return (
-    leaseIds.find(
-      (leaseId) =>
-        getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalPropertyId
-    ) ?? ''
+  const reference = leaseIds.find(
+    (leaseId) =>
+      getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalPropertyId
   )
+
+  if (!reference) {
+    throw new Error(
+      `No lease id for rental property ${mainRentalProperty.rentalPropertyId}`
+    )
+  }
+
+  return reference
 }
 
 const createInvoiceFromOtherInvoice = (

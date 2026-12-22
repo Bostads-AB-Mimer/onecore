@@ -53,6 +53,7 @@ import {
   createMockRentInvoiceRow,
   createMockRentInvoice,
   createMockRentalProperty,
+  createMockLease,
 } from './__mocks__/tenfast-adapter'
 
 import {
@@ -462,6 +463,30 @@ describe('Debt Collection Service', () => {
       expect(reference).toBe('REN-TAL-00-1001/04T4')
       // The period follows at a fixed place: 18 characters and a space
       expect(comment).toMatch(/^REN-TAL-00-1001\/04 \d{6}-\d{6} Enhet:/)
+    })
+
+    it("stops the file when no lease id is for the Tenfast lease's rental object", async () => {
+      // Arrange: the lease REN-TAL-00-1001/01 points at another rental object
+      getLease.mockResolvedValue({
+        ok: true,
+        data: createMockLease({ rentalPropertyId: 'OTH-ERP-00-2001' }),
+      })
+      getRentalProperty.mockResolvedValue({
+        ok: true,
+        data: createMockRentalProperty({ rentalPropertyId: 'OTH-ERP-00-2001' }),
+      })
+
+      // Act
+      const result = await enrichRentInvoices(validCsv)
+
+      // Assert
+      expect(result.ok).toBe(false)
+      if (!result.ok) {
+        expect(result.error.message).toBe(
+          'No lease id for rental property OTH-ERP-00-2001'
+        )
+      }
+      expect(generateInkassoSergelFile).not.toHaveBeenCalled()
     })
 
     describe('object type from Xpand', () => {
