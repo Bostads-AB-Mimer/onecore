@@ -1,9 +1,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 
 import {
   filterVacantApartments,
+  isFiltered,
   vacantApartmentFilterOptions,
   type BostadFilters,
 } from '../src/pages/bostad/filters'
@@ -18,7 +19,9 @@ const apartment = (
     area = null,
     district = null,
     publishedFrom,
+    street = `Gatan ${rentalObjectCode}`,
   }: {
+    street?: string | null
     area?: { code: string; name: string } | null
     district?: string | null
     // undefined: no listing at all; null: a draft without Publicera från
@@ -26,12 +29,15 @@ const apartment = (
   } = {}
 ): VacantApartment => ({
   rentalObjectCode,
-  address: {
-    street: `Gatan ${rentalObjectCode}`,
-    street2: null,
-    postalCode: '722 12',
-    city: 'Västerås',
-  },
+  address:
+    street === null
+      ? null
+      : {
+          street,
+          street2: null,
+          postalCode: '722 12',
+          city: 'Västerås',
+        },
   apartmentNumber: '1203',
   propertyCode: '123-456',
   propertyName: 'LINDAREN 2',
@@ -70,6 +76,7 @@ const NO_FILTERS: BostadFilters = {
   district: null,
   publishedFrom: null,
   publishedTo: null,
+  search: null,
 }
 const filters = (set: Partial<BostadFilters>): BostadFilters => ({
   ...NO_FILTERS,
@@ -106,6 +113,71 @@ describe('filterVacantApartments by area and district', () => {
     expect(codes(filterVacantApartments(placedRows, filters(set)))).toEqual(
       expected
     )
+  })
+})
+
+describe('filterVacantApartments by search', () => {
+  // UTH-384: street, objektsnummer and area name, as typed.
+  const searchRows = [
+    apartment('705-456-18-27', {
+      street: 'Vasagatan 12',
+      area: VASASTAN,
+      district: 'Norr',
+    }),
+    apartment('705-111-02-03', {
+      street: 'Storgatan 4',
+      area: CENTRUM,
+      district: 'Mitt',
+    }),
+    apartment('705-222-05-06', { street: null }),
+  ]
+
+  it.each<[string, string, string[]]>([
+    ['the street', 'storgatan', ['705-111-02-03']],
+    ['the objektsnummer', '456-18', ['705-456-18-27']],
+    ['the area name', 'vasastan', ['705-456-18-27']],
+    ['upper case against lower case text', 'STORGATAN 4', ['705-111-02-03']],
+    ['a search with spaces around it', '  vasagatan  ', ['705-456-18-27']],
+    [
+      'a row with no address, by its objektsnummer',
+      '222-05',
+      ['705-222-05-06'],
+    ],
+    ['nothing when the dashes are left out', '4561827', []],
+    ['nothing for the district', 'norr', []],
+    ['nothing for the postal code', '722 12', []],
+    ['nothing for the city', 'västerås', []],
+  ])('matches %s', (_, search, expected) => {
+    expect(
+      codes(filterVacantApartments(searchRows, filters({ search })))
+    ).toEqual(expected)
+  })
+
+  // guard: no search leaves the list alone.
+  it('keeps every row when the search is null', () => {
+    expect(
+      codes(filterVacantApartments(searchRows, filters({ search: null })))
+    ).toEqual(['705-456-18-27', '705-111-02-03', '705-222-05-06'])
+  })
+
+  it('applies the search together with the area filter', () => {
+    const rows = [
+      apartment('a-1', { street: 'Vasagatan 1', area: VASASTAN }),
+      apartment('a-2', { street: 'Vasagatan 2', area: CENTRUM }),
+      apartment('a-3', { street: 'Storgatan 3', area: CENTRUM }),
+    ]
+
+    expect(
+      codes(
+        filterVacantApartments(rows, filters({ search: 'vasa', area: 'C1' }))
+      )
+    ).toEqual(['a-2'])
+  })
+})
+
+describe('isFiltered', () => {
+  it('is true when only a search is set', () => {
+    expect(isFiltered(filters({ search: 'vasa' }))).toBe(true)
   })
 })
 
@@ -184,10 +256,17 @@ describe('vacantApartmentFilterOptions', () => {
 
 describe('useBostadFilters', () => {
   const renderAt = (url: string) =>
-    renderHook(() => ({ ...useBostadFilters(), location: useLocation() }), {
-      wrapper: ({ children }: { children: ReactNode }) =>
-        createElement(MemoryRouter, { initialEntries: [url] }, children),
-    })
+    renderHook(
+      () => ({
+        ...useBostadFilters(),
+        location: useLocation(),
+        navigationType: useNavigationType(),
+      }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) =>
+          createElement(MemoryRouter, { initialEntries: [url] }, children),
+      }
+    )
 
   const params = (search: string) => new URLSearchParams(search)
 
@@ -210,6 +289,7 @@ describe('useBostadFilters', () => {
       district: 'Mitt',
       publishedFrom: null,
       publishedTo: null,
+      search: null,
     })
   })
 
@@ -259,7 +339,51 @@ describe('useBostadFilters', () => {
       district: null,
       publishedFrom: null,
       publishedTo: null,
+      search: null,
     })
+  })
+
+  it.each([
+    ['trims the search from the link', '?search=%20vasa%20', 'vasa'],
+    ['reads a blank search as none', '?search=%20%20', null],
+    ['reads no search param as none', '', null],
+  ])('%s', (_, query, expected) => {
+    const { result } = renderAt(`/uthyrning/bostad${query}`)
+
+    expect(result.current.filters.search).toBe(expected)
+  })
+
+  it('replaces the history entry and drops page when asked to', () => {
+    // Arrange
+    const { result } = renderAt('/uthyrning/bostad?page=3&area=C1')
+    expect(result.current.navigationType).toBe('POP')
+
+    // Act
+    act(() => result.current.setFilter('search', 'vasa', { replace: true }))
+
+    // Assert
+    const search = params(result.current.location.search)
+    expect(search.get('search')).toBe('vasa')
+    expect(search.get('area')).toBe('C1')
+    expect(search.has('page')).toBe(false)
+    expect(result.current.navigationType).toBe('REPLACE')
+  })
+
+  it('pushes a history entry when replace is not asked for', () => {
+    const { result } = renderAt('/uthyrning/bostad')
+
+    act(() => result.current.setFilter('area', 'C1'))
+
+    expect(result.current.navigationType).toBe('PUSH')
+  })
+
+  it('clears the search with the other filters', () => {
+    const { result } = renderAt('/uthyrning/bostad?search=vasa&area=C1')
+
+    act(() => result.current.clearFilters())
+
+    expect(result.current.location.search).toBe('')
+    expect(result.current.filters.search).toBeNull()
   })
 
   it('shows no rows for an area from a link that no row has', () => {

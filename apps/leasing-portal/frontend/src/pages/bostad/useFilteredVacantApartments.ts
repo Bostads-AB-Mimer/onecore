@@ -16,7 +16,7 @@ const NO_ROWS: VacantApartment[] = []
 
 /**
  * The vacant-apartments list split into the Publicera and Schemalagda tabs
- * and narrowed by the Bostad filters in the URL. Filtered in the browser: the
+ * and narrowed by the Bostad filters and search in the URL (UTH-384). Filtered in the browser: the
  * whole list is already loaded for both tabs, and the options come from it.
  * totals are the unfiltered tab sizes, undefined until the list has loaded.
  */
@@ -24,6 +24,7 @@ export function useFilteredVacantApartments() {
   const { data, isPending, isError, error } = useVacantApartments()
   const { filters } = useBostadFilters()
   const filtered = isFiltered(filters)
+  const searched = filters.search !== null
 
   const lists = useMemo(() => {
     if (!data) {
@@ -46,5 +47,5 @@ export function useFilteredVacantApartments() {
     }
   }, [data, filters])
 
-  return { ...lists, filtered, isPending, isError, error }
+  return { ...lists, filtered, searched, isPending, isError, error }
 }

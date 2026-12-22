@@ -116,6 +116,7 @@ export function ScheduledListingsTable() {
   const {
     scheduled: rows,
     filtered,
+    searched,
     isPending,
     isError,
     error,
@@ -158,9 +159,11 @@ export function ScheduledListingsTable() {
         columns={columns}
         keyExtractor={getId}
         emptyMessage={
-          filtered
-            ? 'Inga annonser matchar filtren'
-            : 'Inga schemalagda annonser'
+          searched
+            ? 'Inga annonser matchar sökningen'
+            : filtered
+              ? 'Inga annonser matchar filtren'
+              : 'Inga schemalagda annonser'
         }
       />
       <EditListingDialog apartment={editing} onClose={() => setEditing(null)} />

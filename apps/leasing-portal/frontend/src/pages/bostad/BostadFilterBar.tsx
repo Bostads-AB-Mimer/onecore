@@ -17,9 +17,11 @@ import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale'
 import { CalendarIcon, X } from 'lucide-react'
 
+import { BostadSearchInput } from './BostadSearchInput'
 import { isFiltered, type BostadFilters } from './filters'
 
 type FilterKey = keyof BostadFilters
+type ChangeOptions = { replace?: boolean }
 
 // The range Calendar's mode="range" selects (react-day-picker's DateRange,
 // which this package does not depend on directly).
@@ -48,7 +50,11 @@ function PublishedFilter({
 }: {
   from: string | null
   to: string | null
-  onChange: (key: FilterKey, value: string | null) => void
+  onChange: (
+    key: FilterKey,
+    value: string | null,
+    options?: ChangeOptions
+  ) => void
 }) {
   const [open, setOpen] = useState(false)
   // yyyy-MM-dd as a local day, so the calendar marks the day that was picked.
@@ -104,7 +110,8 @@ function PublishedFilter({
   )
 }
 
-/** The filter row above the Bostad tabs: Område, Distrikt and Publicerad. */
+/** The filter card above the Bostad tabs: the search box (UTH-384), then
+ * Område, Distrikt and Publicerad. */
 export function BostadFilterBar({
   filters,
   options,
@@ -113,15 +120,32 @@ export function BostadFilterBar({
 }: {
   filters: BostadFilters
   options: { areas: { code: string; name: string }[]; districts: string[] }
-  onChange: (key: FilterKey, value: string | null) => void
+  onChange: (
+    key: FilterKey,
+    value: string | null,
+    options?: ChangeOptions
+  ) => void
   onClear: () => void
 }) {
   const pick = (key: FilterKey) => (value: string) =>
     onChange(key, value === ALL ? null : value)
 
+  // A new key remounts the search box on "Rensa filter", which empties it and
+  // drops a keystroke still waiting on the debounce.
+  const [clearCount, setClearCount] = useState(0)
+  const clear = () => {
+    setClearCount((count) => count + 1)
+    onClear()
+  }
+
   return (
     <Card>
-      <CardContent className="pt-6">
+      <CardContent className="space-y-3 pt-6">
+        <BostadSearchInput
+          key={clearCount}
+          value={filters.search}
+          onChange={(value) => onChange('search', value, { replace: true })}
+        />
         <div className="flex flex-wrap gap-3">
           <Select value={filters.area ?? ALL} onValueChange={pick('area')}>
             <SelectTrigger aria-label="Område" className="w-[180px]">
@@ -162,7 +186,7 @@ export function BostadFilterBar({
               variant="ghost"
               size="sm"
               className="h-10 gap-1"
-              onClick={onClear}
+              onClick={clear}
             >
               <X className="h-4 w-4" />
               Rensa filter

@@ -11,7 +11,7 @@ const asDay = (value: string | null) =>
     ? value
     : null
 
-/** The Bostad filters, kept in the URL (area, district, publishedFrom,
+/** The Bostad filters, kept in the URL (search, area, district, publishedFrom,
  * publishedTo) so they survive a tab switch and can be linked to. */
 export function useBostadFilters() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -29,6 +29,7 @@ export function useBostadFilters() {
     const read = (key: keyof BostadFilters) =>
       searchParams.get(key)?.trim() || null
     return {
+      search: read('search'),
       area: read('area'),
       district: read('district'),
       publishedFrom: asDay(read('publishedFrom')),
@@ -37,14 +38,18 @@ export function useBostadFilters() {
   }, [searchParams])
 
   const setFilter = useCallback(
-    (key: (typeof BOSTAD_FILTER_KEYS)[number], value: string | null) => {
+    (
+      key: (typeof BOSTAD_FILTER_KEYS)[number],
+      value: string | null,
+      options?: { replace?: boolean }
+    ) => {
       const next = new URLSearchParams(latest.current)
       if (value === null || value === '') next.delete(key)
       else next.set(key, value)
       // A narrower list starts on its first page.
       next.delete('page')
       latest.current = next
-      setSearchParams(next, { state })
+      setSearchParams(next, { state, replace: options?.replace })
     },
     [setSearchParams, state]
   )
