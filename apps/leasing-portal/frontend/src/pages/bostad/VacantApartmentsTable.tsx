@@ -17,12 +17,9 @@ import { MoreHorizontal } from 'lucide-react'
 import { QueryError } from '../QueryError'
 import { EditListingDialog } from './EditListingDialog'
 import { formatDate, formatRent, tenureLabel } from './format'
-import { splitVacantApartments } from './scheduled'
 import { useCreateListing } from './useCreateListing'
-import {
-  useVacantApartments,
-  type VacantApartment,
-} from './useVacantApartments'
+import { useFilteredVacantApartments } from './useFilteredVacantApartments'
+import type { VacantApartment } from './useVacantApartments'
 
 // Approximated from the design's colors with the variants @onecore/ui already
 // has — not a 1:1 palette match, but close enough without adding new ones.
@@ -153,19 +150,20 @@ const buildColumns = (
   },
 ]
 
-const NO_ROWS: VacantApartment[] = []
 const getId = (a: VacantApartment) => a.rentalObjectCode
 
 export function VacantApartmentsTable() {
-  const { data, isPending, isError, error } = useVacantApartments()
   // Scheduled listings share the list but have their own tab.
-  const rows = useMemo(
-    () => (data ? splitVacantApartments(data).toPublish : NO_ROWS),
-    [data]
-  )
+  const {
+    toPublish: rows,
+    filtered,
+    isPending,
+    isError,
+    error,
+  } = useFilteredVacantApartments()
   const selection = useRowSelection(rows, getId)
-  // Rows leave this list when they are published or scheduled; a stale tick
-  // must not linger.
+  // Rows leave this list when they are published or scheduled, or when a
+  // filter changes; a stale tick must not linger.
   const { clear } = selection
   useEffect(() => clear(), [rows, clear])
 
@@ -220,7 +218,11 @@ export function VacantApartmentsTable() {
         columns={columns}
         keyExtractor={getId}
         selection={selection}
-        emptyMessage="Inga lediga lägenheter att publicera"
+        emptyMessage={
+          filtered
+            ? 'Inga annonser matchar filtren'
+            : 'Inga lediga lägenheter att publicera'
+        }
       />
       {/* Actions arrive with the next step (skapa annons för valda). */}
       <BulkActionBar

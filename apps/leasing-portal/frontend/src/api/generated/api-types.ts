@@ -75,6 +75,7 @@ export interface paths {
                 constructionYear: number | null
                 marketAreaCode: string | null
                 marketAreaName: string | null
+                district: string | null
                 residenceTypeName: string | null
                 roomCount: number | null
                 floor: string | null

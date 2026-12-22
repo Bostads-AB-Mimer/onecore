@@ -206,6 +206,7 @@ export const ResidenceBatchItemSchema = z.object({
   floor: z.string().nullable(),
   elevator: z.boolean().nullable(),
   area: z.number().nullable(), // BOA, m²
+  district: z.string().nullable(), // bafen.distrikt, "Distrikt"
 })
 
 export type ResidenceBatchItem = z.infer<typeof ResidenceBatchItemSchema>

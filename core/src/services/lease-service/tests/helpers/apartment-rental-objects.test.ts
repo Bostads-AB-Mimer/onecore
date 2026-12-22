@@ -29,6 +29,7 @@ const residence = (
   floor: '2',
   elevator: true,
   area: 77,
+  district: null,
   ...overrides,
 })
 

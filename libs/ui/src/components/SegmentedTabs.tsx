@@ -7,6 +7,8 @@ export interface SegmentedTab {
   value: string
   label: string
   count?: number
+  /** Shown in the count badge instead of `count` when set, e.g. "3 av 12". */
+  countLabel?: string
   icon?: ComponentType<{ className?: string }>
   disabled?: boolean
 }
@@ -50,7 +52,7 @@ export function SegmentedTabs({
           <>
             {tab.icon && <tab.icon className="h-4 w-4" />}
             {tab.label}
-            {tab.count !== undefined && (
+            {(tab.countLabel !== undefined || tab.count !== undefined) && (
               <span
                 className={cn(
                   'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold',
@@ -59,7 +61,7 @@ export function SegmentedTabs({
                     : 'bg-slate-200 text-muted-foreground'
                 )}
               >
-                {tab.count}
+                {tab.countLabel ?? tab.count}
               </span>
             )}
           </>

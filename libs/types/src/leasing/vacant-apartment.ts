@@ -29,6 +29,7 @@ export const VacantApartmentSchema = z.object({
   constructionYear: z.number().nullable(), // Byggnadsår, from the building (babyg)
   marketAreaCode: z.string().nullable(),
   marketAreaName: z.string().nullable(), // "Område" in the UI
+  district: z.string().nullable(), // bafen.distrikt, "Distrikt" in the UI
   residenceTypeName: z.string().nullable(), // "3 rum och kök"
   roomCount: z.number().nullable(),
   floor: z.string().nullable(),

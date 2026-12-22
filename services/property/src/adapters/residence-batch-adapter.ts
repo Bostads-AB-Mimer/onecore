@@ -30,6 +30,7 @@ type Row = {
   floor: string | null
   elevator: number | null
   area: number | Prisma.Decimal | null
+  district: string | null
 }
 
 const codeAndName = (code: string | null, name: string | null) =>
@@ -67,12 +68,15 @@ const toItem = (row: Row): ResidenceBatchItem => ({
   floor: row.floor,
   elevator: row.elevator == null ? null : row.elevator !== 0,
   area: row.area == null ? null : Number(row.area),
+  // trimStrings turns a blank distrikt into '', which is no district.
+  district: row.district || null,
 })
 
 /**
  * Residences by rental id, any count, in one query; unknown or non-residence
- * ids are absent. Every join is 1:1 on keycmobj except address and BOA, which
- * TOP 1 collapses so a duplicate source row cannot multiply results.
+ * ids are absent. Every join is 1:1 on keycmobj except address, BOA and
+ * district (bafen), which TOP 1 collapses so a duplicate source row cannot
+ * multiply results.
  */
 export const getResidencesByRentalIds = async (
   rentalIds: string[]
@@ -105,7 +109,8 @@ export const getResidencesByRentalIds = async (
             gt.roomcount AS roomCount,
             lg.uppgang   AS floor,
             lg.hiss      AS elevator,
-            boa.value    AS area
+            boa.value    AS area,
+            fen.distrikt AS district
           FROM dbo.babuf b
           INNER JOIN dbo.balgh lg ON lg.keycmobj = b.keycmobj
           LEFT JOIN dbo.balgt gt ON gt.keybalgt = lg.keybalgt
@@ -135,6 +140,11 @@ export const getResidencesByRentalIds = async (
             WHERE val.keycode = b.keycmobj
               AND val.keycmvat = 'BOA'
           ) boa
+          OUTER APPLY (
+            SELECT TOP 1 fen.distrikt
+            FROM dbo.bafen fen
+            WHERE fen.code = b.fencode
+          ) fen
           WHERE b.deletemark = 0
             AND b.keycmobj = b.keyobjlgh
             AND ${operatingCompanyFilter('b.cmpcode')}
