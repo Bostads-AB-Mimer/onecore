@@ -1155,7 +1155,8 @@ describe('student lists', () => {
       .send({ recipient: savedSettings.recipient })
 
     expect(res.status).toBe(200)
-    expect(list).toHaveBeenCalled()
+    // Only the vacant apartments: reading every one is slow.
+    expect(list).toHaveBeenCalledWith({ onlyVacant: true })
     expect(leasingAdapter.getListSettings).toHaveBeenCalledWith(
       'student-apartments'
     )

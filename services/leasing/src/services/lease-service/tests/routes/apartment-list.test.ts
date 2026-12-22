@@ -37,6 +37,28 @@ describe('GET /apartments/tenfast-list', () => {
     expect(res.body.content).toEqual([apartment])
   })
 
+  it('reads only vacant apartments when onlyVacant=true', async () => {
+    const list = jest
+      .spyOn(tenfastAdapter, 'getApartmentList')
+      .mockResolvedValueOnce({ ok: true, data: [] })
+
+    await request(app.callback()).get(
+      '/apartments/tenfast-list?onlyVacant=true'
+    )
+
+    expect(list).toHaveBeenCalledWith({ onlyVacant: true })
+  })
+
+  it('reads every apartment without onlyVacant', async () => {
+    const list = jest
+      .spyOn(tenfastAdapter, 'getApartmentList')
+      .mockResolvedValueOnce({ ok: true, data: [] })
+
+    await request(app.callback()).get('/apartments/tenfast-list')
+
+    expect(list).toHaveBeenCalledWith({ onlyVacant: false })
+  })
+
   it('responds with 500 when Tenfast cannot be read', async () => {
     jest.spyOn(tenfastAdapter, 'getApartmentList').mockResolvedValueOnce({
       ok: false,
