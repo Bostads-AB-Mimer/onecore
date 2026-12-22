@@ -50,7 +50,7 @@ God man och förvaltare läses men används inte av scriptet. De når Tenfast n�
 ### create — avtalet skapas
 
 1. Avtalet läses i Xpand. Saknas det, eller saknar det startdatum, blir det fel (404 respektive 400) och raden köas.
-2. Hittas ett makulerat (`voided`) avtal med samma kontraktsnummer i Tenfast skriver Leasing ingenting, oavsett startdatum, och svarar 409 `lease-number-taken` (se nedan). Finns ett annat avtal med samma kontraktsnummer redan i Tenfast, med samma startdatum (som svenska kalenderdagar), skapas inget nytt — steg 3–5 hoppas över. Har det ett annat startdatum skriver Leasing ingenting och raden köas. Svaret beror på avtalets status i Tenfast:
+2. Hittas ett makulerat (`voided`) avtal med samma kontraktsnummer i Tenfast skriver Leasing ingenting, oavsett startdatum, och svarar 409 `lease-number-taken` (se nedan). Finns ett annat avtal med samma kontraktsnummer redan i Tenfast, med samma startdatum (som svenska kalenderdagar), skapas inget nytt — steg 3–5 hoppas över och avtalet lämnas som det är, så det får inte heller hyresobjektets hyresfria period. Har det ett annat startdatum skriver Leasing ingenting och raden köas. Svaret beror på avtalets status i Tenfast:
    - **`terminated`, `archived` eller `terminationScheduled`:** numret är upptaget av ett äldre avtal. Leasing svarar 409 `lease-number-taken` (se nedan).
    - **Annan status, t.ex. `active` eller `upcoming`:** det kan vara samma avtal med flyttat startdatum. Leasing svarar 409 `lease-start-date-mismatch` med status och båda datumen. Felmejlet säger att avtalet inte ska döpas om, utan att man kontrollerar om det är samma avtal och i så fall rättar startdatumet i Tenfast. Nästa återförsök bekräftar ändringen. Ger kön upp efter 30 dagar säger mejlet att startdatumet rättas för hand.
 3. Hyresgästen slås upp i Tenfast på kontaktkod. Saknas hen importeras hen från ONECore (`import-contact`).
@@ -59,6 +59,7 @@ God man och förvaltare läses men används inte av scriptet. De når Tenfast n�
    - Xpands kontraktsnummer som `externalId` — nyckeln som `terminate` och `void` senare slår upp på,
    - startdatum från Xpand,
    - hyresrader kopierade från hyresobjektet i Tenfast, med radens `consolidationLabel` (summering på avin),
+   - hyresobjektets hyresfria period (`rentFreePeriod`), när det har en — Tenfast läser perioden bara från avtalet, så utan den debiteras hyra även de dagarna,
    - avisering via Strålfors (`aviseringsTyp: "stralfors"`) — utan den sätter Tenfast "Aviseras ej",
    - månadsavisering, två veckor i förskott.
 

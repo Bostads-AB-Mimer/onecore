@@ -51,6 +51,11 @@ export const TenfastTenantSchema = z.object({
   invoiceEmail: z.string().optional().nullable(),
 })
 
+const TenfastRentFreePeriodSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+})
+
 export const TenfastRentalObjectSchema = z.object({
   _id: z.string(),
   externalId: z.string(),
@@ -83,6 +88,7 @@ export const TenfastRentalObjectSchema = z.object({
     )
     .optional(), // We omit tenants and rental objects to avoid circular reference, also we don't need them in the context of rental object
   displayName: z.string().optional(),
+  rentFreePeriod: TenfastRentFreePeriodSchema.nullish(),
 })
 
 export const TenfastRentalObjectWithEstateSchema =
