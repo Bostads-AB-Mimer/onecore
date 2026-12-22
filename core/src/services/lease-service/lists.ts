@@ -372,7 +372,7 @@ const LISTS: Record<string, ListDefinition> = {
   'student-apartments': {
     sheetName: 'Studentlägenheter',
     header: XPAND_VACANCY_HEADER,
-    fileStem: 'studentlagenheter',
+    fileStem: 'Studentlagenheter',
     subject: (date) => `Lediga studentlägenheter ${date}`,
     body: studentEmailBody('lediga studentlägenheter'),
     unavailableReason: 'list-unavailable',
@@ -389,7 +389,7 @@ const LISTS: Record<string, ListDefinition> = {
   'student-parking': {
     sheetName: 'Studentbilplatser',
     header: XPAND_VACANCY_HEADER,
-    fileStem: 'studentbilplatser',
+    fileStem: 'Studentbilplatser',
     subject: (date) => `Lediga bilplatser studentområde ${date}`,
     body: studentEmailBody('lediga bilplatser i studentområdet'),
     unavailableReason: 'list-unavailable',
@@ -448,7 +448,7 @@ const buildListFile = async (
     ok: true,
     data: {
       buffer,
-      filename: `${list.fileStem}-${date}.xlsx`,
+      filename: `${list.fileStem} ${date}.xlsx`,
       rowCount: rows.length,
     },
   }
@@ -529,7 +529,7 @@ export const routes = (router: KoaRouter) => {
    *             schema:
    *               type: integer
    *           Content-Disposition:
-   *             description: attachment; filename="{name}-yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas)
+   *             description: attachment; filename="{name} yyyy-mm-dd.xlsx" (Lediga bilplatser for securitas)
    *             schema:
    *               type: string
    *         content:

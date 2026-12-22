@@ -45,7 +45,7 @@ const toError = (response: Response, error: unknown) => {
 }
 
 // Core names the file in Content-Disposition, e.g.
-// attachment; filename="Lediga bilplatser-2026-12-09.xlsx".
+// attachment; filename="Lediga bilplatser 2026-12-09.xlsx".
 const filenameFrom = (header: string | null): string | null =>
   header?.match(/filename="([^"]+)"/)?.[1] ?? null
 

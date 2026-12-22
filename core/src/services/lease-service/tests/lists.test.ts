@@ -161,7 +161,7 @@ describe('GET /lists/securitas', () => {
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toContain(XLSX_TYPE)
     expect(res.headers['content-disposition']).toContain(
-      `Lediga bilplatser-${today}.xlsx`
+      `Lediga bilplatser ${today}.xlsx`
     )
     expect(res.headers['x-row-count']).toBe('2')
     expect(exported().sheetName).toBe('Securitas')
@@ -569,7 +569,7 @@ describe('POST /lists/securitas/send', () => {
     expect(res.body.content).toEqual({
       recipient: 'securitas@exempel.se',
       rowCount: 2,
-      filename: `Lediga bilplatser-${today}.xlsx`,
+      filename: `Lediga bilplatser ${today}.xlsx`,
     })
     expect(send).toHaveBeenCalledTimes(1)
     const [email] = send.mock.calls[0]
@@ -593,7 +593,7 @@ describe('POST /lists/securitas/send', () => {
       ].join('\n')
     )
     expect(email.attachments).toHaveLength(1)
-    expect(email.attachments![0].name).toBe(`Lediga bilplatser-${today}.xlsx`)
+    expect(email.attachments![0].name).toBe(`Lediga bilplatser ${today}.xlsx`)
     expect(email.attachments![0].data).toBe(FILE)
   })
 
@@ -1056,7 +1056,7 @@ describe('student lists', () => {
     expect(res.headers['content-type']).toBe(XLSX_TYPE)
     expect(res.headers['x-row-count']).toBe('1')
     expect(res.headers['content-disposition']).toBe(
-      `attachment; filename="studentbilplatser-${today}.xlsx"`
+      `attachment; filename="Studentbilplatser ${today}.xlsx"`
     )
     expect(exported().sheetName).toBe('Studentbilplatser')
     const headers = exported().columns.map(({ header }) => header)
@@ -1125,7 +1125,7 @@ describe('student lists', () => {
     expect(leasingAdapter.getListSettings).toHaveBeenCalledWith(
       'student-apartments'
     )
-    expect(res.body.content.filename).toBe(`studentlagenheter-${today}.xlsx`)
+    expect(res.body.content.filename).toBe(`Studentlagenheter ${today}.xlsx`)
     const [email] = send.mock.calls[0]
     expect(email.subject).toBe(`Lediga studentlägenheter ${today}`)
     expect(email.body).toBe(

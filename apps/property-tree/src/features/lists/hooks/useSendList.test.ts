@@ -66,7 +66,7 @@ describe('useSendList', () => {
     serviceMock.send.mockResolvedValue({
       recipient: 'securitas@exempel.se',
       rowCount: 2,
-      filename: 'Lediga bilplatser-2026-12-09.xlsx',
+      filename: 'Lediga bilplatser 2026-12-09.xlsx',
     })
     renderHook()
 
