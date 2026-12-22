@@ -377,7 +377,10 @@ const LISTS: Record<string, ListDefinition> = {
     body: studentEmailBody('lediga studentlägenheter'),
     unavailableReason: 'list-unavailable',
     rows: async () => {
-      const apartments = await leasingAdapter.getApartmentList()
+      // Only the vacant ones: every apartment is some 25 pages from Tenfast.
+      const apartments = await leasingAdapter.getApartmentList({
+        onlyVacant: true,
+      })
       if (!apartments.ok) return null
       // Blocks only for the few vacant ones: reading every block is slow.
       const vacant = vacantStudentApartments(apartments.data)

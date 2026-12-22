@@ -30,6 +30,7 @@ type ErrorBody = { error?: string }
 type paths = {
   '/apartments/tenfast-list': {
     get: {
+      parameters: { query?: { onlyVacant?: boolean } }
       responses: {
         200: {
           content: { 'application/json': { content: ApartmentListItem[] } }
@@ -46,12 +47,20 @@ const client = () =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-/** Every apartment, vacant or not, with when each is vacant. */
-const getApartmentList = async (): Promise<
+/**
+ * Every apartment, vacant or not, with when each is vacant. With onlyVacant
+ * only those vacant now or later, which leasing reads far faster; others
+ * may still come along with no vacantFrom.
+ */
+const getApartmentList = async ({
+  onlyVacant = false,
+}: { onlyVacant?: boolean } = {}): Promise<
   AdapterResult<ApartmentListItem[], 'unknown'>
 > => {
   try {
-    const { data, response } = await client().GET('/apartments/tenfast-list')
+    const { data, response } = await client().GET('/apartments/tenfast-list', {
+      params: { query: onlyVacant ? { onlyVacant: true } : {} },
+    })
 
     if (!response.ok || !data) {
       logger.error(

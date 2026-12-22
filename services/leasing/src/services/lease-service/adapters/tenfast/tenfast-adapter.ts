@@ -19,6 +19,8 @@ import {
   TenfastRentalObjectByRentalObjectCodeResponseSchema,
   TenfastApartmentListResponseSchema,
   TenfastParkingSpaceListResponseSchema,
+  TenfastTerminatingApartmentLeasesResponseSchema,
+  TenfastTerminatingParkingSpaceLeasesResponseSchema,
   TenfastTagSchema,
   TenfastTag,
   TenfastArticleSchema,
@@ -878,21 +880,79 @@ const listVacantFrom = (
   return vacantFrom ? toDay(vacantFrom) : null
 }
 
+export type ListFetchOptions = {
+  // Only the objects that are vacant now or later: those Tenfast marks vacant
+  // or soon vacant, and those whose lease has been given notice. A few pages
+  // instead of every object. Objects with no vacantFrom can still come along.
+  onlyVacant?: boolean
+}
+
+/**
+ * The objects of a list from Tenfast: every object of the type, or with
+ * onlyVacant those vacant or soon vacant plus those on a lease given notice.
+ * Tenfast keeps the latter `occupied` until the lease ends, as
+ * getVacantRentalObjectRecords also finds. Such an object comes with that
+ * lease as its leases; one in both sources is kept once, its own record
+ * first.
+ */
+const fetchListRecords = async <
+  RecordsSchema extends
+    | typeof TenfastParkingSpaceListResponseSchema
+    | typeof TenfastApartmentListResponseSchema,
+>(
+  typ: string,
+  recordsSchema: RecordsSchema,
+  terminatingSchema:
+    | typeof TenfastTerminatingParkingSpaceLeasesResponseSchema
+    | typeof TenfastTerminatingApartmentLeasesResponseSchema,
+  onlyVacant: boolean
+): Promise<z.output<RecordsSchema>['records']> => {
+  type ListRecord = z.output<RecordsSchema>['records'][number]
+  const objectsUrl = (states: string) => (paginate: string | null) =>
+    `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${typ}${states}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`
+  if (!onlyVacant)
+    return (await fetchAllPages(objectsUrl(''), recordsSchema)) as ListRecord[]
+
+  const [vacant, terminating] = await Promise.all([
+    fetchAllPages(
+      objectsUrl('&states=vacant,soon-vacant'),
+      recordsSchema
+    ) as Promise<ListRecord[]>,
+    fetchAllPages(
+      (paginate) =>
+        `${tenfastBaseUrl}/v1/hyresvard/avtal/search?hyresvard=${tenfastCompanyId}&filter[stage]=terminationScheduled&filter[hyresobjekt][typ]=${typ}&populate=hyresobjekt&paginate=${paginate}`,
+      terminatingSchema
+    ),
+  ])
+  const seen = new Set(vacant.map((record) => record.externalId))
+  const given = terminating.flatMap(({ hyresobjekt, ...lease }) =>
+    (hyresobjekt ?? []).flatMap((object: { externalId: string }) => {
+      if (seen.has(object.externalId)) return []
+      seen.add(object.externalId)
+      return [{ ...object, avtal: [lease] } as ListRecord]
+    })
+  )
+  return [...vacant, ...given]
+}
+
 /**
  * Every parking space straight from Tenfast, vacant or not, with when each
  * is vacant (listVacantFrom, the vacant list's rule, next tenants included)
  * and the end and wished move-out of its last lease. Nothing is left out for
  * blocks: a list takes what it needs.
  */
-export const getParkingSpaceList = async (): Promise<
+export const getParkingSpaceList = async ({
+  onlyVacant = false,
+}: ListFetchOptions = {}): Promise<
   AdapterResult<ParkingSpaceListItem[], 'could-not-get-parking-space-list'>
 > => {
   try {
     const [records, nextLeases] = await Promise.all([
-      fetchAllPages(
-        (paginate) =>
-          `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=${RentalObjectType.ParkingSpace}&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
-        TenfastParkingSpaceListResponseSchema
+      fetchListRecords(
+        RentalObjectType.ParkingSpace,
+        TenfastParkingSpaceListResponseSchema,
+        TenfastTerminatingParkingSpaceLeasesResponseSchema,
+        onlyVacant
       ),
       fetchNextLeases(RentalObjectType.ParkingSpace),
     ])
@@ -952,17 +1012,20 @@ export type ApartmentListItem = {
  * of its last lease. That end comes from the object's own leases, of which
  * includeAvtal gives only the 10 latest.
  */
-export const getApartmentList = async (): Promise<
+export const getApartmentList = async ({
+  onlyVacant = false,
+}: ListFetchOptions = {}): Promise<
   AdapterResult<ApartmentListItem[], 'could-not-get-apartment-list'>
 > => {
   try {
     // Tenfast's type for apartments here is 'bostad': this endpoint answers
     // 400 to RentalObjectType.Apartment ('lägenhet').
     const [records, nextLeases] = await Promise.all([
-      fetchAllPages(
-        (paginate) =>
-          `${tenfastBaseUrl}/v1/hyresvard/hyresobjekt?hyresvard=${tenfastCompanyId}&typ=bostad&includeAvtal=all&populate=fastighet&limit=${TENFAST_MAX_PAGE_SIZE}&paginate=${paginate}`,
-        TenfastApartmentListResponseSchema
+      fetchListRecords(
+        'bostad',
+        TenfastApartmentListResponseSchema,
+        TenfastTerminatingApartmentLeasesResponseSchema,
+        onlyVacant
       ),
       // No type filter: which type the lease search takes for apartments
       // ('lägenhet' or 'bostad') is not known, and leases on other objects

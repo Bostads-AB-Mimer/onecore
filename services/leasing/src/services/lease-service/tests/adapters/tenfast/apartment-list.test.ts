@@ -267,3 +267,108 @@ describe(tenfastAdapter.getApartmentList, () => {
     expect(result).toEqual({ ok: false, err: 'could-not-get-apartment-list' })
   })
 })
+
+describe('getApartmentList with onlyVacant', () => {
+  beforeEach(() => (request as jest.Mock).mockReset())
+
+  const studentApartment = (externalId: string, avtal: unknown[] = []) => ({
+    externalId,
+    postadress: 'Kopparbergsvägen 41',
+    subType: '1 rum-och-kokvrå',
+    fastighet: { fastighetsbeteckning: 'VALSBORG 10' },
+    kvm: 24.5,
+    category: { code: 'STUD', label: 'Studentbostad' },
+    avtal,
+  })
+
+  // A lease given notice, ending 2027-01-31, on the objects given.
+  const givenNotice = (objects: unknown[]) => ({
+    externalId: 'lease-ending',
+    stage: 'terminationScheduled',
+    endDate: '2027-01-31T00:00:00.000Z',
+    cancellation: { preferredMoveOutDate: '2027-01-31T00:00:00.000Z' },
+    hyresobjekt: objects,
+  })
+
+  // Objects for the object list, leases given notice for that search, no
+  // next tenants for the other lease search.
+  const answerVacant = (objects: unknown[], terminating: unknown[]) =>
+    (request as jest.Mock).mockImplementation(({ url }: { url: string }) =>
+      Promise.resolve(
+        decodeURIComponent(url).includes('filter[stage]=terminationScheduled')
+          ? searchPage(terminating)
+          : url.includes('/avtal/search')
+            ? searchPage([])
+            : page(objects)
+      )
+    )
+
+  const urls = () =>
+    (request as jest.Mock).mock.calls.map(([config]) =>
+      decodeURIComponent(config.url)
+    )
+
+  it('asks Tenfast only for vacant and soon vacant apartments', async () => {
+    answerVacant([], [])
+
+    await tenfastAdapter.getApartmentList({ onlyVacant: true })
+
+    expect(urls()).toContainEqual(
+      expect.stringContaining('typ=bostad&states=vacant,soon-vacant')
+    )
+    expect(urls()).toContainEqual(
+      expect.stringContaining(
+        'filter[stage]=terminationScheduled&filter[hyresobjekt][typ]=bostad'
+      )
+    )
+  })
+
+  it('adds the apartments on a lease given notice, which Tenfast keeps occupied', async () => {
+    const { avtal, ...occupied } = studentApartment('501-001-01-0307')
+    void avtal
+    answerVacant([], [givenNotice([occupied])])
+
+    const result = await tenfastAdapter.getApartmentList({ onlyVacant: true })
+
+    expect(result).toEqual({
+      ok: true,
+      data: [
+        expect.objectContaining({
+          rentalObjectCode: '501-001-01-0307',
+          category: 'STUD',
+          estate: 'VALSBORG 10',
+          vacantFrom: '2027-02-01',
+          lastLeaseEnd: '2027-01-31',
+          preferredMoveOut: '2027-01-31',
+        }),
+      ],
+    })
+  })
+
+  it('keeps an apartment in both answers once, as its own record', async () => {
+    const own = studentApartment('306-001-01-0101')
+    const { avtal, ...sameObject } = own
+    void avtal
+    answerVacant([own], [givenNotice([sameObject])])
+
+    const result = await tenfastAdapter.getApartmentList({ onlyVacant: true })
+
+    expect(result.ok && result.data).toEqual([
+      expect.objectContaining({
+        rentalObjectCode: '306-001-01-0101',
+        lastLeaseEnd: null,
+      }),
+    ])
+  })
+
+  it('reads every apartment without onlyVacant', async () => {
+    answerVacant([], [])
+
+    await tenfastAdapter.getApartmentList()
+
+    expect(urls().some((url) => url.includes('states='))).toBe(false)
+    expect(urls().some((url) => url.includes('terminationScheduled'))).toBe(
+      false
+    )
+  })
+})

@@ -421,9 +421,19 @@ export const routes = (router: KoaRouter) => {
    *       free for a new lease, yyyy-mm-dd, null if not vacant or claimed by
    *       a next tenant, signed or not, as in /vacant-parkingspaces), and the
    *       end and wished move-out day of the lease that ends last, also one
-   *       that already ended.
+   *       that already ended. With onlyVacant=true only the apartments
+   *       vacant now or later: those Tenfast marks vacant or soon vacant and
+   *       those on a lease given notice, which reads a few pages instead of
+   *       every apartment.
    *     tags:
    *       - Listings
+   *     parameters:
+   *       - in: query
+   *         name: onlyVacant
+   *         required: false
+   *         schema:
+   *           type: boolean
+   *         description: Only apartments vacant now or later.
    *     responses:
    *       '200':
    *         description: The apartments.
@@ -464,7 +474,9 @@ export const routes = (router: KoaRouter) => {
    */
   router.get('/apartments/tenfast-list', async (ctx) => {
     const metadata = generateRouteMetadata(ctx)
-    const result = await tenfastAdapter.getApartmentList()
+    const result = await tenfastAdapter.getApartmentList({
+      onlyVacant: ctx.query.onlyVacant === 'true',
+    })
 
     if (!result.ok) {
       ctx.status = 500

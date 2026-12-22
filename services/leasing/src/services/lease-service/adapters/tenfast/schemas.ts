@@ -352,28 +352,28 @@ const TenfastLeaseStageSchema = z.object({
 // type (subType, e.g. Besöksparkering), stadsdel and Tenfast's states, plus
 // the leases that decide when it is vacant. Lenient: one odd record must not
 // fail the whole list.
-export const TenfastParkingSpaceListResponseSchema = z.object({
-  records: z.array(
-    z.object({
-      externalId: z.string(),
-      postadress: z.string().nullish(),
-      subType: z.string().nullish(),
+const ParkingSpaceListRecordSchema = z.object({
+  externalId: z.string(),
+  postadress: z.string().nullish(),
+  subType: z.string().nullish(),
+  stadsdel: z.string().nullish(),
+  states: z.array(z.string()).nullish().catch(null),
+  // An object when populate=fastighet resolves it, otherwise an id.
+  fastighet: z
+    .object({
       stadsdel: z.string().nullish(),
-      states: z.array(z.string()).nullish().catch(null),
-      // An object when populate=fastighet resolves it, otherwise an id.
-      fastighet: z
-        .object({
-          stadsdel: z.string().nullish(),
-          fastighetsbeteckning: z.string().nullish(),
-        })
-        .nullish()
-        .catch(null),
-      kvm: z.number().nullish().catch(null),
-      // Only the code is used; lenient so an odd category can't fail the list.
-      category: z.object({ code: z.string() }).nullish().catch(null),
-      avtal: z.array(TenfastLeaseStageSchema).nullish(),
+      fastighetsbeteckning: z.string().nullish(),
     })
-  ),
+    .nullish()
+    .catch(null),
+  kvm: z.number().nullish().catch(null),
+  // Only the code is used; lenient so an odd category can't fail the list.
+  category: z.object({ code: z.string() }).nullish().catch(null),
+  avtal: z.array(TenfastLeaseStageSchema).nullish(),
+})
+
+export const TenfastParkingSpaceListResponseSchema = z.object({
+  records: z.array(ParkingSpaceListRecordSchema),
   next: z.string().nullable(),
   totalCount: z.number(),
 })
@@ -381,25 +381,45 @@ export const TenfastParkingSpaceListResponseSchema = z.object({
 // Every apartment with what a list of them shows: code, street address, type
 // (subType), property designation, area and category (e.g. STUD), plus the
 // leases that decide when it is vacant. Lenient like the parking space list.
+const ApartmentListRecordSchema = z.object({
+  externalId: z.string(),
+  postadress: z.string().nullish(),
+  subType: z.string().nullish(),
+  // An object when populate=fastighet resolves it, otherwise an id.
+  fastighet: z
+    .object({ fastighetsbeteckning: z.string().nullish() })
+    .nullish()
+    .catch(null),
+  kvm: z.number().nullish().catch(null),
+  category: z.object({ code: z.string() }).nullish().catch(null),
+  avtal: z.array(TenfastLeaseStageSchema).nullish(),
+})
+
 export const TenfastApartmentListResponseSchema = z.object({
-  records: z.array(
-    z.object({
-      externalId: z.string(),
-      postadress: z.string().nullish(),
-      subType: z.string().nullish(),
-      // An object when populate=fastighet resolves it, otherwise an id.
-      fastighet: z
-        .object({ fastighetsbeteckning: z.string().nullish() })
-        .nullish()
-        .catch(null),
-      kvm: z.number().nullish().catch(null),
-      category: z.object({ code: z.string() }).nullish().catch(null),
-      avtal: z.array(TenfastLeaseStageSchema).nullish(),
-    })
-  ),
+  records: z.array(ApartmentListRecordSchema),
   next: z.string().nullable(),
   totalCount: z.number(),
 })
+
+// Leases given notice (terminationScheduled) with the objects they are on,
+// each object as a list reads it. Tenfast keeps such an object `occupied`
+// until the lease ends, so a list of vacant objects adds these.
+const terminatingLeasesResponse = <T extends z.ZodTypeAny>(record: T) =>
+  z.object({
+    records: z.array(
+      TenfastLeaseStageSchema.extend({
+        hyresobjekt: z.array(record).nullish(),
+      })
+    ),
+    next: z.string().nullable(),
+    totalCount: z.number(),
+  })
+
+export const TenfastTerminatingParkingSpaceLeasesResponseSchema =
+  terminatingLeasesResponse(ParkingSpaceListRecordSchema.omit({ avtal: true }))
+
+export const TenfastTerminatingApartmentLeasesResponseSchema =
+  terminatingLeasesResponse(ApartmentListRecordSchema.omit({ avtal: true }))
 
 // Leases with their stage and end, and which rental objects each is on.
 // Lenient on purpose: draft leases can lack fields TenfastLeaseSchema

@@ -34,6 +34,34 @@ describe(leasingAdapter.getApartmentList, () => {
     expect(result).toEqual({ ok: true, data: [apartment] })
   })
 
+  it('asks leasing for only the vacant apartments with onlyVacant', async () => {
+    let query = ''
+    mockServer.use(
+      http.get(url, ({ request }) => {
+        query = new URL(request.url).search
+        return HttpResponse.json({ content: [apartment] })
+      })
+    )
+
+    await leasingAdapter.getApartmentList({ onlyVacant: true })
+
+    expect(query).toBe('?onlyVacant=true')
+  })
+
+  it('asks leasing for every apartment by default', async () => {
+    let query = 'unset'
+    mockServer.use(
+      http.get(url, ({ request }) => {
+        query = new URL(request.url).search
+        return HttpResponse.json({ content: [apartment] })
+      })
+    )
+
+    await leasingAdapter.getApartmentList()
+
+    expect(query).toBe('')
+  })
+
   it('gives unknown when leasing answers 500', async () => {
     mockServer.use(http.get(url, () => new HttpResponse(null, { status: 500 })))
 
