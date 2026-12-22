@@ -73,6 +73,27 @@ refuses it, and core's adapter turns that into a 502. Token requests time out af
 and after Keycloak doesn't answer at all core stops asking for 10 s, so calls
 don't each wait for the timeout.
 
+### When the staff member's session has ended
+
+A login token stays valid until it expires, even if its Keycloak session ended
+earlier. Keycloak then refuses to exchange it (400 `invalid_request`, "Invalid
+token"):
+
+- **Already exchanged:** core keeps using the cached token until it expires.
+- **Not exchanged yet:** the call goes out without a token. A service in
+  `enforce` refuses it, and most core routes answer 500. `/auth/profile` only
+  checks the login token, so the portals don't send the staff member to login
+  until that token expires.
+
+This takes an admin signing the staff member out, a disabled account, a logout
+that doesn't go through core, or an SSO idle timeout shorter than the access
+token lifespan. Check those two realm settings before turning on `enforce`. The
+SSO max lifespan doesn't cause it: Keycloak caps the token to it.
+
+Core doesn't answer 401 here because Keycloak uses the same `invalid_request`
+when exchange is switched off on the login client. A 401 would then send staff
+to login over and over.
+
 ## Core: attaching the token
 
 Every adapter gets its HTTP client from [`service-auth.ts`](./service-auth.ts).
@@ -86,7 +107,8 @@ Core calls services in three ways, and each has its own entry point:
 
 **A new adapter must use one of these.** A plain `createClient` or
 `axios.create` sends no token, and the service refuses every call once it runs
-in `enforce`.
+in `enforce`. ESLint refuses a plain `createClient` in `core/src/adapters`; it
+does not catch `axios.create`.
 
 What the module does on each call:
 
