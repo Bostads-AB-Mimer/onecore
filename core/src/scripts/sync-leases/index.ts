@@ -33,7 +33,11 @@ const isResidenceOrStorage = (info: RentalPropertyInfo): boolean => {
   return false
 }
 
-const syncLease = async (lease: LeaseChange): Promise<void> => {
+/**
+ * Whether the lease's rental object is one we sync. Throws when Xpand cannot
+ * tell, so an unknown object is never taken as out of scope.
+ */
+export const isInScope = async (lease: LeaseChange): Promise<boolean> => {
   const propertyInfo = await getRentalPropertyInfoFromXpand(
     lease.rentalObjectId,
     { timeoutMs: PROPERTY_INFO_TIMEOUT_MS }
@@ -48,8 +52,13 @@ const syncLease = async (lease: LeaseChange): Promise<void> => {
       { rentalObjectId: lease.rentalObjectId, type: propertyInfo.data.type },
       'rental object type not in scope, skipping'
     )
-    return
+    return false
   }
+  return true
+}
+
+export const syncLease = async (lease: LeaseChange): Promise<void> => {
+  if (!(await isInScope(lease))) return
 
   const steps: SyncStep[] = []
 
@@ -191,7 +200,7 @@ export const syncLeases = (
       name: 'sync-leases',
       entryType: 'lease',
       firstRun: 'sync-all',
-      fetchChanges: getUpdatedLeases,
+      fetchChanges: (since) => getUpdatedLeases(since),
       sync: syncLease,
       keyFor: (lease) =>
         `${lease.leaseId}:${lease.action}:${lease.timestamp.toISOString()}`,

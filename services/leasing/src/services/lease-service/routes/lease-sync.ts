@@ -4,7 +4,10 @@ import {
   logger,
   makeSuccessResponseBody,
 } from '@onecore/utilities'
-import { getLeaseChanges } from '../adapters/xpand/cmlog-lease-adapter'
+import {
+  getLeaseChanges,
+  SYNCED_CONTRACT_TYPES,
+} from '../adapters/xpand/cmlog-lease-adapter'
 import { parseSinceQuery } from '../adapters/xpand/cmlog-rows'
 import { getLeases } from '../adapters/xpand/tenant-lease-adapter'
 import {
@@ -23,6 +26,8 @@ const SyncLeaseRequestSchema = z.object({
   contactCode: z.string().optional(),
   action: z.enum(['create', 'terminate', 'void']),
 })
+
+const ContractTypeQuerySchema = z.enum(SYNCED_CONTRACT_TYPES).optional()
 
 type DocumentKind = 'contract' | 'termination'
 
@@ -86,7 +91,7 @@ const attachDocument = async <K extends DocumentKind>(
 
 export const routes = (router: KoaRouter) => {
   router.get('(.*)/leases/sync', async (ctx) => {
-    const metadata = generateRouteMetadata(ctx, ['since'])
+    const metadata = generateRouteMetadata(ctx, ['since', 'contractType'])
 
     try {
       const since = parseSinceQuery(ctx.query.since)
@@ -100,10 +105,26 @@ export const routes = (router: KoaRouter) => {
         return
       }
 
-      const changes = await getLeaseChanges(since)
+      const contractType = ContractTypeQuerySchema.safeParse(
+        ctx.query.contractType
+      )
+      if (!contractType.success) {
+        ctx.status = 400
+        ctx.body = {
+          error: `Invalid contractType parameter, expected one of: ${SYNCED_CONTRACT_TYPES.join(', ')}`,
+          ...metadata,
+        }
+        return
+      }
+
+      const changes = await getLeaseChanges(since, contractType.data)
 
       ctx.status = 200
-      ctx.body = makeSuccessResponseBody(changes, metadata)
+      // Echoed so that core can tell the filter was applied.
+      ctx.body = {
+        ...makeSuccessResponseBody(changes, metadata),
+        ...(contractType.data && { contractType: contractType.data }),
+      }
     } catch (error: unknown) {
       logger.error(
         { error, metadata },

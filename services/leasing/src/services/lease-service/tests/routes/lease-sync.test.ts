@@ -82,7 +82,33 @@ describe('GET /leases/sync', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.content[0].timestamp).toBe(change.timestamp.toISOString())
-    expect(getLeaseChanges).toHaveBeenCalledWith(null)
+    expect(getLeaseChanges).toHaveBeenCalledWith(null, undefined)
+  })
+
+  it('passes the contract type on and echoes it when given', async () => {
+    // Arrange
+    getLeaseChanges.mockResolvedValueOnce([])
+
+    // Act
+    const res = await request(app.callback())
+      .get('/leases/sync')
+      .query({ contractType: 'Kooperativ hyresrätt' })
+
+    // Assert
+    expect(res.status).toBe(200)
+    expect(res.body.contractType).toBe('Kooperativ hyresrätt')
+    expect(getLeaseChanges).toHaveBeenCalledWith(null, 'Kooperativ hyresrätt')
+  })
+
+  it('returns 400 for a contract type that is not synced', async () => {
+    // Act
+    const res = await request(app.callback())
+      .get('/leases/sync')
+      .query({ contractType: 'Campuskontrakt' })
+
+    // Assert
+    expect(res.status).toBe(400)
+    expect(getLeaseChanges).not.toHaveBeenCalled()
   })
 
   it('returns 400 when invalid since param', async () => {

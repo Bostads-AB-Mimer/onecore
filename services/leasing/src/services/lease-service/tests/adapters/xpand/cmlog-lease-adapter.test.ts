@@ -1,3 +1,6 @@
+import { LeaseType } from '@onecore/types'
+import { logger } from '@onecore/utilities'
+
 import { parseLeaseChanges } from '../../../adapters/xpand/cmlog-lease-adapter'
 
 describe('parseLeaseChanges', () => {
@@ -460,6 +463,87 @@ describe('parseLeaseChanges', () => {
       expect(result[0].timestamp).toEqual(new Date('2026-04-28T10:00:00Z'))
       expect(result[1].action).toBe('terminate')
       expect(result[1].timestamp).toEqual(new Date('2026-04-29T10:00:00Z'))
+    })
+  })
+
+  describe('contract types', () => {
+    const row = (contractType: string, field: string) => ({
+      logmemo: `Hyreskontrakt 100-001-01-0001/02, TESTGATAN 1, P000001, ${contractType} (Kommande)\nVärdet i fältet '${field}' ändrat från '' till '2026-11-17'.`,
+      logtime: new Date('2026-11-17T10:00:00Z'),
+    })
+
+    it.each([
+      ['Undertecknat', 'create'],
+      ['Uppsagt datum', 'terminate'],
+    ])(
+      'gives a cooperative tenancy lease whose %s is set action "%s"',
+      (field, action) => {
+        // Act
+        const result = parseLeaseChanges([row('Kooperativ hyresrätt', field)])
+
+        // Assert
+        expect(result).toEqual([
+          {
+            leaseId: '100-001-01-0001/02',
+            contactCode: 'P000001',
+            rentalObjectId: '100-001-01-0001',
+            action,
+            timestamp: new Date('2026-11-17T10:00:00Z'),
+          },
+        ])
+      }
+    )
+
+    it('gives a voided cooperative tenancy lease action "void" with the original number', () => {
+      // Act
+      const result = parseLeaseChanges([
+        {
+          logmemo:
+            "Hyreskontrakt 100-001-01-0001/02M, TESTGATAN 1, P000001, Kooperativ hyresrätt (Makulerat)\nVärdet i fältet 'Makulerat datum' ändrat från '' till '2026-11-17'.\nVärdet i fältet 'Kontraktsnummer' ändrat från '100-001-01-0001/02' till '100-001-01-0001/02M'.",
+          logtime: new Date('2026-11-17T10:00:00Z'),
+        },
+      ])
+
+      // Assert
+      expect(result).toEqual([
+        expect.objectContaining({
+          leaseId: '100-001-01-0001/02',
+          action: 'void',
+        }),
+      ])
+    })
+
+    it('logs and skips a signed lease of a type that is not synced', () => {
+      // Arrange
+      const info = jest.spyOn(logger, 'info')
+
+      // Act
+      const result = parseLeaseChanges([row('Campuskontrakt', 'Undertecknat')])
+
+      // Assert
+      expect(result).toEqual([])
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          leaseId: '100-001-01-0001/02',
+          action: 'create',
+        }),
+        'parseLeaseChanges: contract type is not synced, skipping'
+      )
+      info.mockRestore()
+    })
+
+    it('returns only the asked-for contract type', () => {
+      // Act
+      const result = parseLeaseChanges(
+        [
+          row('Bostadskontrakt', 'Undertecknat'),
+          row('Kooperativ hyresrätt', 'Uppsagt datum'),
+        ],
+        [LeaseType.CooperativeTenancyContract]
+      )
+
+      // Assert
+      expect(result.map((c) => c.action)).toEqual(['terminate'])
     })
   })
 

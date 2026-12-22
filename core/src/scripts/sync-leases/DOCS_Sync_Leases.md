@@ -17,7 +17,7 @@ Leasing-tjänsten (`GET /leases/sync`) läser `cmlog`-rader som börjar med `Hyr
 | `Makulerat datum` satt från tomt till ett datum                                               | `void`      | Avtalet makuleras                                                                                                                 |
 | `Sista debiteringsdatum` ändrat från ett datum till ett annat, på uppsagt eller upphört avtal | `terminate` | Avtalet sägs upp om det saknar hanterad uppsägning, annars jämförs bara slutdatumet, se [terminate](#terminate--avtalet-sägs-upp) |
 
-- Bara `Bostadskontrakt`, `Lokalkontrakt` och `Garagekontrakt` tas med. Andra rader, och rader som saknar kontraktsnummer, kontaktkod eller någon av ändringarna ovan, hoppas över utan loggning.
+- Bara `Bostadskontrakt`, `Lokalkontrakt`, `Garagekontrakt` och `Kooperativ hyresrätt` tas med. En ändring enligt tabellen på en annan kontraktstyp hoppas över och loggas på info-nivå (`contract type is not synced, skipping`). Rader som saknar kontraktsnummer, kontaktkod eller någon av ändringarna ovan hoppas över utan loggning.
 - Kontraktsnummer och kontaktkod läses ur radens första rad. Hyresobjektets kod är kontraktsnumret utan sista `/`-delen.
 - Ett preliminärt uppsagt kontrakt triggar ingenting — bara när `Uppsagt datum` sätts.
 - Ett ändrat `Sista debiteringsdatum` räknas bara när radens rubrik slutar på `(Uppsagt)` eller `(Upphört)`. På ett gällande avtal triggar det ingenting.
@@ -35,7 +35,7 @@ Innan något skickas till Tenfast hämtar Core hyresobjektets typ från Xpand vi
 - **Lokal** vars lokaltyp är **Förråd** — synkas.
 - Allt annat, bland annat **Bilplats** och övriga lokaler — hoppas över. Raden loggas (`rental object type not in scope, skipping`) och räknas som lyckad.
 
-Garagekontrakt plockas alltså upp ur loggen men faller bort här. Bilplatser hanteras direkt i Tenfast — se [Uppsägning av Avtal](../../processes/leasetermination/DOCS_Overview.md).
+Det är objektet som avgör, inte kontraktstypen. Garagekontrakt, och kooperativ hyresrätt på en bilplats, plockas alltså upp ur loggen men faller bort här. Bilplatser hanteras direkt i Tenfast — se [Uppsägning av Avtal](../../processes/leasetermination/DOCS_Overview.md).
 
 Går objektinformationen inte att hämta räknas raden som ett **fel** och hamnar i felkön — till skillnad från "utanför scope". Det gäller även Xpands fjärde sort, Övrigt (`bahyr`), som Property Management svarar på med serverfel: raden köas och ges upp efter 30 dagar, fast objektet aldrig skulle till Tenfast. Om sådana objekt har kontrakt är inte kontrollerat.
 
@@ -111,6 +111,23 @@ En händelse kan köras om — från felkön, eller efter att PVC:n tömts. (En 
 | `terminate`                                                            | Ofarligt. Har avtalet redan en hanterad uppsägning med samma slutdatum hoppas själva uppsägningen över, och uppsägnings-PDF:en laddas inte upp igen om den redan finns. Saknades PDF:en försöks den nu igen.                                                                                                                                                                                                                 |
 | `void`                                                                 | **Kan misslyckas.** Det finns inget skydd mot en andra makulering: varje svar från Tenfast utom OK är ett fel. Avvisar Tenfast den köas raden och försöks igen i 30 dagar innan den ges upp. Hur Tenfast faktiskt svarar på en andra makulering är inte verifierat.                                                                                                                                                          |
 | `create` eller `terminate` för ett avtal som **makulerats sedan dess** | **Misslyckas i 30 dagar.** Avtalet heter nu `…/10M` i Xpand, men tecknande och uppsägning slår upp `…/10`, så Leasing svarar 404. Ger-upp-mejlet råder att göra ändringen i Tenfast för hand — **gör inte det**, avtalet är makulerat. Har Xpand återanvänt numret (`…/09M2`) kan uppslaget träffa ett nyare avtal. Händer vid första körningen, efter en tömd PVC, eller när ett köat tecknande försöks efter makuleringen. |
+
+## Ta igen kooperativ hyresrätt
+
+`Kooperativ hyresrätt` saknades i synken från början, så sådana avtal hoppades över. Synken läser inte om gamla rader, så de hämtas med ett engångsscript (`core/src/scripts/backfill-cooperative-leases/index.ts`):
+
+```
+npm run script:backfill-cooperative-leases                               # torrkörning, skriver ingenting
+npm run script:backfill-cooperative-leases -- --apply                    # skriver
+npm run script:backfill-cooperative-leases -- --since=2026-12-01         # annat startdatum
+```
+
+- Tar med avtal som **undertecknats** i Xpand från och med `--since`, som standard 2026-11-10. Samma steg som i synken: objekttyp, Xledger, Tenfast och PDF. Har avtalet sagts upp sedan dess spelas även uppsägningen upp.
+- Torrkörningen listar **kandidater**: den frågar inte Tenfast, så även avtal som redan finns där kommer med. Kontrollera att ett avtal du vet saknas finns i listan innan du kör med `--apply`.
+- Avtal som både undertecknats och makulerats sedan dess hoppas över. Har numret sedan återanvänts tas bara det nya avtalet med.
+- Avtal som undertecknats tidigare men sagts upp eller makulerats efter `--since` ändras **inte**, inte heller om samma nummer sedan undertecknats på nytt. De loggas som varning (`check them in Tenfast by hand`), eftersom synken missat även de händelserna.
+- Ett avtal som misslyckas loggas och scriptet fortsätter med nästa. Det finns ingen felkö. Kör scriptet igen, avtal som redan finns i Tenfast skapas inte på nytt.
+- Deploya Core och Leasing först. Saknar Leasing filtret på kontraktstyp avbryts scriptet innan något skrivs. Pausa CronJobbet `sync-leases` medan scriptet kör med `--apply`, så att de inte skapar samma avtal samtidigt.
 
 ## Flödesdiagram
 

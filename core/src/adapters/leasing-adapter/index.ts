@@ -7,6 +7,7 @@ import { AxiosError } from 'axios'
 import {
   ConsumerReport,
   Contact,
+  LeaseType,
   WaitingListType,
   Tenant,
   leasing,
@@ -824,16 +825,31 @@ const SYNC_LEASE_TIMEOUT_MS = 3 * 60_000
 const SYNC_RENTAL_OBJECT_TYPE_TIMEOUT_MS = 2 * 60_000
 
 const getUpdatedLeases = async (
-  since: Date | null
-): Promise<AdapterResult<LeaseChange[], 'unknown'>> => {
+  since: Date | null,
+  // Only changes to leases of this Xpand contract type.
+  contractType?: LeaseType
+): Promise<
+  AdapterResult<LeaseChange[], 'contract-type-filter-not-applied' | 'unknown'>
+> => {
   try {
-    const params = since ? { since: since.toISOString() } : {}
+    const params = {
+      ...(since && { since: since.toISOString() }),
+      ...(contractType && { contractType }),
+    }
     const response = await axios.get(`${tenantsLeasesServiceUrl}/leases/sync`, {
       params,
       timeout: SYNC_FETCH_TIMEOUT_MS,
     })
 
     if (response.status === 200) {
+      // A leasing version without the filter ignores it and returns every type.
+      if (contractType && response.data.contractType !== contractType) {
+        logger.error(
+          { contractType },
+          'leasing-adapter.getUpdatedLeases: leasing did not filter by contract type'
+        )
+        return { ok: false, err: 'contract-type-filter-not-applied' }
+      }
       const content: LeaseChange[] = response.data.content.map(
         (c: Omit<LeaseChange, 'timestamp'> & { timestamp: string }) => ({
           ...c,

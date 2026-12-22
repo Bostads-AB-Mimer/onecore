@@ -1,5 +1,6 @@
 import assert from 'node:assert'
 import nock from 'nock'
+import { LeaseType } from '@onecore/types'
 import { loggedAxios } from '@onecore/utilities'
 
 import config from '../../../common/config'
@@ -22,6 +23,47 @@ describe(leasingAdapter.getUpdatedLeases, () => {
     const result = await leasingAdapter.getUpdatedLeases(since)
 
     expect(result).toEqual({ ok: true, data: [change] })
+  })
+
+  it('sends the contract type when given', async () => {
+    // Arrange
+    const scope = nock(config.tenantsLeasesService.url)
+      .get('/leases/sync')
+      .query({
+        since: '2026-04-28T10:00:00.000Z',
+        contractType: 'Kooperativ hyresrätt',
+      })
+      .reply(200, { content: [], contractType: 'Kooperativ hyresrätt' })
+
+    // Act
+    const result = await leasingAdapter.getUpdatedLeases(
+      new Date('2026-04-28T10:00:00.000Z'),
+      LeaseType.CooperativeTenancyContract
+    )
+
+    // Assert
+    expect(result).toEqual({ ok: true, data: [] })
+    expect(scope.isDone()).toBe(true)
+  })
+
+  it('fails when leasing does not confirm the contract type filter', async () => {
+    // Arrange
+    nock(config.tenantsLeasesService.url)
+      .get('/leases/sync')
+      .query({ contractType: 'Kooperativ hyresrätt' })
+      .reply(200, { content: [] })
+
+    // Act
+    const result = await leasingAdapter.getUpdatedLeases(
+      null,
+      LeaseType.CooperativeTenancyContract
+    )
+
+    // Assert
+    expect(result).toEqual({
+      ok: false,
+      err: 'contract-type-filter-not-applied',
+    })
   })
 
   it('returns lease changes when since is null', async () => {
