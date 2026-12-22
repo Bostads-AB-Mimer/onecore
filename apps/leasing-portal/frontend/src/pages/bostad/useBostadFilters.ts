@@ -1,7 +1,15 @@
 import { useCallback, useMemo, useRef } from 'react'
+import { isValid, parseISO } from 'date-fns'
 import { useLocation, useSearchParams } from 'react-router-dom'
 
 import { BOSTAD_FILTER_KEYS, type BostadFilters } from './filters'
+
+// A link can carry any text for a day. Only a real yyyy-MM-dd day is kept:
+// the filter bar formats these values and throws on an invalid one.
+const asDay = (value: string | null) =>
+  value && /^\d{4}-\d{2}-\d{2}$/.test(value) && isValid(parseISO(value))
+    ? value
+    : null
 
 /** The Bostad filters, kept in the URL (search, area, district, publishedFrom,
  * publishedTo) so they survive a tab switch and can be linked to. */
@@ -24,8 +32,8 @@ export function useBostadFilters() {
       search: read('search'),
       area: read('area'),
       district: read('district'),
-      publishedFrom: read('publishedFrom'),
-      publishedTo: read('publishedTo'),
+      publishedFrom: asDay(read('publishedFrom')),
+      publishedTo: asDay(read('publishedTo')),
     }
   }, [searchParams])
 
