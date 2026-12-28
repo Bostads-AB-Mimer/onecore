@@ -1,0 +1,271 @@
+# Advisory merge-risk label (risk:low / risk:medium / risk:high) and one
+# comment per PR saying why (MIM-2214). Nothing is blocked.
+#
+# Rules: .claude/skills/pr-risk-assess/references/signals.md
+#
+# - The signals job checks out main and runs the rule scripts from main, so
+#   the rules, the git attributes and the Node version that score a PR are
+#   main's, not the PR's. This keeps a PR's own drift out of its label. It is
+#   not a security boundary: a pull_request run uses the PR's copy of this
+#   workflow file, so a change to it is only caught by review (it fires the
+#   `governance` rule, high). Only the PR that first adds the scripts, while
+#   main has none, runs its own copies.
+# - The PR's title and branches come from the event file or `gh pr view`
+#   into shell variables, never through ${{ }} inside a run: block.
+# - Only the apply job can write. It runs render.mjs and apply.mjs from the
+#   signals job's artifact: main's copies, except in that first PR, where
+#   they are the PR's own.
+# - The test-rules job runs the rule tests from the PR with a read-only
+#   token. It never gates the label.
+# - workflow_dispatch (pr_number) is for the one-off backfill of PRs that
+#   were open when this workflow landed: scripts/backfill.mjs --apply.
+
+name: PR risk
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches:
+      - main
+      - epic/**
+      - release/**
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to label'
+        required: true
+        type: number
+
+permissions: {}
+
+# One run per PR; a new push cancels the run in progress. A description-only
+# `edited` event does nothing (see the job conditions), so it gets a group of
+# its own (the run id) and can never cancel a real run: concurrency is
+# decided before a job's `if`.
+concurrency:
+  group: pr-risk-${{ github.event.pull_request.number || inputs.pr_number }}${{ github.event.action == 'edited' && github.event.changes.title == null && github.event.changes.base == null && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  signals:
+    name: Signals
+    # `edited` also fires on description edits; only a new title (ticket id)
+    # or a new base branch changes the result.
+    if: >
+      github.event_name != 'pull_request' ||
+      github.event.action != 'edited' ||
+      github.event.changes.title != null ||
+      github.event.changes.base != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read # gh pr view, for workflow_dispatch
+    outputs:
+      pr_number: ${{ steps.pr.outputs.number }}
+      apply: ${{ steps.pr.outputs.apply }}
+    steps:
+      # main, not the PR's merge commit: git diff reads .gitattributes from
+      # the working tree, and .nvmrc comes from here too. The PR's commits
+      # are fetched as refs in "Load the rule scripts from main".
+      - name: Checkout main
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Read the PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR: ${{ inputs.pr_number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$INPUT_PR" in
+              '' | *[!0-9]*) echo "::error::pr_number must be a number"; exit 1 ;;
+            esac
+            gh pr view "$INPUT_PR" --repo "$GITHUB_REPOSITORY" \
+              --json number,title,baseRefName,headRefName,isCrossRepository,state \
+              > "$RUNNER_TEMP/pr.json"
+          else
+            jq '{
+              number: .pull_request.number,
+              title: .pull_request.title,
+              baseRefName: .pull_request.base.ref,
+              headRefName: .pull_request.head.ref,
+              isCrossRepository: (.pull_request.head.repo.full_name != .repository.full_name),
+              state: (.pull_request.state | ascii_upcase)
+            }' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/pr.json"
+          fi
+          number=$(jq -r .number "$RUNNER_TEMP/pr.json")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          # Fork PRs and Dependabot PRs get a read-only token: they get the job
+          # summary only. GITHUB_ACTOR is the account that triggered this run.
+          if [ "$(jq -r .isCrossRepository "$RUNNER_TEMP/pr.json")" = "false" ] &&
+             [ "$(jq -r .state "$RUNNER_TEMP/pr.json")" = "OPEN" ] &&
+             [ "$GITHUB_ACTOR" != "dependabot[bot]" ]; then
+            echo "apply=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Load the rule scripts from main
+        run: |
+          number=$(jq -r .number "$RUNNER_TEMP/pr.json")
+          base=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")
+          # The PR head, its base and main as they are now (the checkout is
+          # main only, and may predate a push).
+          refspecs=(
+            "+refs/pull/$number/head:refs/remotes/pr-risk/head"
+            "+refs/heads/main:refs/remotes/origin/main"
+          )
+          if [ "$base" != "main" ]; then
+            refspecs+=("+refs/heads/$base:refs/remotes/origin/$base")
+          fi
+          git fetch --no-tags --quiet origin "${refspecs[@]}"
+          scripts=.claude/skills/pr-risk-assess/scripts
+          mkdir -p "$RUNNER_TEMP/rules"
+          if git cat-file -e "origin/main:$scripts/signals.mjs" 2>/dev/null; then
+            git archive origin/main "$scripts" | tar -x -C "$RUNNER_TEMP/rules"
+            echo main > "$RUNNER_TEMP/rules/from"
+          else
+            git archive refs/remotes/pr-risk/head "$scripts" | tar -x -C "$RUNNER_TEMP/rules"
+            echo pr > "$RUNNER_TEMP/rules/from"
+          fi
+
+      - name: Score the diff
+        run: |
+          base=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")
+          head_ref=$(jq -r .headRefName "$RUNNER_TEMP/pr.json")
+          # signals.mjs reads the title from PR_TITLE.
+          PR_TITLE=$(jq -r .title "$RUNNER_TEMP/pr.json")
+          export PR_TITLE
+          scripts="$RUNNER_TEMP/rules/.claude/skills/pr-risk-assess/scripts"
+          node "$scripts/signals.mjs" \
+            --base "refs/remotes/origin/$base" \
+            --head refs/remotes/pr-risk/head \
+            --branch "$head_ref" \
+            --base-branch "$base" \
+            > "$RUNNER_TEMP/signals.json"
+          floor=$(jq -r .floor "$RUNNER_TEMP/signals.json")
+          node "$scripts/render.mjs" \
+            --signals "$RUNNER_TEMP/signals.json" \
+            --final "$floor" \
+            --rules-from "$(cat "$RUNNER_TEMP/rules/from")" \
+            --repo "$GITHUB_REPOSITORY" \
+            >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/signals.json" "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/rules/from" "$RUNNER_TEMP/out/"
+          cp "$scripts/render.mjs" "$scripts/apply.mjs" "$RUNNER_TEMP/out/"
+
+      - name: Upload result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-risk
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+          # "Re-run all jobs" uploads under the same name again.
+          overwrite: true
+
+  test-rules:
+    name: Rule tests
+    # The PR's own tests for the rule scripts. Not needed by apply: a
+    # failure shows as a red check and never blocks the label. Runs on the
+    # same events as signals (a title edit shares the concurrency group and
+    # may cancel a run in progress), but not on a backfill dispatch.
+    if: >
+      github.event_name == 'pull_request' && (
+        github.event.action != 'edited' ||
+        github.event.changes.title != null ||
+        github.event.changes.base != null
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.nvmrc'
+
+      # Each file by name: `node --test <dir>` breaks on Node 21 and later.
+      # A base branch that predates the scripts has nothing to test.
+      - name: Run the tests
+        run: |
+          scripts=.claude/skills/pr-risk-assess/scripts
+          if [ ! -f "$scripts/signals.test.mjs" ]; then
+            echo "No rule scripts in this PR's merge commit; nothing to test."
+            exit 0
+          fi
+          cd "$scripts"
+          node --test signals.test.mjs render.test.mjs apply.test.mjs backfill.test.mjs
+
+  # --- Claude step (MIM-2214 step 2; add once ANTHROPIC_API_KEY or workload
+  # identity federation exists) ---------------------------------------------
+  # A `claude` job goes here: needs [signals]; skipped for forks, drafts,
+  # release aggregates and very large diffs; permissions contents: read only
+  # (+ id-token: write for federation). It reads the diff and the Linear
+  # ticket (fetched by a shell step holding LINEAR_API_KEY), runs
+  # anthropics/claude-code-action with --allowedTools "Read,Grep,Glob" and
+  # --json-schema, validates the result with render.mjs's parseLlmResult and
+  # uploads llm.json. Claude never writes to GitHub. The apply job then needs
+  # [signals, claude] with `if: always() && needs.signals.result == 'success'`
+  # and passes --llm llm.json; the final tier stays max(floor, llm).
+  # ---------------------------------------------------------------------------
+
+  apply:
+    name: Label and comment
+    needs: [signals]
+    if: needs.signals.outputs.apply == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # labels and comments on the PR
+      issues: write # create the risk:* labels the first time
+    steps:
+      - name: Download result
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pr-risk
+          path: ${{ runner.temp }}/in
+
+      # The scripts have no dependencies; the runner's Node is enough.
+      - name: Apply label and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.signals.outputs.pr_number }}
+        run: |
+          cd "$RUNNER_TEMP/in"
+          rank() { case "$1" in low) echo 0 ;; medium) echo 1 ;; high) echo 2 ;; *) echo -1 ;; esac; }
+          floor=$(jq -r .floor signals.json)
+          # Claude step (later): llm=$(jq -r .tier llm.json). It can only raise.
+          llm=none
+          final=$floor
+          if [ "$(rank "$llm")" -gt "$(rank "$floor")" ]; then final=$llm; fi
+          if [ "$(rank "$final")" -lt 0 ]; then
+            echo "::error::Not a tier: $final"
+            exit 1
+          fi
+          node render.mjs \
+            --signals signals.json \
+            --final "$final" \
+            --rules-from "$(cat from)" \
+            --repo "$GITHUB_REPOSITORY" \
+            > comment.md
+          node apply.mjs --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --tier "$final" --comment comment.md
