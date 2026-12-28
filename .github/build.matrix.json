@@ -84,6 +84,13 @@
     "runGenerateStatic": true
   },
   {
+    "name": "booking",
+    "label": "ONECore Booking Service",
+    "package": "@onecore/booking",
+    "path": "services/booking",
+    "docker": false
+  },
+  {
     "name": "work-order",
     "label": "ONECore Work Order Service",
     "package": "@onecore/work-order",
