@@ -1,0 +1,90 @@
+[
+  { "name": "Uppsägning", "paths": ["core/src/processes/leasetermination/"] },
+  {
+    "name": "Hemförsäkring",
+    "paths": [
+      "core/src/processes/homeinsurance/",
+      "home-insurance",
+      "homeinsurance"
+    ]
+  },
+  {
+    "name": "Bilplatsuthyrning",
+    "paths": ["core/src/processes/parkingspaces/", "parking-space"]
+  },
+  {
+    "name": "Bostadsuthyrning",
+    "paths": ["apps/leasing-portal/", "listing", "vacant-apartment"]
+  },
+  {
+    "name": "Hyreskontrakt",
+    "paths": [
+      "core/src/scripts/sync-leases/",
+      "/leases",
+      "lease-search",
+      "tenfast"
+    ]
+  },
+  {
+    "name": "Kunder",
+    "paths": [
+      "services/contacts/",
+      "core/src/processes/contacts/",
+      "entities/tenant/",
+      "features/tenants/",
+      "contact-search",
+      "/contacts"
+    ]
+  },
+  {
+    "name": "Global sökning",
+    "paths": ["features/search/", "core/src/services/search-service/"]
+  },
+  {
+    "name": "Avisering och fakturor",
+    "paths": [
+      "services/economy/",
+      "core/src/services/economy-service/",
+      "core/src/processes/invoicedistribution/"
+    ]
+  },
+  {
+    "name": "Utskick och kommunikationslogg",
+    "paths": [
+      "services/communication/",
+      "core/src/services/communication-service/",
+      "core/src/adapters/communication-adapter/",
+      "entities/dispatch/",
+      "DispatchCentre",
+      "TenantCommunication"
+    ]
+  },
+  {
+    "name": "Nycklar",
+    "paths": [
+      "services/keys/",
+      "apps/keys-portal/",
+      "core/src/services/keys-service/"
+    ]
+  },
+  {
+    "name": "Ärenden",
+    "paths": ["services/work-order/", "core/src/services/work-order-service/"]
+  },
+  {
+    "name": "Besiktning",
+    "paths": [
+      "services/inspection/",
+      "core/src/services/inspection-service/",
+      "features/inspections/"
+    ]
+  },
+  {
+    "name": "Fastigheter och komponenter",
+    "paths": [
+      "services/property/",
+      "core/src/services/property-base-service/",
+      "core/src/processes/components/"
+    ]
+  }
+]
