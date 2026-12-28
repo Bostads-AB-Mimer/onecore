@@ -60,6 +60,13 @@ A failed Tenfast lookup fails the whole file instead of falling back to Xpand.
 
 Leases are only looked up in Tenfast. An Xpand invoice doesn't need one: it takes its lease ids from its invoice rows and its last debit date from Xpand.
 A Tenfast invoice whose lease is missing in Tenfast is still sent, without a last debit date.
+A Tenfast rent invoice none of whose lease ids is for its main rental property (the lease's rental object in Tenfast) fails the whole file, rather than going to Sergel without a lease id.
+
+The object description in a rent invoice's comment (e.g. "3 rum och kök", "Parkeringsplats utan el") is the type caption in Xpand, for every rental property, also those from Tenfast: Tenfast only has the general type ("bostad", "parkering"). It is taken from company 001 (Bostads AB Mimer) only, as the same rental property can have another type in 006 or 999. A rental property without a type caption in Xpand, or with different captions among its rows that are not delete-marked, fails the whole file.
+
+After `Enhet:` and the postal code the comment has the object's 4-digit number, the last part of its rental id (`0102` for `924-002-01-0102`).
+
+The comment of posts 130 and 140 starts with the lease id, always 18 characters, as agreed with Sergel: they read the period, address, object type and area at fixed positions after it (the period at position 78). The few longer lease ids (e.g. `/141`, `/03T`, `/04T4`) are cut to 18 there. Sergel takes the whole lease id from post 129, which has each invoice's own lease id (without dashes) and last debit date. Post 110 is about the debtor and keeps the first invoice's.
 
 ### Local testing
 

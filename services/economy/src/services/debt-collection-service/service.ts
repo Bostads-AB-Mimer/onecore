@@ -9,11 +9,18 @@ import {
   getInvoices as getXpandInvoices,
   getInvoiceRows as getXpandInvoiceRows,
   getRentalProperties as getXpandRentalProperties,
+  getRentalPropertyTypes as getXpandRentalPropertyTypes,
+  XpandRentalPropertyType,
 } from '../common/adapters/xpand-db-adapter'
 import { CsvError } from './csv-error'
 import generateBalanceCorrectionFile from './converters/generateBalanceCorrectionFile'
 import generateInkassoSergelFile from './converters/generateInkassoSergelFile'
-import { getDateString, joinStrings, rightPad } from './converters/utils'
+import {
+  getDateString,
+  joinStrings,
+  rightPad,
+  toLeaseReferenceField,
+} from './converters/utils'
 import {
   DebtCollectionInvoice,
   EnrichedXledgerRentCase,
@@ -41,6 +48,7 @@ import {
 } from '@onecore/types'
 import {
   extractLeaseIdsFromInvoiceRows,
+  getObjectCodeFromRentalId,
   getRentalIdFromLeaseId,
   XPAND_HEADER_ROW_TYPE,
   XPAND_LEASE_ID_REGEX,
@@ -276,6 +284,71 @@ const getRentalPropertiesFromTenfastAndXpand = async (
   return [...tenfast.found, ...xpandRentalProperties]
 }
 
+// Xpand ids are space-padded and compared ignoring case in SQL
+const normaliseRentalId = (rentalId: string) => rentalId.trim().toUpperCase()
+
+/**
+ * Sets each rental property's type to its Xpand type caption (e.g. "3 rum
+ * och kök"), which Sergel shows as the object description in post 130. The
+ * caption is only kept in Xpand; Tenfast's type is just "bostad",
+ * "parkering" etc. A property without a caption stops the file, as the
+ * object description would otherwise be wrong or missing.
+ */
+const withXpandTypes = async (
+  rentalProperties: RentalProperty[]
+): Promise<RentalProperty[]> => {
+  const types = await getXpandRentalPropertyTypes([
+    ...new Set(rentalProperties.map((r) => r.rentalPropertyId)),
+  ])
+
+  return rentalProperties.map((rentalProperty) => ({
+    ...rentalProperty,
+    type: getTypeCaption(
+      rentalProperty.rentalPropertyId,
+      types.filter(
+        (t) =>
+          normaliseRentalId(t.rentalId) ===
+          normaliseRentalId(rentalProperty.rentalPropertyId)
+      )
+    ),
+  }))
+}
+
+/**
+ * Rows that are not delete-marked win over delete-marked ones. If they
+ * still disagree on the caption, the file is stopped rather than guessing.
+ */
+const getTypeCaption = (
+  rentalPropertyId: string,
+  rows: XpandRentalPropertyType[]
+): string => {
+  const currentRows = rows.filter((row) => !row.isDeleted)
+  const candidates = currentRows.length > 0 ? currentRows : rows
+  const captions = [
+    ...new Set(
+      candidates.flatMap((row) => (row.typeCaption ? [row.typeCaption] : []))
+    ),
+  ]
+
+  if (rows.length === 0) {
+    throw new Error(
+      `Rental property ${rentalPropertyId} not found in Xpand company 001`
+    )
+  }
+  if (captions.length === 0) {
+    throw new Error(
+      `No object type in Xpand for rental property ${rentalPropertyId}`
+    )
+  }
+  if (captions.length > 1) {
+    throw new Error(
+      `More than one object type in Xpand for rental property ${rentalPropertyId}`
+    )
+  }
+
+  return captions[0]
+}
+
 type RentInvoiceLookup = {
   tenfastInvoices: Invoice[]
   xpandInvoices: RentInvoice[]
@@ -390,10 +463,16 @@ export const enrichRentInvoices = async (
   try {
     const rows = importInvoicesFromCsv(csv, ';')
 
-    const [contacts, lookup] = await Promise.all([
+    const [contacts, invoiceLookup] = await Promise.all([
       getContactsFromTenfastAndXpand(rows.map((row) => row.contactCode)),
       getRentInvoicesFromTenfastAndXpand(rows.map((row) => row.invoiceNumber)),
     ])
+    // Only the rent file shows the object description, so balance
+    // corrections don't need (or fail on) the Xpand type caption
+    const lookup: RentInvoiceLookup = {
+      ...invoiceLookup,
+      rentalProperties: await withXpandTypes(invoiceLookup.rentalProperties),
+    }
 
     const enrichedInvoices = rows.map((row): EnrichedXledgerRentCase => {
       const contact = contacts.find((c) => c.contactCode === row.contactCode)
@@ -461,7 +540,14 @@ export const enrichRentInvoices = async (
         invoice: createInvoiceFromRentInvoiceWithRentalProperties(
           {
             invoiceNumber: invoice.invoiceId,
-            reference: invoice.reference,
+            // The lease id (e.g. 123-456-78-9012/01), as for Xpand invoices
+            // and balance corrections. The Tenfast invoice's own reference
+            // is its OCR number, which is shorter and would shift the rest
+            // of posts 130 and 140.
+            reference: getReferenceForInvoice(
+              invoice.leaseIds,
+              rentalPropertiesForInvoice
+            ),
             fromDate: new Date(invoice.fromDate),
             toDate: new Date(invoice.toDate),
             invoiceDate: new Date(invoice.invoiceDate),
@@ -808,18 +894,31 @@ const getMainRentalProperty = (rentalProperties: RentalProperty[]) => {
   )
 }
 
+/**
+ * The lease id of the invoice's main rental property. Throws when none of the
+ * invoice's lease ids is for it: without a lease id the invoice would go to
+ * Sergel as F with an empty lease id in posts 129, 130 and 140. Only a
+ * Tenfast invoice can get there, since its rental properties come from the
+ * leases' rental objects rather than from the lease ids (in Tenfast test the
+ * two always agree).
+ */
 const getReferenceForInvoice = (
   leaseIds: string[],
   rentalProperties: RentalProperty[]
 ) => {
   const mainRentalProperty = getMainRentalProperty(rentalProperties)
-
-  return (
-    leaseIds.find(
-      (leaseId) =>
-        getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalPropertyId
-    ) ?? ''
+  const reference = leaseIds.find(
+    (leaseId) =>
+      getRentalIdFromLeaseId(leaseId) === mainRentalProperty.rentalPropertyId
   )
+
+  if (!reference) {
+    throw new Error(
+      `No lease id for rental property ${mainRentalProperty.rentalPropertyId}`
+    )
+  }
+
+  return reference
 }
 
 const createInvoiceFromOtherInvoice = (
@@ -935,7 +1034,7 @@ const createRentInvoiceComment = (
   rentalProperty: RentalProperty
 ) => {
   return joinStrings([
-    invoice.reference,
+    toLeaseReferenceField(invoice.reference),
     ' ',
     `${getDateString(invoice.fromDate)}-${getDateString(invoice.toDate)}`,
     ' Enhet:',
@@ -945,7 +1044,13 @@ const createRentInvoiceComment = (
       ' '
     ),
     ' ',
-    rightPad(rentalProperty.rentalPropertyId, 4, ' '),
+    // The object's 4-digit number, as in Xpand's own file. The whole rental
+    // id cut to 4 gave its first part (e.g. "924-") instead.
+    rightPad(
+      getObjectCodeFromRentalId(rentalProperty.rentalPropertyId),
+      4,
+      ' '
+    ),
     ' ',
     rightPad(rentalProperty.address?.street ?? '', 32, ' '),
     rightPad(rentalProperty.type, 30, ' '),
