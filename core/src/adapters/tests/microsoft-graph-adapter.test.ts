@@ -119,6 +119,39 @@ describe('microsoft-graph-adapter', () => {
     expect('manager' in result.data[0]).toBe(false)
   })
 
+  it('asks Graph for the fields that decide who is an employee and their profile', async () => {
+    // Arrange
+    let requestUrl: string | undefined
+    mockServer.use(
+      http.post(tokenUrl, () =>
+        HttpResponse.json({ access_token: 't', expires_in: 3600 })
+      ),
+      http.get('https://graph.microsoft.com/v1.0/users', ({ request }) => {
+        requestUrl = request.url
+        return HttpResponse.json({ value: [] })
+      })
+    )
+
+    // Act
+    await listUsers()
+
+    // Assert
+    const selected = new URL(requestUrl ?? '').searchParams
+      .get('$select')
+      ?.split(',')
+    expect(selected).toEqual(
+      expect.arrayContaining([
+        'id',
+        'userPrincipalName',
+        'accountEnabled',
+        'givenName',
+        'surname',
+        'mail',
+        'employeeId',
+      ])
+    )
+  })
+
   it('follows @odata.nextLink for pagination', async () => {
     let calls = 0
     mockServer.use(

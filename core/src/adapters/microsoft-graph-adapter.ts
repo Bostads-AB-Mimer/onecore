@@ -6,10 +6,10 @@ import { AdapterResult } from './types'
 export type GraphUser = {
   id: string
   userPrincipalName: string
-  accountEnabled?: boolean | null
-  givenName?: string | null
-  surname?: string | null
-  mail?: string | null
+  accountEnabled: boolean | null
+  givenName: string | null
+  surname: string | null
+  mail: string | null
   employeeId: string | null
   mobilePhone: string | null
   jobTitle: string | null

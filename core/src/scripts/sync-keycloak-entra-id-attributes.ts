@@ -48,6 +48,17 @@ export type SyncReport = {
 const isEmployee = (user: GraphUser) =>
   user.accountEnabled === true && /^yy/i.test(user.employeeId ?? '')
 
+// A few stale links are expected, e.g. an Entra account that was deleted and
+// recreated under the same UPN. More than one mismatch per ten matches suggests
+// that links no longer hold the object id (e.g. the provider was replaced under
+// the same alias), and then every new link would be wrong.
+const MATCHES_REQUIRED_PER_MISMATCH = 10
+
+// How many mismatching links an abort lists, to keep the log entry small.
+const MISMATCHES_LOGGED_ON_ABORT = 10
+
+type LinkMismatch = { userId: string; identityProvider: string }
+
 /**
  * Creates the employees who have no Keycloak account, and returns the created
  * accounts.
@@ -55,8 +66,9 @@ const isEmployee = (user: GraphUser) =>
  * A new account is linked to Entra by object id. A wrong link would lock the
  * person out, and a second account with the same link breaks login for both, so
  * every existing link is read first: nobody is created unless the links are
- * readable and hold the object id for the users we can compare, and anyone
- * already linked (e.g. under an older UPN) is left out.
+ * readable and, apart from a few stale ones, hold the object id for the users
+ * we can compare, and anyone already linked (e.g. under an older UPN) is left
+ * out.
  */
 async function createMissingEmployees(
   { listIdentityLinks, createUser }: Provisioning,
@@ -70,9 +82,9 @@ async function createMissingEmployees(
   )
   if (missing.length === 0) return []
 
-  const abort = (reason: string) => {
+  const abort = (reason: string, details: Record<string, unknown> = {}) => {
     logger.error(
-      { reason, missing: missing.length },
+      { reason, missing: missing.length, ...details },
       'sync-keycloak-entra-id-attributes.createSkipped'
     )
     report.failed += 1
@@ -80,22 +92,67 @@ async function createMissingEmployees(
   }
 
   const linkedEntraIds = new Set<string>()
-  const providers = new Set<string>()
+  const matchesByProvider = new Map<string, number>()
+  const mismatches: LinkMismatch[] = []
   for (const user of keycloakUsers) {
     const links = await listIdentityLinks(user.id)
-    if (!links.ok) return abort(`identity links unreadable: ${links.err}`)
+    if (!links.ok)
+      return abort(`identity links unreadable: ${links.err}`, {
+        userId: user.id,
+      })
     const entraId = graphByUpn.get(user.username.toLowerCase())?.id
     for (const link of links.data) {
+      // Also for a link we can't compare or that mismatches: whoever holds
+      // this id must not get a second account.
       linkedEntraIds.add(link.userId)
       if (!entraId) continue
-      if (link.userId !== entraId)
-        return abort('identity links do not hold the Entra object id')
-      providers.add(link.identityProvider)
+      if (link.userId === entraId) {
+        matchesByProvider.set(
+          link.identityProvider,
+          (matchesByProvider.get(link.identityProvider) ?? 0) + 1
+        )
+      } else {
+        mismatches.push({
+          userId: user.id,
+          identityProvider: link.identityProvider,
+        })
+      }
     }
   }
-  const [identityProvider, ...others] = providers
-  if (!identityProvider || others.length > 0)
-    return abort('could not tell which identity provider is Entra')
+
+  // Entra is the provider whose links hold the object id. Links to any other
+  // provider say nothing about the format and are left out of the check.
+  const [entra, ...otherProviders] = matchesByProvider
+  if (!entra) {
+    return abort(
+      mismatches.length > 0
+        ? 'identity links do not hold the Entra object id'
+        : 'could not tell which identity provider is Entra',
+      { mismatches: mismatches.slice(0, MISMATCHES_LOGGED_ON_ABORT) }
+    )
+  }
+  if (otherProviders.length > 0) {
+    return abort('could not tell which identity provider is Entra', {
+      providers: [...matchesByProvider.keys()],
+    })
+  }
+  const [identityProvider, matched] = entra
+  const staleLinks = mismatches.filter(
+    (m) => m.identityProvider === identityProvider
+  )
+  if (staleLinks.length * MATCHES_REQUIRED_PER_MISMATCH > matched) {
+    return abort('too many identity links do not hold the Entra object id', {
+      matched,
+      mismatched: staleLinks.length,
+      mismatches: staleLinks.slice(0, MISMATCHES_LOGGED_ON_ABORT),
+    })
+  }
+  for (const staleLink of staleLinks) {
+    logger.warn(
+      staleLink,
+      'sync-keycloak-entra-id-attributes.identityLinkMismatch'
+    )
+  }
 
   const created: KeycloakUser[] = []
   for (const [username, user] of missing) {
@@ -284,7 +341,7 @@ if (require.main === module) {
   }).then((report) => {
     logger.info(report, 'sync-keycloak-entra-id-attributes complete')
     if (report.failed > 0) {
-      throw new Error(`Sync completed with ${report.failed} failed updates`)
+      throw new Error(`Sync completed with ${report.failed} failures`)
     }
   })
 }

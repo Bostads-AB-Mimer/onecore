@@ -16,6 +16,10 @@ function graphUser(over: Partial<GraphUser>): GraphUser {
   return {
     id: 'g1',
     userPrincipalName: 'alice@x.se',
+    accountEnabled: true,
+    givenName: null,
+    surname: null,
+    mail: null,
     employeeId: 'E1',
     mobilePhone: null,
     jobTitle: null,

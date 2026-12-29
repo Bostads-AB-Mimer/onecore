@@ -8,6 +8,7 @@ type GetUsersByRoleError =
   | 'unauthorized'
   | 'forbidden'
   | 'role_not_found'
+  | 'user_not_found'
   | 'conflict'
   | 'unknown'
 
@@ -317,6 +318,8 @@ export async function listIdentityLinks(
     return { ok: true, data: res.data }
   } catch (err: unknown) {
     logger.error(describeError(err), 'keycloak-admin-adapter.listIdentityLinks')
+    if (err instanceof AxiosError && err.response?.status === 404)
+      return { ok: false, err: 'user_not_found', statusCode: 404 }
     return mapAdminError(err)
   }
 }
@@ -352,10 +355,22 @@ export async function createUser(
 }
 
 // Never the raw error: an AxiosError carries the admin token in its headers.
+// `reason` is Keycloak's own explanation of a 400 or 409, e.g. which field
+// is already taken.
 function describeError(err: unknown) {
+  const body: unknown =
+    err instanceof AxiosError ? err.response?.data : undefined
+  const reason =
+    typeof body === 'object' &&
+    body !== null &&
+    'errorMessage' in body &&
+    typeof body.errorMessage === 'string'
+      ? body.errorMessage
+      : undefined
   return {
     status: err instanceof AxiosError ? err.response?.status : undefined,
     error: err instanceof Error ? err.message : String(err),
+    reason,
   }
 }
 
