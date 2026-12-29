@@ -1,7 +1,11 @@
 import { logger } from '@onecore/utilities'
 import {
+  createUser,
+  IdentityLink,
   KeycloakUser,
   listAllUsers,
+  listIdentityLinks,
+  NewKeycloakUser,
   updateUser,
 } from '../services/auth-service/keycloak-admin-adapter'
 import {
@@ -10,22 +14,130 @@ import {
 } from '../adapters/microsoft-graph-adapter'
 import { AdapterResult } from '../adapters/types'
 
+export type Provisioning = {
+  listIdentityLinks: (
+    userId: string
+  ) => Promise<AdapterResult<IdentityLink[], string>>
+  createUser: (
+    u: NewKeycloakUser
+  ) => Promise<AdapterResult<{ id: string }, string>>
+}
+
 type Deps = {
   listKeycloakUsers: () => Promise<AdapterResult<KeycloakUser[], string>>
   listGraphUsers: () => Promise<AdapterResult<GraphUser[], string>>
   updateKeycloakUser: (
     u: KeycloakUser
   ) => Promise<AdapterResult<undefined, string>>
+  /** Creates Keycloak users for employees who have none. Off when left out. */
+  provisioning?: Provisioning
   dryRun?: boolean
 }
 
 export type SyncReport = {
   total: number
+  created: number
   updated: number
   skipped: number
   missing: number
   failed: number
   dryRun: boolean
+}
+
+// Mimer's employees are the enabled Entra accounts whose employeeId starts with "YY".
+const isEmployee = (user: GraphUser) =>
+  user.accountEnabled === true && /^yy/i.test(user.employeeId ?? '')
+
+/**
+ * Creates the employees who have no Keycloak account, and returns the created
+ * accounts.
+ *
+ * A new account is linked to Entra by object id. A wrong link would lock the
+ * person out, and a second account with the same link breaks login for both, so
+ * every existing link is read first: nobody is created unless the links are
+ * readable and hold the object id for the users we can compare, and anyone
+ * already linked (e.g. under an older UPN) is left out.
+ */
+async function createMissingEmployees(
+  { listIdentityLinks, createUser }: Provisioning,
+  keycloakUsers: KeycloakUser[],
+  graphByUpn: Map<string, GraphUser>,
+  report: SyncReport
+): Promise<KeycloakUser[]> {
+  const usernames = new Set(keycloakUsers.map((u) => u.username.toLowerCase()))
+  const missing = [...graphByUpn].filter(
+    ([upn, user]) => isEmployee(user) && !usernames.has(upn)
+  )
+  if (missing.length === 0) return []
+
+  const abort = (reason: string) => {
+    logger.error(
+      { reason, missing: missing.length },
+      'sync-keycloak-entra-id-attributes.createSkipped'
+    )
+    report.failed += 1
+    return []
+  }
+
+  const linkedEntraIds = new Set<string>()
+  const providers = new Set<string>()
+  for (const user of keycloakUsers) {
+    const links = await listIdentityLinks(user.id)
+    if (!links.ok) return abort(`identity links unreadable: ${links.err}`)
+    const entraId = graphByUpn.get(user.username.toLowerCase())?.id
+    for (const link of links.data) {
+      linkedEntraIds.add(link.userId)
+      if (!entraId) continue
+      if (link.userId !== entraId)
+        return abort('identity links do not hold the Entra object id')
+      providers.add(link.identityProvider)
+    }
+  }
+  const [identityProvider, ...others] = providers
+  if (!identityProvider || others.length > 0)
+    return abort('could not tell which identity provider is Entra')
+
+  const created: KeycloakUser[] = []
+  for (const [username, user] of missing) {
+    if (linkedEntraIds.has(user.id)) {
+      logger.warn(
+        { username },
+        'sync-keycloak-entra-id-attributes.alreadyLinkedUnderOtherUsername'
+      )
+      continue
+    }
+    if (report.dryRun) {
+      logger.info({ username }, 'sync-keycloak-entra-id-attributes.wouldCreate')
+      report.created += 1
+      continue
+    }
+    const profile = {
+      username,
+      email: user.mail || user.userPrincipalName,
+      firstName: user.givenName ?? undefined,
+      lastName: user.surname ?? undefined,
+    }
+    const result = await createUser({
+      ...profile,
+      identityLink: {
+        identityProvider,
+        userId: user.id,
+        userName: user.userPrincipalName,
+      },
+    })
+    if (!result.ok) {
+      logger.error(
+        { username, err: result.err },
+        'sync-keycloak-entra-id-attributes.createFailed'
+      )
+      report.failed += 1
+      continue
+    }
+    logger.info(`created ${username}`)
+    report.created += 1
+    created.push({ id: result.data.id, ...profile, enabled: true })
+  }
+  return created
 }
 
 export async function syncKeycloakEntraIdAttributes(
@@ -44,21 +156,34 @@ export async function syncKeycloakEntraIdAttributes(
     }
   }
 
-  // Maps every Keycloak user's UPN (== username) to their Keycloak id, so a Graph
-  // manager UPN can be resolved to the manager's Keycloak id with no extra calls.
-  const kcIdByUpn = new Map<string, string>()
-  for (const u of kcResult.data) {
-    const upn = (u.username || u.email || '').toLowerCase()
-    if (upn) kcIdByUpn.set(upn, u.id)
-  }
-
   const report: SyncReport = {
     total: kcResult.data.length,
+    created: 0,
     updated: 0,
     skipped: 0,
     missing: 0,
     failed: 0,
     dryRun: deps.dryRun ?? false,
+  }
+
+  // Before the attributes, so new users get theirs in the same run and can be
+  // referenced as managers.
+  const createdUsers = deps.provisioning
+    ? await createMissingEmployees(
+        deps.provisioning,
+        kcResult.data,
+        graphByUpn,
+        report
+      )
+    : []
+  const keycloakUsers = [...kcResult.data, ...createdUsers]
+
+  // Maps every Keycloak user's UPN (== username) to their Keycloak id, so a Graph
+  // manager UPN can be resolved to the manager's Keycloak id with no extra calls.
+  const kcIdByUpn = new Map<string, string>()
+  for (const u of keycloakUsers) {
+    const upn = (u.username || u.email || '').toLowerCase()
+    if (upn) kcIdByUpn.set(upn, u.id)
   }
 
   // Attributes synced from Microsoft Graph to Keycloak. The Graph property name
@@ -75,7 +200,7 @@ export async function syncKeycloakEntraIdAttributes(
   // handled separately from SYNCED_ATTRIBUTES. Listed here for dry-run reporting.
   const MANAGER_ATTRIBUTES = ['managerUpn', 'managerId'] as const
 
-  for (const kcUser of kcResult.data) {
+  for (const kcUser of keycloakUsers) {
     const key = (kcUser.username || kcUser.email || '').toLowerCase()
     const match = graphByUpn.get(key)
     if (!match) {
@@ -154,6 +279,7 @@ if (require.main === module) {
     listKeycloakUsers: listAllUsers,
     listGraphUsers,
     updateKeycloakUser: updateUser,
+    provisioning: { listIdentityLinks, createUser },
     dryRun,
   }).then((report) => {
     logger.info(report, 'sync-keycloak-entra-id-attributes complete')

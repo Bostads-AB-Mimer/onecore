@@ -505,4 +505,75 @@ describe('keycloak-admin-adapter', () => {
       })
     })
   })
+
+  describe('createUser', () => {
+    const input = {
+      username: 'bo@x.se',
+      email: 'bo@x.se',
+      firstName: 'Bo',
+      lastName: 'Ek',
+      identityLink: {
+        identityProvider: 'microsoft',
+        userId: 'entra-bo',
+        userName: 'bo@x.se',
+      },
+    }
+
+    it('creates an enabled user with its identity link and returns the new id', async () => {
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      let received: unknown
+      mockServer.use(
+        tokenHandler(),
+        http.post(`${url}/admin/realms/${realm}/users`, async ({ request }) => {
+          received = await request.json()
+          return new HttpResponse(null, {
+            status: 201,
+            headers: { Location: `${url}/admin/realms/${realm}/users/new-id` },
+          })
+        })
+      )
+      const { identityLink, ...profile } = input
+      expect(await createUser(input)).toEqual({
+        ok: true,
+        data: { id: 'new-id' },
+      })
+      expect(received).toEqual({
+        ...profile,
+        enabled: true,
+        federatedIdentities: [identityLink],
+      })
+    })
+
+    it('reports a conflict when the username or email is taken', async () => {
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      mockServer.use(
+        tokenHandler(),
+        http.post(`${url}/admin/realms/${realm}/users`, () =>
+          HttpResponse.json({ errorMessage: 'exists' }, { status: 409 })
+        )
+      )
+      expect(await createUser(input)).toMatchObject({
+        ok: false,
+        err: 'conflict',
+      })
+    })
+  })
+
+  describe('listIdentityLinks', () => {
+    it('returns the links of a user', async () => {
+      const { listIdentityLinks } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      const links = [{ identityProvider: 'microsoft', userId: 'entra-bo' }]
+      mockServer.use(
+        tokenHandler(),
+        http.get(
+          `${url}/admin/realms/${realm}/users/u1/federated-identity`,
+          () => HttpResponse.json(links)
+        )
+      )
+      expect(await listIdentityLinks('u1')).toEqual({ ok: true, data: links })
+    })
+  })
 })
