@@ -505,4 +505,162 @@ describe('keycloak-admin-adapter', () => {
       })
     })
   })
+
+  describe('createUser', () => {
+    const input = {
+      username: 'bo@x.se',
+      email: 'bo@x.se',
+      firstName: 'Bo',
+      lastName: 'Ek',
+      identityLink: {
+        identityProvider: 'microsoft',
+        userId: 'entra-bo',
+        userName: 'bo@x.se',
+      },
+    }
+
+    it('creates an enabled user with its identity link and returns the new id', async () => {
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      let received: unknown
+      mockServer.use(
+        tokenHandler(),
+        http.post(`${url}/admin/realms/${realm}/users`, async ({ request }) => {
+          received = await request.json()
+          return new HttpResponse(null, {
+            status: 201,
+            headers: { Location: `${url}/admin/realms/${realm}/users/new-id` },
+          })
+        })
+      )
+      const { identityLink, ...profile } = input
+      expect(await createUser(input)).toEqual({
+        ok: true,
+        data: { id: 'new-id' },
+      })
+      expect(received).toEqual({
+        ...profile,
+        enabled: true,
+        federatedIdentities: [identityLink],
+      })
+    })
+
+    it('reports a conflict when the username or email is taken', async () => {
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      mockServer.use(
+        tokenHandler(),
+        http.post(`${url}/admin/realms/${realm}/users`, () =>
+          HttpResponse.json({ errorMessage: 'exists' }, { status: 409 })
+        )
+      )
+      expect(await createUser(input)).toMatchObject({
+        ok: false,
+        err: 'conflict',
+      })
+    })
+
+    it("logs Keycloak's reason for a rejected creation, without the request", async () => {
+      // Arrange
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      const { logger } =
+        require('@onecore/utilities') as typeof import('@onecore/utilities')
+      const logError = jest.spyOn(logger, 'error')
+      mockServer.use(
+        tokenHandler(),
+        http.post(`${url}/admin/realms/${realm}/users`, () =>
+          HttpResponse.json(
+            { errorMessage: 'User exists with same email' },
+            { status: 409 }
+          )
+        )
+      )
+
+      // Act
+      await createUser(input)
+
+      // Assert
+      expect(logError).toHaveBeenCalledWith(
+        {
+          status: 409,
+          error: expect.any(String),
+          reason: 'User exists with same email',
+        },
+        'keycloak-admin-adapter.createUser'
+      )
+    })
+
+    it('reports an error when Keycloak does not say which user it created', async () => {
+      // Arrange
+      const { createUser } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      mockServer.use(
+        tokenHandler(),
+        http.post(
+          `${url}/admin/realms/${realm}/users`,
+          () => new HttpResponse(null, { status: 201 })
+        )
+      )
+
+      // Act
+      const result = await createUser(input)
+
+      // Assert
+      expect(result).toEqual({ ok: false, err: 'unknown', statusCode: 502 })
+    })
+  })
+
+  describe('listIdentityLinks', () => {
+    it('returns the links of a user', async () => {
+      const { listIdentityLinks } =
+        require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+      const links = [{ identityProvider: 'microsoft', userId: 'entra-bo' }]
+      mockServer.use(
+        tokenHandler(),
+        http.get(
+          `${url}/admin/realms/${realm}/users/u1/federated-identity`,
+          () => HttpResponse.json(links)
+        )
+      )
+      expect(await listIdentityLinks('u1')).toEqual({ ok: true, data: links })
+    })
+
+    it.each([
+      [403, 'forbidden'],
+      [404, 'user_not_found'],
+    ])(
+      'treats a %i as %s even when a global validateStatus accepts 4xx',
+      async (status, err) => {
+        // Arrange
+        // leasing-adapter sets `axios.defaults.validateStatus` to accept <500
+        // process-wide. Without an explicit validateStatus, Keycloak's error
+        // body would come back as the user's links.
+        const { listIdentityLinks } =
+          require('../keycloak-admin-adapter') as typeof import('../keycloak-admin-adapter')
+        const ax = require('axios')
+        const axios = ax.default ?? ax
+        const original = axios.defaults.validateStatus
+        axios.defaults.validateStatus = (s: number) => s >= 200 && s < 500
+
+        try {
+          mockServer.use(
+            tokenHandler(),
+            http.get(
+              `${url}/admin/realms/${realm}/users/u1/federated-identity`,
+              () => HttpResponse.json({ error: 'nope' }, { status })
+            )
+          )
+
+          // Act
+          const result = await listIdentityLinks('u1')
+
+          // Assert
+          expect(result).toEqual({ ok: false, err, statusCode: status })
+        } finally {
+          axios.defaults.validateStatus = original
+        }
+      }
+    )
+  })
 })

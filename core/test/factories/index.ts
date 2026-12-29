@@ -82,3 +82,5 @@ export {
 } from './contacts-service-contact'
 export { KvvAreaWithCostCenterFactory as kvvAreaWithCostCenter } from './kvv-area-with-cost-center'
 export { LeaseSearchResultFactory as leaseSearchResult } from './lease-search-result'
+export { GraphUserFactory as graphUser } from './graph-user'
+export { KeycloakUserFactory as keycloakUser } from './keycloak-user'

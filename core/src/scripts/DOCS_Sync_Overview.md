@@ -12,6 +12,8 @@ Det här dokumentet beskriver vad som synkas, när, och vad som händer om någo
 | [Synka Avtal](./sync-leases/DOCS_Sync_Leases.md)                                     | Tecknade, uppsagda och makulerade hyreskontrakt i Xpand speglas till Tenfast    | CronJob `sync-leases`, varje minut              |
 | [Synka Hyresobjektstyp](./sync-rental-object-types/DOCS_Sync_Rental_Object_Types.md) | En ändrad hyresobjektstyp i Xpand sätts som kategori på hyresobjektet i Tenfast | CronJob `sync-rental-object-types`, varje minut |
 
+Synken av anställda från Entra ID till Keycloak är ett eget jobb som inte bygger på `cmlog`. Den beskrivs i [Synka anställda från Entra ID till Keycloak](./DOCS_Sync_Keycloak_Entra_ID.md).
+
 ## Vad synkas
 
 | Ändring i Xpand                                  | `cmlog`-rad som läses                                                           | Tenfast                                                                                                                            | Xledger                                            | Odoo                                         |

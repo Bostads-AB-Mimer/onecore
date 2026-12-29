@@ -8,6 +8,8 @@ type GetUsersByRoleError =
   | 'unauthorized'
   | 'forbidden'
   | 'role_not_found'
+  | 'user_not_found'
+  | 'conflict'
   | 'unknown'
 
 // Shape of a user object returned by Keycloak's admin REST API
@@ -28,6 +30,22 @@ export type KeycloakUser = {
   disableableCredentialTypes?: string[]
   requiredActions?: string[]
   notBefore?: number
+}
+
+// A user's link to an external identity provider. For the Microsoft provider,
+// `userId` is the user's Entra object id.
+export type IdentityLink = {
+  identityProvider: string
+  userId: string
+  userName?: string
+}
+
+export type NewKeycloakUser = {
+  username: string
+  email: string
+  firstName?: string
+  lastName?: string
+  identityLink: IdentityLink
 }
 
 // client_credentials grant does not issue a refresh token — the client authenticates
@@ -284,6 +302,78 @@ export async function updateUser(
   }
 }
 
+export async function listIdentityLinks(
+  userId: string
+): Promise<AdapterResult<IdentityLink[], GetUsersByRoleError>> {
+  try {
+    const token = await getAdminToken()
+    const { url, realm } = config.auth.keycloak
+    const res = await loggedAxios.get<IdentityLink[]>(
+      `${url}/admin/realms/${realm}/users/${encodeURIComponent(userId)}/federated-identity`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        validateStatus: (status) => status >= 200 && status < 300,
+      }
+    )
+    return { ok: true, data: res.data }
+  } catch (err: unknown) {
+    logger.error(describeError(err), 'keycloak-admin-adapter.listIdentityLinks')
+    if (err instanceof AxiosError && err.response?.status === 404)
+      return { ok: false, err: 'user_not_found', statusCode: 404 }
+    return mapAdminError(err)
+  }
+}
+
+// Creates a user already linked to their identity provider account, so their
+// first login lands in this account instead of Keycloak's "account already
+// exists" flow.
+export async function createUser(
+  user: NewKeycloakUser
+): Promise<AdapterResult<{ id: string }, GetUsersByRoleError>> {
+  try {
+    const token = await getAdminToken()
+    const { url, realm } = config.auth.keycloak
+    const { identityLink, ...profile } = user
+    const res = await loggedAxios.post(
+      `${url}/admin/realms/${realm}/users`,
+      { ...profile, enabled: true, federatedIdentities: [identityLink] },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        validateStatus: (status) => status === 201,
+      }
+    )
+    // Keycloak answers with an empty body and the new user's URL.
+    const id = String(res.headers.location ?? '')
+      .split('/')
+      .pop()
+    if (!id) return { ok: false, err: 'unknown', statusCode: 502 }
+    return { ok: true, data: { id } }
+  } catch (err: unknown) {
+    logger.error(describeError(err), 'keycloak-admin-adapter.createUser')
+    return mapAdminError(err)
+  }
+}
+
+// Never the raw error: an AxiosError carries the admin token in its headers.
+// `reason` is Keycloak's own explanation of a 400 or 409, e.g. which field
+// is already taken.
+function describeError(err: unknown) {
+  const body: unknown =
+    err instanceof AxiosError ? err.response?.data : undefined
+  const reason =
+    typeof body === 'object' &&
+    body !== null &&
+    'errorMessage' in body &&
+    typeof body.errorMessage === 'string'
+      ? body.errorMessage
+      : undefined
+  return {
+    status: err instanceof AxiosError ? err.response?.status : undefined,
+    error: err instanceof Error ? err.message : String(err),
+    reason,
+  }
+}
+
 function mapAdminError(
   err: unknown
 ): AdapterResult<never, GetUsersByRoleError> {
@@ -297,6 +387,8 @@ function mapAdminError(
       return { ok: false, err: 'forbidden', statusCode: status }
     if (status === 404)
       return { ok: false, err: 'role_not_found', statusCode: status }
+    if (status === 409)
+      return { ok: false, err: 'conflict', statusCode: status }
     return { ok: false, err: 'unknown', statusCode: status }
   }
   return { ok: false, err: 'unknown', statusCode: 500 }

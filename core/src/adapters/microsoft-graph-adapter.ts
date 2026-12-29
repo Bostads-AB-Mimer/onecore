@@ -6,6 +6,10 @@ import { AdapterResult } from './types'
 export type GraphUser = {
   id: string
   userPrincipalName: string
+  accountEnabled: boolean | null
+  givenName: string | null
+  surname: string | null
+  mail: string | null
   employeeId: string | null
   mobilePhone: string | null
   jobTitle: string | null
@@ -69,7 +73,7 @@ export async function listUsers(): Promise<
     const url = new URL('https://graph.microsoft.com/v1.0/users')
     url.searchParams.set(
       '$select',
-      'id,userPrincipalName,employeeId,mobilePhone,jobTitle,officeLocation'
+      'id,userPrincipalName,accountEnabled,givenName,surname,mail,employeeId,mobilePhone,jobTitle,officeLocation'
     )
     // `manager` is a navigation property, so it must be $expand'ed, not $select'ed.
     // $expand on the /users collection caps page size, so $top is lowered to 100.
