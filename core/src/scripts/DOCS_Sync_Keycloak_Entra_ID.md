@@ -69,6 +69,27 @@ Keycloak använder ordet _mapper_ för två saker som går åt olika håll:
 - **Namn och e-post** sätts bara när jobbet skapar ett konto. På befintliga konton ändras de inte.
 - **Konton stängs aldrig av** och tas aldrig bort av jobbet.
 
+### Så används uppgifterna i OneCore
+
+- **`employeeId`** identifierar besiktningsmannen. Besiktningar sparas med namn och nummer, `Namn (YY1234)`, samma format som Xpand använder. Fliken "Mina besiktningar" visar de besiktningar där den texten är exakt lika med den inloggades. Saknas numret används bara namnet, och då matchar inte besiktningar som är sparade med nummer. Numret visas också för kvartersvärdar och förvaltare.
+- **`mobilePhone`** visas som telefonnummer till den som ansvarar för ett kvartersvärdsområde.
+- **`jobTitle`, `officeLocation`, `managerUpn` och `managerId`** läses inte av OneCores kod. En ny titel eller avdelning i Entra ändrar alltså inget i OneCore.
+
+### Roller styrs inte av attributen
+
+Vad någon får göra i OneCore avgörs av **realm-roller i Keycloak**, inte av titel, avdelning eller anställningsnummer. Rollerna följer med i token (`realm_access.roles`), och Core kräver rätt roll per anrop (`core/src/middlewares/route-roles.ts`). Några exempel:
+
+| Roll                                                              | Ger                                                    |
+| ----------------------------------------------------------------- | ------------------------------------------------------ |
+| `api-access`                                                      | Åtkomst till de flesta av Cores anrop                  |
+| `inspections:write`                                               | Personen går att välja som besiktningsman              |
+| `property-manager`, `district-manager`, `deputy-district-manager` | Personen kan visas som ansvarig i förvaltningsområdena |
+| `property-areas:write`                                            | Ändra förvaltningsområden                              |
+
+Listorna över besiktningsmän och ansvariga hämtas genom de **grupper** i Keycloak som har rollen, med undergrupper. Den som har fått rollen direkt på sitt konto kommer inte med i listan.
+
+Jobbet delar inte ut roller eller grupper. Ett konto som jobbet skapar får bara realmens standardroller, och personen måste läggas i rätt grupp för att få arbeta i OneCore.
+
 ## Skapande av konton
 
 Före attributen skapas ett konto för varje aktivt Entra-konto vars `employeeId` börjar på `YY` och vars UPN inte finns som användarnamn i Keycloak. De nya kontona är sedan med i samma körning, så de får sina attribut och kan vara chef för andra.
@@ -172,15 +193,17 @@ Hq --> |No| Z[End]
 
 Följ uppgiften i ordning: Entra, användarens attribut i Keycloak, och sist den app som ska visa den.
 
-| Symptom                                        | Trolig orsak och åtgärd                                                                                                                                                |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Graph list failed: unauthorized`              | Fel eller utgången klienthemlighet för Microsoft Graph (`MICROSOFT_GRAPH__CLIENT_SECRET`)                                                                              |
-| `Graph list failed: forbidden`                 | App-registreringen i Entra saknar behörighet att läsa användare                                                                                                        |
-| `Keycloak list failed: …`                      | Fel hemlighet eller saknad behörighet för OneCores klient, eller så går Keycloak inte att nå                                                                           |
-| `createSkipped`                                | Ett av [skydden](#skydd) slog till. `reason` säger vilket                                                                                                              |
-| `createFailed` med `conflict`                  | Användarnamnet eller e-postadressen finns redan på ett annat konto i Keycloak                                                                                          |
-| En person saknas i Keycloak                    | Kontrollera att Entra-kontot är aktivt och att `employeeId` börjar på `YY`, och kör jobbet                                                                             |
-| En person får inga attribut                    | Användarnamnet i Keycloak är inte samma som UPN i Entra. Kan hända när e-postadressen skiljer sig från UPN                                                             |
-| `managerUpn` finns men inte `managerId`        | Chefen har inget konto i Keycloak, t.ex. för att chefens `employeeId` inte börjar på `YY`                                                                              |
-| Anställningsnumret försvinner efter inloggning | En mapper på identity providern skriver till `employeeId`. Ta bort den och kör jobbet igen, se [Två sorters mappers](#två-sorters-mappers)                             |
-| Rätt i Keycloak men fel i Träningsreturen      | Uppgiften hämtas vid nästa import. Se [Träningsreturens dokumentation](https://github.com/Bostads-AB-Mimer/traningsreturen/blob/main/docs/anstallda-och-inloggning.md) |
+| Symptom                                                               | Trolig orsak och åtgärd                                                                                                                                                |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Graph list failed: unauthorized`                                     | Fel eller utgången klienthemlighet för Microsoft Graph (`MICROSOFT_GRAPH__CLIENT_SECRET`)                                                                              |
+| `Graph list failed: forbidden`                                        | App-registreringen i Entra saknar behörighet att läsa användare                                                                                                        |
+| `Keycloak list failed: …`                                             | Fel hemlighet eller saknad behörighet för OneCores klient, eller så går Keycloak inte att nå                                                                           |
+| `createSkipped`                                                       | Ett av [skydden](#skydd) slog till. `reason` säger vilket                                                                                                              |
+| `createFailed` med `conflict`                                         | Användarnamnet eller e-postadressen finns redan på ett annat konto i Keycloak                                                                                          |
+| En person saknas i Keycloak                                           | Kontrollera att Entra-kontot är aktivt och att `employeeId` börjar på `YY`, och kör jobbet                                                                             |
+| Någon saknar behörighet, eller syns inte i listan över besiktningsmän | Rollen kommer från grupper i Keycloak, inte från titel eller avdelning. Se [Roller styrs inte av attributen](#roller-styrs-inte-av-attributen)                         |
+| En besiktning saknas under "Mina besiktningar"                        | `employeeId` saknas på användaren eller i token, så namnet matchar inte                                                                                                |
+| En person får inga attribut                                           | Användarnamnet i Keycloak är inte samma som UPN i Entra. Kan hända när e-postadressen skiljer sig från UPN                                                             |
+| `managerUpn` finns men inte `managerId`                               | Chefen har inget konto i Keycloak, t.ex. för att chefens `employeeId` inte börjar på `YY`                                                                              |
+| Anställningsnumret försvinner efter inloggning                        | En mapper på identity providern skriver till `employeeId`. Ta bort den och kör jobbet igen, se [Två sorters mappers](#två-sorters-mappers)                             |
+| Rätt i Keycloak men fel i Träningsreturen                             | Uppgiften hämtas vid nästa import. Se [Träningsreturens dokumentation](https://github.com/Bostads-AB-Mimer/traningsreturen/blob/main/docs/anstallda-och-inloggning.md) |
